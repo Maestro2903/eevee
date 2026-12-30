@@ -7,11 +7,11 @@ struct CardView: View {
     var body: some View {
         Group {
             switch card.content {
-            case .approval(let a): ApprovalCard(approval: a, ready: model.ready, approve: { model.approve(card, $0) }, cancel: { model.reject(card) })
+            case .approval(let a): ApprovalCard(approval: a, ready: model.ready || card.id.hasPrefix("own-"), approve: { model.approve(card, $0) }, cancel: { model.reject(card) }, attach: card.id.hasPrefix("own-") ? { model.attach(card, $0, $1) } : nil)
             case .job(let job): jobCard(job)
             case .music(let t): music(model.track?.title == t.title ? model.track! : t)
-            case .letters(let letters): list("mail", "Email") { ForEach(letters) { letter in Button { model.read(letter) } label: { row(letter.from, letter.subject, bold: letter.unread) }.buttonStyle(Press()) } }
-            case .letter(let letter): Button { model.letter = letter } label: { HStack(spacing: 13) { badge("mail"); row(letter.from, letter.subject) }.padding(16) }.buttonStyle(Press())
+            case .letters(let letters): list("gmail", "Email") { ForEach(letters) { letter in Button { model.read(letter) } label: { row(letter.from, letter.subject, bold: letter.unread) }.buttonStyle(Press()) } }
+            case .letter(let letter): Button { model.letter = letter } label: { HStack(spacing: 13) { badge("gmail"); row(letter.from, letter.subject) }.padding(16) }.buttonStyle(Press())
             case .list(let icon, let title, let text, let busy, let rows): results(icon, title, text, busy, rows)
             case .place(let file):
                 Button { model.showing = file } label: {
@@ -22,7 +22,7 @@ struct CardView: View {
             case .note(let icon, let text): HStack(spacing: 13) { badge(icon); Text(text).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading) }.padding(16)
             }
         }
-        .background(Color.panel, in: .rect(cornerRadius: 24, style: .continuous)).animation(.fluid, value: card)
+        .background(Color.panel).clipShape(.rect(cornerRadius: 24, style: .continuous)).animation(.fluid, value: card)
     }
 
     private static func styled(_ text: String) -> AttributedString {
@@ -63,15 +63,29 @@ struct CardView: View {
     }
 
     private func music(_ t: Track) -> some View {
-        HStack(spacing: 14) {
-            Art(url: t.artwork, radius: 12).frame(width: 58, height: 58)
-            row(t.title, t.artist)
-            Button { model.music("previous") } label: { Icon("previous_filled").frame(width: 38, height: 44).contentShape(.rect) }.accessibilityLabel("Previous")
-            Button { model.music("toggle") } label: { Icon(t.playing ? "pause_filled" : "play_filled", size: 26).frame(width: 38, height: 44).contentShape(.rect) }.accessibilityLabel(t.playing ? "Pause" : "Play")
-            Button { model.music("next") } label: { Icon("next_filled").frame(width: 38, height: 44).contentShape(.rect) }.accessibilityLabel("Next")
+        VStack(spacing: 12) {
+            Button { opensMusic() } label: {
+                HStack(spacing: 14) {
+                    Art(url: t.artwork, radius: 13).frame(width: 64, height: 64)
+                        .shadow(color: .black.opacity(t.playing ? 0.2 : 0.06), radius: t.playing ? 10 : 4, y: t.playing ? 5 : 2)
+                        .scaleEffect(t.playing ? 1 : 0.92).animation(.spring(duration: 0.5, bounce: 0.22), value: t.playing)
+                    SongTitle(title: t.title, artist: t.artist, size: 17, spacing: 3)
+                    SoundBars(playing: t.playing, width: 24, height: 20)
+                }
+                .contentShape(.rect)
+            }
+            .accessibilityHint("Opens Music")
+            SongProgress(model: model, track: t)
+            HStack(spacing: 30) {
+                Button { model.music("previous") } label: { Icon("previous_filled", size: 26).frame(width: 52, height: 52).contentShape(.rect) }.accessibilityLabel("Previous")
+                Button { model.music("toggle") } label: { PlayDot(playing: t.playing) }.accessibilityLabel(t.playing ? "Pause" : "Play")
+                Button { model.music("next") } label: { Icon("next_filled", size: 26).frame(width: 52, height: 52).contentShape(.rect) }.accessibilityLabel("Next")
+            }
         }
-        .buttonStyle(Press()).padding(14)
+        .buttonStyle(Press()).padding(16).background { CoverGlow(url: t.artwork) }.tuned(t.artwork)
     }
+
+    private func opensMusic() { model.wantsMusic = true }
 
     private func jobCard(_ job: Card.Job) -> some View {
         let working = job.status == "working"
@@ -93,7 +107,9 @@ struct ApprovalCard: View {
     let approval: Card.Approval, ready: Bool
     let approve: ([String: String]) -> Void
     let cancel: () -> Void
+    var attach: (([String: String], [URL]) -> Void)?
     @State private var fields: [String: String] = [:]
+    @State private var choosing = false
 
     private var verb: String { approval.verb }
     private var open: Bool { approval.status == "waiting" }
@@ -108,9 +124,34 @@ struct ApprovalCard: View {
             switch verb {
             case "send":
                 field("To", "to")
+                if !(fields["cc"] ?? approval.fields["cc"] ?? "").isEmpty { field("Cc", "cc") }
+                if !(fields["bcc"] ?? approval.fields["bcc"] ?? "").isEmpty { field("Bcc", "bcc") }
                 field("Subject", "subject")
                 field("Message", "body", lines: 1...14)
-                if let attached = approval.fields["attached"], !attached.isEmpty { Text("With \(attached.replacingOccurrences(of: "\n", with: ", "))").font(.ui(14)).foregroundStyle(.secondary) }
+                ForEach(attached, id: \.self) { file in
+                    HStack(spacing: 11) {
+                        Icon("document", size: 18).foregroundStyle(.secondary)
+                        Text((file as NSString).lastPathComponent).font(.ui(15)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        if open, attach != nil { Button { fields["attached"] = attached.filter { $0 != file }.joined(separator: "\n") } label: { Icon("dismiss", size: 15).frame(width: 40, height: 40).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Take off \(file)") }
+                    }
+                    .padding(.leading, 14).frame(minHeight: 44).background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+                }
+                if open, let attach {
+                    Button { choosing = true } label: { HStack(spacing: 8) { Icon("attach", size: 17); Text("Attach a file") } }.buttonStyle(QuietButton())
+                        .fileImporter(isPresented: $choosing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { attach(fields, urls) } }
+                }
+            case "event", "change_event":
+                field("Name", "title")
+                time("Starts", "start")
+                if approval.fields["end"] != nil { time("Ends", "end") } else if !(approval.fields["minutes"] ?? "").isEmpty {
+                    HStack { Text("Lasts"); Spacer(); Stepper("\(Int(fields["minutes"] ?? "") ?? 60) minutes", value: .init { Int(fields["minutes"] ?? "") ?? 60 } set: { fields["minutes"] = String($0) }, in: 5...1440, step: 15).fixedSize() }.disabled(!open)
+                }
+                if !(approval.fields["where"] ?? "").isEmpty { field("Where", "where") }
+                if !(approval.fields["guests"] ?? "").isEmpty { field("Guests", "guests"); Text("Each guest gets an email from Google.").font(.ui(14)).foregroundStyle(.secondary) }
+            case "delete_event":
+                shown(approval.fields["what"] ?? "")
+                if !(approval.fields["guests"] ?? "").isEmpty { Text("Google tells the guests it’s cancelled.").font(.ui(14)).foregroundStyle(.secondary) }
             case "message":
                 Text("To \(approval.fields["to"] ?? "")").foregroundStyle(.secondary)
                 field("Message", "text", lines: 1...14)
@@ -139,6 +180,16 @@ struct ApprovalCard: View {
         .onAppear { fields = approval.fields }.onChange(of: approval.fields) { fields = approval.fields }
     }
 
+    private var attached: [String] { (fields["attached"] ?? approval.fields["attached"] ?? "").split(separator: "\n").map(String.init) }
+
+    private func time(_ name: String, _ key: String) -> some View {
+        let text = fields[key] ?? approval.fields[key] ?? "", whole = text.count <= 10, gap = text.contains(" ") ? " " : "T"
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = whole ? "yyyy-MM-dd" : "yyyy-MM-dd'\(gap)'HH:mm"
+        return DatePicker(name, selection: .init { clock.date(from: String(text.prefix(16))) ?? .now } set: { fields[key] = clock.string(from: $0) }, displayedComponents: whole ? [.date] : [.date, .hourAndMinute]).disabled(!open)
+    }
+
     private func shown(_ text: String) -> some View {
         Text(text).lineSpacing(3).textSelection(.enabled).lineLimit(14).frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Color.page, in: .rect(cornerRadius: 14, style: .continuous))
     }
@@ -150,13 +201,18 @@ struct ApprovalCard: View {
     }
 
     private var icon: String {
-        switch approval.status { case "done": "checkmark"; case "failed": "error_circle"; default: ["send": "send", "message": "chat", "unsend": "chat", "control": "cursor", "press": "cursor"][verb] ?? "window_console" }
+        switch approval.status { case "done": "checkmark"; case "failed": "error_circle"; default: ["send": "gmail", "event": "calendar_ltr", "change_event": "calendar_ltr", "delete_event": "calendar_ltr", "message": Logo.of(approval.fields["on"] ?? "WhatsApp") ?? "chat", "unsend": Logo.of(approval.fields["on"] ?? "WhatsApp") ?? "chat", "control": "cursor", "press": "cursor"][verb] ?? "window_console" }
     }
-    private var yes: String { ["send": "Send", "message": "Send", "unsend": "Unsend", "control": "Allow", "press": "Press it"][verb] ?? "Run" }
+    private var yes: String { ["send": "Send", "event": "Add", "change_event": "Change", "delete_event": "Delete", "message": "Send", "unsend": "Unsend", "control": "Allow", "press": "Press it"][verb] ?? "Run" }
     private var title: String {
         let on = approval.fields["on"], app = approval.fields["app"]
         return switch (approval.status, verb) {
         case ("waiting", "send"): "Send this email?"
+        case ("waiting", "event"): "Add this to your calendar?"
+        case ("waiting", "change_event"): "Change this event?"
+        case ("waiting", "delete_event"): (approval.fields["what"] ?? "").contains("\n") ? "Delete these events?" : "Delete this event?"
+        case ("done", "change_event"): "Event changed"
+        case ("done", "delete_event"): "Deleted from your calendar"
         case ("waiting", "message"): "Send this on \(on ?? "WhatsApp")?"
         case ("waiting", "unsend"): "Unsend this on \(on ?? "WhatsApp")?"
         case ("waiting", "control"): "Let Eevee use \(app ?? "this app") on your Mac?"
@@ -165,6 +221,7 @@ struct ApprovalCard: View {
         case ("acting", "send"), ("acting", "message"): "Sending"
         case ("acting", _): "Working"
         case ("done", "send"): "Email sent"
+        case ("done", "event"): "Added to your calendar"
         case ("done", "message"): "Message sent"
         case ("done", "unsend"): "Message unsent"
         case ("done", _): "Done"

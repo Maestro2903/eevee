@@ -47,29 +47,14 @@ struct Scribble: Shape {
     }
 }
 
-struct Shading: View {
-    var round = false
-    var width: CGFloat = 6
-    var seed: UInt64 = 1
-    @State private var drawn: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    var body: some View {
-        Scribble(round: round, width: width, seed: seed, drawn: drawn).fill(Color.marker)
-            .onAppear { withAnimation(still ? nil : .easeOut(duration: 0.30)) { drawn = 1 } }
-            .accessibilityHidden(true)
-    }
-}
-
 struct InkToggle: ToggleStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         Button { withAnimation(.snappy(duration: 0.24)) { configuration.isOn.toggle() } } label: {
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                Capsule().strokeBorder(Color.ink.opacity(configuration.isOn ? 0 : 0.35), lineWidth: 1.5)
-                if configuration.isOn { Shading(width: 5, seed: 4).clipShape(.capsule) }
-                Circle().fill(configuration.isOn ? Color.onMarker : Color.ink.opacity(0.7)).frame(width: 16, height: 16).padding(5)
+                Capsule().fill(configuration.isOn ? AnyShapeStyle(Color.marker) : AnyShapeStyle(.primary.opacity(0.16)))
+                Circle().fill(configuration.isOn ? Color.onMarker : .white).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1).frame(width: 20, height: 20).padding(3)
             }
             .frame(width: 46, height: 26).contentShape(.capsule).opacity(enabled ? 1 : 0.4)
         }

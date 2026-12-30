@@ -166,7 +166,7 @@ struct HandoverCard: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).animation(.fluid, value: items).quickLookPreview($preview)
-        .alert("Eevee can’t add to Photos", isPresented: $refused) { Button("OK") {} } message: { Text("Allow it in the iPhone’s Settings, under Apps, then Eevee. The file is in the Files app, under On My iPhone, Eevee.") }
+        .alert("Eevee can’t add to Photos", isPresented: $refused) { Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }; Button("Not now", role: .cancel) {} } message: { Text("The file is in the Files app, under On My iPhone, Eevee.") }
     }
 
     @ViewBuilder private func picture(_ one: Handover.One) -> some View {
@@ -197,7 +197,7 @@ struct HandoverCard: View {
         let part: Double
         var body: some View {
             GeometryReader { room in
-                Capsule().fill(Color.primary.opacity(0.12)).overlay(alignment: .leading) { Capsule().fill(Color.ink).frame(width: max(6, room.size.width * part)) }
+                Capsule().fill(Color.primary.opacity(0.12)).overlay(alignment: .leading) { Capsule().fill(Color.marker).frame(width: max(6, room.size.width * part)) }
             }
             .frame(height: 6).animation(.linear(duration: 0.25), value: part).accessibilityValue(Text(part, format: .percent.precision(.fractionLength(0))))
         }

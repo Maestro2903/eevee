@@ -58,7 +58,7 @@ struct CardView: View {
             }
             .padding(6)
         case .job(let job): JobCard(job: job, open: model.reveal) { model.dismiss(card) }
-        case .approval(let a): ApprovalCard(approval: a, approve: { model.approve(card.id, $0) }, cancel: { model.dismiss(card) })
+        case .approval(let a): ApprovalCard(approval: a, approve: { model.approve(card.id, $0) }, cancel: { model.dismiss(card) }, edited: { model.edited(card.id, $0) })
         case .inbox(_, let letters):
             VStack(spacing: 0) {
                 ForEach(letters) { l in LetterRow(letter: l, selected: false, pictured: true) { model.open(l) } }
@@ -72,7 +72,7 @@ struct CardView: View {
         case .browse(let url): BrowseCard(model: model, url: url)
         case .timer(let t): TimerCard(timer: t) { model.cancelTimer(t.id) }
         case .agenda(let plans):
-            VStack(spacing: 0) { ForEach(plans) { PlanRow(plan: $0) } }.padding(.horizontal, 16).padding(.bottom, 8).padding(.top, 2)
+            VStack(spacing: 0) { ForEach(plans, id: \.handle) { AgendaRow(plan: $0, change: model.change, delete: model.delete) } }.padding(.horizontal, 16).padding(.bottom, 8).padding(.top, 2)
         case .added(let plan):
             HStack(spacing: 12) {
                 PlanRow(plan: plan)
@@ -110,7 +110,7 @@ private struct TimerCard: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let left = max(0, timer.end.timeIntervalSince(context.date)), whole = timer.total ?? max(left, 1)
                 Circle().stroke(.primary.opacity(0.12), lineWidth: 6)
-                    .overlay { Circle().trim(from: 0, to: over ? 1 : min(1, left / whole)).stroke(Color.ink, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                    .overlay { Circle().trim(from: 0, to: over ? 1 : min(1, left / whole)).stroke(Color.marker, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90)) }
                     .overlay { if over { Icon("alert", size: 20) } }
                     .animation(.linear(duration: 1), value: left)
             }
@@ -129,6 +129,118 @@ private struct TimerCard: View {
     }
 }
 
+struct EventFields: View {
+    @Binding var title: String
+    @Binding var start: String
+    @Binding var minutes: String
+    @Binding var place: String
+    @Binding var guests: String
+    var asksGuests = false
+
+    private var whole: Bool { start.trimmingCharacters(in: .whitespaces).count <= 10 }
+    private var length: Int { Int(minutes) ?? 60 }
+    private var lengths: [Int] { Array(Set([15, 30, 45, 60, 90, 120, 180, 240, length])).sorted() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            InputBox(label: "Name", text: $title)
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Starts").font(.ui(13, .medium))
+                    DatePicker("Starts", selection: when, displayedComponents: whole ? [.date] : [.date, .hourAndMinute]).labelsHidden().datePickerStyle(.field).textFieldStyle(.plain).padding(.horizontal, 10).frame(height: 38).background(Color.page, in: .rect(cornerRadius: 10, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.hairline) }
+                }
+                if !whole {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Lasts").font(.ui(13, .medium))
+                        Choice("Lasts", .init { length } set: { minutes = String($0) }, lengths.map { ($0, Self.said($0)) }).frame(height: 38)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 10) { Text("All day"); Toggle("All day", isOn: .init { whole } set: { all in let day = String(start.prefix(10)); start = all ? day : day + " 09:00"; if !all, minutes.isEmpty { minutes = "60" } }).labelsHidden().toggleStyle(InkToggle()) }.frame(height: 38)
+            }
+            InputBox(label: "Where", prompt: "Nowhere yet", text: $place)
+            if asksGuests { InputBox(label: "Guests", prompt: "Email addresses, with commas between", text: $guests) }
+        }
+    }
+
+    private var when: Binding<Date> {
+        Binding { Planner.date(start.replacingOccurrences(of: " ", with: "T")) ?? .now } set: { new in
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = whole ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm"
+            start = f.string(from: new)
+        }
+    }
+
+    static func said(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes) minutes" : minutes % 60 == 0 ? (minutes == 60 ? "1 hour" : "\(minutes / 60) hours") : "\(minutes / 60) h \(minutes % 60) min"
+    }
+}
+
+private struct AgendaRow: View {
+    let plan: Plan
+    let change: (Plan, PlanEdit) async throws -> Void
+    let delete: (Plan) async throws -> Void
+    private enum Mode { case still, editing, deleting, busy }
+    @State private var mode = UserDefaults.demo ? ProcessInfo.processInfo.environment["EEVEE_DEMO_EDIT"].map { $0 == "delete" ? .deleting : .editing } ?? Mode.still : .still
+    @State private var over = false
+    @State private var fields: [String: String] = [:]
+    @State private var problem: String?
+
+    private var can: Bool { plan.kind == .event && plan.canChange }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 2) {
+                PlanRow(plan: plan)
+                if mode == .busy { ProgressView().controlSize(.small).padding(.trailing, 8) }
+                else if can, mode == .still {
+                    Group {
+                        IconButton("edit", "Change \(plan.title)", size: 16) { (fields, problem, mode) = (plan.fields, nil, .editing) }
+                        IconButton("delete", "Delete \(plan.title)", size: 16) { (problem, mode) = (nil, .deleting) }
+                    }
+                    .opacity(over ? 1 : 0.45)
+                }
+            }
+            if mode == .editing {
+                VStack(alignment: .leading, spacing: 14) {
+                    EventFields(title: edit("title"), start: edit("start"), minutes: edit("minutes"), place: edit("where"), guests: edit("guests"), asksGuests: plan.google)
+                    if plan.repeats { note("This changes only this one, not the others in the series.") }
+                    if !(fields["guests"] ?? "").isEmpty { note("Google emails the guests about it.") }
+                    buttons("Save", disabled: fields == plan.fields) { try await change(plan, PlanEdit(plan, fields: fields)) }
+                }
+                .padding(.bottom, 12).transition(.fluid(from: 0.97, anchor: .top))
+            }
+            if mode == .deleting {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(plan.repeats ? "Delete only this one?" : "Delete this event?").fontWeight(.medium)
+                    if !plan.guests.isEmpty { note("Google tells the guests it’s cancelled.") }
+                    buttons("Delete", disabled: false) { try await delete(plan) }
+                }
+                .padding(.bottom, 12).transition(.fluid(from: 0.97, anchor: .top))
+            }
+            if let problem { Text(problem).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10) }
+        }
+        .onHover { over = $0 }.animation(.fluid, value: mode).animation(.quick, value: over).onAppear { if fields.isEmpty { fields = plan.fields }; if !can { mode = .still } }
+    }
+
+    private func note(_ text: String) -> some View { Text(text).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+
+    private func buttons(_ name: String, disabled: Bool, _ act: @escaping () async throws -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button(name) {
+                let before = mode
+                (mode, problem) = (.busy, nil)
+                Task { do { try await act(); mode = .still } catch { (problem, mode) = (error.localizedDescription, before) } }
+            }
+            .buttonStyle(InkButton()).disabled(disabled)
+            Button("Keep it as it is") { (mode, problem) = (.still, nil) }.buttonStyle(QuietButton())
+        }
+    }
+
+    private func edit(_ key: String) -> Binding<String> { Binding { fields[key] ?? "" } set: { fields[key] = $0 } }
+}
+
 private struct PlanRow: View {
     let plan: Plan
 
@@ -144,7 +256,7 @@ private struct PlanRow: View {
                 Text(plan.start.map { $0.formatted(.dateTime.day()) } ?? "–").font(.ui(17, .semibold))
                 Text(plan.start.map { $0.formatted(.dateTime.month(.abbreviated)) } ?? "").font(.ui(11.5)).foregroundStyle(.secondary)
             }
-            .frame(width: 42, height: 44).background(.primary.opacity(0.09), in: .rect(cornerRadius: 11, style: .continuous))
+            .frame(width: 42, height: 44).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).fontWeight(.medium).lineLimit(2)
                 Text(plan.place.isEmpty ? when : "\(when), \(plan.place)").font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
@@ -329,7 +441,7 @@ private struct JobCard: View {
                     if job.status == .working { ProgressView().controlSize(.small) }
                     else { Icon(job.status == .done ? "checkmark" : "error_circle", size: 18).foregroundStyle(job.status == .done ? AnyShapeStyle(.primary) : AnyShapeStyle(.red)) }
                 }
-                .frame(width: 38, height: 38).background(.primary.opacity(0.09), in: .rect(cornerRadius: 11, style: .continuous))
+                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.title).font(.ui(15, .semibold)).lineLimit(1)
                     Text(job.status == .working ? job.step : job.status == .done ? job.finished : "Didn’t finish").font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
@@ -453,12 +565,21 @@ struct ApprovalCard: View {
     let approval: Approval
     let approve: ([String: String]) -> Void
     let cancel: () -> Void
+    let edited: ([String: String]) -> Void
     @State private var fields: [String: String] = [:]
+    @State private var telling: Task<Void, Never>?
 
     private var sending: Bool { approval.verb == "send" }
     private var open: Bool { approval.status == .waiting }
     private var message: Bool { approval.verb == "message" }
     private var unsend: Bool { approval.verb == "unsend" }
+    private var event: Bool { ["event", "change_event"].contains(approval.verb) }
+    private var changes: Bool { approval.verb == "change_event" }
+    private var deletes: Bool { approval.verb == "delete_event" }
+    private var doomed: [String] { (approval.fields["what"] ?? "").split(separator: "\n").map(String.init) }
+    private var files: Binding<[URL]> {
+        Binding { (fields["attached"] ?? approval.fields["attached"] ?? "").split(separator: "\n").map { URL(filePath: String($0)) } } set: { fields["attached"] = $0.map { $0.path(percentEncoded: false) }.joined(separator: "\n") }
+    }
     private var hands: Bool { ["control", "press"].contains(approval.verb) }
 
     var body: some View {
@@ -466,20 +587,20 @@ struct ApprovalCard: View {
             HStack(spacing: 13) {
                 Group {
                     if approval.status == .acting { ProgressView().controlSize(.small) }
-                    else { Icon(approval.status == .done ? "checkmark" : approval.status == .failed ? "error_circle" : sending ? "send" : message || unsend ? "chat" : hands ? "cursor" : "window_console", size: 18) }
+                    else { Icon(approval.status == .done ? "checkmark" : approval.status == .failed ? "error_circle" : sending ? "send" : event || deletes ? "calendar_ltr" : message || unsend ? "chat" : hands ? "cursor" : "window_console", size: 18) }
                 }
-                .frame(width: 38, height: 38).background(.primary.opacity(0.09), in: .rect(cornerRadius: 11, style: .continuous))
+                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
                 Text(title).font(.ui(16, .semibold))
             }
             if sending {
-                LetterFields(to: edit("to"), subject: edit("subject"), message: edit("body")).disabled(!open)
-                ForEach((approval.fields["attached"] ?? "").split(separator: "\n").map(String.init), id: \.self) { name in
-                    HStack(spacing: 9) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: EeveeModel.folder.appending(path: name).path)).resizable().frame(width: 22, height: 22)
-                        Text(name).lineLimit(1).truncationMode(.middle)
-                    }
-                    .accessibilityElement(children: .combine).accessibilityLabel("Attached: \(name)")
-                }
+                LetterFields(to: edit("to"), cc: edit("cc"), bcc: edit("bcc"), subject: edit("subject"), message: edit("body"), files: files).disabled(!open)
+            } else if event {
+                EventFields(title: edit("title"), start: edit("start"), minutes: edit("minutes"), place: edit("where"), guests: edit("guests"), asksGuests: true).disabled(!open)
+                if !(fields["guests"] ?? "").isEmpty { Text("Google emails each guest about this.").font(.ui(13)).foregroundStyle(.secondary) }
+            } else if approval.verb == "delete_event" {
+                VStack(alignment: .leading, spacing: 8) { ForEach(Array(doomed.enumerated()), id: \.offset) { Text($1).lineSpacing(3) } }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(13).background(Color.page, in: .rect(cornerRadius: 12, style: .continuous))
+                if !(approval.fields["guests"] ?? "").isEmpty { Text("Google tells the guests it’s cancelled.").font(.ui(13)).foregroundStyle(.secondary) }
             } else if message {
                 Text("To \(approval.fields["to"] ?? "")").foregroundStyle(.secondary)
                 TextField("Message", text: edit("text"), axis: .vertical).textFieldStyle(.plain).lineSpacing(4).lineLimit(1...14)
@@ -507,7 +628,7 @@ struct ApprovalCard: View {
             if !approval.note.isEmpty {
                 if open {
                     Text(approval.note).foregroundStyle(.red)
-                } else if sending || message || unsend {
+                } else if sending || message || unsend || event || deletes {
                     Text(approval.note).foregroundStyle(.secondary)
                 } else {
                     ScrollView {
@@ -521,7 +642,7 @@ struct ApprovalCard: View {
                 HStack(spacing: 8) {
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(QuietButton())
-                    Button(sending || message ? "Send" : unsend ? "Unsend" : approval.verb == "control" ? "Allow" : approval.verb == "press" ? "Press it" : "Run") { approve(fields) }.buttonStyle(InkButton())
+                    Button(changes ? "Change" : deletes ? "Delete" : event ? "Invite" : sending || message ? "Send" : unsend ? "Unsend" : approval.verb == "control" ? "Allow" : approval.verb == "press" ? "Press it" : "Run") { approve(fields) }.buttonStyle(InkButton())
                 }
                 .disabled(!open)
             }
@@ -529,11 +650,26 @@ struct ApprovalCard: View {
         .padding(16)
         .onAppear { fields = approval.fields }
         .onChange(of: approval.fields) { fields = approval.fields }
+        .onChange(of: fields) {
+            telling?.cancel()
+            guard open, fields != approval.fields else { return }
+            let now = fields
+            telling = Task { try? await Task.sleep(for: .seconds(0.4)); if !Task.isCancelled { edited(now) } }
+        }
     }
 
     private var title: String {
         switch (approval.status, sending) {
         case (.waiting, true): "Send this email?"
+        case (.waiting, _) where changes: "Change this event?"
+        case (.acting, _) where changes: "Changing"
+        case (.done, _) where changes: "Event changed"
+        case (.waiting, _) where deletes: doomed.count > 1 ? "Delete these \(doomed.count) events?" : "Delete this event?"
+        case (.acting, _) where deletes: "Deleting"
+        case (.done, _) where deletes: doomed.count > 1 ? "Events deleted" : "Event deleted"
+        case (.waiting, _) where event: "Send this invitation?"
+        case (.acting, _) where event: "Inviting"
+        case (.done, _) where event: "Invitation sent"
         case (.waiting, _) where message: "Send this on \(approval.fields["on"] ?? "WhatsApp")?"
         case (.acting, _) where message: "Sending"
         case (.done, _) where message: "Message sent"

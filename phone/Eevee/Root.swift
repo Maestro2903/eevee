@@ -4,7 +4,8 @@ struct Root: View {
     let model: PhoneModel
     @State private var open = false
     @State private var pull: CGFloat = 0
-    @State private var sideways: Bool?
+    @State private var sliding = false
+    @State private var ready = false
     @State private var sheet: Sheet?
     @State private var terminal = false
     @State private var shown: MacFile?
@@ -17,22 +18,24 @@ struct Root: View {
             let width = min(336, room.size.width * 0.84), at = min(width, max(0, (open ? width : 0) + pull)), part = at / width
             ZStack(alignment: .leading) {
                 Sidebar(model: model, show: { if $0 == .terminal { terminal = true } else { sheet = $0 } }, close: { settle(false) })
+                    .allowsHitTesting(ready && !sliding)
                     .frame(width: width).offset(x: still ? 0 : (part - 1) * 40).opacity(0.4 + 0.6 * part).accessibilityHidden(!open)
                 let sheetOfPaper = RoundedRectangle(cornerRadius: 46 * min(1, part * 4), style: .continuous)
                 sheetOfPaper.fill(Color.page).shadow(color: .black.opacity(0.16 * part), radius: 26).ignoresSafeArea().offset(x: at)
-                TalkView(model: model, menu: { settle(!open) }, show: { sheet = $0 }).offset(x: at).allowsHitTesting(!open).accessibilityHidden(open)
+                TalkView(model: model, menu: { settle(!open) }, show: { sheet = $0 }).mask { sheetOfPaper.ignoresSafeArea() }.offset(x: at).allowsHitTesting(!open).accessibilityHidden(open)
                 sheetOfPaper.fill(.black.opacity(0.14 * part)).ignoresSafeArea().offset(x: at).allowsHitTesting(open).onTapGesture { settle(false) }
                     .accessibilityLabel("Close the sidebar").accessibilityAddTraits(.isButton).accessibilityHidden(!open)
             }
-            .simultaneousGesture(drag(width))
+            .gesture(SidebarPan(open: open) { sliding = true } moved: { pull = open ? min(0, $0) : max(0, $0) } ended: { settle((open ? width : 0) + $0 > width / 2) })
         }
         .background(Color.panel.ignoresSafeArea())
+        .onChange(of: model.wantsMusic) { if model.wantsMusic { model.wantsMusic = false; sheet = .music } }
         .onChange(of: model.home) { sheet = nil; settle(false) }
         .environment(model)
         #if DEBUG
         .task {
             guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"] else { return }
-            while !model.canType { try? await Task.sleep(for: .milliseconds(100)) }
+            while !model.canType, ProcessInfo.processInfo.environment["EEVEE_GIVEN"] == nil { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .seconds(0.6))
             if show == "sidebar" { settle(true) } else { if show == "terminal" { terminal = true; return }; sheet = ["files": .files, "mail": .mail, "music": .music, "waiting": .waiting][show] ?? .settings }
         }
@@ -61,19 +64,8 @@ struct Root: View {
     private func settle(_ to: Bool) {
         if to != open { Haptic.picked.play() }
         if to { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-        withAnimation(still ? .easeOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0.04)) { (open, pull) = (to, 0) }
-    }
-
-    private func drag(_ width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { g in
-                if sideways == nil { sideways = abs(g.translation.width) > abs(g.translation.height) * 1.6 && (open || g.translation.width > 0 && g.startLocation.x < 90) }
-                if sideways == true { pull = open ? min(0, g.translation.width) : max(0, g.translation.width) }
-            }
-            .onEnded { g in
-                if sideways == true { settle((open ? width : 0) + g.predictedEndTranslation.width > width / 2) }
-                sideways = nil
-            }
+        ready = false
+        withAnimation(still ? .easeOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0.04)) { (open, pull) = (to, 0) } completion: { sliding = false; ready = open }
     }
 }
 
@@ -84,19 +76,24 @@ struct Sidebar: View {
     @State private var search = ""
     @State private var renaming: Talk?
     @State private var title = ""
+    @State private var clearing = false
+    @State private var removing: Talk?
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 8) {
             HStack(spacing: 10) {
                 Icon("search", size: 18).foregroundStyle(.secondary)
                 TextField("Search chats", text: $search).submitLabel(.search).taps(search).autocorrectionDisabled()
                 if !search.isEmpty { Button { search = "" } label: { Icon("dismiss", size: 15).frame(width: 30, height: 30).contentShape(.rect) }.foregroundStyle(.secondary).accessibilityLabel("Clear") }
             }
-            .padding(.leading, 14).padding(.trailing, 6).frame(height: Space.touch).background(Color.primary.opacity(0.07), in: .capsule).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 10)
+            .padding(.leading, 14).padding(.trailing, 6).frame(height: Space.touch).background(Color.primary.opacity(0.07), in: .capsule)
+            Button { model.newTalk(); close() } label: { Icon("compose", size: 20).frame(width: Space.touch, height: Space.touch).background(Color.primary.opacity(0.07), in: .circle).contentShape(.circle) }.buttonStyle(Press()).accessibilityLabel("New chat")
+            }
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 10)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if search.isEmpty {
-                        line("compose", "New chat") { model.newTalk(); close() }
                         if !model.waiting.isEmpty { line("alert", "Waiting for you", count: model.waiting.count) { show(.waiting) } }
                         line("mail", "Mail") { show(.mail) }
                         line("music_note_2", "Music") { show(.music) }
@@ -104,11 +101,26 @@ struct Sidebar: View {
                         if model.given.contains("shell") { line("window_console", "Terminal") { show(.terminal) } }
                     }
                     let found = model.talks.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.last.localizedCaseInsensitiveContains(search) }
+                    let own = model.ownTalks.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }
+                    if search.isEmpty, !model.talks.isEmpty || !own.isEmpty {
+                        HStack {
+                            Text("Chats").font(.ui(17, .semibold))
+                            Spacer()
+                            Button("Clear all") { clearing = true }.font(.ui(15, .medium)).foregroundStyle(.secondary).frame(minHeight: Space.touch).contentShape(.rect)
+                        }
+                        .padding(.horizontal, 14).padding(.top, 14)
+                    }
+                    if !own.isEmpty {
+                        Text("On this iPhone").font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 6)
+                        ForEach(own, id: \.id) { one in
+                            Button { model.open(own: one.id); close() } label: { name(one.title, here: model.hereOwn == one.id) }.buttonStyle(RowPress())
+                        }
+                    }
                     ForEach(Talk.grouped(found), id: \.name) { group in
-                        Text(group.name).font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, 20).padding(.bottom, 6)
+                        Text(group.name).font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, group.name == Talk.grouped(found).first?.name && own.isEmpty ? 4 : 20).padding(.bottom, 6)
                         ForEach(group.talks) { talk($0) }
                     }
-                    if found.isEmpty { Text(search.isEmpty ? (model.ready ? "Your chats, from here and your Mac, are kept here." : "Your chats show here when your Mac is awake.") : "Nothing found").font(.ui(15)).foregroundStyle(.secondary).padding(14).padding(.top, 12) }
+                    if found.isEmpty, own.isEmpty { Text(search.isEmpty ? (model.ready ? "Your chats, from here and your Mac, are kept here." : "Your chats show here when your Mac is awake.") : "Nothing found").font(.ui(15)).foregroundStyle(.secondary).padding(14).padding(.top, 12) }
                 }
                 .padding(.horizontal, 10).padding(.bottom, 16)
             }
@@ -128,6 +140,12 @@ struct Sidebar: View {
             .buttonStyle(RowPress(radius: 18)).padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 4)
             .overlay(alignment: .top) { Color.hairline.frame(height: 1).padding(.horizontal, 18) }
         }
+        .confirmationDialog("Delete every chat?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Delete all chats", role: .destructive) { model.clearTalks(); close() }
+        } message: { Text(model.ready ? "They go from this iPhone and your Mac. You can’t undo this. What Eevee remembers about you stays." : "Only the chats kept on this iPhone go now. The ones on your Mac stay until it’s awake.") }
+        .confirmationDialog("Delete “\(removing?.title ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { talk in
+            Button("Delete chat", role: .destructive) { model.delete(talk) }
+        } message: { _ in Text("It goes from this iPhone and your Mac. You can’t undo this.") }
         .alert("Rename chat", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $title)
             Button("Cancel", role: .cancel) {}
@@ -141,23 +159,27 @@ struct Sidebar: View {
                 Icon(icon, size: 21)
                 Text(name).font(.ui(17, .medium))
                 Spacer(minLength: 0)
-                if count > 0 { Text("\(count)").font(.ui(13, .semibold)).foregroundStyle(Color.onMarker).frame(minWidth: 24, minHeight: 24).background(Color.ink, in: .capsule) }
+                if count > 0 { Text("\(count)").font(.ui(13, .semibold)).foregroundStyle(Color.onMarker).frame(minWidth: 24, minHeight: 24).background(Color.marker, in: .capsule) }
             }
             .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
         }
         .buttonStyle(RowPress())
     }
 
+    private func name(_ title: String, here: Bool) -> some View {
+        Text(title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(minHeight: Space.touch)
+            .background(Color.primary.opacity(here ? 0.09 : 0), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
+    }
+
     private func talk(_ talk: Talk) -> some View {
         Button { model.open(talk); close() } label: {
-            Text(talk.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(minHeight: Space.touch)
-                .background(Color.primary.opacity(model.here == talk.id ? 0.09 : 0), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
+            name(talk.title, here: model.here == talk.id)
         }
         .buttonStyle(RowPress())
         .contextMenu {
             Button { model.pin(talk) } label: { Label { Text(talk.pinned ? "Unpin" : "Pin") } icon: { Image(talk.pinned ? "pin_off" : "pin") } }
             Button { title = talk.title; renaming = talk } label: { Label { Text("Rename") } icon: { Image("edit") } }
-            Button(role: .destructive) { model.delete(talk) } label: { Label { Text("Delete") } icon: { Image("delete") } }
+            Button(role: .destructive) { removing = talk } label: { Label { Text("Delete") } icon: { Image("delete") } }
         }
     }
 }
@@ -166,6 +188,7 @@ extension PhoneModel {
     var status: (title: String, line: String) {
         let mac = pairing?.mac ?? "Your Mac"
         return switch link {
+        case _ where Prefs.shared.standalone && alone: ("On its own", "Eevee is on this iPhone only")
         case .on: ("Connected", mac)
         case .off, .connecting: ("Connecting", "Connecting to \(mac)")
         case .waitingForMac: alone ? ("On its own", "\(mac) is asleep. Eevee is on this iPhone") : ("Mac asleep", inCloud ? "\(mac) is asleep. Cloud agents are on" : "\(mac) is asleep or offline")

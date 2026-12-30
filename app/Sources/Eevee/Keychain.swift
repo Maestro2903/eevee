@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum Keychain {
-    enum Key: String, CaseIterable { case deepgram, anthropic, spotify, gmail, phones, openrouter, chatgpt, openai, gemini, nvidia, groq, own, elevenlabs }
+    enum Key: String, CaseIterable { case deepgram, anthropic, spotify, gmail, phones, openrouter, chatgpt, openai, gemini, nvidia, groq, own, elevenlabs, google }
 
     private static func query(_ key: Key, in service: String = "com.eevee.app") -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword,

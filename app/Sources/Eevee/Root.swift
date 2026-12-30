@@ -19,13 +19,13 @@ struct ContentView: View {
         .background { if model.setup != .ready || model.introducing { Color.page } }
         .font(.ui(14))
         .ignoresSafeArea()
-        .tint(.ink)
+        .foregroundStyle(Color.ink, Color.quiet).tint(.ink)
         .overlay {
             if dropping {
                 Text("Drop to give Eevee these files").font(.ui(22, .medium))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.page.opacity(0.94))
-                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.ink, lineWidth: 2).padding(10) }
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.marker, lineWidth: 2).padding(10) }
                     .ignoresSafeArea()
             }
         }
@@ -58,7 +58,7 @@ struct Shell: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                if showing && !narrow { SidebarMaterial().frame(width: Self.sidebar).transition(.move(edge: .leading)) }
+                if showing && !narrow { ZStack { SidebarMaterial(); Color.marker.opacity(0.05) }.frame(width: Self.sidebar).transition(.move(edge: .leading)) }
                 Color.page
             }
             HStack(spacing: 0) {
@@ -95,6 +95,9 @@ struct Shell: View {
             }
         }
         .overlay(alignment: .bottom) { Toast(model: model) }
+        .confirmationDialog("Delete “\(model.deleting?.title ?? "")”?", isPresented: .init(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }), presenting: model.deleting) { talk in
+            Button("Delete chat", role: .destructive) { model.delete(talk) }
+        } message: { _ in Text("It goes from this Mac and your iPhone. You can’t undo this.") }
         .onGeometryChange(for: Room.self) { Room(width: $0.size.width) } action: { room = $0 }
         .onChange(of: model.place) { peeking = false }
         .animation(still ? nil : .fluid, value: showing)
@@ -183,6 +186,7 @@ private struct Sidebar: View {
     @AppStorage("pinnedOpen") private var pinnedOpen = true
     @AppStorage("chatsOpen") private var recentOpen = true
     @State private var renaming: Int?
+    @State private var clearing = false
     @Namespace private var slide
 
     private var marked: Place? { openTalk == nil && Self.places.contains { $0.0 == model.place } ? model.place : nil }
@@ -217,7 +221,7 @@ private struct Sidebar: View {
                 }
             }
             .task(id: model.mailAddress) { if model.letters.isEmpty && !model.mailLoading { model.loadMail() } }
-            .background { if let marked { Shading(width: 7, seed: 3).matchedGeometryEffect(id: marked, in: slide, isSource: false).transition(.opacity) } }
+            .background { if let marked { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.soft).matchedGeometryEffect(id: marked, in: slide, isSource: false).transition(.opacity) } }
             .padding(.horizontal, 10)
 
             chats
@@ -267,6 +271,12 @@ private struct Sidebar: View {
 
     @ViewBuilder private func section(_ name: String, _ talks: [Talk], _ open: Binding<Bool>) -> some View {
         SectionTitle(name: name, open: open).padding(.top, 14)
+            .overlay(alignment: .bottomTrailing) {
+                if name == "Recents" { Button("Clear all") { clearing = true }.buttonStyle(.plain).font(.ui(12.5, .medium)).foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 26).contentShape(.rect).help("Delete every chat") }
+            }
+            .confirmationDialog("Delete every chat?", isPresented: name == "Recents" ? $clearing : .constant(false), titleVisibility: .visible) {
+                Button("Delete all chats", role: .destructive) { model.deleteAllTalks() }
+            } message: { Text("They go from this Mac and your iPhone. You can’t undo this. What Eevee remembers about you stays.") }
         if open.wrappedValue {
             ForEach(talks) { talk in
                 if renaming == talk.id {
@@ -286,7 +296,7 @@ private struct Sidebar: View {
         return PillRow(selected: here, marked: false) {
             if place == .chat { model.newChat() } else { model.place = place }
         } content: {
-            Icon(here ? icon + "_filled" : icon, size: 18)
+            Icon(here ? icon + "_filled" : icon, size: 18).foregroundStyle(here ? Color.marker : .ink)
             Text(name).fontWeight(here ? .medium : .regular)
             Spacer(minLength: 0)
             if place == .mail && model.unread > 0 {
@@ -363,7 +373,7 @@ private struct TalkRow: View {
         .overlay(alignment: .trailing) {
             if hovering {
                 Menu { actions } label: {
-                    Icon("more_horizontal", size: 17).foregroundStyle(open ? Color.onMarker : .ink).frame(width: 26, height: 26).contentShape(.rect)
+                    Icon("more_horizontal", size: 17).foregroundStyle(Color.ink).frame(width: 26, height: 26).contentShape(.rect)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.trailing, 5)
                 .accessibilityLabel("Options for \(talk.title)")
@@ -378,7 +388,7 @@ private struct TalkRow: View {
         Button(talk.pinned ? "Unpin" : "Pin") { model.pin(talk) }
         Button("Rename", action: rename)
         Divider()
-        Button("Delete", role: .destructive) { model.delete(talk) }
+        Button("Delete…", role: .destructive) { model.deleting = talk }
     }
 }
 
@@ -390,7 +400,7 @@ private struct NameField: View {
     var body: some View {
         TextField("Name", text: $name).textFieldStyle(.plain).focused($focused)
             .padding(.horizontal, 9).frame(height: 32)
-            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ink.opacity(0.6)) }
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.marker) }
             .onSubmit { done(name) }
             .onExitCommand { done(nil) }
             .onChange(of: focused) { if !focused { done(nil) } }
@@ -418,12 +428,12 @@ private struct Account: View {
                     Text(status).font(.ui(12)).opacity(0.62).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Icon(here ? "settings_filled" : "settings", size: 18).opacity(here || hovering ? 1 : 0.7)
+                Icon(here ? "settings_filled" : "settings", size: 18).foregroundStyle(here ? Color.marker : .ink).opacity(here || hovering ? 1 : 0.7)
             }
-            .foregroundStyle(here ? Color.onMarker : .ink)
+            .foregroundStyle(Color.ink)
             .padding(.leading, 7).padding(.trailing, 10).frame(height: 46)
             .background(.primary.opacity(hovering && !here ? 0.07 : 0), in: .rect(cornerRadius: 12, style: .continuous))
-            .background { if here { Shading(width: 8, seed: 3) } }
+            .background { if here { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.soft) } }
             .contentShape(.rect)
         }
         .buttonStyle(Press()).onHover { hovering = $0 }
@@ -444,9 +454,9 @@ struct PillRow<Content: View>: View {
         Button(action: action) {
             HStack(spacing: 11) { content }
                 .padding(.leading, lead).padding(.trailing, 9).frame(height: height)
-                .foregroundStyle(selected ? Color.onMarker : .ink)
+                .foregroundStyle(Color.ink)
                 .background(.primary.opacity(hovering && !selected ? 0.07 : 0), in: .rect(cornerRadius: 10, style: .continuous))
-                .background { if selected && marked { Shading(width: 7, seed: 3).transition(.opacity) } }
+                .background { if selected && marked { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.soft).transition(.opacity) } }
                 .contentShape(.rect(cornerRadius: 10))
         }
         .buttonStyle(Press())
@@ -472,11 +482,8 @@ struct MiniPlayer: View {
             Button(action: open) {
                 HStack(spacing: 11) {
                     Cover(url: track.artwork, size: 46, radius: 9)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title).font(.ui(14, .medium)).lineLimit(1)
-                        Text(track.artist).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
+                    SongTitle(title: track.title, artist: track.artist, size: 14)
+                    SoundBars(playing: track.playing, count: 4, width: 16, height: 14)
                 }
                 .contentShape(.rect)
             }
@@ -485,7 +492,8 @@ struct MiniPlayer: View {
             Controls(model: model, track: track, size: 34)
         }
         .padding(11)
-        .background(.primary.opacity(0.06), in: .rect(cornerRadius: 16, style: .continuous))
+        .background { CoverGlow(url: track.artwork, strength: 0.26).clipShape(.rect(cornerRadius: 16, style: .continuous)) }
+        .tuned(track.artwork)
     }
 }
 
@@ -503,14 +511,15 @@ private struct PastView: View {
                     NSPasteboard.general.setString(model.turns.map { "\($0.who == "User" ? "You" : "Eevee"): \($0.text)" }.joined(separator: "\n\n"), forType: .string)
                     model.say("Copied.")
                 }
-                IconButton("delete", "Delete this chat") { model.delete(talk) }
+                IconButton("delete", "Delete this chat") { model.deleting = talk }
             }
+            if model.turnsOf != talk.id { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity.animation(.easeIn(duration: 0.2).delay(0.25))) } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(talk.started, format: .dateTime.weekday(.wide).day().month(.wide).hour().minute())
                         .font(.ui(13)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     ForEach(model.turns) { turn in
-                        if turn.who == "User" { UserBubble(text: turn.text) } else { EeveeText(text: turn.text) }
+                        if turn.who == "User" { UserBubble(text: turn.text) } else { EeveeText(text: turn.text, old: true) }
                     }
                     if !model.turns.isEmpty {
                         Button { model.talkOn(talk.id) } label: {
@@ -523,7 +532,8 @@ private struct PastView: View {
                 .frame(maxWidth: column).padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity)
             }
             .fadedEdges()
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .initialOffset).id(talk.id)
+            }
             Composer(model: model) { model.talkOn(talk.id) }.padding(.bottom, 10)
         }
     }

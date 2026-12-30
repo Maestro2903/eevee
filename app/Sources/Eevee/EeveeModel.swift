@@ -68,7 +68,8 @@ struct Letter: Identifiable, Equatable {
 }
 
 struct Draft: Equatable {
-    var to = "", subject = "", body = ""
+    var to = "", cc = "", bcc = "", subject = "", body = ""
+    var files: [URL] = []
     var replyTo: String?
     var sending = false
     var problem: String?
@@ -256,7 +257,7 @@ struct Card: Identifiable, Equatable {
         case .reply(let r): (r.app.lowercased(), r.app)
         case .files: ("search", "Files")
         case .job: ("document_text", "Background job")
-        case .approval(let a): a.verb == "send" ? ("send", "Email draft") : ["message", "unsend"].contains(a.verb) ? (a.fields["on"]?.lowercased() ?? "chat", a.fields["on"] ?? "Message") : a.verb == "run" ? ("window_console", "Command") : ("cursor", "Eevee asks")
+        case .approval(let a): a.verb == "send" ? ("send", "Email draft") : a.verb == "event" ? ("calendar_ltr", "Invitation") : a.verb.hasSuffix("_event") ? ("calendar_ltr", "Calendar") : ["message", "unsend"].contains(a.verb) ? (a.fields["on"]?.lowercased() ?? "chat", a.fields["on"] ?? "Message") : a.verb == "run" ? ("window_console", "Command") : ("cursor", "Eevee asks")
         case .inbox: ("mail_inbox", "Mail")
         case .letter: ("mail", "Email")
         case .connectMail: ("gmail", "Gmail")
@@ -264,7 +265,7 @@ struct Card: Identifiable, Equatable {
         case .browse(let url): (FileItem(url)?.isFolder == true ? "folder" : "document", url.lastPathComponent)
         case .timer: ("timer", "Timer")
         case .agenda: ("calendar_ltr", "Calendar")
-        case .added(let p): p.kind == .event ? ("calendar_ltr", "Added to Calendar") : ("alert", "Added to Reminders")
+        case .added(let p): p.kind == .event ? ("calendar_ltr", p.google ? "Added to Google Calendar" : "Added to Calendar") : ("alert", "Added to Reminders")
         case .github: ("github", "GitHub")
         }
     }
@@ -350,6 +351,9 @@ final class EeveeModel {
     private var spoken = false
     var talking: Bool { spoken && phase != .asleep && !overlaid }
     private(set) var floating: [String] = []
+    private(set) var turnsOf: Int?
+    var deleting: Talk?
+    private(set) var page = 0
     var orbAt = CGPoint(x: 430, y: 66)
     var inNotch = UserDefaults.own.object(forKey: "notch") as? Bool ?? (!UserDefaults.demo || ProcessInfo.processInfo.environment["EEVEE_DEMO_NOTCH"] != nil) {
         didSet { UserDefaults.own.set(inNotch, forKey: "notch"); home?.settle(); overlay?.settle() }
@@ -367,6 +371,9 @@ final class EeveeModel {
     var fullScreen = false
     private(set) var pinned: Set<String> = []
     @ObservationIgnored private var tucked: Set<String> = []
+    @ObservationIgnored private var known: [String: Plan] = [:]
+    @ObservationIgnored private var gone: Set<String> = []
+    @ObservationIgnored private var saidBye = false
     private(set) var timers: [Countdown] = []
     var searching = false
     private(set) var today: [Plan] = []
@@ -427,6 +434,7 @@ final class EeveeModel {
     private(set) var spotifyConnected = false
     private(set) var spending: Spending?
     var phones = Phones([:])
+    let google = GoogleLink(access: GoogleAccess.read())
     @ObservationIgnored private var offered: Set<String> = []
     var phoneCode = ""
     var place = Place.chat {
@@ -580,6 +588,12 @@ final class EeveeModel {
         }
         ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
         ring.onRelay = { [weak self] in self?.relayChanged() }
+        google.onChange = { [weak self] in
+            guard let self else { return }
+            letters = []
+            endVoice()
+            Task { await self.launch() }
+        }
         ring.onChoice = { [weak self] in self?.choiceChanged() }
         if !UserDefaults.demo {
             planTimer = .scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in Task { @MainActor in if let self, self.ring.mind == .chatgpt { await self.renewPlan() } } }
@@ -616,7 +630,7 @@ final class EeveeModel {
         let mind = ring.mind, pick = ring.model(mind)
         return ["mind": mind.rawValue, "mind_key": mind == .claude ? "" : mind == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(mind.kept), "mind_url": mind == .own ? ring.own.address : "",
                 "mind_talk": pick, "mind_work": pick, "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
-                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : ""]
+                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
     }
 
     private func renewPlan() async {
@@ -920,6 +934,7 @@ final class EeveeModel {
         clearChat()
         for turn in said { add(turn.who == "User" ? .user(turn.text) : .eevee(turn.text)) }
         for i in moments.indices { moments[i].old = true }
+        page += 1
         currentTalk = id
         place = .chat
     }
@@ -989,7 +1004,8 @@ final class EeveeModel {
         phase = .asleep
         asking = nil
         if !typing { caption = nil }
-        if overlaid || !floating.isEmpty { clearFloating(after: 20) }
+        if overlaid || !floating.isEmpty { clearFloating(after: saidBye ? 0.4 : 20) }
+        saidBye = false
         board.talkEnded()
         overlaid = false
     }
@@ -1057,6 +1073,15 @@ final class EeveeModel {
     func closeAll() {
         board.clear()
         floating.forEach(close)
+    }
+
+    private func putAway() {
+        saidBye = true
+        held = false
+        board.clear()
+        QuickLookPanel.shared.close()
+        for id in floating where !pinned.contains(id) && cards[id]?.waits == true { tucked.insert(id) }
+        withAnimation(.fluid) { floating.removeAll { !pinned.contains($0) } }
     }
 
     func makeWay() {
@@ -1142,6 +1167,8 @@ final class EeveeModel {
         }
     }
 
+    func pretend(_ card: Card) { present(card) }
+
     private func present(_ card: Card) {
         cards[card.id] = card
         moments.removeAll { $0.kind == .card(card.id) }
@@ -1156,13 +1183,30 @@ final class EeveeModel {
         case "quit_app": return quitApp(e["name"] as? String ?? "")
         case "calendar":
             guard let first = Planner.date(e["first_day"] as? String ?? "") else { throw Planner.Problem("That isn't a date.") }
-            let plans = try await planner.plans(from: first, days: e["days"] as? Int ?? 1)
+            let (plans, missing) = try await agenda(from: first, days: e["days"] as? Int ?? 1)
+            for p in plans where p.kind == .event { known[p.handle] = p }
             if !plans.isEmpty { present(Card(id: "agenda", content: .agenda(plans))) }
-            return ["plans": plans.map(\.spoken), "note": "Information only."]
+            return ["plans": plans.map(\.spoken), "google_calendar": google.access == nil ? "Not connected. The user can connect Google in Eevee's Settings, under Accounts." : "Connected and included.",
+                    "note": "Information only."].merging(missing.isEmpty ? [:] : ["missing": missing.joined(separator: " ")]) { $1 }
+        case "find_event":
+            let plan = try event(e["event"])
+            return ["fields": plan.fields, "line": plan.line, "repeats": plan.repeats]
+        case "change_event":
+            let plan = try event(e["event"])
+            try await change(plan, PlanEdit(plan, fields: e["fields"] as? [String: String] ?? [:]))
+            return ["changed": true]
+        case "delete_events":
+            let plans = try (e["events"] as? [String] ?? []).filter { !gone.contains($0) }.map(event)
+            for plan in plans { try await delete(plan) }
+            return ["deleted": plans.count]
         case "add_event":
             guard let start = Planner.date(e["start"] as? String ?? "") else { throw Planner.Problem("That isn't a date and time.") }
-            let added = try await planner.addEvent(title, start: start, minutes: e["minutes"] as? Int ?? 60, place: e["place"] as? String ?? "")
-            present(Card(id: "added-" + added.id, content: .added(added)))
+            let minutes = e["minutes"] as? Int ?? 60, place = e["place"] as? String ?? "", guests = e["guests"] as? [String] ?? []
+            guard guests.isEmpty || google.access != nil else { throw Planner.Problem("Inviting people needs Google. Connect it in Settings, under Accounts.") }
+            let added = google.access != nil ? try await google.add(title, start: start, minutes: minutes, place: place, guests: guests)
+                : try await planner.addEvent(title, start: start, minutes: minutes, place: place)
+            if guests.isEmpty { present(Card(id: "added-" + added.id, content: .added(added))) }
+            refreshToday()
             return ["added": added.spoken]
         default:
             let text = e["due"] as? String ?? ""
@@ -1174,6 +1218,47 @@ final class EeveeModel {
             let added = try await planner.addReminder(title, due: due)
             present(Card(id: "added-" + added.id, content: .added(added)))
             return ["added": added.spoken]
+        }
+    }
+
+    private func event(_ handle: Any?) throws -> Plan {
+        guard let plan = known[handle as? String ?? ""] else { throw Planner.Problem("There’s no event with that id. Look with see_calendar first.") }
+        guard plan.canChange else { throw Planner.Problem("“\(plan.title)” is in \(plan.calendar.isEmpty ? "a calendar" : "the calendar “\(plan.calendar)”"), which Eevee can’t change.") }
+        return plan
+    }
+
+    func change(_ plan: Plan, _ edit: PlanEdit) async throws {
+        if plan.google { try await google.change(plan, edit) } else { try planner.change(plan, edit) }
+        var new = plan
+        (new.title, new.start, new.end, new.allDay, new.place, new.guests) = (edit.title, edit.start, edit.end, edit.allDay, edit.place, edit.guests)
+        (known[plan.handle], known[new.handle]) = (new, new)
+        redraw { $0.handle == plan.handle ? new : $0 }
+    }
+
+    func delete(_ plan: Plan) async throws {
+        if plan.google { try await google.remove(plan) } else { try planner.remove(plan) }
+        gone.insert(plan.handle)
+        known[plan.handle] = nil
+        redraw { $0.handle == plan.handle ? nil : $0 }
+    }
+
+    private func redraw(_ new: (Plan) -> Plan?) {
+        if case .agenda(let plans)? = cards["agenda"]?.content {
+            let left = plans.compactMap(new)
+            withAnimation(.fluid) { if left.isEmpty { remove("agenda") } else { cards["agenda"] = Card(id: "agenda", content: .agenda(left)) } }
+        }
+        refreshToday()
+    }
+
+    private func agenda(from first: Date, days: Int) async throws -> ([Plan], [String]) {
+        let from = Calendar.current.startOfDay(for: first)
+        guard google.access != nil, let to = Calendar.current.date(byAdding: .day, value: days, to: from) else { return (try await planner.plans(from: first, days: days), []) }
+        async let theirs = google.plans(from: from, to: to)
+        var mine: [Plan] = [], missing: [String] = []
+        do { mine = try await planner.plans(from: first, days: days) } catch { missing.append("This Mac's own calendar wasn't read: \(error.localizedDescription)") }
+        do { return (Planner.only(Planner.joined(mine, try await theirs), from: from, to: to), missing) } catch {
+            guard missing.isEmpty else { throw error }
+            return (mine, ["Google Calendar wasn't read: \(error.localizedDescription)"])
         }
     }
 
@@ -1233,6 +1318,7 @@ final class EeveeModel {
                 let reason = switch what {
                 case "shell": "let \(phone.name) run commands on this Mac"
                 case "keys": "copy your AI and voice keys to \(phone.name)"
+                case "google": "let \(phone.name) use your Gmail and calendar"
                 default: "let \(phone.name) see the files on this Mac"
                 }
                 guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
@@ -1251,9 +1337,12 @@ final class EeveeModel {
     }
 
     private func refreshToday() {
-        guard calendarAllowed else { return }
+        guard calendarAllowed || google.access != nil else { return }
         Task {
-            let plans = (try? await planner.plans(from: .now, days: 1)) ?? []
+            let day = Calendar.current.startOfDay(for: .now), end = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day
+            async let theirs = google.plans(from: day, to: end)
+            let mine = calendarAllowed ? (try? await planner.plans(from: .now, days: 1)) ?? [] : []
+            let plans = Planner.only(Planner.joined(mine, (try? await theirs) ?? []), from: day, to: end)
             withAnimation(.fluid) { today = plans; todayIs = Calendar.current.startOfDay(for: .now) }
         }
     }
@@ -1292,7 +1381,11 @@ final class EeveeModel {
 
     func undo(_ card: Card) {
         guard case .added(let plan) = card.content else { return }
-        do { try planner.remove(plan); remove(card.id) } catch { report(error.localizedDescription) }
+        guard plan.google else {
+            do { try planner.remove(plan); remove(card.id) } catch { report(error.localizedDescription) }
+            return
+        }
+        Task { do { try await google.remove(plan); remove(card.id); refreshToday() } catch { report(error.localizedDescription) } }
     }
 
     func addComputer(name: String, address: String) -> Bool {
@@ -1505,13 +1598,14 @@ final class EeveeModel {
                        lesson: .init(step: e["step"] as? Int ?? 1, text: e["text"] as? String ?? "", finished: e["finished"] as? Bool ?? false))
         case "lesson_over": board.lessonOver()
         case "draw_mode": board.draw()
+        case "put_away": putAway()
         case "close":
             let closed = e["which"] as? String == "all" ? clearScreen() : closeLatest()
             brain.send("answer", ["id": e["id"] ?? "", "closed": closed ?? ""])
         case "copy":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(e["text"] as? String ?? "", forType: .string)
-        case "timer", "calendar", "add_event", "add_reminder", "quit_app":
+        case "timer", "calendar", "add_event", "add_reminder", "quit_app", "find_event", "change_event", "delete_events":
             Task {
                 var reply: [String: Any]
                 do { reply = try await plan(e) } catch { reply = ["error": error.localizedDescription] }
@@ -1583,6 +1677,7 @@ final class EeveeModel {
             turns = Turn.joined((e["turns"] as? [[String: Any]] ?? []).enumerated().map { i, t in
                 Turn(id: i, who: t["who"] as? String ?? "", text: t["text"] as? String ?? "")
             })
+            turnsOf = id
             if resuming == id { resuming = nil; carryOn(id) }
         case "mail":
             mailConnecting = false
@@ -1643,7 +1738,7 @@ final class EeveeModel {
     func say(_ text: String) {
         notice = text
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(max(3, Double(text.count) / 14)))
             if self?.notice == text { self?.notice = nil }
         }
     }
@@ -1681,6 +1776,13 @@ final class EeveeModel {
         cards[card.id]?.content = .reply(r)
         brain.send("reply_mood", ["id": card.id, "mood": mood])
     }
+    func edited(_ id: String, _ fields: [String: String]) {
+        guard case .approval(var a)? = cards[id]?.content, a.status == .waiting, a.fields != fields else { return }
+        a.fields = fields
+        cards[id] = Card(id: id, content: .approval(a))
+        brain.send("edited", ["id": id, "fields": fields])
+    }
+
     func approve(_ id: String, _ fields: [String: String]) { brain.send("approve", ["id": id, "fields": fields]) }
     func open(_ letter: Letter) {
         if overlaid || !floating.isEmpty {
@@ -1719,7 +1821,7 @@ final class EeveeModel {
 
     func learnWord(_ meant: String, heard: String) { brain.send("add_word", ["meant": meant, "heard": heard]) }
     func forgetWord(_ word: Word) { brain.send("forget_word", ["id": word.id]) }
-    func deleteAllTalks() { brain.send("delete_talks") }
+    func deleteAllTalks() { brain.send("delete_talks"); newChat() }
 
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Eevee/Files")
     static let readable: Set<String> = ["pdf", "docx", "md", "txt", "rtf", "csv"]
@@ -1827,7 +1929,7 @@ final class EeveeModel {
     func send(_ d: Draft) {
         draft?.sending = true
         draft?.problem = nil
-        brain.send("mail_send", ["to": d.to, "subject": d.subject, "body": d.body, "reply_to": d.replyTo ?? ""])
+        brain.send("mail_send", ["to": d.to, "subject": d.subject, "body": d.body, "reply_to": d.replyTo ?? "", "cc": d.cc, "bcc": d.bcc, "files": d.files.map { $0.path(percentEncoded: false) }])
     }
 
     func show(_ url: URL) {

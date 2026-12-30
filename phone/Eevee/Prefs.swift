@@ -25,7 +25,14 @@ final class Prefs {
 
     var wake: Wake { didSet { keep(wake.rawValue, "wake") } }
     var staysTalking: Bool { didSet { keep(staysTalking, "staysTalking") } }
-    var island: Bool { didSet { keep(island, "island") } }
+    enum Shows: Int, CaseIterable {
+        case never, talking, always
+        var name: String { ["Off", "While talking", "Always"][rawValue] }
+    }
+
+    var island: Shows { didSet { keep(island.rawValue, "islandShows") } }
+    var standalone: Bool { didSet { keep(standalone, "standalone") } }
+    var locksFiles: Bool { didSet { keep(locksFiles, "locksFiles") } }
     var look: Look { didSet { keep(look.rawValue, "look") } }
     var shape: BodyShape { didSet { keep(shape.rawValue, "shape") } }
     var tint: BodyColor { didSet { keep(tint.rawValue, "tint") } }
@@ -49,8 +56,9 @@ final class Prefs {
         let settled = on("leavingEndsListening", false)
         wake = chosen == .always && !settled ? .open : chosen
         staysTalking = on("staysTalking", false)
-        island = on("island", true)
-        (typing, playsHere) = (on("typing", false), on("playsHere", false))
+        island = on("island", true) ? Shows(rawValue: number("islandShows", 2)) ?? .always : .never
+        (standalone, locksFiles) = (on("standalone", false), on("locksFiles", true))
+        (typing, playsHere) = (on("typing", false), on("playsHere", true))
         (haptics, staysOn, readsAloud, startsListening) = (on("haptics", true), on("staysOn", true), on("readsAloud", false), on("startsListening", false))
         if !settled { keep(true, "leavingEndsListening"); keep(wake.rawValue, "wake") }
     }

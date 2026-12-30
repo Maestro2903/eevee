@@ -15,7 +15,10 @@ struct TalkView: View {
     private var busy: Bool { model.phase == .thinking || model.phase == .working }
 
     var body: some View {
-        ZStack { if empty { welcome.transition(.opacity) } else { conversation.transition(.opacity) } }
+        ZStack {
+            if model.turning { ProgressView().controlSize(.large).transition(.opacity.animation(.easeIn(duration: 0.2).delay(0.25))) }
+            else if empty { welcome.transition(.opacity) } else { conversation.id(model.page).transition(.opacity) }
+        }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) { bar }
             .safeAreaInset(edge: .bottom, spacing: 0) { foot }
@@ -31,7 +34,7 @@ struct TalkView: View {
     private var bar: some View {
         HStack(spacing: 8) {
             RoundButton("panel_left", "Chats and settings", action: menu)
-                .overlay(alignment: .topTrailing) { if !model.waiting.isEmpty { Circle().fill(Color.ink).frame(width: 12, height: 12).overlay { Circle().stroke(Color.page, lineWidth: 2) }.offset(x: -1, y: 1) } }
+                .overlay(alignment: .topTrailing) { if !model.waiting.isEmpty { Circle().fill(Color.marker).frame(width: 12, height: 12).overlay { Circle().stroke(Color.page, lineWidth: 2) }.offset(x: -1, y: 1) } }
             Spacer(minLength: 0)
             if !model.ready {
                 HStack(spacing: 8) {
@@ -92,7 +95,7 @@ struct TalkView: View {
 
     private func suggestion(_ icon: String, _ words: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 14) { Icon(icon, size: 20).foregroundStyle(.secondary); Text(words).font(.ui(16)); Spacer(minLength: 0) }
+            HStack(spacing: 14) { Icon(icon, size: 20).foregroundStyle(Color.marker); Text(words).font(.ui(16)); Spacer(minLength: 0) }
                 .padding(.horizontal, 18).frame(minHeight: 54).background(Color.panel, in: .rect(cornerRadius: 18, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(Press())
@@ -109,7 +112,7 @@ struct TalkView: View {
         ChatStream(seen: Seen(moments: model.moments, cards: model.cards, thinking: busy), mine: model.moments.last?.mine == true, jump: jump, atEnd: $atEnd) {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(model.moments) { moment in
-                    if moment.mine { said(moment).transition(.sent) } else { said(moment).transition(.came) }
+                    if moment.old { said(moment).transition(.identity) } else if moment.mine { said(moment).transition(.sent) } else { said(moment).transition(.came) }
                 }
                 if busy { Thinking().transition(.asymmetric(insertion: AnyTransition(.came).animation(ChatMotion.spring.delay(0.18)), removal: .opacity.animation(.easeOut(duration: 0.12)))) }
             }
@@ -128,7 +131,7 @@ struct TalkView: View {
         switch moment.kind {
         case .user(let words):
             Text(words).lineSpacing(3).padding(.horizontal, 17).padding(.vertical, 12)
-                .background(Color.panel, in: .rect(cornerRadius: 22, style: .continuous)).contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
+                .background(Color.soft, in: .rect(cornerRadius: 22, style: .continuous)).contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
                 .contextMenu { copy(words); Button { text = words; writing = true } label: { Label { Text("Edit and send again") } icon: { Image("edit") } } }
                 .padding(.leading, 52).frame(maxWidth: .infinity, alignment: .trailing)
         case .eevee(let words):
@@ -148,7 +151,7 @@ struct TalkView: View {
     private var foot: some View {
         ZStack(alignment: .bottom) {
             if model.talking { VoiceBar(model: model, big: empty) { model.stop(); writing = true }.transition(.scale(scale: 0.96).combined(with: .opacity)) }
-            else { Composer(model: model, text: $text, writing: $writing).transition(.scale(scale: 0.96).combined(with: .opacity)) }
+            else { Composer(model: model, text: $text, writing: $writing, browse: { show(.files) }).transition(.scale(scale: 0.96).combined(with: .opacity)) }
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8).background { fade(.bottom) }.animation(.fluid, value: model.talking)
     }
@@ -165,7 +168,7 @@ private struct Thinking: View {
     var body: some View {
         TimelineView(.animation(paused: still)) { now in
             let t = now.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 6) { ForEach(0..<3) { i in Circle().fill(Color.ink).frame(width: 7, height: 7).opacity(still ? 0.5 : 0.25 + 0.55 * max(0, sin(t * 5 - Double(i) * 0.7))) } }
+            HStack(spacing: 6) { ForEach(0..<3) { i in Circle().fill(Color.marker).frame(width: 7, height: 7).opacity(still ? 0.5 : 0.25 + 0.55 * max(0, sin(t * 5 - Double(i) * 0.7))) } }
         }
         .frame(height: 20).accessibilityLabel("Eevee is thinking")
     }
@@ -178,47 +181,68 @@ private struct Composer: View {
     @State private var choosing = false
     @State private var camera = false
     @State private var filing = false
-    @State private var picked: PhotosPickerItem?
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var items: [Attached] = []
+    let browse: () -> Void
 
-    private var typed: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var typed: Bool { !items.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var mayAttach: Bool { model.canTalk && items.count < Attached.most }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+        if !items.isEmpty { AttachedRow(items: $items) }
         HStack(alignment: .bottom, spacing: 0) {
             Menu {
-                Button { camera = true } label: { Label { Text("Take a photo") } icon: { Image("camera") } }
-                Button { choosing = true } label: { Label { Text("Choose a photo") } icon: { Image("image") } }
-                Button { filing = true } label: { Label { Text("Send a file to your Mac") } icon: { Image("document") } }
+                Button { camera = true } label: { Label { Text("Camera") } icon: { Image("camera") } }
+                Button { choosing = true } label: { Label { Text("Photos") } icon: { Image("image") } }
+                Button { filing = true } label: { Label { Text("Files on this iPhone") } icon: { Image("document") } }
+                if model.ready, model.given.contains("files") {
+                    Divider()
+                    Button(action: browse) { Label { Text("Your Mac’s files") } icon: { Image("desktop") } }
+                }
             } label: { Icon("add", size: 23).frame(width: 46, height: 52).contentShape(.rect) }
-                .disabled(!model.ready).opacity(model.ready ? 1 : 0.35).accessibilityLabel("Add a photo or file")
-                .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.hand(urls) } }
+                .disabled(!mayAttach).opacity(mayAttach ? 1 : 0.35).accessibilityLabel("Add a photo or file")
+                .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { take(urls) } }
             TextField(model.inCloud && !model.alone ? "Something to look up" : "Ask anything", text: $text, axis: .vertical).lineLimit(1...6).taps(text).focused(writing).font(.ui(17))
-                .padding(.vertical, 15).frame(minHeight: 52)
+                .padding(.vertical, 15).frame(maxWidth: .infinity, minHeight: 52)
+                .background { Color.clear.contentShape(.rect).onTapGesture { writing.wrappedValue = true } }
             Button { typed ? send() : model.talk() } label: {
                 ZStack {
-                    Shading(round: true, width: 6, seed: 6)
+                    Circle().fill(Color.marker)
                     Icon(typed ? "arrow_up" : "mic_filled", size: 21).foregroundStyle(Color.onMarker).id(typed).transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
                 .frame(width: 42, height: 42).padding(5).contentShape(.circle)
             }
             .buttonStyle(Press()).accessibilityLabel(typed ? "Send" : "Talk to Eevee")
         }
-        .floating(.rect(cornerRadius: Space.field)).animation(.quick, value: typed)
-        .photosPicker(isPresented: $choosing, selection: $picked, matching: .images)
+        }
+        .floating(.rect(cornerRadius: Space.field)).animation(.quick, value: typed).animation(.fluid, value: items)
+        .photosPicker(isPresented: $choosing, selection: $picked, maxSelectionCount: Attached.most, matching: .images)
         .fullScreenCover(isPresented: $camera) { Shot { if let picture = $0 { give(picture) }; camera = false }.ignoresSafeArea() }
         .onChange(of: picked) {
-            guard let item = picked else { return }
-            picked = nil
-            Task { if let data = try? await item.loadTransferable(type: Data.self), let picture = UIImage(data: data) { give(picture) } else { model.notice = "That picture couldn’t be opened." } }
+            let chosen = picked
+            guard !chosen.isEmpty else { return }
+            picked = []
+            Task { for one in chosen { if let data = try? await one.loadTransferable(type: Data.self), let picture = UIImage(data: data) { give(picture) } else { model.notice = "That picture couldn’t be opened." } } }
         }
     }
 
     private func send() {
         guard typed else { return }
         guard model.canType else { model.notice = model.link == .waitingForMac ? PhoneModel.howAlone : "Still connecting to your Mac. Try again in a moment."; return }
-        model.type(text)
-        text = ""
+        if items.isEmpty { model.type(text) } else { model.type(text, with: items) }
+        (text, items) = ("", [])
     }
-    private func give(_ picture: UIImage) { model.give(picture); writing.wrappedValue = true }
+
+    private func give(_ picture: UIImage) {
+        if items.count < Attached.most { items.append(Attached(picture)) }
+        writing.wrappedValue = true
+    }
+
+    private func take(_ urls: [URL]) {
+        for url in urls where items.count < Attached.most { if let one = Attached(copying: url) { items.append(one) } else { model.notice = "\(url.lastPathComponent) couldn’t be opened." } }
+        writing.wrappedValue = true
+    }
 }
 
 private struct Shot: UIViewControllerRepresentable {
@@ -258,7 +282,7 @@ private struct VoiceBar: View {
                 button(model.muted ? "mic_off" : "mic", model.muted ? "Unmute" : "Mute", on: model.muted) { model.mute() }
                 Button { model.stop() } label: {
                     HStack(spacing: 10) { Icon("stop_filled", size: 19); Text("End").font(.ui(17, .semibold)) }
-                        .foregroundStyle(Color.onMarker).frame(maxWidth: .infinity, minHeight: 58).background { Shading(width: 8, seed: 5) }.contentShape(.rect)
+                        .foregroundStyle(Color.onMarker).frame(maxWidth: .infinity, minHeight: 58).background(Color.marker, in: .capsule).contentShape(.capsule)
                 }
                 .buttonStyle(Press()).accessibilityLabel("End the conversation")
                 button("keyboard", "Type instead", on: false, action: type)
@@ -269,7 +293,7 @@ private struct VoiceBar: View {
     private func button(_ icon: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Icon(icon, size: 24).foregroundStyle(on ? Color.onMarker : .ink).frame(width: 58, height: 58)
-                .background { if on { Circle().fill(Color.ink) } }.floating(.circle).contentShape(.circle)
+                .background { if on { Circle().fill(Color.marker) } }.floating(.circle).contentShape(.circle)
         }
         .buttonStyle(Press()).accessibilityLabel(label)
     }

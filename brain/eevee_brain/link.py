@@ -23,7 +23,7 @@ from .shell import Shell
 
 HELLO, REPLY, SEALED, UNKNOWN = 1, 2, 3, 4
 WORDS, SOUND, SHELL, FILE = 0, 1, 2, 3
-GIVEN = ("shell", "files", "keys")
+GIVEN = ("shell", "files", "keys", "google")
 PAIR_SECS = 300
 MOST_PHONES = 4
 _URL = re.compile(r"https://[a-z0-9.-]+\.[a-z]{2,}|http://127\.0\.0\.1:\d+")
@@ -193,6 +193,7 @@ class Link:
         self._running: asyncio.Task | None = None
         self._late: asyncio.Task | None = None
         self.problem = ""
+        self.google: dict[str, str] | None = None
 
     @property
     def ready(self) -> bool:
@@ -208,8 +209,8 @@ class Link:
     def may(self, id_: str, what: str) -> bool:
         return self._paired.get(id_, {}).get(what) is True
 
-    def passes(self) -> list[dict[str, str]]:
-        return [{"id": i, "pass": hmac.digest(p["key"], b"eevee jobs 1", "sha256").hex()} for i, p in self._paired.items()]
+    def passes(self, only: str = "") -> list[dict[str, str]]:
+        return [{"id": i, "pass": hmac.digest(p["key"], b"eevee jobs 1", "sha256").hex()} for i, p in self._paired.items() if not only or p[only]]
 
     async def report(self, keep: bool = False) -> None:
         on = {p.id for p in self._here.values() if p.sure}
@@ -446,6 +447,8 @@ class Link:
     async def _hand_keys(self, phone: Phone) -> None:
         if self._keys and self.may(phone.id, "keys"):
             await phone.say(keys=await self._keys())
+        if self.google and self.may(phone.id, "google"):
+            await phone.say(google=self.google)
 
     async def _settle(self, phone: Phone) -> None:
         made, self._pairing = self._pairing, None

@@ -1,15 +1,34 @@
 import SwiftUI
 
+@MainActor @Observable final class Covers {
+    static let shared = Covers()
+    private var kept: [URL: UIImage] = [:]
+    @ObservationIgnored private var asked: Set<URL> = []
+    @ObservationIgnored private var order: [URL] = []
+
+    func of(_ url: URL?) -> UIImage? { url.flatMap { kept[$0] } }
+
+    func want(_ url: URL?) {
+        guard let url, url.isFileURL || url.scheme == "https", asked.insert(url).inserted else { return }
+        Task {
+            let data = url.isFileURL ? try? Data(contentsOf: url) : try? await URLSession.shared.data(from: url).0
+            guard let data, let image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 640, height: 640)) else { asked.remove(url); return }
+            order.append(url)
+            if order.count > 60 { let old = order.removeFirst(); kept[old] = nil; asked.remove(old) }
+            withAnimation(.easeOut(duration: 0.25)) { kept[url] = image }
+        }
+    }
+}
+
 struct Art: View {
     let url: URL?
-    var radius: CGFloat = 10
+    var radius: CGFloat = 0
     var body: some View {
         Color.panel.overlay {
-            AsyncImage(url: url, transaction: .init(animation: .easeOut(duration: 0.2))) { phase in
-                if let image = phase.image { image.resizable().scaledToFill().transition(.opacity) } else { Icon("music_note_2", size: 22).foregroundStyle(.secondary) }
-            }
+            if let image = Covers.shared.of(url) { Image(uiImage: image).resizable().scaledToFill().id(url).transition(.opacity) } else { Icon("music_note_2", size: 22).foregroundStyle(.secondary) }
         }
         .clipShape(.rect(cornerRadius: radius, style: .continuous))
+        .onChange(of: url, initial: true) { Covers.shared.want(url) }
     }
 }
 
@@ -23,16 +42,27 @@ struct NowPlaying: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     Art(url: track.artwork, radius: 9).frame(width: 40, height: 40)
-                    VStack(alignment: .leading, spacing: 1) { Text(track.title).font(.ui(15, .medium)).lineLimit(1); Text(track.artist).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title).font(.ui(15, .medium)).lineLimit(1)
+                        HStack(spacing: 6) {
+                            if track.playing { SoundBars(playing: true, count: 4, width: 13, height: 11).transition(.opacity) } else { Icon(track.place == "On your Mac" ? "desktop" : "phone", size: 13).transition(.opacity) }
+                            Text(track.artist).lineLimit(1)
+                        }
+                        .font(.ui(13)).foregroundStyle(.secondary).accessibilityElement(children: .ignore).accessibilityLabel("\(track.artist). \(track.place)")
+                    }
+                    .id(track.title + track.artist).transition(.blurReplace)
                     Spacer(minLength: 0)
                 }
                 .contentShape(.rect)
             }
             .buttonStyle(Press())
-            Button { model.music("toggle") } label: { Icon(track.playing ? "pause_filled" : "play_filled", size: 22).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(track.playing ? "Pause" : "Play")
+            Button { model.music("previous") } label: { Icon("previous_filled", size: 20).frame(width: 38, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Previous")
+            Button { model.music("toggle") } label: { Swap(name: track.playing ? "pause_filled" : "play_filled", size: 22).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(track.playing ? "Pause" : "Play")
             Button { model.music("next") } label: { Icon("next_filled", size: 20).frame(width: 40, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Next")
         }
-        .padding(.leading, 9).padding(.trailing, 6).frame(minHeight: 58).background(Color.panel, in: .rect(cornerRadius: 18, style: .continuous))
+        .padding(.leading, 9).padding(.trailing, 6).frame(minHeight: 58)
+        .background { CoverGlow(url: track.artwork).clipShape(.rect(cornerRadius: 18, style: .continuous)) }
+        .animation(.smooth(duration: 0.35), value: track.title).animation(.quick, value: track.playing).tuned(track.artwork)
     }
 }
 
@@ -40,7 +70,6 @@ struct MusicPage: View {
     let model: PhoneModel
     @Bindable private var prefs = Prefs.shared
     @State private var query = ""
-    @State private var seeking: Double?
     @State private var loud: Double?
 
     var body: some View {
@@ -48,8 +77,8 @@ struct MusicPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     if model.ready {
-                        Picker("Play on", selection: $prefs.playsHere) { Text("On your Mac").tag(false); Text("On this iPhone").tag(true) }.pickerStyle(.segmented)
-                        if prefs.playsHere { Text("What you choose opens in Spotify on this iPhone.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
+                        Picker("Play on", selection: $prefs.playsHere) { Text("On your Mac").tag(false); Text("On this iPhone").tag(true) }.pickerStyle(.segmented).onChange(of: prefs.playsHere) { model.tellWhereMusicPlays() }
+                        if prefs.playsHere { Text("Songs you choose play in Spotify on this iPhone. If Spotify is asleep, it opens for a moment. This needs Spotify Premium.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
                     }
                     if query.isEmpty {
                         if let track = model.track { player(track) }
@@ -100,19 +129,16 @@ struct MusicPage: View {
     private func player(_ t: Track) -> some View {
         VStack(spacing: 20) {
             Art(url: t.artwork, radius: 26).aspectRatio(1, contentMode: .fit).frame(maxWidth: 300).scaleEffect(t.playing ? 1 : 0.92).animation(.spring(duration: 0.5, bounce: 0.2), value: t.playing).shadow(color: .black.opacity(0.18), radius: 22, y: 12)
-            VStack(spacing: 4) { Text(t.title).font(.ui(22, .semibold)).lineLimit(1); Text(t.artist).foregroundStyle(.secondary).lineLimit(1) }.multilineTextAlignment(.center)
-            TimelineView(.periodic(from: .now, by: t.playing ? 0.5 : 60)) { now in
-                let at = seeking ?? t.elapsed(at: now.date)
-                VStack(spacing: 6) {
-                    Slide(value: at / max(1, t.duration), label: "Position") { part, done in seeking = done ? nil : part * t.duration; if done { model.music("seek", part * t.duration) } }
-                    HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, t.duration - at))) }.font(.ui(12)).monospacedDigit().foregroundStyle(.secondary)
-                }
+            HStack(spacing: 14) {
+                SongTitle(title: t.title, artist: t.artist, size: 21, spacing: 3)
+                SoundBars(playing: t.playing, width: 28, height: 24)
             }
+            SongProgress(model: model, track: t)
             HStack(spacing: 0) {
                 control("arrow_shuffle", "Shuffle", 20, on: t.shuffling) { model.music("shuffle") }
                 control("previous_filled", "Previous", 26) { model.music("previous") }
                 Button { model.music("toggle") } label: {
-                    Icon(t.playing ? "pause_filled" : "play_filled", size: 30).foregroundStyle(Color.onMarker).frame(width: 72, height: 72).background { Shading(round: true, width: 9, seed: 6) }.contentShape(.circle)
+                    PlayDot(playing: t.playing, size: 72)
                 }
                 .buttonStyle(Press()).accessibilityLabel(t.playing ? "Pause" : "Play")
                 control("next_filled", "Next", 26) { model.music("next") }
@@ -124,13 +150,13 @@ struct MusicPage: View {
                 Icon("speaker_2", size: 18).foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity).tuned(t.artwork)
     }
 
     private func control(_ icon: String, _ label: String, _ size: CGFloat, on: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Icon(icon, size: size).frame(maxWidth: .infinity, minHeight: 60).opacity(["Shuffle", "Repeat"].contains(label) && !on ? 0.45 : 1)
-                .overlay(alignment: .bottom) { if on { Circle().fill(Color.ink).frame(width: 5, height: 5).offset(y: -8) } }.contentShape(.rect)
+                .overlay(alignment: .bottom) { if on { Dot().frame(width: 5, height: 5).offset(y: -8) } }.contentShape(.rect)
         }
         .buttonStyle(Press()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -149,7 +175,43 @@ struct MusicPage: View {
     }
 
     private var hint: String { prefs.playsHere ? "Opens it in Spotify on this iPhone" : "Plays it on your Mac" }
-    private func clock(_ seconds: Double) -> String { let s = seconds.isFinite ? Int(min(seconds, 359_999)) : 0; return "\(s / 60):" + String(format: "%02d", s % 60) }
+}
+
+struct Swap: View {
+    let name: String
+    let size: CGFloat
+    var body: some View { ZStack { Icon(name, size: size).id(name).transition(.scale(scale: 0.6).combined(with: .opacity)) }.frame(width: size, height: size).animation(.quick, value: name) }
+}
+
+struct PlayDot: View {
+    let playing: Bool
+    var size: CGFloat = 52
+    @Environment(\.tune) private var tune
+    @Environment(\.onTune) private var onTune
+    var body: some View { Swap(name: playing ? "pause_filled" : "play_filled", size: size * 0.42).foregroundStyle(onTune).frame(width: size, height: size).background(tune, in: .circle).contentShape(.circle) }
+}
+
+private struct Dot: View {
+    @Environment(\.tune) private var tune
+    var body: some View { Circle().fill(tune) }
+}
+
+struct SongProgress: View {
+    let model: PhoneModel
+    let track: Track
+    @State private var seeking: Double?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: track.playing ? 0.5 : 60)) { now in
+            let at = seeking ?? track.elapsed(at: now.date)
+            VStack(spacing: 2) {
+                Slide(value: at / max(1, track.duration), label: "Position") { part, done in seeking = done ? nil : part * track.duration; if done { model.music("seek", part * track.duration) } }
+                HStack { Text(Self.clock(at)); Spacer(); Text("-" + Self.clock(max(0, track.duration - at))) }.font(.ui(12)).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    static func clock(_ seconds: Double) -> String { let s = seconds.isFinite ? Int(min(seconds, 359_999)) : 0; return "\(s / 60):" + String(format: "%02d", s % 60) }
 }
 
 struct Slide: View {
@@ -157,12 +219,13 @@ struct Slide: View {
     let label: String
     let change: (_ part: Double, _ done: Bool) -> Void
     @GestureState private var held = false
+    @Environment(\.tune) private var tune
     @State private var last: Double?
 
     var body: some View {
         GeometryReader { room in
             let part = min(1, max(0, value)), tall: CGFloat = held ? 11 : 6
-            ZStack(alignment: .leading) { Capsule().fill(Color.primary.opacity(0.14)); Capsule().fill(Color.ink).frame(width: room.size.width * part) }
+            ZStack(alignment: .leading) { Capsule().fill(Color.primary.opacity(0.14)); Capsule().fill(tune).frame(width: room.size.width * part) }
                 .frame(height: tall).frame(maxHeight: .infinity).contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($held) { _, now, _ in now = true }

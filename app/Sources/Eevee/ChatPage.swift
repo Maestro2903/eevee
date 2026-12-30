@@ -44,12 +44,13 @@ struct ChatPage: View {
                         case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
                         }
                     }
-                    .transition({ if case .user = moment.kind { AnyTransition(.sent) } else { AnyTransition(.came) } }())
+                    .transition({ if moment.old { AnyTransition(.identity) } else if case .user = moment.kind { AnyTransition(.sent) } else { AnyTransition(.came) } }())
                 }
                 if !model.talking { Presence(model: model, slide: slide).transition(.opacity) }
             }
             .frame(maxWidth: column).padding(.horizontal, 24).padding(.vertical, 16)
         }
+        .id(model.page)
         .fadedEdges()
     }
 
@@ -79,7 +80,7 @@ struct UserBubble: View {
             }
             Text(text).lineSpacing(3).textSelection(.enabled)
                 .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.primary.opacity(0.09), in: .rect(cornerRadius: 18, style: .continuous))
+                .background(Color.soft, in: .rect(cornerRadius: 18, style: .continuous))
                 .accessibilityLabel("You: \(text)")
         }
         .contentShape(.rect).onHover { hovering = $0 }
@@ -184,7 +185,7 @@ struct Composer: View {
     private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Icon(icon, size: 18).foregroundStyle(Color.onMarker).frame(width: 36, height: 36)
-                .background { Shading(round: true, width: 5, seed: 2) }.contentShape(.circle)
+                .background(Color.marker, in: .circle).contentShape(.circle)
         }
         .buttonStyle(Press()).accessibilityLabel(label).help(label)
     }

@@ -183,6 +183,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
             if env["EEVEE_DEMO_FULL_LOOK"] == "1" { model.fullScreen = true }
+            if let look = env["EEVEE_DEMO_CARD"] {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    let day = Calendar.current.startOfDay(for: .now), tea = Plan(id: "1", kind: .event, title: "Tea with Asha", start: day.addingTimeInterval(61_200), end: day.addingTimeInterval(64_800), place: "Blue Door Café", google: true, guests: ["asha@example.com"], calendar: "Google")
+                    @MainActor func ask(_ verb: String, _ fields: [String: String]) { model.pretend(Card(id: "demo", content: .approval(Approval(verb: verb, fields: fields, status: .waiting, note: "")))) }
+                    switch look {
+                    case "draft": ask("send", ["to": "asha@example.com", "cc": env["EEVEE_DEMO_CC"] ?? "", "bcc": "", "subject": "Friday", "body": "Hi Asha,\n\nHere’s the plan for Friday. Let me know if six works.\n\nThanks", "attached": "/System/Library/CoreServices/DefaultDesktop.heic\n/System/Library/Fonts/Geneva.ttf"])
+                    case "change": ask("change_event", tea.fields)
+                    case "delete": ask("delete_event", ["what": "New Year’s Day, Friday, January 1, all day, Home\nNew Year’s Day, Friday, January 1, all day, Work", "guests": ""])
+                    default: model.pretend(Card(id: "agenda", content: .agenda([tea, Plan(id: "2", kind: .event, title: "New Year’s Day", start: day.addingTimeInterval(86_400), allDay: true, calendar: "Holidays", canChange: false), Plan(id: "3", kind: .event, title: "Gym", start: day.addingTimeInterval(97_200), end: day.addingTimeInterval(100_800), calendar: "Home", repeats: true)])))
+                    }
+                }
+            }
             if let look = env["EEVEE_DEMO_RING"] {
                 let done: [Service: KeyRing.State] = [.claude: .works("…x7Qa"), .openrouter: .works("…k29d"), .chatgpt: .works("asha@example.com"), .own: .works("http://localhost:11434/v1"), .deepgram: .works("…91fe"), .elevenlabs: .works("…b40c")]
                 Task {

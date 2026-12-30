@@ -31,6 +31,11 @@ final class Alone {
     private var now = ""
     private var answered = false
     var cloud: ((String) async -> String)?
+    var google: ((String, [String: Any]) async throws -> [String: Any])?
+    private var events: [String: [String: Any]] = [:]
+    var propose: (String, [String: String], [String: Any]) -> Void = { _, _, _ in }
+    var settles: (Bool) -> Bool = { _ in false }
+    private var news: [String] = []
     var uses: ([String: Any]) async -> [String: Any] = { await PhoneApps.does($0) }
     var session = Straight.session()
     var earsAt: String?
@@ -52,8 +57,20 @@ final class Alone {
         if keys == nil { forget() }
     }
 
-    func forget() { (talk, talks) = ([], []); AloneTalk.write([]) }
+    func learned(_ what: String) { news.append("(\(what))") }
+    func forget() { (talk, talks, news) = ([], [], []); AloneTalk.write([]) }
     func newTalk() { interrupt(); talk = []; if talks.last?.turns.isEmpty == false { talks.append(AloneTalk()) } }
+    func goBack(to id: String) -> [AloneTalk.Turn]? {
+        interrupt()
+        guard let i = talks.firstIndex(where: { $0.id == id }) else { return nil }
+        let one = talks.remove(at: i)
+        talks.removeAll { $0.turns.isEmpty }
+        talks.append(one)
+        talk = one.turns.map { $0.who == "User" ? .user($0.text) : .eevee($0.text, raw: nil) }
+        AloneTalk.write(talks)
+        return one.turns
+    }
+
     func handBack() -> [AloneTalk] {
         if talks.last?.turns.isEmpty == false { talks.append(AloneTalk()) }
         return talks.filter { !$0.turns.isEmpty }
@@ -133,13 +150,22 @@ final class Alone {
         text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").allSatisfy { ["hey", "hi", "okay", "ok", "eevee", "evie", "eve", "ivy", "evi", "baby", "tv"].contains($0) }
     }
 
-    func type(_ text: String, spoken aloud: Bool = false) {
+    func type(_ text: String, spoken aloud: Bool = false, sending whole: String? = nil, pictures: [String] = []) {
         guard keys != nil else { return }
         if answering != nil { stopAnswer(); tell(["voice": "flush"]) }
         event("user_text", ["text": text, "final": true])
         if aloud, Self.onlyName(text) { state("listening"); rest(); return }
         keep("User", text)
-        talk.append(.user("(\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())))\n\(text)"))
+        if CloudGoogle.isYes(text) || CloudGoogle.isNo(text), settles(CloudGoogle.isYes(text)) {
+            talk.append(.user(text))
+            settle("(Done with the card. The app will say how it went.)")
+            answered = true
+            if isOpen { rest() }
+            return
+        }
+        let heard = news.isEmpty ? "" : news.joined(separator: " ") + "\n"
+        news = []
+        talk.append(.user(heard + "(\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())))\n\(whole ?? text)", pictures: pictures))
         resting?.cancel()
         answered = true
         answering = Task { [weak self] in await self?.answer() }
@@ -190,12 +216,13 @@ final class Alone {
     }
 
     private func think(_ keys: OwnKeys, _ onText: (String) -> Void, between: () -> Void) async throws {
-        let thinker = Thinker(keys: keys, session: session)
+        let thinker = Thinker(keys: keys, more: google == nil ? "" : "Their Gmail and Google calendar work now, without the Mac, through your email and calendar tools.", session: session)
         var tools = [Thinker.Tool(name: "use_iphone", about: "Do something on the user's iPhone. Calls and messages are only got ready, and they press the last button themselves.", needs: [
             "action": ["type": "string", "enum": ["open_app", "music", "directions", "call", "text", "whatsapp", "timer", "battery", "flashlight", "run_shortcut"]],
             "what": ["type": "string", "description": "The app, song, artist, place, person, shortcut or name of the timer. For the flashlight, on or off."],
             "words": ["type": "string", "description": "The exact message, for text and whatsapp."], "minutes": ["type": "number", "description": "For a timer."]], required: ["action"])]
         if keys.mind == "gemini" { tools.append(.init(name: "web_search", about: "Search the web for current facts.", needs: ["query": ["type": "string"]], required: ["query"])) }
+        if google != nil { tools += CloudGoogle.tools }
         if cloud != nil { tools.append(.init(name: "start_cloud_agent", about: "Start longer research that goes on in the cloud by itself. Its result shows as a card. Only when they ask for research or an agent.", needs: ["task": ["type": "string", "description": "The whole task, complete on its own."]], required: ["task"])) }
         var box: String?
         for step in 0..<8 {
@@ -214,6 +241,7 @@ final class Alone {
                     if call.input["action"] as? String == "run_shortcut", !(await allows(call.input["what"] as? String ?? "")) { "They didn’t say yes, so it hasn’t run." } else { Self.words(await uses(call.input)) }
                 case "web_search": await thinker.find(call.input["query"] as? String ?? "")
                 case "start_cloud_agent": await cloud?(call.input["task"] as? String ?? "") ?? "Cloud agents aren’t on."
+                case let name where google != nil && CloudGoogle.names.contains(name): await used(name, call.input)
                 default: "There’s no such tool."
                 }
                 results.append((call.id, text))
@@ -221,6 +249,44 @@ final class Alone {
             try Task.checkCancellation()
             talk.append(.results(results))
         }
+    }
+
+    private func used(_ name: String, _ d: [String: Any]) async -> String {
+        guard let google else { return "Google isn’t connected." }
+        func text(_ key: String) -> String { (d[key] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        do {
+            switch name {
+            case "find_email": return Self.words(try await google("mail_find", ["query": text("query"), "limit": 8]))
+            case "read_email": return Self.words(try await google("mail_read", ["id": text("id")]))
+            case "see_calendar":
+                guard let from = CloudGoogle.day(text("from")), let to = CloudGoogle.day(text("to"), after: 1) else { return "Give both days as YYYY-MM-DD." }
+                let found = try await google("events", ["from": from, "to": to])
+                for one in found["items"] as? [[String: Any]] ?? [] { if let id = one["id"] as? String { events[id] = one } }
+                return Self.words(found)
+            case "change_event":
+                guard let one = events[text("id")] else { return "Look at the calendar first, for its id." }
+                guard one["can_change"] as? Bool != false else { return "Someone else made that event, so only they can change it." }
+                let was = CloudGoogle.fields(one)
+                var fields = was
+                for key in ["title", "start", "end", "where"] where !text(key).isEmpty { fields[key] = text(key) }
+                guard text("start").isEmpty == text("end").isEmpty else { return "Give both the start and the end." }
+                if let guests = d["guests"] as? [String] { fields["guests"] = guests.joined(separator: ", ") }
+                propose("change_event", fields, ["id": text("id"), "was": was])
+            case "delete_events":
+                let ids = Array((d["ids"] as? [String] ?? []).prefix(20)), some = ids.compactMap { events[$0] }
+                guard !ids.isEmpty, some.count == ids.count else { return "Look at the calendar first, for the ids." }
+                let lines = some.map { one in let f = CloudGoogle.fields(one); return "\(f["title"] ?? ""), \((f["start"] ?? "").replacingOccurrences(of: "T", with: " "))" }
+                propose("delete_event", ["what": lines.joined(separator: "\n"), "guests": some.contains { ($0["guests"] as? [String])?.isEmpty == false } ? "yes" : ""], ["ids": ids])
+            case "send_email":
+                guard text("to").contains("@"), !text("body").isEmpty else { return "It needs a full email address and some words." }
+                propose("send", ["to": text("to"), "cc": text("cc"), "subject": text("subject"), "body": text("body"), "attached": ""], text("reply_to_id").isEmpty ? [:] : ["reply_to": text("reply_to_id")])
+            default:
+                guard !text("title").isEmpty, !text("start").isEmpty, !text("end").isEmpty else { return "It needs a name, a start and an end." }
+                let guests = d["guests"] as? [String] ?? []
+                propose("event", ["title": text("title"), "start": text("start"), "end": text("end"), "where": text("where"), "guests": guests.joined(separator: ", ")], [:])
+            }
+            return "It’s on a card, waiting for their yes. It hasn’t happened yet."
+        } catch { return (error as? LocalizedError)?.errorDescription ?? "That didn’t work." }
     }
 
     private func sent() -> [Thinker.Said] {

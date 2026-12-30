@@ -18,6 +18,9 @@ from .approvals import ActionError
 _ADDRESS = re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+")
 
 
+TOO_LARGE = "Those files are too large to email. Gmail takes about 18 MB in all."
+
+
 class MailError(ActionError):
     pass
 
@@ -197,6 +200,7 @@ class Mail:
                 return {
                     **summary(id_, hit[0], message),
                     "to": clean(str(message["to"] or "")),
+                    "cc": clean(str(message["cc"] or "")),
                     "text": to_text(message)[:20_000],
                     "attachments": [clean(p.get_filename()) for p in message.iter_attachments() if p.get_filename()],
                     "message_id": clean(str(message["message-id"] or "")),
@@ -210,16 +214,19 @@ class Mail:
         return await asyncio.to_thread(self._with_inbox, work)
 
     async def send(self, to: str, subject: str, body: str, answering: dict | None = None,
-                   attached: tuple[Path, ...] | list[Path] = ()) -> str:
+                   attached: tuple[Path, ...] | list[Path] = (), cc: str = "", bcc: str = "") -> str:
         if not self.connected:
             raise NotConnected
-        people = [a for _, a in getaddresses([to.replace(";", ",")]) if a]
-        if not people or not all(_ADDRESS.fullmatch(a) for a in people):
+        to_, cc_, bcc_ = ([a for _, a in getaddresses([some.replace(";", ",")]) if a] for some in (to, cc, bcc))
+        people = [*to_, *cc_, *bcc_]
+        if not to_ or not all(_ADDRESS.fullmatch(a) for a in people):
             raise MailError("Check the address. It doesn't look like an email address.")
         if not body.strip():
             raise MailError("The email is empty.")
         message = EmailMessage(policy=email.policy.SMTP)
-        message["From"], message["To"] = self.address, ", ".join(people)
+        message["From"], message["To"] = self.address, ", ".join(to_)
+        if cc_:
+            message["Cc"] = ", ".join(cc_)
         message["Subject"] = " ".join(subject.split())
         message["Date"], message["Message-ID"] = formatdate(localtime=True), make_msgid(domain="gmail.com")
         if answering and answering.get("message_id"):
@@ -228,19 +235,20 @@ class Mail:
         message.set_content(body)
 
         def work():
+            total = 0
             for path in attached:
                 try:
                     data = path.read_bytes()
                 except OSError:
                     raise MailError(f"{path.name} couldn't be read, so nothing was sent.") from None
-                if len(data) > 18_000_000:
-                    raise MailError(f"{path.name} is too large to email.")
+                if (total := total + len(data)) > 18_000_000:
+                    raise MailError(TOO_LARGE)
                 kind = (mimetypes.guess_type(path.name)[0] or "application/octet-stream").split("/")
                 message.add_attachment(data, maintype=kind[0], subtype=kind[1], filename=path.name)
             try:
                 with self._smtp() as server:
                     server.login(self.address, self._password)
-                    server.send_message(message)
+                    server.send_message(message, to_addrs=people)
             except smtplib.SMTPAuthenticationError:
                 raise MailError("Gmail didn't accept the app password. Reconnect it in Settings.") from None
             except smtplib.SMTPRecipientsRefused:

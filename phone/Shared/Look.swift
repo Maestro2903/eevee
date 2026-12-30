@@ -1,14 +1,18 @@
 import SwiftUI
 
 extension Color {
-    private static func of(_ light: CGFloat, _ dark: CGFloat) -> Color { Color(uiColor: .init { .init(white: $0.userInterfaceStyle == .dark ? dark : light, alpha: 1) }) }
-    static let page = of(1, 0.045)
-    static let panel = of(0.955, 0.115)
-    static let ink = of(0.09, 0.95)
-    static let marker = ink
-    static let onMarker = of(1, 0.05)
+    private static func of(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: .init { let c = $0.userInterfaceStyle == .dark ? dark : light; return .init(red: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255, blue: CGFloat(c & 255) / 255, alpha: 1) })
+    }
+    static let page = of(0xFEFDFF, 0x121116)
+    static let panel = of(0xF6F4F8, 0x1E1C21)
+    static let ink = of(0x211F26, 0xEEEEF0)
+    static let quiet = of(0x65636D, 0xB5B2BC)
+    static let marker = of(0x6E4FC6, 0xCDB4F2)
+    static let onMarker = of(0xFFFFFF, 0x1A1326)
+    static let soft = marker.opacity(0.15)
+    static let allowed = marker
     static let hairline = Color.primary.opacity(0.09)
-    static let allowed = Color(uiColor: .init { $0.userInterfaceStyle == .dark ? .init(red: 0.31, green: 0.82, blue: 0.55, alpha: 1) : .init(red: 0.09, green: 0.58, blue: 0.33, alpha: 1) })
 }
 
 extension Font {
@@ -27,6 +31,13 @@ struct Icon: View {
     var body: some View { Image(name).resizable().renderingMode(.template).scaledToFit().frame(width: size, height: size).accessibilityHidden(true) }
 }
 
+enum Logo {
+    private static let all = [("claude", "claude"), ("anthropic", "claude"), ("chatgpt", "openai"), ("openai", "openai"), ("gpt", "openai"), ("gemini", "gemini"), ("openrouter", "openrouter"), ("nvidia", "nvidia"), ("groq", "groq"),
+                              ("deepgram", "deepgram"), ("eleven", "elevenlabs"), ("ollama", "ollama"), ("your own", "ollama"), ("whatsapp", "whatsapp"), ("instagram", "instagram"), ("spotify", "spotify"), ("gmail", "gmail"), ("google", "google"),
+                              ("github", "github"), ("cloudflare", "cloudflare")]
+    static func of(_ name: String) -> String? { let name = name.lowercased(); return all.first { name.contains($0.0) }?.1 }
+}
+
 struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).opacity(configuration.isPressed ? 0.8 : 1).animation(.quick, value: configuration.isPressed)
@@ -37,8 +48,29 @@ struct InkButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.ui(16, .semibold)).foregroundStyle(Color.onMarker).padding(.horizontal, 22).frame(minHeight: 50)
-            .background { Shading(width: 8, seed: 3) }.contentShape(.rect)
+            .background(Color.marker, in: .capsule).contentShape(.capsule)
             .scaleEffect(configuration.isPressed ? 0.96 : 1).opacity(enabled ? 1 : 0.4).animation(.quick, value: configuration.isPressed)
+    }
+}
+
+struct InkSwitch: ToggleStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { withAnimation(.snappy(duration: 0.24)) { configuration.isOn.toggle() } } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 0)
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule().fill(configuration.isOn ? AnyShapeStyle(Color.marker) : AnyShapeStyle(.primary.opacity(0.16)))
+                    Circle().fill(configuration.isOn ? Color.onMarker : .white).shadow(color: .black.opacity(0.18), radius: 2, y: 1).padding(3)
+                }
+                .frame(width: 52, height: 32)
+            }
+            .contentShape(.rect).opacity(enabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 
@@ -67,8 +99,8 @@ struct Badge: View {
     var on = false
     init(_ icon: String, on: Bool = false) { (self.icon, self.on) = (icon, on) }
     var body: some View {
-        Icon(icon, size: 19).foregroundStyle(on ? Color.allowed : .ink).frame(width: 34, height: 34)
-            .background((on ? Color.allowed : .primary).opacity(on ? 0.14 : 0.08), in: .rect(cornerRadius: 10, style: .continuous))
+        Icon(icon, size: 19).foregroundStyle(on ? Color.onMarker : .marker).frame(width: 34, height: 34)
+            .background(on ? Color.marker : .soft, in: .rect(cornerRadius: 10, style: .continuous))
     }
 }
 

@@ -391,6 +391,8 @@ private final class SmallRelay: @unchecked Sendable {
     model.told(["event": ["type": "card", "id": "a", "kind": "approval", "data": ["verb": "send", "fields": ["to": "x"], "status": "waiting", "note": ""]]])
     model.told(["event": ["type": "card", "id": "j", "kind": "task", "data": ["id": "j", "title": "T", "status": "working", "step": "", "summary": "", "body": ""]]])
     model.told(["event": ["type": "card", "id": "m", "kind": "music", "data": ["title": "Song", "artist": "Band"]]])
-    model.told(["event": ["type": "talk", "id": 3, "turns": [["who": "User", "text": "Old"], ["who": "Eevee", "text": "Answer"]]]])
+    model.told(["event": ["type": "talk", "id": 9, "turns": [["who": "User", "text": "One they left"]]]])
+    #expect(model.moments.count == 3)
+    model.told(["event": ["type": "talk", "turns": [["who": "User", "text": "Old"], ["who": "Eevee", "text": "Answer"]]]])
     #expect(model.moments.map(\.kind) == [.user("Old"), .eevee("Answer"), .card("a"), .card("j")] && model.waiting.count == 1)
 }

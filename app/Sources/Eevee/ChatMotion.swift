@@ -99,8 +99,13 @@ struct ChatStream<Seen: Equatable, Content: View>: View {
         } action: { _, new in
             atEnd = new.near || follows
             guard new.room != room else { return }
-            room = new.room
-            if follows { withAnimation(ChatMotion.spring) { position.scrollTo(edge: .bottom) } }
+            let first = room == 0
+            var how = Transaction(animation: first ? nil : ChatMotion.spring)
+            how.disablesAnimations = first
+            withTransaction(how) {
+                room = new.room
+                if follows { position.scrollTo(edge: .bottom) }
+            }
         }
         .onScrollPhaseChange { _, phase, place in
             let near = place.geometry.contentSize.height + place.geometry.contentInsets.bottom - place.geometry.visibleRect.maxY < 100

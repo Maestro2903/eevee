@@ -2,15 +2,16 @@ import ActivityKit
 import AppIntents
 import SwiftUI
 
-struct TalkActivity: ActivityAttributes {
+struct TalkActivity: ActivityAttributes, Equatable {
     struct ContentState: Codable, Hashable {
-        enum Phase: String, Codable { case waiting, listening, thinking, speaking, muted }
+        enum Phase: String, Codable { case resting, waiting, listening, thinking, speaking, muted }
         var phase: Phase
         var words = ""
         var asks = 0
     }
 
     var shape: Int, tint: UInt32
+    static let talk = URL(string: "eevee://talk")!
 }
 
 enum Buttons {

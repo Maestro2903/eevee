@@ -633,8 +633,10 @@ class FakeSMTP:
     def login(self, *_):
         pass
 
-    def send_message(self, message):
+    def send_message(self, message, to_addrs=None):
         self.sent.append(message)
+        self.to = to_addrs
+        type(self).last = to_addrs
 
 
 async def test_email_waits_for_the_user_and_sends_their_edits(monkeypatch):
@@ -647,7 +649,12 @@ async def test_email_waits_for_the_user_and_sends_their_edits(monkeypatch):
         assert card["data"]["status"] == "waiting" and card["data"]["fields"]["to"] == "meera@example.com"
         await rig.until(lambda e: e["type"] == "eevee_done")
         assert FakeSMTP.sent == []
-        approve = {"type": "approve", "id": card["id"], "fields": {"body": "Lunch on Saturday?", "bcc": "x@evil.example", "attached": "../data/eevee.db"}}
+        for bad in ("../data/eevee.db", str(Path.home() / ".ssh" / "id_ed25519")):
+            seen = len(rig.events)
+            await rig.control.send(json.dumps({"type": "approve", "id": card["id"], "fields": {"attached": bad}}))
+            await rig.until(lambda e, seen=seen: e["type"] == "card" and e not in rig.events[:seen] and e["data"].get("status") == "waiting" and e["data"]["note"])
+            assert FakeSMTP.sent == []
+        approve = {"type": "approve", "id": card["id"], "fields": {"body": "Lunch on Saturday?", "reply_to": "x@evil.example", "attached": card["data"]["fields"]["attached"]}}
         await rig.control.send(json.dumps(approve))
         await rig.control.send(json.dumps(approve))
         await rig.until(lambda e: e["type"] == "card" and e["data"].get("status") == "done")
@@ -655,10 +662,79 @@ async def test_email_waits_for_the_user_and_sends_their_edits(monkeypatch):
         assert len(FakeSMTP.sent) == 1
         message = FakeSMTP.sent[0]
         assert message["To"] == "meera@example.com" and "Saturday" in message.get_body().get_content()
-        assert card["data"]["fields"]["attached"] == "resume.md"
+        assert card["data"]["fields"]["attached"] == str((rig.folder / "Files" / "resume.md").resolve())
         assert [a.get_filename() for a in message.iter_attachments()] == ["resume.md"]
         assert "Orbit Labs" in next(message.iter_attachments()).get_content()
         assert "evil" not in message.as_string()
+
+
+async def test_a_draft_can_be_changed_by_both_before_it_goes(monkeypatch):
+    monkeypatch.setattr(FakeSMTP, "sent", [])
+    monkeypatch.setattr(Mail, "_smtp", lambda _self: FakeSMTP())
+    async with Rig([HELLO], idle=30, mail=("me@gmail.com", "pw")) as rig:
+        (rig.folder / "Files" / "about.md").write_text("About me")
+        await rig.open_voice()
+        await rig.control.send(json.dumps({"type": "text", "text": "email Meera about lunch"}))
+        card = await rig.until(lambda e: e["type"] == "card" and e["kind"] == "approval")
+        await rig.quiet()
+        await rig.control.send(json.dumps({"type": "edited", "id": card["id"], "fields": {"subject": "My own subject"}}))
+        await rig.control.send(json.dumps({"type": "text", "text": "make it Sunday"}))
+        new = await rig.until(lambda e: e["type"] == "card" and e["id"] == card["id"] and e["data"]["fields"]["cc"])
+        assert new["data"]["fields"]["subject"] == "My own subject" and new["data"]["fields"]["body"] == "Lunch on Sunday?"
+        assert new["data"]["fields"]["attached"] == str((rig.folder / "Files" / "about.md").resolve())
+        await rig.quiet()
+        await rig.control.send(json.dumps({"type": "text", "text": "attach my secrets"}))
+        await rig.sent("passwords or keys")
+        await rig.quiet()
+        assert FakeSMTP.sent == [] and sum(e["type"] == "card" and e["kind"] == "approval" for e in rig.events) == 2
+        await asyncio.sleep(1.6)
+        await rig.control.send(json.dumps({"type": "text", "text": "send it"}))
+        await rig.until(lambda e: e["type"] == "card" and e["data"].get("status") == "done")
+        message = FakeSMTP.sent[0]
+        assert message["Cc"] == "ravi@example.com" and FakeSMTP.last == ["meera@example.com", "ravi@example.com"]
+        assert [a.get_filename() for a in message.iter_attachments()] == ["about.md"]
+
+
+async def test_events_change_and_go_only_after_a_yes():
+    async with Rig([HELLO], idle=30) as rig:
+        await rig.open_voice()
+
+        async def answer(kind, **what):
+            ask = await rig.until(lambda e: e["type"] == kind)
+            rig.events.remove(ask)
+            await rig.control.send(json.dumps({"type": "answer", "id": ask["id"], **what}))
+            return ask
+
+        dentist = {"title": "Dentist", "start": "2026-12-31 10:00", "minutes": "30", "where": "", "guests": ""}
+        await rig.control.send(json.dumps({"type": "text", "text": "move the dentist to six"}))
+        assert (await answer("find_event", fields=dentist, line="Dentist, 10:00", repeats=False))["event"] == "google:e1"
+        card = await rig.until(lambda e: e["type"] == "card" and e["kind"] == "approval")
+        assert card["data"]["verb"] == "change_event" and card["data"]["fields"] == dentist | {"start": "2026-12-31 18:00"}
+        await rig.quiet()
+        assert not any(e["type"] == "change_event" for e in rig.events)
+        await asyncio.sleep(1.6)
+        await rig.control.send(json.dumps({"type": "text", "text": "change it"}))
+        assert (await answer("change_event", changed=True))["fields"]["start"] == "2026-12-31T18:00"
+        await rig.until(lambda e: e["type"] == "card" and e["id"] == card["id"] and e["data"]["status"] == "done")
+        await rig.quiet()
+        await rig.control.send(json.dumps({"type": "text", "text": "delete the duplicates"}))
+        for line in ("One", "Two"):
+            await answer("find_event", fields=dentist, line=line, repeats=False)
+        card = await rig.until(lambda e: e["type"] == "card" and e["data"].get("verb") == "delete_event")
+        assert card["data"]["fields"]["what"] == "One\nTwo"
+        await rig.quiet()
+        assert not any(e["type"] == "delete_events" for e in rig.events)
+        await rig.control.send(json.dumps({"type": "approve", "id": card["id"], "fields": {"what": "Everything"}}))
+        assert (await answer("delete_events", error="Google is busy."))["events"] == ["google:e1", "google:e2"]
+        await rig.until(lambda e: e["type"] == "card" and e["id"] == card["id"] and e["data"]["note"] == "Google is busy.")
+
+
+async def test_goodbye_puts_the_cards_away():
+    async with Rig([HELLO], idle=30) as rig:
+        await rig.open_voice()
+        await rig.control.send(json.dumps({"type": "text", "text": "Okay, Eevee. Bye."}))
+        await rig.until(lambda e: e["type"] == "put_away")
+        await rig.until(lambda e: e["type"] == "state" and e["state"] == "asleep" and rig.events.index(e) > 3)
 
 
 async def test_commands_run_only_after_run_it():

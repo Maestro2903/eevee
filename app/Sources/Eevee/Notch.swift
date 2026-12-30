@@ -274,7 +274,7 @@ struct NotchView: View {
                 else if let timer {
                     Group { if timer.end > .now { Text(timerInterval: Date.now...timer.end, countsDown: true) } else { Text("0:00") } }
                         .font(.ui(13, .medium).monospacedDigit()).lineLimit(1).fixedSize().transition(.fluid(from: 0.5))
-                } else if song != nil { Beat().transition(.fluid(from: 0.5)) }
+                } else if let song { SoundBars(playing: song.playing, count: 4, width: 19, height: 15).tuned(song.artwork).environment(\.colorScheme, .dark).transition(.fluid(from: 0.5)) }
             }
         }
         .frame(width: Self.wing + 28, height: bar.height).offset(x: side)
@@ -351,12 +351,15 @@ struct NotchView: View {
         HStack(spacing: 14) {
             Color.clear.frame(width: Self.cover, height: Self.cover)
             VStack(alignment: .leading, spacing: 1) {
-                Text(track.title).font(.ui(15, .semibold)).lineLimit(1)
-                Text(track.artist).font(.ui(13)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                HStack(spacing: 10) {
+                    SongTitle(title: track.title, artist: track.artist, size: 15, spacing: 1)
+                    SoundBars(playing: track.playing, count: 4, width: 18, height: 15)
+                }
                 Scrubber(model: model, track: track, times: .none).padding(.top, 2)
                 Controls(model: model, track: track, size: 32).frame(maxWidth: .infinity)
             }
         }
+        .tuned(track.artwork).environment(\.colorScheme, .dark)
     }
 
     private var day: some View {
@@ -372,7 +375,7 @@ struct NotchView: View {
                     Text(next.title).font(.ui(15, .medium)).lineLimit(1)
                     Text(next.allDay || next.start == nil ? "All day" : next.start!.formatted(date: .omitted, time: .shortened)).font(.ui(13)).foregroundStyle(.white.opacity(0.6))
                 }
-            } else { Text(model.calendarAllowed ? "Nothing more today" : "").foregroundStyle(.white.opacity(0.6)) }
+            } else { Text(model.calendarAllowed || model.google.access != nil ? "Nothing more today" : "").foregroundStyle(.white.opacity(0.6)) }
         }
     }
 
@@ -432,46 +435,4 @@ private struct Sound: View {
         }
         .frame(width: 30, height: 20).accessibilityHidden(true)
     }
-}
-
-private struct Beat: NSViewRepresentable {
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    final class Bars: NSView {
-        var still = false { didSet { if still != oldValue { move() } } }
-        private let bars = (0..<4).map { _ in CALayer() }
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            wantsLayer = true
-            for (i, bar) in bars.enumerated() {
-                bar.backgroundColor = .init(gray: 1, alpha: 0.85)
-                bar.cornerRadius = 1.4
-                bar.frame = CGRect(x: 2.4 + CGFloat(i) * 5.2, y: 1.5, width: 2.8, height: 15)
-                layer?.addSublayer(bar)
-            }
-        }
-
-        required init?(coder: NSCoder) { nil }
-        override var intrinsicContentSize: NSSize { NSSize(width: 24, height: 18) }
-        override func viewDidMoveToWindow() { if window != nil { move() } }
-
-        private func move() {
-            for (i, bar) in bars.enumerated() {
-                bar.removeAllAnimations()
-                bar.transform = CATransform3DMakeScale(1, [0.5, 0.85, 0.65, 0.4][i], 1)
-                guard !still else { continue }
-                let a = CAKeyframeAnimation(keyPath: "transform.scale.y")
-                a.values = [[0.35, 0.9, 0.5, 1, 0.35], [0.8, 0.4, 1, 0.55, 0.8], [0.5, 1, 0.35, 0.8, 0.5], [0.9, 0.45, 0.75, 0.3, 0.9]][i]
-                a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 4)
-                a.duration = [1.5, 1.24, 1.72, 1.38][i]
-                a.repeatCount = .infinity
-                bar.add(a, forKey: "beat")
-            }
-        }
-    }
-
-    func makeNSView(context: Context) -> Bars { let v = Bars(); v.setAccessibilityElement(false); return v }
-    func updateNSView(_ v: Bars, context: Context) { v.still = still }
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Bars, context: Context) -> CGSize? { nsView.intrinsicContentSize }
 }

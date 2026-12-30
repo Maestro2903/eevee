@@ -36,6 +36,9 @@ final class MacFiles {
     init(line: Link) { self.line = line; small.countLimit = 500 }
 
     func ask(_ what: String, _ more: [String: Any] = [:]) async throws -> (Data, [String: Any]) {
+        #if DEBUG
+        if Demo.on { return (Data(), Demo.files(what)) }
+        #endif
         guard line.status == .on else { throw Problem(errorDescription: "Your Mac is away.") }
         last &+= 1
         let n = last

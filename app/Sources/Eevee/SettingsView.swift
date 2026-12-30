@@ -43,8 +43,8 @@ private struct Setting<Control: View>: View {
     var body: some View {
         HStack(spacing: 13) {
             if !logo.isEmpty { KeyTile(logo: logo) } else if !icon.isEmpty {
-                Icon(icon, size: 18).foregroundStyle(lit ? Color.allowed : .ink).frame(width: 34, height: 34)
-                    .background(lit ? Color.allowed.opacity(0.16) : .primary.opacity(0.09), in: .rect(cornerRadius: 10, style: .continuous))
+                Icon(icon, size: 18).foregroundStyle(lit ? Color.onMarker : .marker).frame(width: 34, height: 34)
+                    .background(lit ? Color.marker : .soft, in: .rect(cornerRadius: 10, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -53,13 +53,26 @@ private struct Setting<Control: View>: View {
             Spacer(minLength: tight ? 6 : 16)
             control.fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 15).padding(.vertical, 10).frame(minHeight: 52)
+        .padding(.horizontal, 15).padding(.vertical, 11).frame(minHeight: 56)
+    }
+}
+
+private struct Disconnect: View {
+    let name: String, meaning: String
+    let action: () -> Void
+    @State private var asking = false
+
+    init(_ name: String, _ meaning: String, action: @escaping () -> Void) { (self.name, self.meaning, self.action) = (name, meaning, action) }
+
+    var body: some View {
+        Button("Disconnect") { asking = true }.buttonStyle(QuietButton()).accessibilityLabel("Disconnect \(name)")
+            .confirmationDialog("Disconnect \(name)?", isPresented: $asking) { Button("Disconnect", role: .destructive, action: action) } message: { Text(meaning) }
     }
 }
 
 private struct Rule: View {
     var inset: CGFloat = 15
-    var body: some View { Color.hairline.frame(height: 1).padding(.leading, inset) }
+    var body: some View { Color.hairline.frame(height: 1).padding(.leading, inset).padding(.trailing, 15) }
 }
 
 private struct ComputersForm: View {
@@ -91,12 +104,7 @@ private struct ComputersForm: View {
     }
 
     private func field(_ label: String, _ text: Binding<String>, _ example: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.ui(13))
-            TextField(label, text: text, prompt: Text(example)).labelsHidden().textFieldStyle(.plain)
-                .padding(.horizontal, 10).frame(height: 34)
-                .background(Color.page, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.hairline) }
-        }
+        InputBox(label: label, prompt: example, text: text)
     }
 }
 
@@ -129,12 +137,7 @@ private struct WordsForm: View {
     }
 
     private func field(_ label: String, _ text: Binding<String>, _ example: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.ui(13))
-            TextField(label, text: text, prompt: Text(example)).labelsHidden().textFieldStyle(.plain).onSubmit(add)
-                .padding(.horizontal, 10).frame(height: 34)
-                .background(Color.page, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.hairline) }
-        }
+        InputBox(label: label, prompt: example, text: text, onSubmit: add)
     }
 }
 
@@ -200,7 +203,7 @@ struct SettingsView: View {
             let here = model.settingsPart == part
             Button { model.settingsPart = part } label: {
                 HStack(spacing: 10) {
-                    Icon(part.icon, size: 17)
+                    Icon(part.icon, size: 17).foregroundStyle(here ? Color.marker : .primary)
                     Text(part.rawValue).fontWeight(here ? .medium : .regular).lineLimit(1)
                     if !narrow { Spacer(minLength: 0) }
                 }
@@ -212,7 +215,7 @@ struct SettingsView: View {
     }
 
     private var mark: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(0.1))
+        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.soft)
             .matchedGeometryEffect(id: model.settingsPart, in: slide, isSource: false)
     }
 
@@ -256,8 +259,7 @@ private struct GeneralPart: View {
     var body: some View {
         Group_ {
             Setting(title: "Your name", detail: "What Eevee calls you.") {
-                TextField("Your name", text: $model.name, prompt: Text("No name")).labelsHidden().textFieldStyle(.plain)
-                    .padding(.horizontal, 11).frame(width: 190, height: 32).background(Color.page, in: .rect(cornerRadius: 9, style: .continuous))
+                InputBox(label: "Your name", prompt: "No name", text: $model.name, showsLabel: false).frame(width: 200)
             }
         }
         Group_(title: "Talking") {
@@ -342,7 +344,7 @@ private struct GeneralPart: View {
                 }
                 .frame(height: 92).clipShape(.rect(cornerRadius: 10, style: .continuous))
                 .padding(4)
-                .background { if here { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.ink, lineWidth: 2).matchedGeometryEffect(id: "home", in: slide) } }
+                .background { if here { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.marker, lineWidth: 2).matchedGeometryEffect(id: "home", in: slide) } }
                 Text(name).font(.ui(13, here ? .semibold : .regular)).foregroundStyle(.primary.opacity(here ? 1 : 0.65))
             }
             .frame(maxWidth: .infinity).contentShape(.rect)
@@ -409,7 +411,7 @@ private struct LookPart: View {
     private func choice(_ name: String, _ here: Bool, _ row: String, _ id: some Hashable, _ pick: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
         Button(action: pick) {
             content().padding(4)
-                .background { if here { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.ink, lineWidth: 1.5).matchedGeometryEffect(id: row, in: slide) } }
+                .background { if here { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.marker, lineWidth: 1.5).matchedGeometryEffect(id: row, in: slide) } }
                 .contentShape(.rect)
         }
         .buttonStyle(Press()).accessibilityLabel(name).accessibilityAddTraits(here ? .isSelected : []).help(name)
@@ -426,13 +428,7 @@ private struct VoicePart: View {
     var body: some View {
         Group_ {
             Setting(title: "Your accent", detail: "Eevee hears names and words far better with the right one.") {
-                Picker("Your accent", selection: $model.english) {
-                    Text("Indian").tag("en-IN")
-                    Text("American").tag("en-US")
-                    Text("British").tag("en-GB")
-                    Text("Australian").tag("en-AU")
-                }
-                .labelsHidden().fixedSize()
+                Choice("Your accent", $model.english, [("en-IN", "Indian"), ("en-US", "American"), ("en-GB", "British"), ("en-AU", "Australian")])
             }
         }
         Group_(title: "Eevee’s voice", note: model.ring.speech == .elevenlabs ? "These are the voices in your ElevenLabs account. Add more on its site." : "") {
@@ -483,13 +479,15 @@ private struct AccountsPart: View {
 
     var body: some View {
         Group_ {
-            Setting(title: "Gmail", detail: model.mailAddress.isEmpty ? "Read, search and answer your email." : model.mailAddress, logo: "gmail") {
-                if model.mailAddress.isEmpty { Button("Connect") { model.place = .mail }.buttonStyle(QuietButton()) }
-                else { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectMail() }.buttonStyle(QuietButton()) }
-            }
+            GoogleRow(model: model)
             Rule(inset: 62)
+            if model.google.access == nil { Setting(title: "Gmail", detail: model.mailAddress.isEmpty ? "Read, search and answer your email." : model.mailAddress, logo: "gmail") {
+                if model.mailAddress.isEmpty { Button("Connect") { model.place = .mail }.buttonStyle(QuietButton()) }
+                else { OnBadge(text: "Connected"); Disconnect("Gmail", "Eevee forgets the password it uses. To connect again, you’d paste it again.") { model.disconnectMail() } }
+            }
+            Rule(inset: 62) }
             Setting(title: "Spotify", detail: "Search, play and queue music.", logo: "spotify") {
-                if model.spotifyConnected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectSpotify() }.buttonStyle(QuietButton()) }
+                if model.spotifyConnected { OnBadge(text: "Connected"); Disconnect("Spotify", "Eevee can’t search or queue music until you connect again.") { model.disconnectSpotify() } }
                 else { Button("Connect") { model.connectSpotify() }.buttonStyle(QuietButton()) }
             }
             Rule(inset: 62)
@@ -500,7 +498,7 @@ private struct AccountsPart: View {
         .animation(.fluid, value: model.spotifyConnected).animation(.fluid, value: model.mailAddress)
         Group_(title: "New messages", note: model.news == .off ? "" : "Waits while your Mac is locked, and stays silent while another app uses the microphone, as on a call. Codes are never read out. It doesn’t know about Focus. What’s read aloud goes to \(model.ring.speech.name), to be spoken.") {
             Setting(title: "Tell me when one arrives", detail: model.whatsapp.connected || model.whatsapp.linked || model.instagram.connected ? "Then say “Eevee, reply…” to answer it." : "Connect WhatsApp or Instagram first.") {
-                Picker("Tell me when one arrives", selection: $model.news) { ForEach(EeveeModel.News.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden().fixedSize()
+                Choice("Tell me when one arrives", $model.news, EeveeModel.News.allCases.map { ($0, $0.name) })
             }
             if model.news != .off {
                 Rule()
@@ -541,6 +539,159 @@ private struct Unofficial: View {
     }
 }
 
+private struct GoogleRow: View {
+    let model: EeveeModel
+    @State private var open = UserDefaults.demo && ProcessInfo.processInfo.environment["EEVEE_DEMO_GOOGLE"] != nil
+    @State private var client = ""
+    @State private var secret = ""
+    @State private var choosing = false
+    @State private var over = false
+
+    private var it: GoogleLink { model.google }
+    private var busy: String? { if case .busy(let what) = it.state { what } else { nil } }
+    private var failed: String? { if case .failed(let why) = it.state { why } else { nil } }
+    private var whole: Bool { GoogleAccess.mistake(client: client, secret: secret) == nil }
+    private var hasRelay: Bool { UserDefaults.demo || it.hasRelay }
+    private var step: Int { !hasRelay || it.state == .old ? 1 : 2 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Setting(title: "Google", detail: it.access.map { $0.address.isEmpty ? "Gmail and calendar" : $0.address } ?? "Gmail and calendar, also from your iPhone while this Mac sleeps.", logo: "google") {
+                if it.access != nil { OnBadge(text: "Connected"); Disconnect("Google", "Eevee can’t see your mail and calendar through Google until you sign in again. Nothing in them is deleted.") { it.disconnect() } }
+                else { Button(open ? "Close" : "Connect") { open.toggle(); if open { it.look() } else { it.cancel() } }.buttonStyle(QuietButton()) }
+            }
+            if open, it.access == nil { form }
+            if it.access != nil, it.outdated {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Update your relay").fontWeight(.medium)
+                        Text("The newest one can also change events and copy people into emails. Your iPhone and Google stay connected.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    renewal
+                }
+                .padding(.leading, 62).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
+            }
+        }
+        .animation(.fluid, value: open).animation(.fluid, value: it.state).animation(.fluid, value: it.access).animation(.fluid, value: whole)
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { if case .success(let url) = $0 { read(url) } }
+        .onChange(of: model.ring.relay) { if it.state == .old || it.outdated, model.ring.relay == .ready { it.updated() } }
+        .animation(.fluid, value: it.outdated)
+        .onAppear {
+            if open, !UserDefaults.demo { it.look() }
+            it.check()
+            guard UserDefaults.demo, let show = ProcessInfo.processInfo.environment["EEVEE_DEMO_GOOGLE"] else { return }
+            if show == "old" { it.pretend(.old) }
+            if show == "full" || show == "wrong" { (client, secret) = (show == "full" ? "123456789012-abc123def456.apps.googleusercontent.com" : "GOCSPX-made-up-made-up-made-up", "GOCSPX-made-up-made-up-made-up") }
+            if show == "busy" { (client, secret) = ("123456789012-abc123def456.apps.googleusercontent.com", "GOCSPX-made-up-made-up-made-up"); it.pretend(.busy("Waiting for your browser")) }
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if it.state == .looking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking at your relay").foregroundStyle(.secondary) } }
+            else if step == 1 { relay } else { sign }
+        }
+        .padding(.leading, 62).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
+    }
+
+    @ViewBuilder private var relay: some View {
+        if !hasRelay {
+            Text("The sign-in is kept on your own Cloudflare account, so this needs your relay there first.").foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            Button("Set up the relay") { model.settingsPart = .phone }.buttonStyle(InkButton())
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("First, update your relay").fontWeight(.medium)
+                Text("The one on your Cloudflare is from before Eevee knew Google. Your iPhone stays paired.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            }
+            renewal
+        }
+    }
+
+    @ViewBuilder private var renewal: some View {
+        Group {
+            switch model.ring.relay {
+            case .setting(let now): HStack(spacing: 8) { ProgressView().controlSize(.small); Text(now.name).foregroundStyle(.secondary) }
+            case .choosing(let all):
+                Text("Which account is it on?").foregroundStyle(.secondary)
+                ForEach(all) { one in Button(one.name) { model.ring.choose(one) }.buttonStyle(QuietButton()) }
+            default:
+                KeyField(service: .cloudflare, get: "Get a token", action: "Update it") { model.ring.setUp($0) }
+                if case .failed(let why) = model.ring.relay { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+    }
+
+    @ViewBuilder private var sign: some View {
+        part(1, "Make your connection", "Google’s page opens. Choose Desktop app and create it. Only your account can use it.") { link("Open Google’s page", GoogleAccess.making) }
+        part(2, "Turn on Gmail and Calendar", "At the top of that page, pick the project you just made. Then choose Next and Enable.") { link("Turn them on", GoogleAccess.turningOn) }
+        part(3, "Bring the two codes here", "Paste them, or choose the file Google gave you. Either box takes both.") {
+            VStack(alignment: .leading, spacing: 12) {
+                InputBox(label: "Client ID", prompt: "…apps.googleusercontent.com", text: $client, code: true, problem: GoogleAccess.wrong(client: client), good: !client.isEmpty && GoogleAccess.wrong(client: client) == nil, onPaste: take, onSubmit: go)
+                InputBox(label: "Client secret", prompt: "GOCSPX-…", text: $secret, secret: true, problem: GoogleAccess.wrong(secret: secret), good: !secret.isEmpty && GoogleAccess.wrong(secret: secret) == nil, onPaste: take, onSubmit: go)
+                Button { choosing = true } label: { HStack(spacing: 6) { Icon("document", size: 14); Text("Choose the file") } }.buttonStyle(QuietButton())
+            }
+            .frame(maxWidth: 440, alignment: .leading)
+            .padding(over ? 10 : 0).background(Color.marker.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 14, style: .continuous))
+            .dropDestination(for: URL.self) { urls, _ in urls.first.map(read) ?? false } isTargeted: { over = $0 }
+            .disabled(busy != nil).opacity(busy != nil ? 0.5 : 1)
+        }
+        part(4, "Sign in", "Your browser opens. Tick every box Google shows.") {
+            VStack(alignment: .leading, spacing: 10) {
+                if let busy {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(busy).foregroundStyle(.secondary)
+                        if it.page != nil { Button("Open it again") { it.openAgain() }.buttonStyle(QuietButton()) }
+                        Button("Cancel") { it.cancel() }.buttonStyle(QuietButton())
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        if it.canGoOn { Button("Try again") { it.goOn() }.buttonStyle(InkButton()); Button("Sign in again", action: go).buttonStyle(QuietButton()).disabled(!whole) }
+                        else { Button("Sign in with Google", action: go).buttonStyle(InkButton()).disabled(!whole) }
+                    }
+                }
+                if let failed { Text(failed).foregroundStyle(.red).lineSpacing(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+                Text("It’s locked before it goes to your Cloudflare. Only this Mac, and iPhones you allow, hold the key.").font(.ui(12.5)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func go() { if whole, busy == nil { it.connect(client: client, secret: secret) } }
+
+    private func take(_ text: String) -> Bool {
+        let found = GoogleAccess.codes(in: text)
+        guard found.client != nil || found.secret != nil else { return false }
+        if let new = found.client { client = new }
+        if let new = found.secret { secret = new }
+        return true
+    }
+
+    @discardableResult private func read(_ url: URL) -> Bool {
+        let may = url.startAccessingSecurityScopedResource()
+        defer { if may { url.stopAccessingSecurityScopedResource() } }
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 100_000, let text = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        return take(text)
+    }
+
+    private func part(_ n: Int, _ title: String, _ about: String, @ViewBuilder _ more: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(n)").font(.ui(12.5, .semibold)).monospacedDigit().frame(width: 24, height: 24).background(.primary.opacity(0.09), in: .circle)
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).fontWeight(.medium)
+                    Text(about).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 2)
+                more()
+            }
+        }
+    }
+
+    private func link(_ name: String, _ url: URL) -> some View {
+        Button { NSWorkspace.shared.open(url) } label: { HStack(spacing: 5) { Text(name); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+    }
+}
+
 private struct InstagramRow: View {
     let model: EeveeModel
     @State private var warning = false
@@ -550,7 +701,7 @@ private struct InstagramRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Setting(title: "Instagram", detail: it.connected && !it.name.isEmpty ? "@" + it.name : it.problem.isEmpty ? "Read messages, and send what you approve." : it.problem, logo: "instagram") {
-                if it.connected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectInstagram() }.buttonStyle(QuietButton()) }
+                if it.connected { OnBadge(text: "Connected"); Disconnect("Instagram", "Eevee can’t read or send messages there until you sign in again.") { model.disconnectInstagram() } }
                 else if it.busy { ProgressView().controlSize(.small); Text("Signing in").foregroundStyle(.secondary) }
                 else if warning { Button("Cancel") { warning = false }.buttonStyle(QuietButton()) }
                 else { Button("Connect") { warning = true }.buttonStyle(QuietButton()) }
@@ -573,8 +724,8 @@ private struct WhatsAppRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Setting(title: "WhatsApp", detail: it.connected ? (it.name.isEmpty ? "Read chats, and send what you approve." : it.name) : !it.problem.isEmpty ? it.problem : "Read chats, and send what you approve.", logo: "whatsapp") {
-                if it.connected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
-                else if it.linked && it.problem.isEmpty { Text("Connecting").foregroundStyle(.secondary); Button("Disconnect") { model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
+                if it.connected { OnBadge(text: "Connected"); Disconnect("WhatsApp", "To connect again, you’d scan the code with your phone again.") { model.disconnectWhatsApp() } }
+                else if it.linked && it.problem.isEmpty { Text("Connecting").foregroundStyle(.secondary); Disconnect("WhatsApp", "To connect again, you’d scan the code with your phone again.") { model.disconnectWhatsApp() } }
                 else if warning || it.asked || !it.code.isEmpty { Button("Cancel") { warning = false; model.whatsapp.asked = false; model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
                 else { Button("Connect") { warning = true }.buttonStyle(QuietButton()) }
             }

@@ -20,6 +20,7 @@ from .config import Config, relay
 from .agent import Agent, JobError
 from .approvals import ActionError, Approvals
 from .expect import Expect
+from .google import GoogleMail
 from .hands import Hands
 from .hub import Hub, from_phone
 from .persona import alone_prompt
@@ -36,6 +37,7 @@ from .pointing import Lessons
 from .spending import Spending
 from .spotify import URI, Spotify, SpotifyError
 from .tools import SOFTER, in_mood, offer, show_music
+from .tunes import Tunes
 from .voice import Memory, VoiceSession
 from .voices import known_voice, spoken
 from .whatsapp import WhatsApp
@@ -82,8 +84,8 @@ async def open_in_browser(url: str) -> None:
 
 
 FROM_PHONE = {
-    "text", "interrupt", "sleep", "approve", "reject", "cancel_job", "new_talk", "continue_talk", "talk", "find_talks", "rename_talk", "pin_talk", "delete_talk",
-    "music", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone",
+    "text", "interrupt", "sleep", "approve", "reject", "cancel_job", "new_talk", "continue_talk", "talk", "find_talks", "rename_talk", "pin_talk", "delete_talk", "delete_talks",
+    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone",
 }
 
 MOST_PICTURE = 1_000_000
@@ -107,6 +109,8 @@ def create_app(config: Config) -> FastAPI:
         await hub.send("phones", agents=clouds.on, **now)
         if "saved" in now:
             await clouds.allow(link.passes())
+            if google:
+                await google.allow(link.passes("google"))
 
     async def code_ended() -> None:
         await hub.send("phone_code", code="")
@@ -201,7 +205,9 @@ def create_app(config: Config) -> FastAPI:
 
     clouds = Cloud(far.url, far.mac, far.agents, hub, knowledge, spending, job_done)
     agent = Agent(claude, config.agent_model, config.best_model, knowledge, hub, job_done, helper=config.model, spending=spending, thinks=MINDS[config.mind].name)
-    mail = Mail(config.mail_address, config.mail_password)
+    google = GoogleMail(far.url, far.mac, config.google_key, config.google_address) if config.google_key and far.url else None
+    mail = google or Mail(config.mail_address, config.mail_password)
+    link.google = {"key": config.google_key, "address": config.google_address} if google else None
     approvals = Approvals(hub, approval_result)
     approvals.may = link.may
 
@@ -232,6 +238,7 @@ def create_app(config: Config) -> FastAPI:
     work = Work(work_note, work_done)
     expect = Expect(config.data_dir)
     kit = Kit(hub, claude, config.model, config.agent_model, knowledge, agent, spotify, mail, approvals, lessons, hands, whatsapp, instagram, work, expect, spending, clouds, pocket)
+    kit.tunes = tunes = Tunes(hub, spotify)
 
     async def connect_mail(address: str, password: str) -> None:
         try:
@@ -257,8 +264,10 @@ def create_app(config: Config) -> FastAPI:
     async def send_mail(message: dict) -> None:
         try:
             answering = await mail.read(str(message["reply_to"])) if message.get("reply_to") else None
+            files = [await asyncio.to_thread(computer.locate, p) for p in message.get("files") or [] if isinstance(p, str) and p.startswith("/")]
             note = await mail.send(
-                str(message.get("to", "")), str(message.get("subject", "")), str(message.get("body", "")), answering
+                str(message.get("to", "")), str(message.get("subject", "")), str(message.get("body", "")), answering, files,
+                cc=str(message.get("cc", "")), bcc=str(message.get("bcc", "")),
             )
             await hub.send("mail_sent", ok=True, note=note)
         except ActionError as e:
@@ -340,9 +349,9 @@ def create_app(config: Config) -> FastAPI:
         async with music_turn:
             try:
                 track = await (
-                    music.now_playing() if action == "refresh"
-                    else music.adjust(action, value) if action in ("seek", "volume")
-                    else music.control(action)
+                    tunes.now() if action == "refresh"
+                    else tunes.adjust(action, value) if action in ("seek", "volume")
+                    else tunes.control(action)
                 )
                 await show_music(hub, track)
             except music.MusicError as e:
@@ -354,7 +363,7 @@ def create_app(config: Config) -> FastAPI:
     async def play(uri: str) -> None:
         try:
             async with music_turn:
-                await show_music(hub, await music.play_uri(uri))
+                await show_music(hub, await tunes.play(uri))
         except music.MusicError as e:
             await hub.send("error", message=str(e))
 
@@ -444,6 +453,8 @@ def create_app(config: Config) -> FastAPI:
                 await session.stop()
             case "music":
                 start(run_music(str(message.get("action")), float(message.get("value", 0))))
+            case "plays":
+                tunes.prefers(from_phone.get(), message.get("here") is True)
             case "play":
                 start(play(str(message.get("uri", ""))))
             case "news":
@@ -476,6 +487,8 @@ def create_app(config: Config) -> FastAPI:
             case "approve":
                 edits = message.get("fields")
                 start(approvals.approve(str(message.get("id")), edits if isinstance(edits, dict) else None))
+            case "edited" if isinstance(message.get("fields"), dict):
+                approvals.edited(str(message.get("id")), message["fields"])
             case "reject":
                 await approvals.reject(str(message.get("id")))
             case "mail_connect":
@@ -636,6 +649,8 @@ def create_app(config: Config) -> FastAPI:
         if clouds.on:
             start(clouds.allow(link.passes()))
             clouds.begin()
+        if google:
+            start(google.allow(link.passes("google")))
         start(whatsapp.begin())
         start(instagram.begin())
         try:

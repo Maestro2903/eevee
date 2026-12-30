@@ -1,0 +1,103 @@
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+
+from eevee_brain import music, tunes
+from eevee_brain.config import Config
+from eevee_brain.hub import from_phone
+from eevee_brain.spotify import Spotify
+from standins import serve
+
+SONG = "spotify:track:abc123"
+
+
+def spotify() -> FastAPI:
+    app = FastAPI()
+    s = app.state
+    s.did, s.awake, s.scope, s.playing = [], True, True, True
+
+    @app.post("/api/token")
+    async def token():
+        return {"access_token": "at", "expires_in": 3600}
+
+    @app.get("/v1/me/player/devices")
+    async def devices():
+        if not s.scope:
+            return JSONResponse({"error": {"status": 403, "message": "Insufficient client scope"}}, 403)
+        return {"devices": [{"id": "mac", "type": "Computer"}, *([{"id": "ph", "type": "Smartphone"}] if s.awake else [])]}
+
+    @app.put("/v1/me/player/play")
+    async def play(request: Request, device_id: str = ""):
+        s.did.append(("play", device_id, await request.json() if await request.body() else None))
+        s.playing = True
+        return Response(status_code=204)
+
+    @app.get("/v1/me/player")
+    async def now():
+        return {"is_playing": s.playing, "progress_ms": 4000, "shuffle_state": False, "repeat_state": "off", "device": {"type": "Smartphone", "volume_percent": 40},
+                "item": {"name": "Midnight City", "duration_ms": 243000, "artists": [{"name": "M83"}], "album": {"name": "Hurry Up", "images": [{"url": "https://i.example/a.jpg"}]}}}
+
+    @app.api_route("/v1/me/player/{what}", methods=["PUT", "POST"])
+    async def steer(what: str, request: Request):
+        s.did.append((what, dict(request.query_params)))
+        s.playing = what != "pause"
+        return Response(status_code=204)
+
+    return app
+
+
+class Phone:
+    def __init__(self, app):
+        self.app, self.opened = app, []
+
+    async def ask_phone(self, phone, type_, timeout, **what):
+        self.opened.append((phone, what["what"]))
+        self.app.state.awake = True
+        return {}
+
+
+async def test_a_song_asked_for_on_the_phone_plays_there(monkeypatch):
+    app = spotify()
+    server, port, task = await serve(app)
+    base = f"http://127.0.0.1:{port}"
+    mac = []
+
+    async def on_mac(what, *_):
+        mac.append(what)
+        return {"title": "On the Mac"}
+
+    for name in ("play_uri", "control"):
+        monkeypatch.setattr(music, name, on_mac)
+
+    async def saved(_):
+        ...
+
+    hub = Phone(app)
+    t = tunes.Tunes(hub, Spotify(Config(token="t", spotify_client_id="x", spotify_token="r", spotify_api=base, spotify_accounts=base), saved))
+    assert (await t.play(SONG))["title"] == "On the Mac" and mac == [SONG] and app.state.did == []
+    here = from_phone.set("p1")
+    try:
+        await t.play(SONG)
+        assert mac == [SONG, SONG] and app.state.did == []
+        t.prefers("p1", True)
+        track = await t.play(SONG)
+        assert app.state.did == [("play", "ph", {"uris": [SONG]})] and track["where"] == "iPhone" and track["title"] == "Midnight City" and hub.opened == []
+        await t.control("toggle")
+        await t.control("previous")
+        await t.adjust("seek", 12)
+        assert app.state.did[1:] == [("pause", {}), ("previous", {}), ("seek", {"position_ms": "12000"})] and len(mac) == 2
+        app.state.awake = False
+        await t.play("spotify:playlist:gym1")
+        assert hub.opened == [("p1", "spotify:playlist:gym1")] and app.state.did[-1] == ("play", "ph", {"context_uri": "spotify:playlist:gym1"})
+        app.state.scope = False
+        with pytest.raises(music.MusicError, match="Connect Spotify again"):
+            await t.play(SONG)
+        assert hub.opened[-1] == ("p1", SONG)
+        with pytest.raises(music.MusicError):
+            await t.play("https://example.com")
+    finally:
+        from_phone.reset(here)
+    await t.play(SONG)
+    assert app.state.did[-1][0] == "pause" and mac[-1] == SONG and not t.away
+    server.should_exit = True
+    await task

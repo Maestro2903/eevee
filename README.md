@@ -96,11 +96,13 @@ Open the window and Eevee moves into the chat. It comes forward while you talk a
 
 ### On your iPhone
 
-The iPhone app talks to the Eevee on your Mac, on any network. It has the same chats, cards and approvals, with your mail and music a swipe away. Take a photo and ask about it. Ask for a file and it opens on the phone, or have it copied there. Send one to the Mac the same way. Look through your Mac's files, watch a film that's on it, or open a terminal. It can open your iPhone's apps and get calls and texts ready, as far as iOS allows. Say "Eevee", or use the Action button, Control Centre or Siri. It stays in the Dynamic Island while you talk. Pick up the phone in the middle of a conversation with your Mac, and it carries on there.
+The iPhone app talks to the Eevee on your Mac, on any network. It has the same chats, cards and approvals, with your mail and music a swipe away. Take a photo and ask about it. Ask for a file and it opens on the phone, or have it copied there. Send one to the Mac the same way. Look through your Mac's files, watch a film that's on it, or open a terminal. It can open your iPhone's apps and get calls and texts ready, as far as iOS allows. Say "Eevee", or use the Action button, Control Centre or Siri. It stays in the Dynamic Island, also after you leave the app. Pick up the phone in the middle of a conversation with your Mac, and it carries on there.
 
-<img src="docs/phone.webp" width="100%" alt="Eevee on an iPhone: the home screen, an answer from the web, and the sidebar with past chats" />
+<img src="docs/phone.webp" width="100%" alt="Eevee on an iPhone: the home screen, a song playing in the chat, and the sidebar with past chats" />
 
 <img src="docs/phone-more.webp" width="100%" alt="Eevee on an iPhone: in the Dynamic Island over the home screen, a folder of photos that are on the Mac, and a terminal" />
+
+<img src="docs/phone-look.webp" width="100%" alt="Eevee on an iPhone: Music in the colours of the album cover, Settings, and Spending in dark mode" />
 
 Files and the terminal are off until you turn them on, on the Mac, with Touch ID.
 
@@ -116,7 +118,7 @@ Eevee is yours to run: your Mac, your keys, your accounts. There's nothing to si
 2. **Open it on your Mac.** Choose what it thinks and speaks with. Sign in, or paste a key from the page it opens, and Eevee checks that it works.
 3. **For your iPhone,** paste a Cloudflare token the same way. Eevee puts a small relay on your account and shows a code. Scan it, and the phone works too. There's nothing to type on it.
 
-<img src="docs/setup.webp" width="100%" alt="Setting Eevee up: something to think with and something to speak with, both working, and the code to scan with an iPhone" />
+<img src="docs/setup.webp" width="100%" alt="Setting Eevee up: something to think with and something to speak with, both working, and where to paste a Cloudflare token for the iPhone" />
 
 | For | Choose one | Cost |
 | --- | --- | --- |
@@ -149,7 +151,7 @@ The demo uses local stand-ins, so it needs no keys and no microphone, and sends 
 ./scripts/demo.sh "what's the weather in Tokyo?"
 ```
 
-[Getting started](docs/getting-started.md) covers permissions, Gmail, Spotify and SSH.
+[Getting started](docs/getting-started.md) covers permissions, Google, Spotify and SSH.
 
 ## How it works
 
@@ -204,6 +206,7 @@ You pay those companies directly. **Settings > Spending** shows how much, on whi
 - [Getting started](docs/getting-started.md): install, permissions and accounts
 - [On your iPhone](docs/iphone.md): set up the relay and the app
 - [Architecture](docs/architecture.md): the parts, and why they're split that way
+- [Design](docs/design.md): the look, and which element to use for what
 - [Adding a tool](docs/adding-a-tool.md): teach Eevee something new
 - [Privacy and safety](docs/privacy.md): what leaves your Mac, and what Eevee can't do
 - [Troubleshooting](docs/troubleshooting.md)

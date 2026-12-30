@@ -73,7 +73,7 @@ struct Home: View {
                 Text(model.todayIs, format: .dateTime.weekday(.wide)).font(.ui(13, .medium)).foregroundStyle(.secondary)
                 Text(model.todayIs, format: .dateTime.day()).contentTransition(.numericText()).font(.ui(38, .semibold)).tracking(-1).padding(.top, -1)
                 Spacer(minLength: 6)
-                if !model.calendarAllowed {
+                if !model.calendarAllowed, model.google.access == nil {
                     Button("Show my calendar") { model.allowCalendar() }.buttonStyle(.plain).font(.ui(13, .medium)).underline(color: .primary.opacity(0.35))
                 } else if next.isEmpty {
                     Text(model.today.isEmpty ? "Nothing today" : "Nothing more today").font(.ui(13)).foregroundStyle(.secondary)
@@ -106,16 +106,18 @@ struct Home: View {
                             .buttonStyle(Press()).accessibilityLabel("Open Music")
                         Spacer(minLength: 0)
                         Button { model.music("toggle") } label: {
-                            SwapIcon(name: track.playing ? "pause_filled" : "play_filled", size: 16).foregroundStyle(Color.onMarker)
-                                .frame(width: 34, height: 34).background(Color.ink, in: .circle).contentShape(.circle)
+                            PlayDot(playing: track.playing)
                         }
                         .buttonStyle(Press()).accessibilityLabel(track.playing ? "Pause" : "Play")
                     }
                     Spacer(minLength: 6)
-                    Text(track.title).font(.ui(14, .semibold)).lineLimit(1)
-                    Text(track.artist).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(alignment: .bottom, spacing: 8) {
+                        SongTitle(title: track.title, artist: track.artist, size: 14, spacing: 1)
+                        SoundBars(playing: track.playing, count: 4, width: 16, height: 14).padding(.bottom, 2)
+                    }
                     Scrubber(model: model, track: track, times: .none).padding(.top, 1).padding(.bottom, -5)
                 }
+                .tuned(track.artwork)
             } else {
                 Button { model.spotifyConnected ? model.place = .music : model.connectSpotify() } label: {
                     VStack(alignment: .leading, spacing: 0) {

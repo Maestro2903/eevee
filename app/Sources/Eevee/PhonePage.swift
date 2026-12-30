@@ -5,7 +5,7 @@ struct Phones: Equatable {
     struct One: Equatable, Identifiable {
         let id, name: String
         let on: Bool
-        var shell = false, files = false, keys = false, open = false
+        var shell = false, files = false, keys = false, google = false, open = false
     }
     var ready = false, connected = false, agents = false, problem = "", items: [One] = []
 
@@ -14,7 +14,7 @@ struct Phones: Equatable {
         agents = e["agents"] as? Bool ?? false
         items = (e["items"] as? [[String: Any]] ?? []).compactMap {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
-            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
+            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
         }
     }
 }
@@ -33,11 +33,15 @@ struct PhonePage<Group: View, Line: View>: View {
                 ForEach(phones.items) { phone in
                     group("", note(phone), AnyView(VStack(spacing: 0) {
                         line("phone", phone.name, phone.on ? "Connected now" : "Not connected", phone.on, AnyView(Button("Remove") { removing = phone }.buttonStyle(QuietButton())))
-                        Color.hairline.frame(height: 1).padding(.leading, 62)
+                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         line("power", "Works without this Mac", phone.keys ? "On. It has a copy of your \(model.ring.mind.name) and \(model.ring.speech.name) keys" : "Talk to Eevee on it while this Mac sleeps", phone.keys, given(phone, "keys", phone.keys))
-                        Color.hairline.frame(height: 1).padding(.leading, 62)
+                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        if model.google.access != nil {
+                            line("mail", "Google", phone.google ? "It can use your Gmail and calendar without this Mac" : "Gmail and calendar on it while this Mac sleeps", phone.google, given(phone, "google", phone.google))
+                            Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        }
                         line("folder", "Files", "Look at and play what’s on this Mac. It can’t change anything", phone.files, given(phone, "files", phone.files))
-                        Color.hairline.frame(height: 1).padding(.leading, 62)
+                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         line("window_console", "Terminal", phone.open ? "Open now" : "Run commands on this Mac", phone.shell, given(phone, "shell", phone.shell))
                     }))
                 }
@@ -45,7 +49,7 @@ struct PhonePage<Group: View, Line: View>: View {
             if !phones.items.isEmpty {
                 group("Staying in reach", "A sleeping Mac can’t be reached from your iPhone. The screen still turns off.", AnyView(
                     line("power", "Keep this Mac awake", model.stayAwake == .always ? "On battery too, which empties it sooner" : model.stayAwake == .plugged ? "And on battery while your iPhone is using Eevee" : "Your iPhone loses it when this Mac sleeps", false, AnyView(
-                        Picker("Keep this Mac awake", selection: .init(get: { model.stayAwake }, set: { model.stayAwake = $0 })) { ForEach(StayAwake.allCases) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize()))))
+                        Choice("Keep this Mac awake", .init(get: { model.stayAwake }, set: { model.stayAwake = $0 }), StayAwake.allCases.map { ($0, $0.rawValue) })))))
                 LidGroup(model: model) { title, note, content in group(title, note, content) }
             }
             if !phones.ready { setUp } else if model.phoneCode.isEmpty { add(phones); cloud(phones) } else { scan }
@@ -71,7 +75,7 @@ struct PhonePage<Group: View, Line: View>: View {
     }
 
     private func given(_ phone: Phones.One, _ what: String, _ on: Bool) -> AnyView {
-        AnyView(Toggle(what == "shell" ? "Terminal" : what == "keys" ? "Works without this Mac" : "Files", isOn: .init(get: { on }, set: { model.give(phone, what, $0) })).labelsHidden().toggleStyle(InkToggle()))
+        AnyView(Toggle(what == "shell" ? "Terminal" : what == "keys" ? "Works without this Mac" : what == "google" ? "Google" : "Files", isOn: .init(get: { on }, set: { model.give(phone, what, $0) })).labelsHidden().toggleStyle(InkToggle()))
     }
 
     private var setUp: some View { group("", "", AnyView(PhoneSetup(model: model))) }

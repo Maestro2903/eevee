@@ -81,13 +81,7 @@ struct Choose: View {
                 Text(about).font(.ui(12.5)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            Menu {
-                ForEach(all) { one in
-                    Button { choose(one) } label: { if one == chosen { Label(one.name, systemImage: "checkmark") } else { Text(one.name) } }
-                    if one == .chatgpt || one == .groq { Divider() }
-                }
-            } label: { Text(chosen.name) }
-            .menuStyle(.button).buttonStyle(.bordered).fixedSize().accessibilityLabel(title)
+            Choice(title, .init(get: { chosen }, set: { choose($0) }), all.map { ($0, $0.name) }, breaks: [.chatgpt, .groq])
         }
         .padding(15)
     }
@@ -130,7 +124,7 @@ private struct ModelList: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) { Icon("search", size: 16).foregroundStyle(.secondary); TextField("Find a model", text: $query).textFieldStyle(.plain) }.padding(.horizontal, 14).frame(height: 42)
-            Color.hairline.frame(height: 1)
+            Color.hairline.frame(height: 1).padding(.horizontal, 15)
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if query.isEmpty, service != .own { row("Chosen for you", "A quick one to talk, a stronger one for longer work", on: ring.model(service).isEmpty) { ring.use("", for: service) } }

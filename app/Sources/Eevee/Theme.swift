@@ -44,14 +44,19 @@ extension Font {
 }
 
 extension Color {
-    static let page = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.055, alpha: 1) : .white })
-    static let panel = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.115, alpha: 1) : .init(white: 0.955, alpha: 1) })
+    private static func of(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(nsColor: .init(name: nil) { let c = $0.isDark ? dark : light; return .init(srgbRed: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255, blue: CGFloat(c & 255) / 255, alpha: 1) })
+    }
+    static let page = of(0xFEFDFF, 0x121116)
+    static let panel = of(0xF6F4F8, 0x1E1C21)
     static let chosen = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 1, alpha: 0.13) : .init(white: 1, alpha: 0.95) })
-    static let allowed = Color(nsColor: .init(name: nil) { $0.isDark ? .init(srgbRed: 0.31, green: 0.82, blue: 0.55, alpha: 1) : .init(srgbRed: 0.09, green: 0.58, blue: 0.33, alpha: 1) })
+    static let allowed = marker
     static let hairline = Color.primary.opacity(0.09)
-    static let ink = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.95, alpha: 1) : .init(white: 0.09, alpha: 1) })
-    static let marker = ink
-    static let onMarker = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.05, alpha: 1) : .white })
+    static let ink = of(0x211F26, 0xEEEEF0)
+    static let quiet = of(0x65636D, 0xB5B2BC)
+    static let marker = of(0x6E4FC6, 0xCDB4F2)
+    static let onMarker = of(0xFFFFFF, 0x1A1326)
+    static let soft = marker.opacity(0.15)
 }
 
 private extension NSAppearance {
@@ -69,7 +74,7 @@ struct InkButton: ButtonStyle {
         configuration.label
             .font(.ui(14, .medium)).foregroundStyle(Color.onMarker)
             .padding(.horizontal, 18).frame(minHeight: 36)
-            .background { Shading(seed: 7) }
+            .background(Color.marker, in: .capsule)
             .opacity(enabled ? 1 : 0.35).scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.quick, value: configuration.isPressed)
             .contentShape(.rect)
     }
@@ -84,6 +89,37 @@ struct QuietButton: ButtonStyle {
             .padding(.horizontal, 14).frame(minHeight: 34)
             .glassEffect(.regular.interactive(enabled), in: .capsule)
             .contentShape(.capsule)
+    }
+}
+
+struct Choice<Value: Hashable>: View {
+    let label: String
+    @Binding var chosen: Value
+    let all: [(Value, String)]
+    var breaks: Set<Value> = []
+    @State private var hovering = false
+
+    init(_ label: String, _ chosen: Binding<Value>, _ all: [(Value, String)], breaks: Set<Value> = []) {
+        (self.label, _chosen, self.all, self.breaks) = (label, chosen, all, breaks)
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(all, id: \.0) { one in
+                Toggle(one.1, isOn: .init(get: { one.0 == chosen }, set: { _ in chosen = one.0 }))
+                if breaks.contains(one.0) { Divider() }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(all.first { $0.0 == chosen }?.1 ?? "").lineLimit(1)
+                Icon("chevron_down", size: 12).foregroundStyle(.secondary)
+            }
+            .padding(.leading, 14).padding(.trailing, 11).frame(height: 34)
+            .background(.primary.opacity(hovering ? 0.13 : 0.08), in: .capsule).contentShape(.capsule)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .onHover { hovering = $0 }.animation(.easeOut(duration: 0.16), value: hovering)
+        .accessibilityLabel(label).accessibilityValue(all.first { $0.0 == chosen }?.1 ?? "")
     }
 }
 
@@ -132,7 +168,7 @@ struct SearchBox: View {
         }
         .padding(.horizontal, 12).frame(height: 36)
         .background(Color.panel, in: .capsule)
-        .overlay { Capsule().strokeBorder(focused ? Color.ink.opacity(0.6) : .hairline) }
+        .overlay { Capsule().strokeBorder(focused ? Color.marker : .hairline) }
         .contentShape(.rect)
         .onTapGesture { focused = true }
     }

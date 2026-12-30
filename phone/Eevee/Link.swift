@@ -128,7 +128,17 @@ final class Link {
         send(0, data)
     }
 
-    func ask(_ type: String, _ more: [String: Any] = [:]) { say(["ask": more.merging(["type": type]) { $1 }]) }
+    #if DEBUG
+    var demo: ((String, [String: Any]) -> Void)?
+    func pretend() { status = .on }
+    #endif
+
+    func ask(_ type: String, _ more: [String: Any] = [:]) {
+        #if DEBUG
+        if let demo { demo(type, more); return }
+        #endif
+        say(["ask": more.merging(["type": type]) { $1 }])
+    }
     func hear(_ sound: Data) { send(1, sound) }
     func type(_ keys: Data) { send(2, keys) }
 

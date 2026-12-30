@@ -365,6 +365,8 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             call = ("open_eevee", {"part": "chat_bubble"})
         elif "timer" in low:
             call = ("timer", {"action": "start", "seconds": 300, "label": "Pasta"})
+        elif "invite asha" in low:
+            call = ("add_event", {"title": "Tea", "start": "2026-12-31T17:30", "minutes": 45, "place": "Home", "guests": "asha@example.com"})
         elif "calendar" in low:
             call = ("see_calendar", {"first_day": "2026-12-29", "days": 1})
         elif "how is my mac" in low:
@@ -413,6 +415,14 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             call = ("let_user_draw", {})
         elif "this error" in low:
             call = ("see_screen", {"question": "What does the error say?"})
+        elif "make it sunday" in low:
+            call = ("change_draft", {"body": "Lunch on Sunday?", "cc": "ravi@example.com", "attach": "about.md", "remove": "resume.md"})
+        elif "attach my secrets" in low:
+            call = ("change_draft", {"attach": "~/.ssh/id_ed25519"})
+        elif "move the dentist" in low:
+            call = ("change_event", {"event_id": "google:e1", "start": "2026-12-31T18:00"})
+        elif "delete the duplicates" in low:
+            call = ("delete_events", {"event_ids": ["google:e1", "google:e2", "google:e1"]})
         elif "email meera" in low:
             call = ("draft_email", {"to": "meera@example.com", "subject": "Lunch", "body": "Lunch on Friday?", "attach": "resume.md"})
         elif "tidy" in low:

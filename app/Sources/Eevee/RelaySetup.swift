@@ -25,7 +25,7 @@ struct RelaySetup: Sendable {
     }
 
     static let script = "eevee-link"
-    private static let tags: [(tag: String, classes: [String])] = [("v1", ["Link"]), ("v2", ["Jobs"])]
+    private static let tags: [(tag: String, classes: [String])] = [("v1", ["Link"]), ("v2", ["Jobs"]), ("v3", ["Google"])]
 
     let token: String
     var session = URLSession.shared
@@ -109,7 +109,7 @@ struct RelaySetup: Sendable {
     static func metadata(tag: String?, _ relay: Relay) -> [String: Any] {
         var m: [String: Any] = [
             "main_module": "index.js", "compatibility_date": "2026-12-01", "observability": ["enabled": false],
-            "bindings": [["type": "durable_object_namespace", "name": "LINK", "class_name": "Link"], ["type": "durable_object_namespace", "name": "JOBS", "class_name": "Jobs"],
+            "bindings": [["type": "durable_object_namespace", "name": "LINK", "class_name": "Link"], ["type": "durable_object_namespace", "name": "JOBS", "class_name": "Jobs"], ["type": "durable_object_namespace", "name": "GOOGLE", "class_name": "Google"],
                          ["type": "secret_text", "name": "LINK_KEY", "text": relay.key], ["type": "secret_text", "name": "MAC_KEY", "text": relay.mac]],
             "keep_bindings": ["secret_text"],
         ]

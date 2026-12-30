@@ -72,7 +72,7 @@ struct SpendingPage<Group: View>: View {
     private func lines(_ totals: [Spending.Total], of whole: Double, empty: String) -> some View {
         if totals.isEmpty { Text(empty).foregroundStyle(.secondary).padding(15) }
         ForEach(Array(totals.enumerated()), id: \.element.id) { i, total in
-            if i > 0 { Color.hairline.frame(height: 1).padding(.leading, 15) }
+            if i > 0 { Color.hairline.frame(height: 1).padding(.horizontal, 15) }
             VStack(spacing: 9) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -91,7 +91,7 @@ struct SpendingPage<Group: View>: View {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(.primary.opacity(0.08))
-                            Capsule().fill(Color.ink).frame(width: max(4, g.size.width * total.cost / whole))
+                            Capsule().fill(Color.marker).frame(width: max(4, g.size.width * total.cost / whole))
                         }
                     }
                     .frame(height: 4).accessibilityHidden(true)
@@ -118,7 +118,7 @@ private struct DayBars: View {
                         Color.clear
                         if costs[i] > 0 {
                             UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous)
-                                .fill(Color.ink.opacity(over == day ? 1 : days.contains(day) ? (over == nil ? 0.9 : 0.45) : 0.18))
+                                .fill(Color.marker.opacity(over == day ? 1 : days.contains(day) ? (over == nil ? 0.9 : 0.45) : 0.18))
                                 .frame(maxWidth: 24).frame(height: max(3, 110 * costs[i] / top)).padding(.horizontal, 1)
                         }
                     }

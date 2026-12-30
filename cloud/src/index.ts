@@ -1,11 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
+import { type Google, type GoogleEnv, google } from "./google";
 import { type Jobs, type JobsEnv, jobs } from "./jobs";
 
+export { Google } from "./google";
 export { Jobs } from "./jobs";
 
-interface Env extends JobsEnv {
+interface Env extends JobsEnv, GoogleEnv {
   LINK: DurableObjectNamespace<Link>;
   JOBS: DurableObjectNamespace<Jobs>;
+  GOOGLE: DurableObjectNamespace<Google>;
   LINK_KEY: string;
   MAC_KEY: string;
 }
@@ -19,13 +22,15 @@ type Who = { role: "mac" } | { role: "phone"; slot: number; since: number; answe
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 1 });
+    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 3 });
     const work = /^\/jobs(\/|$)/.test(url.pathname);
-    if (!work && url.pathname !== "/link") return new Response("Not found", { status: 404 });
+    const mail = /^\/google(\/|$)/.test(url.pathname);
+    if (!work && !mail && url.pathname !== "/link") return new Response("Not found", { status: 404 });
     if (request.headers.has("Origin")) return new Response("Not allowed", { status: 401 });
     const mac = await allowed(request, env.MAC_KEY);
     if (!mac && !(await allowed(request, env.LINK_KEY))) return new Response("Not allowed", { status: 401 });
     if (work) return jobs(request, env.JOBS.get(env.JOBS.idFromName("home")), Boolean(env.ANTHROPIC_API_KEY), mac, same);
+    if (mail) return google(request, env.GOOGLE.get(env.GOOGLE.idFromName("home")), mac, same);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const role = url.searchParams.get("role");
     if (role !== "mac" && role !== "phone") return new Response("Which end is this?", { status: 400 });

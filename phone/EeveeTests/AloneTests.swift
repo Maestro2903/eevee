@@ -1,3 +1,4 @@
+import UIKit
 import Foundation
 import Network
 import Testing
@@ -210,6 +211,177 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
             #expect(asked == ["Unlock the door"] && ran == (yes ? 1 : 0))
             own.forget()
         }
+    }
+
+    @Test func anEmailGoesOnlyAfterAYes() async throws {
+        let use = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": "send_email", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": #"{"to":"asha@example.com","subject":"Friday","body":"See you at six."}"#]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]])
+        let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
+        defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
+        Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
+        for answer in ["yes", "no", "button", "edited"] {
+            let model = PhoneModel()
+            model.own.session = Company.session { _, n in (200, n == 1 ? use : says) }
+            model.own.use(OwnKeys(given("claude"))!)
+            var sent: [[String: Any]] = []
+            model.own.google = { what, more in sent.append(more.merging(["do": what]) { $1 }); return [:] }
+            model.own.type("Tell Asha yes")
+            for _ in 0..<750 where model.own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(sent.isEmpty && model.waiting.count == 1)
+            let card = try #require(model.waiting.first)
+            switch answer {
+            case "yes": model.own.type("Yes, send it.")
+            case "no": model.own.type("No, don’t.")
+            case "button": model.approve(card, ["to": "asha@example.com", "subject": "Friday", "body": "See you at six."]); model.approve(card, ["to": "asha@example.com"])
+            default: model.approve(card, ["to": "asha@example.com", "subject": "Friday", "body": "Make it seven."])
+            }
+            for _ in 0..<750 where model.cards[card.id]?.waits == true || model.cards[card.id]?.unfinished == true { try await Task.sleep(for: .milliseconds(20)) }
+            if answer == "no" { #expect(sent.isEmpty && model.cards[card.id] == nil) } else {
+                #expect(sent.count == 1 && sent[0]["do"] as? String == "mail_send" && sent[0]["to"] as? String == "asha@example.com" && (sent[0]["once"] as? String)?.count == 36)
+                #expect(sent[0]["body"] as? String == (answer == "edited" ? "Make it seven." : "See you at six.") && model.cards[card.id]?.ended == true)
+            }
+            model.own.forget()
+        }
+    }
+
+    @Test func eventsChangeAndGoOnlyAfterAYes() async throws {
+        func use(_ name: String, _ input: String) -> Data { lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": name, "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": input]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]]) }
+        let see = use("see_calendar", #"{"from":"2026-12-31","to":"2026-12-31"}"#), change = use("change_event", #"{"id":"e1","start":"2026-12-31T18:00","end":"2026-12-31T19:00"}"#), delete = use("delete_events", #"{"ids":["e1","e2"]}"#)
+        let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
+        defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
+        Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
+        for (act, verb) in [(change, "change_event"), (delete, "delete_event")] {
+            let model = PhoneModel()
+            model.own.session = Company.session { _, n in (200, n == 1 ? see : n == 2 ? act : says) }
+            model.own.use(OwnKeys(given("claude"))!)
+            var sent: [[String: Any]] = []
+            model.own.google = { what, more in
+                if what == "events" { return ["items": ["e1", "e2"].map { ["id": $0, "title": "Tea", "start": "2026-12-31", "end": "2027-01-01", "all_day": true, "where": "Home", "guests": [String](), "can_change": true] }] }
+                sent.append(more.merging(["do": what]) { $1 })
+                return [:]
+            }
+            model.own.type("Do it to my calendar")
+            for _ in 0..<750 where model.own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+            let card = try #require(model.waiting.first)
+            guard case .approval(let a) = card.content else { Issue.record("no card"); return }
+            #expect(sent.isEmpty && a.verb == verb)
+            model.own.type(verb == "change_event" ? "Yes, change it." : "Delete them")
+            for _ in 0..<750 where model.cards[card.id]?.ended == nil { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(model.cards[card.id]?.ended == true)
+            if verb == "change_event" { #expect(sent.count == 1 && Set(sent[0].keys) == ["do", "id", "zone", "start", "end"] && sent[0]["do"] as? String == "event_edit" && sent[0]["start"] as? String == "2026-12-31T18:00") }
+            else { #expect(sent.map { $0["id"] as? String } == ["e1", "e2"] && sent.allSatisfy { $0["do"] as? String == "event_delete" }) }
+            model.own.forget()
+        }
+    }
+
+    @Test func aFileGoesWithTheEmailItWasPutOn() async throws {
+        let use = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": "send_email", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": #"{"to":"asha@example.com","cc":"ravi@example.com","subject":"Friday","body":"Here it is."}"#]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]])
+        let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
+        defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
+        Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
+        let model = PhoneModel(), folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let files = ["one.txt", "two.txt"].map { folder.appending(path: $0) }
+        for f in files { try Data("hello".utf8).write(to: f) }
+        model.own.session = Company.session { _, n in (200, n == 1 ? use : says) }
+        model.own.use(OwnKeys(given("claude"))!)
+        var sent: [[String: Any]] = []
+        model.own.google = { what, more in sent.append(more.merging(["do": what]) { $1 }); return [:] }
+        model.own.type("Send Asha the file")
+        for _ in 0..<750 where model.own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        let card = try #require(model.waiting.first)
+        guard case .approval(let a) = card.content else { Issue.record("no card"); return }
+        model.attach(card, a.fields.merging(["body": "My words."]) { $1 }, files)
+        guard case .approval(let b)? = model.cards[card.id]?.content else { Issue.record("no card"); return }
+        #expect(b.fields["attached"] == "one.txt\ntwo.txt" && b.fields["body"] == "My words." && sent.isEmpty)
+        model.approve(model.cards[card.id]!, b.fields.merging(["attached": "two.txt"]) { $1 })
+        for _ in 0..<750 where model.cards[card.id]?.ended == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(sent.count == 1 && sent[0]["do"] as? String == "mail_send_more" && sent[0]["cc"] as? String == "ravi@example.com")
+        #expect(sent[0]["files"] as? [[String: String]] == [["name": "two.txt", "type": "text/plain", "data": "aGVsbG8="]])
+        for name in ["Claude", "ChatGPT", "WhatsApp", "ElevenLabs", "Google"] { #expect(Logo.of(name).flatMap { UIImage(named: $0) } != nil) }
+        model.own.forget()
+    }
+
+    @Test func onlyASidewaysSwipeMovesTheSidebar() {
+        #expect(SidebarPan.takes(open: true, from: 200, going: CGPoint(x: -300, y: 40)) && !SidebarPan.takes(open: true, from: 200, going: CGPoint(x: 300, y: 0)))
+        #expect(!SidebarPan.takes(open: true, from: 200, going: CGPoint(x: -100, y: 200)) && SidebarPan.takes(open: false, from: 20, going: CGPoint(x: 300, y: 20)) && !SidebarPan.takes(open: false, from: 220, going: CGPoint(x: 300, y: 20)))
+    }
+
+    @Test func picturesAndFilesGoToTheAIWithoutTheMac() async throws {
+        let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
+        defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]); Prefs.shared.standalone = false }
+        Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
+        let model = PhoneModel()
+        #expect(!model.alone)
+        model.told(["given": ["keys"]])
+        model.own.session = Company.session { _, _ in (200, says) }
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 4000, height: 2000)).image { $0.fill(CGRect(x: 0, y: 0, width: 4000, height: 2000)) }
+        let note = FileManager.default.temporaryDirectory.appending(path: "note \(UUID().uuidString.prefix(4)).txt")
+        try Data("The code is 4417.".utf8).write(to: note)
+        let items = [Attached(picture), try #require(Attached(copying: note))]
+        #expect(max(items[0].picture!.size.width, items[0].picture!.size.height) == 1568)
+        for (mind, kind) in [("claude", "image"), ("openrouter", "image_url"), ("openai", "input_image")] {
+            Company.asked = []
+            model.own.use(OwnKeys(given(mind))!)
+            model.own.type("What is it?", sending: "What is it?\n" + (Attached.words(in: note) ?? ""), pictures: [Attached.jpeg(items[0].picture!)!.base64EncodedString()])
+            for _ in 0..<500 where Company.asked.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            let body = try #require(Company.asked.first?.body), last = ((body["messages"] ?? body["input"]) as? [[String: Any]])?.last { $0["role"] as? String == "user" }
+            let parts = try #require(last?["content"] as? [[String: Any]])
+            #expect(parts.contains { $0["type"] as? String == kind } && (parts.last?["text"] as? String)?.contains("4417") == true, "\(mind)")
+            #expect(model.own.talks.last?.turns.last { $0.who == "User" }?.text == "What is it?")
+            model.own.forget()
+        }
+    }
+
+    @Test func goesBackToAChatAndClearsThemAll() async throws {
+        let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
+        defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
+        Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil); AloneTalk.write([])
+        let model = PhoneModel()
+        model.own.session = Company.session { _, _ in (200, says) }
+        model.own.use(OwnKeys(given("claude"))!)
+        for text in ["First chat", "Second chat"] {
+            model.newTalk()
+            model.own.type(text)
+            for _ in 0..<500 where model.own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        #expect(model.ownTalks.map(\.title) == ["Second chat", "First chat"])
+        let page = model.page
+        model.open(own: model.ownTalks[1].id)
+        #expect(model.moments.count == 2 && model.moments.allSatisfy(\.old) && model.page == page + 1 && model.ownTalks.first?.title == "First chat")
+        model.told(["event": ["type": "talk", "id": 7, "turns": [["who": "User", "text": "Another chat"]]]])
+        #expect(model.moments.count == 2 || model.here == nil)
+        model.clearTalks()
+        #expect(model.moments.isEmpty && model.ownTalks.isEmpty && AloneTalk.read().isEmpty)
+    }
+
+    @Test func theIslandStaysAfterTheTalk() {
+        let before = Prefs.shared.island
+        defer { Prefs.shared.island = before }
+        let model = PhoneModel()
+        #expect(Island.state(model) == nil || model.pairing != nil)
+        Prefs.shared.island = .talking
+        #expect(Island.state(model)?.phase != .resting)
+    }
+
+    @Test func googlesKeyIsOnlyKeptWhileItsAllowed() {
+        let before = Keep.readGoogle()
+        defer { Keep.writeGoogle(before) }
+        Keep.writeGoogle(nil)
+        let model = PhoneModel(), key = String(repeating: "a", count: 43)
+        model.told(["google": ["key": key, "address": "me@example.com"]])
+        #expect(model.googleKey == nil && Keep.readGoogle() == nil)
+        #expect(GoogleKey(["key": "short"]) == nil && GoogleKey(["key": key])?.key == key)
+        #expect(Keep.writeGoogle(GoogleKey(["key": key])) && Keep.readGoogle()?.key == key)
+        let next = PhoneModel()
+        #expect(next.googleKey?.key == key)
+        next.unpair()
+        #expect(next.googleKey == nil && Keep.readGoogle() == nil)
+    }
+
+    @Test func daysAndYeses() {
+        let india = TimeZone(identifier: "Asia/Kolkata")!
+        #expect(CloudGoogle.day("2026-12-31", zone: india) == "2026-12-31T00:00:00+05:30" && CloudGoogle.day("2026-12-31", after: 1, zone: india) == "2027-01-01T00:00:00+05:30" && CloudGoogle.day("tomorrow") == nil)
+        #expect(CloudGoogle.isYes("Yes, send it!") && CloudGoogle.isNo("No, don’t.") && !CloudGoogle.isYes("yes but change the time") && !CloudGoogle.isYes("did you send it"))
     }
 
     @Test func onlyKeysPressedByHandTap() {

@@ -23,7 +23,7 @@ struct TalkControl: ControlWidget {
 struct TalkIsland: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TalkActivity.self) { context in
-            OnLockScreen(look: context.attributes, state: context.state).activityBackgroundTint(.black.opacity(0.72)).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark)
+            OnLockScreen(look: context.attributes, state: context.state).activityBackgroundTint(.black.opacity(0.72)).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark).widgetURL(context.state.phase == .resting ? TalkActivity.talk : nil)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Face(look: context.attributes, state: context.state, size: 46).padding(.leading, 4) }
@@ -37,6 +37,7 @@ struct TalkIsland: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) { Actions(state: context.state).padding(.top, 8) }
             } compactLeading: { Face(look: context.attributes, state: context.state, size: 24) } compactTrailing: { Mark(phase: context.state.phase, size: 16) } minimal: { Face(look: context.attributes, state: context.state, size: 22) }
+            .widgetURL(context.state.phase == .resting ? TalkActivity.talk : nil)
         }
     }
 }
@@ -61,7 +62,7 @@ private struct OnLockScreen: View {
 
 private extension TalkActivity.ContentState {
     var title: String {
-        switch phase { case .waiting: "Say “Eevee”"; case .listening: "Listening"; case .thinking: "Thinking"; case .speaking: "Speaking"; case .muted: "Muted" }
+        switch phase { case .resting: "Talk to Eevee"; case .waiting: "Say “Eevee”"; case .listening: "Listening"; case .thinking: "Thinking"; case .speaking: "Speaking"; case .muted: "Muted" }
     }
 }
 
@@ -69,7 +70,7 @@ private struct Mark: View {
     let phase: TalkActivity.ContentState.Phase
     let size: CGFloat
     var body: some View {
-        Image(systemName: { switch phase { case .waiting: "ear"; case .listening: "waveform"; case .thinking: "ellipsis"; case .speaking: "speaker.wave.2.fill"; case .muted: "mic.slash.fill" } }())
+        Image(systemName: { switch phase { case .resting: "mic.fill"; case .waiting: "ear"; case .listening: "waveform"; case .thinking: "ellipsis"; case .speaking: "speaker.wave.2.fill"; case .muted: "mic.slash.fill" } }())
             .font(.system(size: size, weight: .semibold)).contentTransition(.symbolEffect(.replace)).foregroundStyle(.white)
     }
 }
@@ -83,17 +84,23 @@ private struct Actions: View {
     let state: TalkActivity.ContentState
     var body: some View {
         HStack(spacing: 10) {
+            if state.phase == .resting {
+                Link(destination: TalkActivity.talk) { face("Talk", "mic.fill", solid: true) }
+                button(EndIntent(), "Hide", "xmark", solid: false)
+            } else {
             if state.phase != .waiting { button(MuteIntent(), state.phase == .muted ? "Unmute" : "Mute", state.phase == .muted ? "mic.fill" : "mic.slash.fill", solid: false) }
             button(EndIntent(), state.phase == .waiting ? "Stop listening" : "End", state.phase == .waiting ? "ear.badge.waveform" : "stop.fill", solid: true)
+            }
         }
     }
 
     private func button(_ intent: some LiveActivityIntent, _ name: String, _ icon: String, solid: Bool) -> some View {
-        Button(intent: intent) {
-            HStack(spacing: 7) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)); Text(name).font(.ui(15, .semibold)) }
-                .foregroundStyle(solid ? .black : .white).frame(maxWidth: .infinity, minHeight: 40).background(solid ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.18)), in: .capsule)
-        }
-        .buttonStyle(.plain)
+        Button(intent: intent) { face(name, icon, solid: solid) }.buttonStyle(.plain)
+    }
+
+    private func face(_ name: String, _ icon: String, solid: Bool) -> some View {
+        HStack(spacing: 7) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)); Text(name).font(.ui(15, .semibold)) }
+            .foregroundStyle(solid ? .black : .white).frame(maxWidth: .infinity, minHeight: 40).background(solid ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.18)), in: .capsule)
     }
 }
 
@@ -114,7 +121,7 @@ private struct Face: View {
 
     @ViewBuilder private func eye(_ seed: UInt64) -> some View {
         switch state.phase {
-        case .waiting, .muted: Capsule().frame(width: size * 0.2, height: max(1.5, size * 0.045))
+        case .waiting, .muted, .resting: Capsule().frame(width: size * 0.2, height: max(1.5, size * 0.045))
         case .thinking: Scribble(round: true, width: size * 0.06, seed: seed).frame(width: size * 0.2, height: size * 0.15).offset(x: size * 0.03, y: -size * 0.05)
         default: Scribble(round: true, width: size * 0.06, seed: seed).frame(width: size * 0.21, height: size * 0.23)
         }

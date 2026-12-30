@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import Eevee
@@ -54,7 +55,7 @@ private final class Cloudflare: @unchecked Sendable {
         if path.hasSuffix("/scripts/eevee-link") {
             let m = Self.metadata(r.body), steps = m["migrations"] as? [String: Any]
             if (steps?["old_tag"] as? String ?? "") != scripts["eevee-link", default: ""], steps != nil { return no(412, 10079, "Migration tag precondition failed") }
-            if steps == nil, scripts["eevee-link"] != "v2" { return no(400, 10061, "Cannot create binding for class 'Link'") }
+            if steps == nil, scripts["eevee-link"] != "v3" { return no(400, 10061, "Cannot create binding for class 'Link'") }
             scripts["eevee-link"] = steps?["new_tag"] as? String ?? scripts["eevee-link"]
             return ok([:])
         }
@@ -105,7 +106,7 @@ private final class Cloudflare: @unchecked Sendable {
         there.scripts["eevee-link"] = "v1"
         try await setup(there, file: kept).0.run { _ in }
         let steps = Cloudflare.metadata(Pretend.asked.first { $0.method == "PUT" }!.body)["migrations"] as? [String: Any]
-        #expect(steps?["old_tag"] as? String == "v1" && (steps?["steps"] as? [[String: [String]]]) == [["new_sqlite_classes": ["Jobs"]]])
+        #expect(steps?["old_tag"] as? String == "v1" && (steps?["steps"] as? [[String: [String]]]) == [["new_sqlite_classes": ["Jobs"]], ["new_sqlite_classes": ["Google"]]])
     }
 
     @Test func saysWhatIsWrongWithAToken() async {
@@ -215,7 +216,7 @@ private final class Cloudflare: @unchecked Sendable {
                 let wrong = try await visit(back + "x?code=stolen")
                 #expect(wrong.0 == 404)
                 let right = try await visit(back + "?code=c%2B1%2F2")
-                #expect(right.0 == 200 && right.1.contains("signed in"))
+                #expect(right.0 == 200 && right.1.contains("Signed in to OpenRouter"))
             }
         }
         #expect(got == key)
@@ -250,6 +251,31 @@ private final class Cloudflare: @unchecked Sendable {
         let new = try await old.renewed(session)
         #expect(new.access == "a2" && new.refresh == "r2" && new.until > .now.addingTimeInterval(3000))
         await #expect(throws: SignInProblem.declined) { try await new.renewed(session) }
+    }
+
+    @Test func signsInWithGoogleAndLocksIt() async throws {
+        let client = "123456789012-abc123def456.apps.googleusercontent.com", secret = "GOCSPX-" + String(repeating: "a", count: 28)
+        #expect(GoogleAccess.mistake(client: client, secret: secret) == nil && GoogleAccess.mistake(client: secret, secret: client)?.contains("other box") == true && GoogleAccess.mistake(client: client, secret: "no") != nil)
+        for (state, scope, works) in [("", GoogleAccess.scopes.joined(separator: " "), true), ("wrong", GoogleAccess.scopes.joined(separator: " "), false), ("", GoogleAccess.scopes[0], false)] {
+            let session = Pretend.session { r in
+                let sent = String(decoding: r.body, as: UTF8.self)
+                return r.path == "oauth2.googleapis.com/token" && (sent.contains("code=4/0abc") || sent.contains("code=4%2F0abc")) && sent.contains("code_verifier=") && sent.contains("client_secret=GOCSPX-") ? (200, ["access_token": "at", "refresh_token": "1//rt", "scope": scope]) : (400, [:])
+            }
+            let made = try? await GoogleAccess.signIn(client: client, secret: secret, session) { url in
+                let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.reduce(into: [String: String]()) { $0[$1.name] = $1.value }
+                #expect(url.host() == "accounts.google.com" && asked["access_type"] == "offline" && asked["code_challenge_method"] == "S256" && !url.absoluteString.contains("GOCSPX") && asked["scope"]?.contains("mail.google.com") == false)
+                let back = asked["redirect_uri"]! + "?code=4%2F0abc&state=" + (state.isEmpty ? asked["state"]! : state)
+                Task { _ = try await visit(back) }
+            }
+            #expect((made != nil) == works, "\(state) \(scope)")
+            guard let made else { continue }
+            #expect(made.refresh == "1//rt" && made.lock.count == 43)
+            let sealed = try made.sealed(), box = Data(web: sealed)!
+            #expect(!sealed.contains("GOCSPX") && !String(decoding: box, as: UTF8.self).contains("rt"))
+            let opened = try AES.GCM.open(.init(combined: box), using: SymmetricKey(data: Data(web: made.lock)!), authenticating: Data("eevee google 1".utf8))
+            #expect((try JSONSerialization.jsonObject(with: opened) as? [String: String]) == ["client": client, "secret": secret, "refresh": "1//rt"])
+            #expect(throws: (any Error).self) { try AES.GCM.open(.init(combined: box), using: SymmetricKey(size: .bits256), authenticating: Data("eevee google 1".utf8)) }
+        }
     }
 
     @Test func knowsWhoseKeyItIs() {

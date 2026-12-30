@@ -76,6 +76,12 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > iPhone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.
 
+**Google says Gmail or Calendar isn't turned on.** Choose **Turn them on** in **Settings > Accounts > Google**, and pick the project you made for Eevee at the top of Google's page. It can take a few minutes.
+
+**Eevee says your relay needs an update.** The relay on your Cloudflare is older than the app. Open **Settings > Accounts**, and under Google paste a Cloudflare token and choose **Update it**. Your iPhone and Google stay connected.
+
+**Google shows `client_user_mismatch`.** You signed in with another Google account than the one that made the connection. Use the same one.
+
 **Signing in with OpenRouter or ChatGPT doesn't finish.** The browser has to come back to your own Mac, at `127.0.0.1`. A VPN or a strict browser extension can stop that. With OpenRouter you can paste a key instead.
 
 **The Claude bill is higher than I'd like.** Talking and messages use Claude Haiku 5.5, the cheapest. Background jobs and clicking in apps use Claude Sonnet 5.6, at 20 times the price, so they make up most of a bill. Asking for the "best" or "most careful" job uses Claude Opus 5.6, at twice that again. Each web search is one cent on top. **Settings > Spending** shows where it went. You can set a monthly limit in the Claude Console.

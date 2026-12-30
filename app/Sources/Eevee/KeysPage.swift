@@ -43,11 +43,11 @@ struct KeyPanel<Content: View>: View {
     }
 }
 
-private struct Line: View { var body: some View { Color.hairline.frame(height: 1).padding(.leading, 62) } }
+private struct Line: View { var body: some View { Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15) } }
 
 struct KeyTile: View {
     let logo: String
-    var body: some View { Logo(name: logo, size: 18).foregroundStyle(Color.ink).frame(width: 34, height: 34).background(.primary.opacity(0.09), in: .rect(cornerRadius: 10, style: .continuous))
+    var body: some View { Logo(name: logo, size: 18).foregroundStyle(Color.ink).frame(width: 34, height: 34).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -72,18 +72,7 @@ struct KeyField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                SecureField("Your \(service.name) \(service == .cloudflare ? "token" : "key")", text: $key, prompt: Text("Paste it here"))
-                    .labelsHidden().textFieldStyle(.plain).onSubmit(send)
-                if clean.isEmpty {
-                    Button("Paste") { key = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }.buttonStyle(.plain).fontWeight(.medium)
-                } else {
-                    Text(Service.hint(clean)).foregroundStyle(.secondary).monospaced().font(.ui(12.5))
-                    IconButton("dismiss", "Clear", size: 13) { key = "" }
-                }
-            }
-            .padding(.leading, 12).padding(.trailing, clean.isEmpty ? 12 : 4).frame(height: 38)
-            .background(Color.page, in: .rect(cornerRadius: 10, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.hairline) }
+            InputBox(label: "Your \(service.name) \(service == .cloudflare ? "token" : "key")", prompt: "Paste it here", text: $key, secret: true, showsLabel: false, onSubmit: send)
             HStack(spacing: 8) {
                 Button(action, action: send).buttonStyle(InkButton()).disabled(clean.isEmpty)
                 Button { NSWorkspace.shared.open(service.page) } label: { HStack(spacing: 5) { Text(get); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
@@ -196,8 +185,8 @@ private struct OwnFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            box { TextField("Address", text: $address, prompt: Text("http://localhost:11434/v1")).onSubmit(go) }
-            box { SecureField("Key", text: $key, prompt: Text("Its key, if it has one")).onSubmit(go) }
+            InputBox(label: "Address", prompt: "http://localhost:11434/v1", text: $address, code: true, onSubmit: go)
+            InputBox(label: "Its key, if it has one", text: $key, secret: true, onSubmit: go)
             HStack(spacing: 8) {
                 Button("Connect", action: go).buttonStyle(InkButton()).disabled(address.isEmpty)
                 Button { NSWorkspace.shared.open(Service.own.page) } label: { HStack(spacing: 5) { Text("How with Ollama"); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
@@ -207,11 +196,6 @@ private struct OwnFields: View {
     }
 
     private func go() { ring.setOwn(address, key: key.trimmingCharacters(in: .whitespacesAndNewlines)) }
-
-    private func box(_ field: () -> some View) -> some View {
-        field().labelsHidden().textFieldStyle(.plain).padding(.horizontal, 12).frame(height: 38)
-            .background(Color.page, in: .rect(cornerRadius: 10, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.hairline) }
-    }
 }
 
 struct PhoneSetup: View {

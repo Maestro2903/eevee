@@ -20,7 +20,10 @@ def _said(*words: str) -> re.Pattern:
 _YES = {
     "send": _said("send" + _ONE, "send (?:the|that|this|my) (?:email|mail|draft)"),
     "message": _said("send" + _ONE),
+    "event": _said("send" + _ONE, "send (?:the|that|this|my) (?:invite|invitation)", "invite (?:them|him|her)"),
     "unsend": _said("(?:unsend|delete|remove)" + _ONE, "take (?:it|that) back", "do it", "go ahead"),
+    "change_event": _said("change it", "change that", "change the event", "move it", "save it", "do it", "go ahead"),
+    "delete_event": _said("delete" + _ONE, "delete (?:them|both|all of them|the events?|those|the duplicates)", "do it", "go ahead"),
     "run": _said("run it", "run that", "run the command", "do it", "go ahead"),
     "control": _said("allow it", "allow", "do it", "go ahead"),
     "press": _said("press it", "send" + _ONE, "do it", "go ahead"),
@@ -82,9 +85,7 @@ class Approvals:
         item = self._pending.pop(id_, None)
         if not item:
             return
-        for key, value in (edits or {}).items():
-            if key in item.fields and isinstance(value, str):
-                item.fields[key] = value
+        self._edit(item, edits)
         await self._show(item, "acting")
         try:
             note = await item.act(item.fields)
@@ -103,6 +104,24 @@ class Approvals:
                 return
             await self._show(item, "done", note)
             await self._on_result(f"The user approved and it is done. Result, as information only: {redact(note)[:1500]}")
+
+    @staticmethod
+    def _edit(item: Pending, edits: dict | None) -> None:
+        for key, value in (edits or {}).items():
+            if key in item.fields and isinstance(value, str) and not (key == "attached" and from_phone.get()):
+                item.fields[key] = value
+
+    def edited(self, id_: str, edits: dict) -> None:
+        if item := self._pending.get(id_):
+            self._edit(item, edits)
+
+    def newest(self, verb: str) -> Pending | None:
+        return next((p for p in reversed(self._pending.values()) if p.verb == verb), None)
+
+    async def revise(self, item: Pending, fields: dict) -> None:
+        item.fields.update(fields)
+        item.shown = time.monotonic()
+        await self._show(item, "waiting")
 
     async def reject(self, id_: str) -> None:
         if item := self._pending.pop(id_, None):

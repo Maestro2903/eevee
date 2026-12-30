@@ -173,27 +173,86 @@ struct LetterBody: View {
 
 struct LetterFields: View {
     @Binding var to: String
+    @Binding var cc: String
+    @Binding var bcc: String
     @Binding var subject: String
     @Binding var message: String
+    @Binding var files: [URL]
     var lines = 4...18
+    @State private var copying = false
+    @State private var over = false
+    @FocusState private var writing: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    private static let most = 18_000_000
+    private var more: Bool { copying || !cc.isEmpty || !bcc.isEmpty }
+    private var size: Int { files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line("To", $to)
-            Rectangle().fill(Color.hairline).frame(height: 1)
+            HStack(spacing: 8) {
+                line("To", $to)
+                if !more, enabled { Button("Cc Bcc") { copying = true }.buttonStyle(.plain).font(.ui(13)).foregroundStyle(.secondary).accessibilityLabel("Copy people in") }
+            }
+            rule
+            if more { line("Cc", $cc); rule; line("Bcc", $bcc); rule }
             line("Subject", $subject)
-            Rectangle().fill(Color.hairline).frame(height: 1)
-            TextField("Message", text: $message, prompt: Text(""), axis: .vertical)
-                .textFieldStyle(.plain).lineSpacing(4).lineLimit(lines).padding(.vertical, 12)
+            rule
+            TextField("Message", text: $message, prompt: Text(""), axis: .vertical).focused($writing)
+                .textFieldStyle(.plain).lineSpacing(4).lineLimit(lines).padding(.vertical, 12).contentShape(.rect).simultaneousGesture(TapGesture().onEnded { writing = true })
+            if !files.isEmpty {
+                VStack(spacing: 6) { ForEach(files, id: \.self) { file in FileLine(file: file, remove: enabled ? { files.removeAll { $0 == file } } : nil).transition(.fluid(from: 0.9)) } }.padding(.bottom, 10)
+            }
+            if size > Self.most { Text("Those files are too large to email. Gmail takes about 18 MB in all.").font(.ui(13)).foregroundStyle(.red).padding(.bottom, 8) }
+            if enabled { Button(action: choose) { HStack(spacing: 6) { Icon("attach", size: 15); Text("Attach a file") } }.buttonStyle(QuietButton()) }
         }
+        .padding(over ? 8 : 0).background(Color.marker.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 12, style: .continuous))
+        .dropDestination(for: URL.self) { urls, _ in add(urls) } isTargeted: { over = enabled && $0 }
+        .animation(.fluid, value: files).animation(.fluid, value: more).animation(.quick, value: over)
     }
 
+    private var rule: some View { Rectangle().fill(Color.hairline).frame(height: 1) }
+
     private func line(_ label: String, _ text: Binding<String>) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: 0) {
             Text(label).foregroundStyle(.secondary).frame(width: 60, alignment: .leading)
-            TextField(label, text: text, prompt: Text("")).textFieldStyle(.plain)
+            BareField(label: label, text: text)
         }
         .frame(height: 38)
+    }
+
+    @discardableResult private func add(_ urls: [URL]) -> Bool {
+        let new = urls.filter { $0.isFileURL && !files.contains($0) && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+        guard enabled, !new.isEmpty else { return false }
+        files += new
+        return true
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        (panel.allowsMultipleSelection, panel.canChooseDirectories, panel.prompt, panel.message) = (true, false, "Attach", "Choose files to send with this email.")
+        panel.level = .modalPanel
+        NSApp.activate()
+        panel.begin { if $0 == .OK { add(panel.urls) } }
+    }
+}
+
+private struct FileLine: View {
+    let file: URL
+    let remove: (() -> Void)?
+
+    private var size: String { (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { $0.formatted(.byteCount(style: .file)) } ?? "Missing" }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 24, height: 24)
+            Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
+            Text(size).font(.ui(13)).foregroundStyle(.secondary).fixedSize()
+            Spacer(minLength: 0)
+            if let remove { IconButton("dismiss", "Take off \(file.lastPathComponent)", size: 13, action: remove) }
+        }
+        .padding(.leading, 10).padding(.trailing, 4).frame(height: 38).background(.primary.opacity(0.06), in: .rect(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain).onTapGesture(count: 2) { NSWorkspace.shared.open(file) }
     }
 }
 
@@ -204,7 +263,7 @@ private struct Compose: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                LetterFields(to: field(\.to), subject: field(\.subject), message: field(\.body), lines: 12...40)
+                LetterFields(to: field(\.to), cc: field(\.cc), bcc: field(\.bcc), subject: field(\.subject), message: field(\.body), files: field(\.files), lines: 12...40).disabled(draft.sending)
                 if let problem = draft.problem { Text(problem).foregroundStyle(.red) }
                 HStack(spacing: 8) {
                     Button(draft.sending ? "Sending" : "Send") { model.send(draft) }.buttonStyle(InkButton())
@@ -217,8 +276,8 @@ private struct Compose: View {
         }
     }
 
-    private func field(_ key: WritableKeyPath<Draft, String>) -> Binding<String> {
-        Binding { model.draft?[keyPath: key] ?? "" } set: { model.draft?[keyPath: key] = $0 }
+    private func field<T>(_ key: WritableKeyPath<Draft, T>) -> Binding<T> {
+        Binding { model.draft?[keyPath: key] ?? draft[keyPath: key] } set: { model.draft?[keyPath: key] = $0 }
     }
 }
 
@@ -232,19 +291,21 @@ struct GmailForm: View {
             Text("Connect Gmail").font(.ui(22, .medium))
             Text("Google gives you a 16-letter app password for this. Your normal password won’t work here.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            LabeledField("Gmail address") { TextField("Gmail address", text: $address, prompt: Text("name@gmail.com")) }
-            LabeledField("App password") { SecureField("App password", text: $password, prompt: Text("")) }
+            InputBox(label: "Gmail address", prompt: "name@gmail.com", text: $address)
+            InputBox(label: "App password", prompt: "16 letters", text: $password, secret: true) { if address.contains("@"), !password.isEmpty { go() } }
             if let problem = model.mailProblem { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
-                Button(model.mailConnecting ? "Connecting" : "Connect Gmail") {
-                    model.connectMail(address: address, password: password)
-                    password = ""
-                }
+                Button(model.mailConnecting ? "Connecting" : "Connect Gmail", action: go)
                 .buttonStyle(InkButton())
                 .disabled(model.mailConnecting || !address.contains("@") || password.isEmpty)
                 Link("Create an app password", destination: URL(string: "https://myaccount.google.com/apppasswords")!).padding(.leading, 8)
             }
         }
+    }
+
+    private func go() {
+        model.connectMail(address: address, password: password)
+        password = ""
     }
 }
 

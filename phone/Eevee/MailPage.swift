@@ -13,7 +13,7 @@ struct MailPage: View {
             .listStyle(.plain).plainPage().refreshable { model.findMail(query); try? await Task.sleep(for: .seconds(0.8)) }
             .overlay { blank }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all your mail")
-            .task(id: "\(model.ready) \(query)") {
+            .task(id: "\(model.link == .waitingForMac) \(model.ready) \(query)") {
                 if !query.isEmpty { try? await Task.sleep(for: .milliseconds(450)) }
                 if !Task.isCancelled { model.findMail(query) }
             }
@@ -22,7 +22,7 @@ struct MailPage: View {
 
     @ViewBuilder private var blank: some View {
         if model.letters.isEmpty {
-            if !model.ready { Blank(icon: "mail", title: "Your Mac is away", text: "Email is read through your Mac, so it has to be awake.") }
+            if !model.ready, model.googleKey == nil { Blank(icon: "mail", title: "Your Mac is away", text: "Email is read through your Mac, so it has to be awake.") }
             else if let problem = model.problems[.mail] { Blank(icon: "plug_connected", title: "Mail isn’t ready", text: problem) }
             else if model.loading.contains(.mail) { ProgressView() }
             else { Blank(icon: "mail", title: "No email", text: query.isEmpty ? "Your inbox is empty." : "Nothing matches that.") }
@@ -31,7 +31,7 @@ struct MailPage: View {
 
     private func row(_ l: Letter) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Circle().fill(l.unread ? Color.ink : .clear).frame(width: 8, height: 8).padding(.top, 7)
+            Circle().fill(l.unread ? Color.marker : .clear).frame(width: 8, height: 8).padding(.top, 7)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(l.from.isEmpty ? l.address : l.from).font(.ui(16, l.unread ? .semibold : .medium)).lineLimit(1)
@@ -71,7 +71,7 @@ struct LetterPage: View {
                 if !full.text.isEmpty { Text(full.text).lineSpacing(6).textSelection(.enabled) }
                 if model.opened[letter.id] == nil {
                     if let problem = model.unread[letter.id] { Text(problem).foregroundStyle(.secondary) }
-                    else if !model.ready { Text("Your Mac has to be awake to open the whole email.").foregroundStyle(.secondary) }
+                    else if !model.ready, model.googleKey == nil { Text("Your Mac has to be awake to open the whole email.").foregroundStyle(.secondary) }
                     else { ProgressView().frame(maxWidth: .infinity).padding(.top, 30) }
                 } else if full.text.isEmpty { Text("This email has no words in it. It may only hold a picture or a file.").foregroundStyle(.secondary) }
             }
@@ -82,14 +82,14 @@ struct LetterPage: View {
             HStack(alignment: .bottom, spacing: 0) {
                 TextField("Tell Eevee what to answer", text: $words, axis: .vertical).lineLimit(1...5).taps(words).padding(.leading, 18).padding(.vertical, 14)
                 Button { model.answer(full, words); words = ""; model.leavePages() } label: {
-                    Icon("arrow_up", size: 20).foregroundStyle(Color.onMarker).frame(width: 40, height: 40).background { Shading(round: true, width: 6, seed: 6) }.padding(5).contentShape(.circle)
+                    Icon("arrow_up", size: 20).foregroundStyle(Color.onMarker).frame(width: 40, height: 40).background(Color.marker, in: .circle).padding(5).contentShape(.circle)
                 }
                 .buttonStyle(Press()).disabled(empty).opacity(empty ? 0.35 : 1).accessibilityLabel("Write the answer")
             }
             .floating(.rect(cornerRadius: Space.field)).padding(.horizontal, 16).padding(.bottom, 8)
         }
-        .task(id: model.ready) { model.fetchLetter(letter) }
+        .task(id: model.link == .waitingForMac || model.ready) { model.fetchLetter(letter) }
     }
 
-    private var empty: Bool { words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.ready }
+    private var empty: Bool { words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.canTalk }
 }

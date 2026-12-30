@@ -2,7 +2,7 @@ import Foundation
 
 struct Thinker {
     struct Call { let id, name: String; let input: [String: Any] }
-    enum Said { case user(String), eevee(String, raw: [[String: Any]]?), results([(id: String, text: String)]) }
+    enum Said { case user(String, pictures: [String] = []), eevee(String, raw: [[String: Any]]?), results([(id: String, text: String)]) }
     struct Turn { var text = "", calls: [Call] = [], raw: [[String: Any]]?, goesOn = false }
     struct Tool { let name, about: String; let needs: [String: Any], required: [String] }
 
@@ -20,9 +20,11 @@ struct Thinker {
     }
 
     let keys: OwnKeys
+    var more = ""
     var session = Straight.session()
     private static let floor = 4096
 
+    private var prompt: String { more.isEmpty ? keys.prompt : keys.prompt + "\n\n" + more }
     var searches: Bool { ["claude", "openrouter", "openai", "groq", "gemini"].contains(keys.mind) }
 
     func stream(_ talk: [Said], tools: [Tool], box: String? = nil, onText: (String) -> Void) async throws -> (turn: Turn, box: String?) {
@@ -66,13 +68,15 @@ struct Thinker {
     private func claude(_ talk: [Said], _ tools: [Tool], _ box: String?, _ onText: (String) -> Void) async throws -> (Turn, String?) {
         let messages: [[String: Any]] = talk.map {
             switch $0 {
-            case .user(let text): ["role": "user", "content": text]
+            case .user(let text, let pictures):
+                pictures.isEmpty ? ["role": "user", "content": text]
+                    : ["role": "user", "content": pictures.map { ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0]] } + [["type": "text", "text": text]]]
             case .eevee(let text, let raw): ["role": "assistant", "content": raw ?? [["type": "text", "text": text]]]
             case .results(let all): ["role": "user", "content": all.map { ["type": "tool_result", "tool_use_id": $0.id, "content": $0.text] }]
             }
         }
         var body: [String: Any] = ["model": keys.model, "max_tokens": Self.floor, "stream": true, "messages": messages, "output_config": ["effort": "low"],
-                                   "system": [["type": "text", "text": keys.prompt, "cache_control": ["type": "ephemeral"]]],
+                                   "system": [["type": "text", "text": prompt, "cache_control": ["type": "ephemeral"]]],
                                    "tools": [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] + tools.map { ["name": $0.name, "description": $0.about, "input_schema": Self.schema($0)] }]
         if let box { body["container"] = box }
         var turn = Turn(), blocks: [Int: [String: Any]] = [:], given: [Int: String] = [:], stop = "", kept = box
@@ -108,9 +112,11 @@ struct Thinker {
     }
 
     private func chat(_ talk: [Said], _ tools: [Tool], _ onText: (String) -> Void) async throws -> Turn {
-        let messages: [[String: Any]] = [["role": "system", "content": keys.prompt]] + talk.flatMap { said -> [[String: Any]] in
+        let messages: [[String: Any]] = [["role": "system", "content": prompt]] + talk.flatMap { said -> [[String: Any]] in
             switch said {
-            case .user(let text): [["role": "user", "content": text]]
+            case .user(let text, let pictures):
+                pictures.isEmpty ? [["role": "user", "content": text]]
+                    : [["role": "user", "content": pictures.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0]] } + [["type": "text", "text": text]]]]
             case .eevee(let text, let raw): raw ?? [["role": "assistant", "content": text]]
             case .results(let all): all.map { ["role": "tool", "tool_call_id": $0.id, "content": $0.text] }
             }
@@ -151,12 +157,13 @@ struct Thinker {
     private func responses(_ talk: [Said], _ tools: [Tool], _ onText: (String) -> Void) async throws -> Turn {
         let items: [[String: Any]] = talk.flatMap { said -> [[String: Any]] in
             switch said {
-            case .user(let text): [["type": "message", "role": "user", "content": [["type": "input_text", "text": text]]]]
+            case .user(let text, let pictures):
+                [["type": "message", "role": "user", "content": pictures.map { ["type": "input_image", "image_url": "data:image/jpeg;base64," + $0] } + [["type": "input_text", "text": text]]]]
             case .eevee(let text, let raw): raw ?? [["type": "message", "role": "assistant", "content": [["type": "output_text", "text": text]]]]
             case .results(let all): all.map { ["type": "function_call_output", "call_id": $0.id, "output": $0.text] }
             }
         }
-        let body: [String: Any] = ["model": keys.model, "instructions": keys.prompt, "input": items, "store": false, "stream": true, "max_output_tokens": Self.floor, "reasoning": ["effort": "low"], "include": ["reasoning.encrypted_content"],
+        let body: [String: Any] = ["model": keys.model, "instructions": prompt, "input": items, "store": false, "stream": true, "max_output_tokens": Self.floor, "reasoning": ["effort": "low"], "include": ["reasoning.encrypted_content"],
                                    "tools": [["type": "web_search", "search_context_size": "low"]] + tools.map { ["type": "function", "name": $0.name, "description": $0.about, "parameters": Self.schema($0), "strict": false] }]
         var turn = Turn(), kept: [[String: Any]] = []
         try await events(request("/responses", body)) { e in

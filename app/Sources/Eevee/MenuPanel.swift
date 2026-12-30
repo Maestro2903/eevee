@@ -144,7 +144,7 @@ struct MenuPanel: View {
             HStack(spacing: 8) { Icon(icon); Text(name).fontWeight(.medium) }
                 .frame(maxWidth: .infinity).frame(height: 42)
                 .foregroundStyle(main ? AnyShapeStyle(Color.onMarker) : AnyShapeStyle(.primary))
-                .background(.primary.opacity(main ? 0 : 0.08), in: .capsule).background { if main { Shading(width: 7, seed: 9) } }.contentShape(.capsule)
+                .background(main ? AnyShapeStyle(Color.marker) : AnyShapeStyle(.primary.opacity(0.08)), in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(Press())
     }

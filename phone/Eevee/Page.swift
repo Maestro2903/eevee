@@ -11,7 +11,7 @@ struct Page<Content: View>: View {
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
         }
         .overlay(alignment: .top) { if let model { NoticeView(model: model, down: 56) } }
-        .font(.ui(16)).tint(Color.ink).presentationBackground(Color.page).presentationDragIndicator(.visible).presentationCornerRadius(34)
+        .font(.ui(16)).foregroundStyle(Color.ink, Color.quiet).tint(Color.ink).presentationBackground(Color.page).presentationDragIndicator(.visible).presentationCornerRadius(34)
     }
 }
 
@@ -26,7 +26,7 @@ struct NoticeView: View {
                     .transition(.move(edge: .top).combined(with: .opacity)).onTapGesture { model.notice = nil }.accessibilityAddTraits(.isStaticText)
                     .task(id: notice) {
                         AccessibilityNotification.Announcement(notice).post()
-                        try? await Task.sleep(for: .seconds(5)); if !Task.isCancelled, model.notice == notice { model.notice = nil }
+                        try? await Task.sleep(for: .seconds(max(4, Double(notice.count) / 14))); if !Task.isCancelled, model.notice == notice { model.notice = nil }
                     }
             }
         }

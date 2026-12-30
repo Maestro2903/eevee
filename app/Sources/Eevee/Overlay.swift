@@ -325,7 +325,7 @@ private struct ChatBubble: View {
                     .padding(.leading, 14).padding(.vertical, 12)
                 Button(action: send) {
                     Icon("arrow_up", size: 17).foregroundStyle(Color.onMarker).frame(width: 32, height: 32)
-                        .background { Shading(round: true, width: 5, seed: 2) }.opacity(text.isEmpty ? 0.4 : 1).contentShape(.circle)
+                        .background(Color.marker, in: .circle).opacity(text.isEmpty ? 0.4 : 1).contentShape(.circle)
                 }
                 .buttonStyle(.plain).disabled(text.isEmpty).accessibilityLabel("Send").padding(6)
             }

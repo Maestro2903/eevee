@@ -11,8 +11,18 @@ struct FilesPage: View {
     @State private var problem = ""
     @State private var shown: Folder?
     @State private var begun = false
+    @State private var open = false
 
     var body: some View {
+        if open { listing } else {
+            Page(title: "Files") {
+                Blank(icon: "lock_closed", title: "Your Mac’s files are locked", text: "Unlock them with Face ID.") { Button("Unlock") { Task { open = await model.unlockFiles() } }.buttonStyle(InkButton()) }
+            }
+            .task { open = await model.unlockFiles() }
+        }
+    }
+
+    private var listing: some View {
         Page(title: "Files") {
             SwiftUI.Group {
                 if let found, !query.isEmpty { Listing(model: model, items: found, tiles: false) }
@@ -131,7 +141,7 @@ private struct Listing: View {
         .overlay(alignment: .bottom) {
             if let coming {
                 HStack(spacing: 14) {
-                    ProgressView(value: coming.part).tint(Color.ink).frame(width: 90)
+                    ProgressView(value: coming.part).tint(Color.marker).frame(width: 90)
                     Text(coming.file.name).font(.ui(15)).lineLimit(1).truncationMode(.middle)
                     Button { work?.cancel(); self.coming = nil } label: { Icon("dismiss", size: 16).frame(width: 40, height: 40).contentShape(.rect) }.accessibilityLabel("Stop")
                 }
@@ -139,7 +149,7 @@ private struct Listing: View {
             }
         }
         .animation(.fluid, value: coming?.file)
-        .alert("That didn’t work", isPresented: .init(get: { !problem.isEmpty }, set: { if !$0 { problem = "" } })) { Button("OK") {} } message: { Text(problem) }
+        .onChange(of: problem) { if !problem.isEmpty { model.notice = problem; problem = ""; Haptic.failed.play() } }
         #if DEBUG
         .onChange(of: items, initial: true) { if let name = ProcessInfo.processInfo.environment["EEVEE_FILE"], let f = items.first(where: { $0.name == name }) { Task { try? await Task.sleep(for: .seconds(1)); open(f) } } }
         #endif
@@ -232,7 +242,8 @@ struct Gallery: View {
         }
         .statusBarHidden(bare).preferredColorScheme(.dark)
         .sheet(item: $shared) { Sharing(url: $0.url).presentationDetents([.medium, .large]) }
-        .alert("That didn’t work", isPresented: .init(get: { !problem.isEmpty }, set: { if !$0 { problem = "" } })) { Button("OK") {} } message: { Text(problem) }
+        .onChange(of: problem) { if !problem.isEmpty { model.notice = problem; problem = ""; Haptic.failed.play() } }
+        .overlay(alignment: .top) { NoticeView(model: model) }
     }
 
     private func button(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
@@ -355,7 +366,7 @@ private struct Opening: View {
                 else {
                     VStack(spacing: 18) {
                         Icon("document", size: 34).foregroundStyle(.secondary)
-                        ProgressView(value: part).tint(Color.ink).frame(width: 180)
+                        ProgressView(value: part).tint(Color.marker).frame(width: 180)
                         Text("Coming from your Mac").foregroundStyle(.secondary)
                     }
                 }

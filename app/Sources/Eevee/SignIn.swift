@@ -37,7 +37,9 @@ final class Doorbell: @unchecked Sendable {
     private var waiting: CheckedContinuation<[String: String], Error>?
     private var rung: Result<[String: String], Error>?
 
-    init(path: String) { self.path = path }
+    private let company: String
+
+    init(path: String, to company: String) { (self.path, self.company) = (path, company) }
 
     func open() async throws -> UInt16 {
         let how = NWParameters.tcp
@@ -83,8 +85,8 @@ final class Doorbell: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, _, _ in
             guard let self, let data else { connection.cancel(); return }
             let found = Self.query(String(decoding: data, as: UTF8.self), at: path)
-            let body = found == nil ? "Not found" : Self.page
-            let head = "HTTP/1.1 \(found == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\nConnection: close\r\n\r\n"
+            let body = found.map { Self.page(self.company, worked: $0["error"] == nil && $0["code"] != nil) } ?? "Not found"
+            let head = "HTTP/1.1 \(found == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in connection.cancel() })
             if let found { settle(.success(found)) }
         }
@@ -97,12 +99,39 @@ final class Doorbell: @unchecked Sendable {
         return (parts.queryItems ?? []).reduce(into: [:]) { $0[$1.name] = $0[$1.name] ?? $1.value }
     }
 
-    private static let page = "<!doctype html><meta charset=utf-8><title>Eevee</title><style>body{font:17px -apple-system;display:grid;place-items:center;height:90vh;color-scheme:light dark}</style><p>You’re signed in. Go back to Eevee."
+    static func page(_ company: String, worked: Bool) -> String {
+        let title = worked ? "Signed in to \(company)" : "You’re not signed in"
+        let text = worked ? "Eevee is finishing on your Mac.<br>You can close this tab." : "\(company) didn’t let Eevee in, so nothing changed.<br>Go back to Eevee to try again."
+        return """
+        <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width"><meta name=color-scheme content="light dark"><title>\(title)</title>
+        <link rel=icon href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-90 -90 180 180'%3E%3Cg fill='%23cfb2f0'%3E%3Ccircle r='85'/%3E%3C/g%3E%3Ccircle cx='-29' r='19'/%3E%3Ccircle cx='29' r='19'/%3E%3C/svg%3E">
+        <style>
+        :root{--page:#fff;--ink:#171717;--soft:#6b6b6b;--line:#e8e8e8}
+        @media(prefers-color-scheme:dark){:root{--page:#0e0e0e;--ink:#f2f2f2;--soft:#a0a0a0;--line:#2a2a2a}}
+        *{box-sizing:border-box;margin:0}
+        body{min-height:100vh;display:grid;place-items:center;padding:48px 24px;background:var(--page);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;text-align:center;-webkit-font-smoothing:antialiased}
+        main{display:grid;justify-items:center;margin-top:-6vh}
+        .eevee{width:132px;height:132px;overflow:visible}
+        .eyes{fill:none;stroke:#141114;stroke-width:6.4;stroke-linecap:round;stroke-linejoin:round;transform-origin:0 -2px}
+        h1{margin-top:30px;font-size:30px;line-height:1.2;font-weight:600;letter-spacing:-.022em;text-wrap:balance}
+        p{margin-top:12px;color:var(--soft);text-wrap:balance}
+        @media(prefers-reduced-motion:no-preference){
+        .eevee{animation:in .6s cubic-bezier(.2,1.25,.4,1) both}
+        h1,p{animation:up .5s .12s cubic-bezier(.2,.8,.2,1) both}p{animation-delay:.18s}
+        .eyes{animation:blink 4.6s 1.4s infinite}
+        @keyframes in{from{opacity:0;transform:scale(.72)}}
+        @keyframes up{from{opacity:0;transform:translateY(8px)}}
+        @keyframes blink{0%,4%,100%{transform:scaleY(1)}2%{transform:scaleY(.08)}}}
+        </style>
+        <main><svg class=eevee viewBox="-90 -90 180 180" role=img aria-label=Eevee><g fill="#cfb2f0"><circle r=62 /><circle cx="21.0" cy="-50.8" r="30"/><circle cx="50.8" cy="-21.0" r="30"/><circle cx="50.8" cy="21.0" r="30"/><circle cx="21.0" cy="50.8" r="30"/><circle cx="-21.0" cy="50.8" r="30"/><circle cx="-50.8" cy="21.0" r="30"/><circle cx="-50.8" cy="-21.0" r="30"/><circle cx="-21.0" cy="-50.8" r="30"/></g><g class=eyes><path d="M-46.8 -10.7L-29.0 -21.8L-23.1 -18.9L-46.8 -4.0L-48.0 3.3L-16.0 -16.8L-15.1 -10.7L-42.9 6.7L-42.4 13.0L-9.7 -7.5L-10.9 -0.2L-35.2 15.1L-28.8 17.7L-11.3 6.7"/><path d="M13.0 -11.8L27.1 -20.7L37.0 -20.3L9.1 -2.7L11.8 2.2L40.3 -15.7L46.3 -12.8L11.7 8.8L18.3 11.3L45.7 -5.8L49.3 -1.5L20.6 16.5L30.6 16.9L45.3 7.6"/></g></svg>
+        <h1>\(title)</h1><p>\(text)</p></main></html>
+        """
+    }
 }
 
 enum OpenRouterSignIn {
     static func run(_ session: URLSession = .shared, open: @MainActor (URL) -> Void) async throws -> String {
-        let proof = Proof(), path = "/callback/" + proof.state, door = Doorbell(path: path)
+        let proof = Proof(), path = "/callback/" + proof.state, door = Doorbell(path: path, to: "OpenRouter")
         defer { door.close() }
         let port = try await door.open()
         var ask = URLComponents(string: "https://openrouter.ai/auth")!
@@ -145,7 +174,7 @@ struct ChatGPTPlan: Codable, Equatable {
     }
 
     static func signIn(_ session: URLSession = .shared, open: @MainActor (URL) -> Void) async throws -> ChatGPTPlan {
-        let proof = Proof(), door = Doorbell(path: "/auth/callback"), host = hostID()
+        let proof = Proof(), door = Doorbell(path: "/auth/callback", to: "ChatGPT"), host = hostID()
         defer { door.close() }
         let back = "http://127.0.0.1:\(try await door.open())/auth/callback"
         await open(asks(proof, host: host, back: back))

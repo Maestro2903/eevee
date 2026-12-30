@@ -8,12 +8,19 @@ final class Island {
     private var shown: TalkActivity.ContentState?
     private var sending: Task<Void, Never>?
 
+    private var hidden = false
+
     init() {
-        for old in Activity<TalkActivity>.activities { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+        let all = Activity<TalkActivity>.activities
+        activity = all.first { $0.activityState == .active && $0.attributes == TalkActivity(shape: Prefs.shared.shape.rawValue, tint: Prefs.shared.tint.hex) }
+        for old in all where old.id != activity?.id { Task { await old.end(nil, dismissalPolicy: .immediate) } }
     }
 
+    func hide() { hidden = true; end() }
+    func appeared(_ model: PhoneModel) { hidden = false; shown = nil; show(model) }
+
     func show(_ model: PhoneModel) {
-        guard Prefs.shared.island, ActivityAuthorizationInfo().areActivitiesEnabled, let state = Self.state(model) else { end(); return }
+        guard Prefs.shared.island != .never, !hidden || model.talking, ActivityAuthorizationInfo().areActivitiesEnabled, let state = Self.state(model) else { end(); return }
         guard state != shown else { return }
         shown = state
         if activity == nil || activity?.activityState != .active {
@@ -39,7 +46,10 @@ final class Island {
 
     static func state(_ model: PhoneModel) -> TalkActivity.ContentState? {
         let asks = model.waiting.count
-        guard model.talking else { return model.waitingForName && Prefs.shared.wake == .always ? .init(phase: .waiting, asks: asks) : nil }
+        guard model.talking else {
+            if model.waitingForName, Prefs.shared.wake == .always { return .init(phase: .waiting, asks: asks) }
+            return Prefs.shared.island == .always && model.pairing != nil ? .init(phase: .resting, asks: asks) : nil
+        }
         let doing: TalkActivity.ContentState.Phase = switch model.phase { case .speaking: .speaking; case .thinking, .working: .thinking; default: .listening }
         let phase = model.muted ? .muted : doing
         let words = model.moments.reversed().lazy.compactMap { m -> String? in switch m.kind { case .user(let t), .eevee(let t): t; default: nil } }.first ?? ""

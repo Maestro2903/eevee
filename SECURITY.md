@@ -11,6 +11,7 @@ Of most interest:
 - Reading a file that `computer.py` should block
 - Reaching the brain's local server from a web page or another app
 - Getting past the pairing or the encryption between an iPhone and the Mac, or a phone doing something outside its list, such as opening files or a terminal it wasn't given on the Mac
+- Using the Google sign-in on the relay without its key, or from a phone it isn't turned on for, or an email or invitation going out without a yes
 - An iPhone getting the Mac's keys without being given them there, or keeping them after they were taken back, or a key going to any address but its own company's
 - A file sent from an iPhone landing anywhere but `~/Eevee/From iPhone`, or replacing one that's there
 - Starting or reading a cloud job without being the Mac or a phone it lists

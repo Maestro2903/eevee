@@ -50,7 +50,7 @@ Keys are kept in your login keychain, and you pay those companies directly. The 
 
 ## Permissions
 
-macOS asks for each of these when it's first needed. **Settings > This Mac** shows the ones that are on in green. Screen takes effect after Eevee reopens, and there's a button for that.
+macOS asks for each of these when it's first needed. **Settings > This Mac** shows which ones are on. Screen takes effect after Eevee reopens, and there's a button for that.
 
 | Permission | Why |
 | --- | --- |
@@ -61,7 +61,25 @@ macOS asks for each of these when it's first needed. **Settings > This Mac** sho
 | Calendars, Reminders | To show today and add to it |
 | Automation | To control Spotify, and other apps through commands you approve |
 
-## Gmail
+## Google
+
+This gives Eevee your Gmail and calendar, on the Mac and from your [iPhone](iphone.md) while the Mac sleeps. It needs your relay on Cloudflare, which **Settings > iPhone** sets up.
+
+1. In **Settings > Accounts > Google**, choose **Connect**. If your relay is older than this feature, Eevee first asks for a Cloudflare token to update it. Paired iPhones stay paired.
+2. Choose **Open Google's page**. Google calls this *Personal mode*: a connection that only your own account can use, with nothing for Google to review. Choose **Desktop app** and create it.
+3. Choose **Turn them on**, pick the same project, and enable Gmail and Calendar.
+4. Bring the Client ID and Client secret to Eevee: paste them, drop the file Google gave you, or choose it. Then **Sign in with Google**, and allow what it asks for: reading and sending email, and calendar events.
+5. For the iPhone, turn on **Settings > iPhone > Google**.
+
+On the Mac, Eevee then shows Google Calendar together with the Mac's own, and puts new events in Google. A new event has **Undo**.
+
+- **Change or delete an event:** ask Eevee, and it shows a card that waits for your yes. Or use the pencil and bin beside an event in its calendar card. Of an event that repeats, only the one you chose is touched. Calendars you only follow, such as holidays, can't be changed.
+- **Guests:** Google emails them when you invite them, change the event or delete it.
+- **Emails:** a draft is on a card until you send it. You can edit it, copy people in, and attach files with **Attach a file** or by dropping them on it. You can also ask: "attach my resume", "make it shorter", "copy in Asha". Eevee doesn't attach files from places that hold passwords or keys.
+
+A work or school account may need its administrator to allow this. The app password below does the same for email on the Mac alone.
+
+## Gmail with an app password
 
 1. Turn on 2-Step Verification for your Google account.
 2. Create an [app password](https://myaccount.google.com/apppasswords).

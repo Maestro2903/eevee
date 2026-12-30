@@ -14,7 +14,7 @@ from .config import Config
 
 PORT = 8765
 REDIRECT = f"http://127.0.0.1:{PORT}/callback"
-SCOPES = "playlist-read-private user-modify-playback-state"
+SCOPES = "playlist-read-private user-read-playback-state user-modify-playback-state"
 KINDS = ("track", "album", "artist", "playlist")
 URI = re.compile(r"spotify:(track|album|artist|playlist):[A-Za-z0-9]{1,64}")
 
@@ -24,6 +24,13 @@ _PAGE = """<!doctype html><meta charset=utf-8><title>Eevee</title>
 
 
 class SpotifyError(Exception):
+    ...
+
+
+ASK_AGAIN = "Connect Spotify again in Eevee's Settings on your Mac, under Accounts. It then may start songs on your iPhone. For now the song is open in Spotify there."
+
+
+class NeedsAgain(SpotifyError):
     ...
 
 
@@ -149,7 +156,7 @@ class Spotify:
                 self._refresh = new
                 await self._on_token(new)
 
-    async def _call(self, method: str, path: str, **params) -> dict:
+    async def _call(self, method: str, path: str, body: dict | None = None, **params) -> dict:
         for attempt in range(2):
             async with self._lock:
                 if not self._refresh:
@@ -159,7 +166,7 @@ class Spotify:
                 access = self._access
             try:
                 r = await self._http.request(
-                    method, f"{self._config.spotify_api}{path}", params=params,
+                    method, f"{self._config.spotify_api}{path}", params=params, json=body,
                     headers={"Authorization": f"Bearer {access}"},
                 )
             except httpx.HTTPError:
@@ -170,6 +177,8 @@ class Spotify:
             break
         if r.status_code == 404 and "/player" in path:
             raise SpotifyError("Nothing is playing in Spotify yet, so there's no queue to add to.")
+        if r.status_code in (401, 403) and "scope" in r.text.lower():
+            raise NeedsAgain(ASK_AGAIN)
         if r.status_code == 403:
             raise SpotifyError("Spotify refused. This needs Spotify Premium.")
         if r.status_code == 429:
@@ -208,6 +217,47 @@ class Spotify:
         want = _plain(name)
         found = [p for p in tidy(data.get("items")) if want and want in _plain(p["title"])]
         return sorted(found, key=lambda p: len(p["title"]))[:5]
+
+    async def play_on(self, kind: str, uri: str) -> bool:
+        there = (await self._call("GET", "/v1/me/player/devices")).get("devices") or []
+        device = next((d["id"] for d in there if d.get("type") == kind and d.get("id") and not d.get("is_restricted")), None)
+        if not device:
+            return False
+        await self._call("PUT", "/v1/me/player/play", {"uris": [uri]} if uri.startswith("spotify:track:") else {"context_uri": uri}, device_id=device)
+        return True
+
+    async def playing(self) -> dict | None:
+        now = await self._call("GET", "/v1/me/player")
+        song = now.get("item")
+        if not song or not song.get("name"):
+            return None
+        device, album = now.get("device") or {}, song.get("album") or {}
+        art = next((i["url"] for i in album.get("images") or [] if str(i.get("url", "")).startswith("https://")), None)
+        return {
+            "playing": bool(now.get("is_playing")), "title": song["name"], "artist": ", ".join(a["name"] for a in song.get("artists") or [] if a.get("name")),
+            "album": album.get("name", ""), "artwork": art, "position": (now.get("progress_ms") or 0) / 1000, "duration": (song.get("duration_ms") or 0) / 1000,
+            "volume": device.get("volume_percent") if device.get("volume_percent") is not None else 50, "shuffling": bool(now.get("shuffle_state")),
+            "repeating": now.get("repeat_state", "off") != "off", "where": "iPhone" if device.get("type") == "Smartphone" else "",
+        }
+
+    async def steer(self, action: str, value: float = 0) -> None:
+        if action in ("toggle", "shuffle", "repeat"):
+            now = await self.playing() or {}
+            if action == "toggle":
+                action = "pause" if now.get("playing") else "play"
+            else:
+                on = not now.get("shuffling" if action == "shuffle" else "repeating")
+                await self._call("PUT", f"/v1/me/player/{action}", state=("true" if on else "false") if action == "shuffle" else ("context" if on else "off"))
+                return
+        match action:
+            case "play" | "pause":
+                await self._call("PUT", f"/v1/me/player/{action}")
+            case "next" | "previous":
+                await self._call("POST", f"/v1/me/player/{action}")
+            case "seek":
+                await self._call("PUT", "/v1/me/player/seek", position_ms=max(0, int(value * 1000)))
+            case "volume":
+                await self._call("PUT", "/v1/me/player/volume", volume_percent=min(100, max(0, int(value))))
 
     async def queue(self, uri: str) -> None:
         await self._call("POST", "/v1/me/player/queue", uri=uri)

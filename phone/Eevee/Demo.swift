@@ -1,0 +1,77 @@
+#if DEBUG
+import UIKit
+
+@MainActor
+enum Demo {
+    static let on = ProcessInfo.processInfo.environment["EEVEE_DEMO"] != nil
+    private(set) static var asked: [String] = []
+    private static var track: [String: Any] = ["title": "Midnight City", "artist": "M83", "album": "Hurry Up", "playing": true, "position": 60.0, "duration": 243.0, "volume": 60.0, "artwork": cover()]
+    private static let names = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "names" ? ["What should I cook tonight", "Plan a weekend in Pondicherry", "Compare three laptops", "How far away is the moon?", "Practise for the interview", "Songs for a long drive", "A letter to the landlord", "Rain this week"] : []
+    private static var talks: [[String: Any]] = (1...14).map { ["id": $0, "title": names.isEmpty ? "Chat number \($0)" : names[($0 - 1) % names.count], "last": "Answer \($0)", "started": Date.now.timeIntervalSince1970 - Double($0) * 40_000, "pinned": $0 == 2] }
+
+    private static func cover() -> String {
+        let size = CGSize(width: 300, height: 300), file = FileManager.default.temporaryDirectory.appending(path: "cover.png")
+        let picture = UIGraphicsImageRenderer(size: size).image { c in
+            UIColor(red: 0.10, green: 0.20, blue: 0.42, alpha: 1).setFill(); c.fill(CGRect(origin: .zero, size: size))
+            for (i, color) in [UIColor(red: 0.16, green: 0.47, blue: 0.80, alpha: 1), UIColor(red: 0.45, green: 0.75, blue: 0.95, alpha: 1), UIColor(red: 0.97, green: 0.86, blue: 0.93, alpha: 1)].enumerated() {
+                color.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 40 + i * 42, y: 150 - i * 44, width: 190 - i * 52, height: 190 - i * 52))
+            }
+        }
+        try? picture.pngData()?.write(to: file)
+        return file.absoluteString
+    }
+
+    static func begin(_ model: PhoneModel) {
+        model.told(["event": ["type": "talks", "items": talks]])
+        model.told(["event": ["type": "now_playing", "track": track]])
+        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "song" {
+            model.told(["event": ["type": "user_text", "text": "Play Midnight City", "final": true]])
+            model.told(["event": ["type": "eevee_text", "text": "Playing it on your iPhone."]])
+            model.told(["event": ["type": "card", "id": "music", "kind": "music", "data": track]])
+        }
+        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] != "card" { return }
+        model.told(["event": ["type": "card", "id": "mail", "kind": "approval", "data": ["verb": "send", "fields": ["to": "asha@example.com", "cc": "", "bcc": "", "subject": "Friday", "body": "See you at six.", "attached": "/Users/me/Plan.pdf"], "status": "waiting", "note": ""]]])
+    }
+
+    static func answer(_ type: String, _ more: [String: Any], _ model: PhoneModel) {
+        asked.append(type)
+        func tell(_ e: [String: Any]) { Task { try? await Task.sleep(for: .milliseconds(180)); model.told(["event": e]) } }
+        switch type {
+        case "talk":
+            let id = more["id"] as? Int ?? 0
+            tell(["type": "talk", "id": id, "turns": (1...16).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
+        case "text":
+            tell(["type": "user_text", "text": more["text"] ?? "", "final": true])
+            Task { try? await Task.sleep(for: .seconds(0.7)); model.told(["event": ["type": "eevee_text", "text": "You said: \(more["text"] ?? "")"]]) }
+        case "delete_talks": talks = []; tell(["type": "talks", "items": talks])
+        case "delete_talk": talks.removeAll { $0["id"] as? Int == more["id"] as? Int }; tell(["type": "talks", "items": talks])
+        case "pin_talk", "rename_talk":
+            for i in talks.indices where talks[i]["id"] as? Int == more["id"] as? Int { if let on = more["on"] { talks[i]["pinned"] = on }; if let name = more["title"] { talks[i]["title"] = name } }
+            tell(["type": "talks", "items": talks])
+        case "music":
+            switch more["action"] as? String {
+            case "toggle": track["playing"] = !(track["playing"] as? Bool ?? false)
+            case "next": track["title"] = "Wait"
+            case "previous": track["title"] = "Outro"
+            case "shuffle": track["shuffling"] = !(track["shuffling"] as? Bool ?? false)
+            case "repeat": track["repeating"] = !(track["repeating"] as? Bool ?? false)
+            default: break
+            }
+            tell(["type": "now_playing", "track": track])
+        case "play": track["title"] = "Reunion"; tell(["type": "now_playing", "track": track])
+        case "music_find": tell(["type": "music_found", "query": more["query"] ?? "", "items": (1...6).map { ["uri": "spotify:track:\($0)", "title": "Song \($0)", "by": "Band \($0)"] }])
+        case "mail_list": tell(["type": "mail_list", "query": more["query"] ?? "", "items": (1...8).map { ["id": "m\($0)", "from": "Person \($0)", "address": "p\($0)@example.com", "subject": "Subject \($0)", "unread": $0 < 3, "date": "2026-12-30T10:0\($0):00+05:30", "text": ""] }])
+        case "mail_open": tell(["type": "mail_letter", "letter": ["id": more["id"] ?? "", "from": "Person", "address": "p@example.com", "subject": "Subject", "text": "The whole email."]])
+        case "spending": tell(["type": "spending", "rows": [["day": Spending.key(.now), "work": "Talking", "model": "claude", "used": 12000.0, "cost": 0.12], ["day": Spending.key(.now), "work": "Voice", "model": "deepgram", "used": 300.0, "cost": 0.02]], "models": [["id": "claude", "name": "Claude Opus 5.6", "price": "$4 in, $20 out"], ["id": "deepgram", "name": "Deepgram", "price": "a minute"]], "work": ["Talking", "Voice"], "since": "2026-12-01", "priced": "2026-12-30", "unknown": 0])
+        case "approve": tell(["type": "card", "id": more["id"] ?? "", "kind": "approval", "data": ["verb": "send", "fields": more["fields"] ?? [:], "status": "done", "note": "Sent."]])
+        case "reject": tell(["type": "card_removed", "id": more["id"] ?? ""])
+        default: break
+        }
+    }
+
+    static func files(_ what: String) -> [String: Any] {
+        what == "places" ? ["items": [["name": "Desktop", "path": "/Users/me/Desktop"], ["name": "Documents", "path": "/Users/me/Documents"]]]
+            : ["items": (1...6).map { ["name": "File \($0).txt", "path": "/Users/me/Desktop/File \($0).txt", "kind": "file", "size": 1200 * $0, "changed": 1_798_600_000.0 + Double($0)] }]
+    }
+}
+#endif

@@ -224,6 +224,24 @@ With **Works without this Mac** on, `link.py` hands the phone the chosen keys, m
 - `OwnKeys.swift` keeps the keys (`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`). The companies' addresses are built in, so nothing the phone is told can send a key elsewhere, and redirects aren't followed.
 - The phone keeps the keys only as long as each connection says it may.
 
+## Google
+
+```mermaid
+flowchart LR
+    Mac["Mac<br/>makes the lock"] -->|"sealed sign-in"| Kept["Relay on your Cloudflare<br/>can't open it alone"]
+    Mac -->|"the key, over the<br/>encrypted link"| Phone["iPhone<br/>if you allow it"]
+    Mac & Phone -->|"the key, with<br/>each request"| Kept
+    Kept <--> Google["Gmail and Calendar"]
+```
+
+`Google.swift` on the Mac signs in with the user's own Desktop client and PKCE, seals the refresh token (AES-GCM) and puts it on the relay. `cloud/src/google.ts` holds it in a Durable Object of its own, opens it in memory with the key that comes with each request, and speaks to Google. So there's one place that knows Gmail's and Calendar's formats, for both the Mac and the phone.
+
+- **Who gets in:** the Mac, and phones it lists. A phone needs its pass, which comes from its pairing secret, and the key.
+- **Sending once:** every email has a number of its own. If it isn't clear whether Google took it, the same number is never sent again.
+- **The Mac's calendar:** `EeveeModel.agenda` asks EventKit and the relay at once and joins them. An event that's in both is shown once, and so are copies from calendars that can't be changed. Each event gets a handle that `change_event` and `delete_events` use, and the app only knows the ones it has shown. If one can't be read, Eevee says which.
+- **Drafts:** what the user types in a card goes to the brain as `edited`, so `change_draft` builds on it. A phone's edit can't add a file from the Mac, and every path is checked again when it's sent.
+- **A yes first:** `google.py` stands in for `mail.py`, so the Mac's `Approvals` work as before. On the phone, `Alone.swift` can only propose. `PhoneModel.carryOut` runs when the user presses the card's button or says yes in so many words.
+
 ## Staying in reach
 
 A sleeping Mac can't be reached. `Awake.swift` holds off idle sleep while an iPhone is paired, as chosen in Settings. When the Mac sleeps all the same, the brain leaves the relay first, which tells the phone at once, and it's back as soon as the Mac wakes. A Mac that fell asleep without saying so still seems to be there, so the phone takes silence to mean asleep and goes on asking. Only an answer from the Mac itself says that the phone was removed.
@@ -378,6 +396,8 @@ The app, in `app/Sources/Eevee`:
 | `Planner.swift` | Calendar, reminders and timers |
 | `Screen.swift` | The picture of the screen, and finding the exact control at a place |
 | `KeysPage.swift`, `KeyRing.swift`, `Keys.swift` | Asking for keys, and finding out whether they work |
+| `Google.swift` | Signing in with Google, locking it on the relay, and Google Calendar on the Mac |
+| `Field.swift` | The box for typing and pasting, used in the whole window |
 | `Choices.swift`, `SignIn.swift` | Choosing an AI, a model and a voice, and signing in with OpenRouter or ChatGPT |
 | `RelaySetup.swift` | Putting the relay on the user's Cloudflare account |
 | `MicShare.swift` | Leaving the microphone to other apps |
@@ -390,7 +410,7 @@ The app, in `app/Sources/Eevee`:
 | `SpendingFigures.swift` | Adding up what was spent |
 | `PhonePage.swift` | Adding and removing an iPhone |
 | `Allowed.swift` | What macOS lets Eevee do |
-| `Theme.swift`, `Scribble.swift`, `Backdrop.swift`, `Motion.swift` | Type, icons, the scribbled fills, glass, and how everything moves |
+| `Theme.swift`, `Scribble.swift`, `Backdrop.swift`, `Motion.swift` | Type, icons, the character's scribbled eyes, switches, glass, and how everything moves |
 | `Moving.swift` | Brings settings and keys over from when Eevee was called Evie |
 
 The brain, in `brain/eevee_brain`:
@@ -423,7 +443,7 @@ The brain, in `brain/eevee_brain`:
 | `hands.py` | Using one approved app: Claude's next step, the second approval, and stopping |
 | `computer.py` | Finding files, and the places it never reads |
 | `redact.py` | Taking keys and passwords out of text before it goes to Claude |
-| `mail.py` | Gmail |
+| `mail.py`, `google.py` | Gmail with an app password, or through the relay with Google's sign-in |
 | `spotify.py`, `music.py` | Searching Spotify, and controlling its Mac app |
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
@@ -435,6 +455,7 @@ The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the
 | `PhoneModel.swift` | The app's state, and every message from the Mac |
 | `Link.swift`, `Keep.swift` | The encrypted way to the Mac, and the pairing in the keychain |
 | `Alone.swift`, `Thinker.swift`, `Speech.swift`, `OwnKeys.swift` | Eevee on the phone by itself, with keys of its own |
+| `Google.swift` | Gmail and the calendar while the Mac sleeps |
 | `CloudJobs.swift` | Agents in the cloud, for when the Mac can't be reached |
 | `AudioIO.swift` | Sound in and out |
 | `Root.swift` | The chat with the sidebar behind it, and what waits for a yes |

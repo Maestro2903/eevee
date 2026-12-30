@@ -6,6 +6,6 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
-  "durable_objects": { "bindings": [{ "name": "LINK", "class_name": "Link" }, { "name": "JOBS", "class_name": "Jobs" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Link"] }, { "tag": "v2", "new_sqlite_classes": ["Jobs"] }]
+  "durable_objects": { "bindings": [{ "name": "LINK", "class_name": "Link" }, { "name": "JOBS", "class_name": "Jobs" }, { "name": "GOOGLE", "class_name": "Google" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Link"] }, { "tag": "v2", "new_sqlite_classes": ["Jobs"] }, { "tag": "v3", "new_sqlite_classes": ["Google"] }]
 }
