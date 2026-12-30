@@ -45,7 +45,7 @@ struct KeyPanel<Content: View>: View {
 
 private struct Line: View { var body: some View { Color.hairline.frame(height: 1).padding(.leading, 62) } }
 
-private struct KeyTile: View {
+struct KeyTile: View {
     let logo: String
     var body: some View { Logo(name: logo, size: 18).foregroundStyle(Color.ink).frame(width: 34, height: 34).background(.primary.opacity(0.09), in: .rect(cornerRadius: 10, style: .continuous))
     }

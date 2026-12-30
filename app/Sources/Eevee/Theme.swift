@@ -25,7 +25,7 @@ struct Icon: View {
             Image(nsImage: image).resizable().interpolation(.high)
                 .frame(width: size * 1.1, height: size * 1.1).frame(width: size, height: size)
                 .accessibilityHidden(true)
-        }
+        } else { Logo(name: name, size: size) }
     }
 
     @MainActor private static var cache: [String: NSImage] = [:]

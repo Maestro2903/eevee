@@ -35,13 +35,14 @@ private struct Setting<Control: View>: View {
     let title: String
     var detail = ""
     var icon = ""
+    var logo = ""
     var lit = false
     @ViewBuilder let control: Control
     @Environment(\.tight) private var tight
 
     var body: some View {
         HStack(spacing: 13) {
-            if !icon.isEmpty {
+            if !logo.isEmpty { KeyTile(logo: logo) } else if !icon.isEmpty {
                 Icon(icon, size: 18).foregroundStyle(lit ? Color.allowed : .ink).frame(width: 34, height: 34)
                     .background(lit ? Color.allowed.opacity(0.16) : .primary.opacity(0.09), in: .rect(cornerRadius: 10, style: .continuous))
             }
@@ -482,12 +483,12 @@ private struct AccountsPart: View {
 
     var body: some View {
         Group_ {
-            Setting(title: "Gmail", detail: model.mailAddress.isEmpty ? "Read, search and answer your email." : model.mailAddress, icon: "mail", lit: !model.mailAddress.isEmpty) {
+            Setting(title: "Gmail", detail: model.mailAddress.isEmpty ? "Read, search and answer your email." : model.mailAddress, logo: "gmail") {
                 if model.mailAddress.isEmpty { Button("Connect") { model.place = .mail }.buttonStyle(QuietButton()) }
                 else { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectMail() }.buttonStyle(QuietButton()) }
             }
             Rule(inset: 62)
-            Setting(title: "Spotify", detail: "Search, play and queue music.", icon: "music_note_2", lit: model.spotifyConnected) {
+            Setting(title: "Spotify", detail: "Search, play and queue music.", logo: "spotify") {
                 if model.spotifyConnected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectSpotify() }.buttonStyle(QuietButton()) }
                 else { Button("Connect") { model.connectSpotify() }.buttonStyle(QuietButton()) }
             }
@@ -497,7 +498,7 @@ private struct AccountsPart: View {
             InstagramRow(model: model)
         }
         .animation(.fluid, value: model.spotifyConnected).animation(.fluid, value: model.mailAddress)
-        Group_(title: "New messages", note: model.news == .off ? "" : "Waits while your Mac is locked, and stays silent while another app uses the microphone, as on a call. Codes are never read out. It doesn’t know about Focus. What’s read aloud goes to Deepgram, to be spoken.") {
+        Group_(title: "New messages", note: model.news == .off ? "" : "Waits while your Mac is locked, and stays silent while another app uses the microphone, as on a call. Codes are never read out. It doesn’t know about Focus. What’s read aloud goes to \(model.ring.speech.name), to be spoken.") {
             Setting(title: "Tell me when one arrives", detail: model.whatsapp.connected || model.whatsapp.linked || model.instagram.connected ? "Then say “Eevee, reply…” to answer it." : "Connect WhatsApp or Instagram first.") {
                 Picker("Tell me when one arrives", selection: $model.news) { ForEach(EeveeModel.News.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden().fixedSize()
             }
@@ -548,7 +549,7 @@ private struct InstagramRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Setting(title: "Instagram", detail: it.connected && !it.name.isEmpty ? "@" + it.name : it.problem.isEmpty ? "Read messages, and send what you approve." : it.problem, icon: "image", lit: it.connected) {
+            Setting(title: "Instagram", detail: it.connected && !it.name.isEmpty ? "@" + it.name : it.problem.isEmpty ? "Read messages, and send what you approve." : it.problem, logo: "instagram") {
                 if it.connected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectInstagram() }.buttonStyle(QuietButton()) }
                 else if it.busy { ProgressView().controlSize(.small); Text("Signing in").foregroundStyle(.secondary) }
                 else if warning { Button("Cancel") { warning = false }.buttonStyle(QuietButton()) }
@@ -571,7 +572,7 @@ private struct WhatsAppRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Setting(title: "WhatsApp", detail: it.connected ? (it.name.isEmpty ? "Read chats, and send what you approve." : it.name) : !it.problem.isEmpty ? it.problem : "Read chats, and send what you approve.", icon: "chat", lit: it.connected) {
+            Setting(title: "WhatsApp", detail: it.connected ? (it.name.isEmpty ? "Read chats, and send what you approve." : it.name) : !it.problem.isEmpty ? it.problem : "Read chats, and send what you approve.", logo: "whatsapp") {
                 if it.connected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
                 else if it.linked && it.problem.isEmpty { Text("Connecting").foregroundStyle(.secondary); Button("Disconnect") { model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
                 else if warning || it.asked || !it.code.isEmpty { Button("Cancel") { warning = false; model.whatsapp.asked = false; model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
