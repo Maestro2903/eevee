@@ -1,5 +1,16 @@
 import SwiftUI
 
+struct Logo: View {
+    let name: String
+    var size: CGFloat = 20
+
+    var body: some View {
+        if let image = Icon.load(name, in: "Logos") {
+            Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+        }
+    }
+}
+
 struct Icon: View {
     let name: String
     var size: CGFloat = 20
@@ -19,11 +30,11 @@ struct Icon: View {
 
     @MainActor private static var cache: [String: NSImage] = [:]
 
-    @MainActor static func load(_ name: String) -> NSImage? {
-        if let hit = cache[name] { return hit }
-        guard let url = Bundle.main.resourceURL?.appending(path: "Icons/\(name).svg"), let image = NSImage(contentsOf: url) else { return nil }
+    @MainActor static func load(_ name: String, in folder: String = "Icons") -> NSImage? {
+        if let hit = cache[folder + name] { return hit }
+        guard let url = Bundle.main.resourceURL?.appending(path: "\(folder)/\(name).svg"), let image = NSImage(contentsOf: url) else { return nil }
         image.isTemplate = true
-        cache[name] = image
+        cache[folder + name] = image
         return image
     }
 }

@@ -56,4 +56,4 @@ async def write(client: AsyncAnthropic, models: tuple[str, str], name: str, talk
         except (ValueError, KeyError, TypeError):
             pass
         logger.info(f"no reply came of it: {mood}, {model}, {reply.stop_reason}")
-    raise ActionError("Claude wouldn't write that one. Say the exact words you want, and they'll go on the card as you said them.")
+    raise ActionError("The AI wouldn't write that one. Say the exact words you want, and they'll go on the card as you said them.")

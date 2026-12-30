@@ -15,7 +15,7 @@ cp "$bin/Eevee" "$app/Contents/MacOS/Eevee"
 cp app/Resources/Info.plist "$app/Contents/Info.plist"
 plutil -replace EeveeBrain -string "$root/brain" "$app/Contents/Info.plist"
 
-cp -R app/Resources/Icons app/Resources/Fonts app/Resources/orb.png "$app/Contents/Resources/"
+cp -R app/Resources/Icons app/Resources/Logos app/Resources/Fonts app/Resources/orb.png "$app/Contents/Resources/"
 cp cloud/relay.js "$app/Contents/Resources/"
 
 art=$(mktemp -d)

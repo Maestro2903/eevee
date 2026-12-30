@@ -165,6 +165,93 @@ private final class Cloudflare: @unchecked Sendable {
         #expect(ring.state[.claude] == .works("…x7Qa") && ring.enough)
     }
 
+    @Test func knowsEveryCompanysKeys() {
+        let long = String(repeating: "a", count: 48)
+        for (key, whose) in [("sk-or-v1-" + long, Service.openrouter), ("sk-proj-" + long, .openai), ("AIza" + long, .gemini), ("nvapi-" + long, .nvidia), ("gsk_" + long, .groq), ("sk_" + String(repeating: "0f", count: 24), .elevenlabs)] {
+            #expect(Service.whose(key) == whose && Service.mistake(key, for: whose) == nil && Service.mistake(key, for: .claude) != nil)
+        }
+        #expect(Service.mistake("sk-ant-oat01-" + long, for: .claude)?.contains("Pro or Max") == true)
+        #expect(Set(Service.allCases.filter { $0 != .cloudflare }.map(\.kept)).count == Service.allCases.count - 1)
+    }
+
+    @Test func onlyTakesASafeAddress() {
+        for good in ["https://ai.example.com/v1", "http://localhost:11434/v1", "http://192.168.1.9:8000/v1", "http://studio.local:1234/v1", "http://172.20.0.4/v1"] { #expect(Service.safeAddress(good) != nil, "\(good)") }
+        for bad in ["http://ai.example.com/v1", "ftp://localhost", "https://a:b@example.com", "http://8.8.8.8/v1", "https://example.com/?key=1", "", "localhost:11434", "http://127.0.0.1.example.com/v1", "file:///etc/passwd"] { #expect(Service.safeAddress(bad) == nil, "\(bad)") }
+    }
+
+    @Test func readsModelsAndVoices() throws {
+        let given: [String: Any] = ["data": [
+            ["id": "openai/gpt-6-luna", "name": "GPT-6 Luna", "pricing": ["prompt": "0.0000001", "completion": "0.0000005"], "supported_parameters": ["tools"]],
+            ["id": "a/free", "pricing": ["prompt": "0", "completion": "0"], "supported_parameters": ["tools"]], ["id": "a/no-tools", "supported_parameters": ["temperature"]], ["id": "x/embed-1"]]]
+        let models = Model.read(try JSONSerialization.data(withJSONObject: given), .openrouter)
+        #expect(models.map(\.id) == ["openai/gpt-6-luna", "a/free"] && models[0].about == "$0.1 in, $0.5 out" && models[1].about == "Free")
+        #expect(Model.read(Data(#"{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol","visibility":"list"},{"slug":"hidden","visibility":"hide"}]}"#.utf8), .chatgpt).map(\.name) == ["GPT-6.2 Sol"])
+        #expect(Model.read(Data(#"{"data":[{"id":"models/gemini-helium"}]}"#.utf8), .gemini).first?.id == "gemini-helium")
+        let voices = Voices.read(Data(#"{"voices":[{"voice_id":"EXAVITQu4vr4xnSDxMaL","name":"Sarah - Mature, Confident"},{"voice_id":"abc","name":"Mine","labels":{"accent":"indian","gender":"female"}}]}"#.utf8))
+        #expect(voices.map(\.about) == ["Mature, Confident", "Indian, female"] && voices[0].name == "Sarah")
+    }
+
+    @Test func tellsNoCreditFromBusy() {
+        #expect(KeyCheck.meaning(429, #"{"error":{"code":"insufficient_quota"}}"#) == .noCredit && KeyCheck.meaning(429, #"{"error":{"code":"rate_limit_exceeded"}}"#) == .works)
+        #expect(KeyCheck.meaning(400, #"{"error":{"message":"API key not valid"}}"#) == .refused && KeyCheck.meaning(401, "") == .refused && KeyCheck.meaning(402, "") == .noCredit)
+    }
+
+    private func visit(_ url: String) async throws -> (Int, String) {
+        let (data, reply) = try await URLSession(configuration: .ephemeral).data(from: URL(string: url)!)
+        return ((reply as! HTTPURLResponse).statusCode, String(decoding: data, as: UTF8.self))
+    }
+
+    @Test func signsInWithOpenRouter() async throws {
+        let key = "sk-or-v1-" + String(repeating: "a", count: 40)
+        let session = Pretend.session { r in
+            let sent = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: String] ?? [:]
+            return r.path == "openrouter.ai/api/v1/auth/keys" && sent["code"] == "c+1/2" && (sent["code_verifier"]?.count ?? 0) >= 43 ? (200, ["key": key]) : (400, [:])
+        }
+        let got = try await OpenRouterSignIn.run(session) { url in
+            let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.reduce(into: [String: String]()) { $0[$1.name] = $1.value }
+            #expect(url.host() == "openrouter.ai" && asked["code_challenge_method"] == "S256" && asked["code_challenge"]?.count == 43 && !url.absoluteString.contains("code_verifier"))
+            let back = asked["callback_url"]!.replacingOccurrences(of: "localhost", with: "127.0.0.1")
+            Task {
+                let wrong = try await visit(back + "x?code=stolen")
+                #expect(wrong.0 == 404)
+                let right = try await visit(back + "?code=c%2B1%2F2")
+                #expect(right.0 == 200 && right.1.contains("signed in"))
+            }
+        }
+        #expect(got == key)
+    }
+
+    private func token(_ claims: [String: Any]) -> String { "h." + (try! JSONSerialization.data(withJSONObject: claims)).web + ".s" }
+
+    @Test func signsInWithAChatGPTPlanOnlyWhenItsAllowed() async throws {
+        for (state, scope, nonceRight, works) in [("", ChatGPTPlan.needs, true, true), ("someone else's", ChatGPTPlan.needs, true, false), ("", "openid", true, false), ("", ChatGPTPlan.needs, false, false)] {
+            nonisolated(unsafe) var nonce = ""
+            let session = Pretend.session { r in
+                let sent = String(decoding: r.body, as: UTF8.self)
+                guard r.path == "auth.openai.com/api/accounts/oauth/token", sent.contains("client_id=oaiapp_1"), sent.contains("code_verifier="), sent.contains("grant_type=authorization_code") else { return (400, [:]) }
+                let id = self.token(["iss": ChatGPTPlan.issuer, "aud": "oaiapp_1", "nonce": nonceRight ? nonce : "old", "exp": Date.now.timeIntervalSince1970 + 60, "email": "asha@example.com"])
+                return (200, ["access_token": "at", "refresh_token": "rt", "id_token": id, "expires_in": 3600, "scope": "openid " + scope])
+            }
+            let plan = try? await ChatGPTPlan.signIn(session) { url in
+                let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.reduce(into: [String: String]()) { $0[$1.name] = $1.value }
+                nonce = asked["nonce"]!
+                #expect(asked["client_id"] == "dynamic_agent_client" && asked["redirect_uri"]!.hasPrefix("http://127.0.0.1:") && asked["ext_agent_host_id"]!.hasPrefix("urn:uuid:"))
+                let back = asked["redirect_uri"]! + "?code=abc&client_id=oaiapp_1&scope=openid+profile&state=" + (state.isEmpty ? asked["state"]! : "wrong")
+                Task { _ = try await visit(back) }
+            }
+            #expect((plan != nil) == works, "\(state) \(scope) \(nonceRight)")
+            if works { #expect(plan?.access == "at" && plan?.email == "asha@example.com" && plan?.client == "oaiapp_1") }
+        }
+    }
+
+    @Test func renewsAPlanWithTheNewestToken() async throws {
+        let old = ChatGPTPlan(client: "oaiapp_1", host: "h", access: "a", refresh: "r+1", email: "asha@example.com", until: .now)
+        let session = Pretend.session { r in String(decoding: r.body, as: UTF8.self).contains("refresh_token=r%2B1") ? (200, ["access_token": "a2", "refresh_token": "r2", "expires_in": 3600]) : (400, ["error": "invalid_grant"]) }
+        let new = try await old.renewed(session)
+        #expect(new.access == "a2" && new.refresh == "r2" && new.until > .now.addingTimeInterval(3000))
+        await #expect(throws: SignInProblem.declined) { try await new.renewed(session) }
+    }
+
     @Test func knowsWhoseKeyItIs() {
         #expect(Service.whose("sk-ant-api03-abc") == .claude && Service.whose(String(repeating: "0f", count: 20)) == .deepgram && Service.whose("cfut_abc") == .cloudflare && Service.whose("hello") == nil)
         #expect(Service.mistake("cfk_" + String(repeating: "a", count: 40), for: .cloudflare)?.contains("Global") == true && Service.mistake("two words that are long enough", for: .cloudflare) != nil && Service.mistake("", for: .cloudflare) != nil)

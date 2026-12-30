@@ -441,7 +441,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         await params.result_callback(await computer.status())
 
     async def check_spending(params: FunctionCallParams):
-        """See what Eevee itself has cost the user in Claude and Deepgram fees: today, the last 7 and 30 days, by model and by kind of work. Say it in dollars and cents, rounded, as an estimate."""
+        """See what Eevee itself has cost the user in AI and voice fees: today, the last 7 and 30 days, by model and by kind of work. Say it in dollars and cents, rounded, as an estimate."""
         await params.result_callback(kit.spending.summary())
 
     async def do_on_mac(params: FunctionCallParams, what: str, command: str):

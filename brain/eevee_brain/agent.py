@@ -100,9 +100,9 @@ class State(TypedDict, total=False):
 
 
 class Agent:
-    def __init__(self, client: AsyncAnthropic, model: str, best: str, knowledge: Knowledge, hub: Hub, on_done, helper: str = "claude-haiku-5-5", spending: Spending | None = None):
+    def __init__(self, client: AsyncAnthropic, model: str, best: str, knowledge: Knowledge, hub: Hub, on_done, helper: str = "claude-haiku-5-5", spending: Spending | None = None, thinks: str = "Claude"):
         self._client, self._model, self._best, self._k, self._hub = client, model, best, knowledge, hub
-        self._helper = helper
+        self._helper, self._thinks = helper, thinks
         self._spending = spending
         self._tallies: dict[str, list[float]] = {}
         self._out: dict[str, list[dict]] = {}
@@ -216,7 +216,7 @@ class Agent:
                     report = await helpers.work(self._client, self._helper, self._k, helper, time.strftime("%A, %-d %B %Y"), doing)
                 except (HelperError, APIError) as e:
                     logger.warning(f"helper failed: {type(e).__name__}")
-                    report, failed = str(e) if isinstance(e, HelperError) else "It couldn't reach Claude.", True
+                    report, failed = str(e) if isinstance(e, HelperError) else "It couldn't reach its AI.", True
                 else:
                     job = self._load().get(id_)
                     if job:
@@ -336,7 +336,7 @@ class Agent:
                 if isinstance(b, dict) and b["type"] == "text"
             ).strip()
             if final["stop"] == "refusal":
-                raise JobError("Claude declined this job.")
+                raise JobError("The AI declined this job.")
             if final["stop"] != "end_turn" or not text:
                 raise JobError("The job grew too long to finish. Try asking for a smaller piece.")
         except asyncio.CancelledError:
@@ -345,7 +345,7 @@ class Agent:
             logger.warning(f"job failed: {type(e).__name__}")
             from .voice import explain_error
 
-            why = str(e) if isinstance(e, JobError) else explain_error(f"Anthropic {e}")
+            why = str(e) if isinstance(e, JobError) else explain_error(f"Anthropic {e}", self._thinks)
             await self._fail(id_, title, why)
         except Exception:
             logger.exception("job failed")

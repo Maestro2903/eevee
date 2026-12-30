@@ -1,0 +1,151 @@
+import io
+import json
+import re
+import wave
+from collections.abc import Callable
+
+import httpx
+from loguru import logger
+from pipecat.frames.frames import Frame, InterimTranscriptionFrame, TranscriptionFrame
+from pipecat.processors.frame_processor import FrameDirection
+from pipecat.services.deepgram.stt import DeepgramSTTService
+from pipecat.services.deepgram.tts import DeepgramTTSService
+from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService
+from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
+
+from .config import Config
+from .words import COMMON, fix, own_name
+
+DOUBT = 0.55
+MOST_NAMES = 50
+SPEECH = {"deepgram": "Deepgram", "elevenlabs": "ElevenLabs"}
+VOICE_ID = re.compile(r"[A-Za-z0-9]{10,40}")
+ELEVEN_MODEL = "eleven_flash_v2_5"
+
+
+class Listening:
+
+    _vocabulary: list[dict]
+    just_called: Callable[[], bool]
+    unclear: list[str]
+
+    def listen_with(self, vocabulary: list[dict], first: list[str]) -> None:
+        self._vocabulary = vocabulary
+        self.just_called = lambda: False
+        self.unclear = []
+        self._first = list(first)
+        self._have, self._want, self._sent, self._settled = self._first, self._first, [], True
+        self._can = True
+
+    def _told(self, terms: list[str]) -> dict:
+        raise NotImplementedError
+
+    async def expect(self, terms: list[str]) -> None:
+        self._want = terms
+        if self._can and self._settled and self._want != self._have and self._websocket:
+            self._sent, self._settled = self._want, False
+            try:
+                await self._websocket.send(json.dumps(self._told(self._sent)))
+            except Exception as e:
+                logger.info(f"couldn't change what to listen for: {type(e).__name__}")
+                self._settled = True
+
+    async def _took(self, well: bool, again: bool, why: str) -> None:
+        self._have, self._settled = self._sent, True
+        if well:
+            logger.info(f"listening for {len(self._sent)} names")
+        else:
+            self._can = again
+            logger.warning(f"the old list of names was kept: {why}")
+        await self.expect(self._want)
+
+    async def _connect_websocket(self):
+        await super()._connect_websocket()
+        self._have, self._settled = self._first, True
+
+    async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):
+        if isinstance(frame, (TranscriptionFrame, InterimTranscriptionFrame)):
+            frame.text = own_name(fix(frame.text, self._vocabulary), self.just_called())
+        if isinstance(frame, TranscriptionFrame):
+            frame.interruptible = False
+        await super().push_frame(frame, direction)
+
+
+class Ears(Listening, DeepgramSTTService):
+
+    def __init__(self, vocabulary: list[dict], **settings):
+        super().__init__(**settings)
+        self.listen_with(vocabulary, settings["settings"].keyterm)
+
+    def _told(self, terms: list[str]) -> dict:
+        return {"type": "Configure", "keyterms": terms}
+
+    async def _on_message(self, message: dict):
+        kind = message.get("type")
+        if kind in ("ConfigureSuccess", "ConfigureFailure") or kind == "Error" and not self._settled:
+            await self._took(kind == "ConfigureSuccess", message.get("code") == "CONFIGURE_ALREADY_PENDING", message.get("code") or "error")
+            return
+        if kind == "Results" and message.get("is_final"):
+            for word in ((message.get("channel") or {}).get("alternatives") or [{}])[0].get("words") or []:
+                text = str(word.get("punctuated_word") or word.get("word") or "").strip(".,!?")
+                if word.get("confidence", 1) < DOUBT and len(text) > 2 and text.lower() not in COMMON:
+                    self.unclear.append(text)
+        await super()._on_message(message)
+
+
+class ElevenEars(Listening, ElevenLabsRealtimeSTTService):
+
+    def __init__(self, vocabulary: list[dict], address: str, **settings):
+        super().__init__(base_url=address.split("://", 1)[1], **settings)
+        self._plain = address.startswith("ws://")
+        self.listen_with(vocabulary, settings["settings"].keyterms)
+
+    async def _websocket_connect(self, url: str, **given):
+        return await super()._websocket_connect(url.replace("wss://", "ws://", 1) if self._plain else url, **given)
+
+    def _told(self, terms: list[str]) -> dict:
+        return {"message_type": "update_keyterms", "keyterms": terms[:MOST_NAMES]}
+
+    async def _process_response(self, data: dict):
+        if (kind := data.get("message_type")) in ("keyterms_updated", "keyterms_update_rejected"):
+            await self._took(kind == "keyterms_updated", False, str(data.get("error") or kind))
+            return
+        await super()._process_response(data)
+
+
+def ears(config: Config, vocabulary: list[dict], names: list[str]) -> Ears | ElevenEars:
+    if config.speech == "elevenlabs":
+        return ElevenEars(vocabulary, config.eleven_ws, api_key=config.eleven_key,
+                          settings=ElevenLabsRealtimeSTTService.Settings(language=config.language[:2], keyterms=names[:MOST_NAMES], no_verbatim=True))
+    return Ears(vocabulary, api_key=config.deepgram_key, base_url=config.deepgram_ws, mip_opt_out=True, settings=DeepgramSTTService.Settings(
+        model="nova-3", language=config.language, keyterm=names, redact_usage=True, smart_format=True, endpointing=200))
+
+
+def mouth(config: Config) -> DeepgramTTSService | ElevenLabsTTSService:
+    if config.speech == "elevenlabs":
+        return ElevenLabsTTSService(api_key=config.eleven_key, url=config.eleven_ws, settings=ElevenLabsTTSService.Settings(
+            voice=config.eleven_voice, model=ELEVEN_MODEL, stability=0.5, similarity_boost=0.75))
+    return DeepgramTTSService(api_key=config.deepgram_key, base_url=config.deepgram_ws, mip_opt_out=True, settings=DeepgramTTSService.Settings(voice=config.voice))
+
+
+async def spoken(config: Config, text: str, voice: str = "") -> bytes:
+    async with httpx.AsyncClient(timeout=15) as http:
+        if config.speech == "elevenlabs":
+            reply = await http.post(f"{config.eleven_http}/v1/text-to-speech/{voice or config.eleven_voice}", json={"text": text, "model_id": ELEVEN_MODEL},
+                                    params={"output_format": "pcm_24000"}, headers={"xi-api-key": config.eleven_key})
+            reply.raise_for_status()
+            out = io.BytesIO()
+            with wave.open(out, "wb") as sound:
+                sound.setnchannels(1)
+                sound.setsampwidth(2)
+                sound.setframerate(24000)
+                sound.writeframes(reply.content)
+            return out.getvalue()
+        reply = await http.post(f"{config.deepgram_http}/v1/speak", json={"text": text}, headers={"Authorization": f"Token {config.deepgram_key}"},
+                                params={"model": voice or config.voice, "encoding": "linear16", "container": "wav", "sample_rate": 24000, "mip_opt_out": "true"})
+        reply.raise_for_status()
+        return reply.content
+
+
+def known_voice(config: Config, voice: str) -> bool:
+    return bool((VOICE_ID if config.speech == "elevenlabs" else re.compile(r"aura-2-[a-z]+-en")).fullmatch(voice))

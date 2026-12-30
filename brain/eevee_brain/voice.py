@@ -1,10 +1,7 @@
 import asyncio
-import json
 import re
 import time
-from collections.abc import Callable
 
-from anthropic import AsyncAnthropic
 from fastapi import WebSocket
 from loguru import logger
 from pipecat.frames.frames import (
@@ -41,8 +38,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.serializers.base_serializer import FrameSerializer
 from pipecat.services.anthropic.llm import AnthropicLLMService
-from pipecat.services.deepgram.stt import DeepgramSTTService
-from pipecat.services.deepgram.tts import DeepgramTTSService
 from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketOutputTransport,
     FastAPIWebsocketParams,
@@ -58,9 +53,10 @@ from .hands import STOP
 from .hub import Hub
 from .kit import Kit
 from .knowledge import Knowledge
+from .minds import MINDS, client
 from .persona import system_prompt
 from .tools import build_tools
-from .words import COMMON, fix, own_name
+from .voices import SPEECH, ears, mouth
 from .work import STOP as LEAVE_IT
 
 MIC_RATE = 16000
@@ -96,7 +92,6 @@ HOLD_SECS = 1.8
 PAUSE_SECS = 2.2
 CARD_SECS = 60.0
 SPELL_SECS = 2.0
-DOUBT = 0.55
 _SPELLING = re.compile(r"(?:(?:^|[\s,.])\w(?=[\s,.]|$)[\s,.]*){2,}$|\b(?:underscore|dot|at the rate|hyphen)\W*$|\s[b-hj-z]\W*$", re.IGNORECASE)
 _HEARD_AS = re.compile(r"\W*(?:(?:hey|hi|ok|okay|late|and)\W+)?(?:if|ivy|amy|av|a\.? ?v|v|e|eve|eva|evi|baby|maybe|heavy|evil|haley|hailey)\W*", re.IGNORECASE)
 _CALLED = re.compile(r"\b(eevee|evie|evee|evy|evi|ee ?vee|e\.? ?v)\b", re.IGNORECASE)
@@ -109,57 +104,6 @@ _BYE = re.compile(r"\b(bye|goodbye|good ?night|go to sleep|stop listening|see yo
 
 def only_name(text: str) -> bool:
     return bool(_NAME.fullmatch(text))
-
-
-class Ears(DeepgramSTTService):
-
-    def __init__(self, vocabulary: list[dict], **settings):
-        super().__init__(**settings)
-        self._vocabulary = vocabulary
-        self.just_called: Callable[[], bool] = lambda: False
-        self.unclear: list[str] = []
-        self._first: list[str] = list(settings["settings"].keyterm)
-        self._have, self._want, self._sent, self._settled = self._first, self._first, [], True
-        self._can = True
-
-    async def expect(self, terms: list[str]) -> None:
-        self._want = terms
-        if self._can and self._settled and self._want != self._have and self._websocket:
-            self._sent, self._settled = self._want, False
-            try:
-                await self._websocket.send(json.dumps({"type": "Configure", "keyterms": self._sent}))
-            except Exception as e:
-                logger.info(f"couldn't change what to listen for: {type(e).__name__}")
-                self._settled = True
-
-    async def _connect_websocket(self):
-        await super()._connect_websocket()
-        self._have, self._settled = self._first, True
-
-    async def _on_message(self, message: dict):
-        kind = message.get("type")
-        if kind in ("ConfigureSuccess", "ConfigureFailure") or kind == "Error" and not self._settled:
-            self._have, self._settled = self._sent, True
-            if kind == "ConfigureSuccess":
-                logger.info(f"listening for {len(self._sent)} names")
-            else:
-                self._can = message.get("code") == "CONFIGURE_ALREADY_PENDING"
-                logger.warning(f"Deepgram kept its old list: {message.get('code') or 'error'}")
-            await self.expect(self._want)
-            return
-        if kind == "Results" and message.get("is_final"):
-            for word in ((message.get("channel") or {}).get("alternatives") or [{}])[0].get("words") or []:
-                text = str(word.get("punctuated_word") or word.get("word") or "").strip(".,!?")
-                if word.get("confidence", 1) < DOUBT and len(text) > 2 and text.lower() not in COMMON:
-                    self.unclear.append(text)
-        await super()._on_message(message)
-
-    async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):
-        if isinstance(frame, (TranscriptionFrame, InterimTranscriptionFrame)):
-            frame.text = own_name(fix(frame.text, self._vocabulary), self.just_called())
-        if isinstance(frame, TranscriptionFrame):
-            frame.interruptible = False
-        await super().push_frame(frame, direction)
 
 
 class Patience(FrameProcessor):
@@ -259,13 +203,13 @@ class Memory:
         return [(t["who"], t["text"]) for t in turns]
 
 
-def explain_error(error: str) -> str:
+def explain_error(error: str, thinks: str = "Claude", speaks: str = "Deepgram") -> str:
     low = error.lower()
     if "401" in low or "403" in low or "authentication" in low or "invalid_auth" in low:
-        who = "Claude" if "anthropic" in low or "x-api-key" in low else "Deepgram"
+        who = thinks if any(w in low for w in ("anthropic", "x-api-key", "'type': 'error'", f"{thinks.lower()}:")) else speaks
         return f"{who} didn't accept its key. Check it in Settings."
     if "credit" in low or "402" in low or "billing" in low:
-        return "An account is out of credit. Check Claude and Deepgram billing."
+        return f"An account is out of credit. Check {thinks} and {speaks} billing."
     if "429" in low or "rate" in low and "limit" in low or "overloaded" in low or "529" in low:
         return "The service is busy. Try again in a moment."
     if any(w in low for w in ("connect", "network", "timeout", "timed out", "getaddrinfo")):
@@ -317,7 +261,7 @@ class WindowObserver(BaseObserver):
             pass
         elif isinstance(frame, ErrorFrame):
             logger.warning(f"pipeline error: {frame.error}")
-            await s.hub.send("error", message=explain_error(str(frame.error)))
+            await s.hub.send("error", message=s.explain(str(frame.error)))
             if not s.bot_speaking:
                 await s.hub.set_state("listening")
 
@@ -379,30 +323,12 @@ class VoiceSession:
 
         kit.words[:] = kit.knowledge.vocabulary()
         self._topic, self._off_topic = "", 0
-        stt = self.ears = Ears(
-            kit.words,
-            api_key=config.deepgram_key,
-            base_url=config.deepgram_ws,
-            mip_opt_out=True,
-            settings=DeepgramSTTService.Settings(
-                model="nova-3",
-                language=config.language,
-                keyterm=self.expected(),
-                redact_usage=True,
-                smart_format=True,
-                endpointing=200,
-            ),
-        )
+        stt = self.ears = ears(config, kit.words, self.expected())
         stt.just_called = lambda: called and not self.said and not self.pieces
-        tts = DeepgramTTSService(
-            api_key=config.deepgram_key,
-            base_url=config.deepgram_ws,
-            mip_opt_out=True,
-            settings=DeepgramTTSService.Settings(voice=config.voice),
-        )
-        self._claude = AsyncAnthropic(api_key=config.anthropic_key, base_url=config.anthropic_url)
+        tts = mouth(config)
+        self._claude = client(config, kit.spending, "Talking")
         llm = AnthropicLLMService(
-            api_key=config.anthropic_key,
+            api_key=config.anthropic_key or "not-used",
             client=self._claude,
             settings=AnthropicLLMService.Settings(
                 model=config.model,
@@ -480,12 +406,21 @@ class VoiceSession:
         spending = self.kit.spending
         for used in frame.data:
             if isinstance(used, LLMUsageMetricsData):
+                if self.config.mind != "claude":
+                    continue
                 v = used.value
                 spending.tokens(used.model or self.kit.model, v.prompt_tokens, v.cache_creation_input_tokens or 0, v.cache_read_input_tokens or 0, v.completion_tokens, "Talking")
             elif isinstance(used, STTUsageMetricsData):
-                spending.heard(used.value.audio_seconds)
+                spending.heard(used.value.audio_seconds, self.config.speech)
             elif isinstance(used, TTSUsageMetricsData):
-                spending.said(used.value)
+                spending.said(used.value, by=self.config.speech)
+
+    def new_key(self, key: str) -> None:
+        if translator := getattr(self._claude, "translator", None):
+            translator.key = key
+
+    def explain(self, error: str) -> str:
+        return explain_error(error, MINDS[self.config.mind].name, SPEECH[self.config.speech])
 
     def expected(self) -> list[str]:
         return self.kit.expect.terms(self._topic, [v["meant"] for v in reversed(self.kit.words)])

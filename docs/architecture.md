@@ -37,9 +37,9 @@ flowchart TB
     end
 
     subgraph Cloud["Other services"]
-        Deepgram["Deepgram<br/>hears and speaks"]
-        Haiku["Claude Haiku 5.5<br/>talks and writes messages"]
-        Sonnet["Claude Sonnet 5.6<br/>jobs and clicking"]
+        Deepgram["Deepgram or ElevenLabs<br/>hears and speaks"]
+        Haiku["Your AI, a quick model<br/>talks and writes messages"]
+        Sonnet["Your AI, a stronger model<br/>jobs and clicking"]
         Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
     end
 
@@ -192,7 +192,37 @@ The other way, the phone sends a file in pieces and `take()` in `reach.py` puts 
 
 `RelaySetup.swift` puts the relay on the user's Cloudflare account through Cloudflare's own API: find the account, upload the Worker with its two keys, turn on its address, wait until it answers. The Worker is `cloud/relay.js`, which is `cloud/src` packed into one file by `npm run bundle`. CI packs it again and compares, so what ships is what's in the source. An update keeps the keys that are there, so paired phones stay paired. `scripts/cloud.sh` does the same from a terminal.
 
-The phone needs no keys. Its code carries the relay's address and a secret, and everything else is done on the Mac.
+The code the phone scans carries the relay's address and a secret, and no keys.
+
+`SignIn.swift` signs in with OpenRouter or a ChatGPT plan. The browser comes back to a listener on `127.0.0.1` that takes one answer at one unguessable path. PKCE makes the code in it useless to anyone else.
+
+## Any AI, in one place
+
+Everything in the brain speaks Claude's message format. `minds.py` holds the list of companies, and a translator that sits under the Claude client as its transport. For any other AI it turns each request into OpenAI's Chat Completions or Responses format, and the answer back again, streaming included. So the voice loop, jobs, helpers, search and memory are written once.
+
+- **What a company wants kept**, such as Gemini's thought signatures or OpenAI's encrypted reasoning, is remembered by tool call and sent back with it.
+- **Web search** is Claude's own tool. For the others the translator offers a `web_search` function, runs that company's search when it's called, and gives back the answer with its sources.
+- **A model that can't follow a schema** is asked in words after its first refusal. A picture never goes to a model that can't see.
+- **What only Claude does** says so: using an app, and cloud agents.
+
+`voices.py` does the same for hearing and speaking, on Pipecat's own Deepgram and ElevenLabs services.
+
+## The iPhone on its own
+
+```mermaid
+flowchart LR
+    Mac["Mac<br/>keychain"] -->|"once, sealed,<br/>after Touch ID"| Keys["iPhone keychain<br/>this device only"]
+    Keys --> Alone["Alone.swift"]
+    Alone <-->|"TLS"| AI["Your AI"]
+    Alone <-->|"TLS"| Voice["Your voice service"]
+    Alone -->|"what was said,<br/>when the Mac wakes"| Mac
+```
+
+With **Works without this Mac** on, `link.py` hands the phone the chosen keys, model, voice and a prompt (`alone_prompt` in `persona.py`) each time it connects. When the Mac can't be reached, `PhoneModel` sends what it would have told the Mac to `Alone.swift`, which answers with the same events. So the screen, the Dynamic Island and the wake word work as before.
+
+- `Thinker.swift` speaks the three formats. `Speech.swift` listens over a WebSocket, decides when a turn is over, and has each sentence spoken as soon as it's written.
+- `OwnKeys.swift` keeps the keys (`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`). The companies' addresses are built in, so nothing the phone is told can send a key elsewhere, and redirects aren't followed.
+- The phone keeps the keys only as long as each connection says it may.
 
 ## Staying in reach
 
@@ -224,7 +254,7 @@ Speaking over Eevee stops its voice at once. Looking something up or writing a d
 
 Speech recognition is weakest on names, and those matter most here. There are four steps:
 
-1. **Expect them.** `expect.py` gives Deepgram up to 50 names: people you message, music you play and your folders. When you start on a topic, as in "play", it changes the list to suit.
+1. **Expect them.** `expect.py` gives your voice service up to 50 names: people you message, music you play and your folders. When you start on a topic, as in "play", it changes the list to suit.
 2. **Correct them.** `words.py` swaps in the spellings you've taught it.
 3. **Doubt them.** Words Deepgram was unsure of are marked, so Claude can ask instead of guessing.
 4. **Learn them.** "No, it's Nachos, not matches" is remembered.
@@ -239,7 +269,7 @@ Eevee's own name is a special case. Recognisers hardly know "Eevee", but they kn
 | Background jobs, clicking in an app, a second try at a message | Claude Sonnet 5.6 |
 | A job you ask to be done with the most care | Claude Opus 5.6 |
 
-They're set in `config.py`. Most of what you say goes to the cheapest one.
+These are for Claude. `minds.py` has the pair for each other company, and a model chosen in Settings takes the place of all of them. Most of what you say goes to the cheapest one.
 
 ## Window or overlay
 
@@ -348,6 +378,7 @@ The app, in `app/Sources/Eevee`:
 | `Planner.swift` | Calendar, reminders and timers |
 | `Screen.swift` | The picture of the screen, and finding the exact control at a place |
 | `KeysPage.swift`, `KeyRing.swift`, `Keys.swift` | Asking for keys, and finding out whether they work |
+| `Choices.swift`, `SignIn.swift` | Choosing an AI, a model and a voice, and signing in with OpenRouter or ChatGPT |
 | `RelaySetup.swift` | Putting the relay on the user's Cloudflare account |
 | `MicShare.swift` | Leaving the microphone to other apps |
 | `Awake.swift`, `Lid.swift` | Staying awake for a paired iPhone, and with the lid closed |
@@ -373,6 +404,7 @@ The brain, in `brain/eevee_brain`:
 | `reach.py` | This Mac's files on the iPhone, to look at, and the folder where files from it go |
 | `pocket.py` | Showing a file on the iPhone and copying one to it, now or when it's back |
 | `cloud.py` | Starting jobs in the cloud, and bringing their results home |
+| `minds.py`, `voices.py` | Any AI in Claude's format, and hearing and speaking |
 | `voice.py`, `words.py` | The voice loop, and spelling names right, its own included |
 | `persona.py` | How it behaves |
 | `tools.py`, `kit.py` | What Eevee can do, and what the tools share |
@@ -402,6 +434,7 @@ The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the
 | --- | --- |
 | `PhoneModel.swift` | The app's state, and every message from the Mac |
 | `Link.swift`, `Keep.swift` | The encrypted way to the Mac, and the pairing in the keychain |
+| `Alone.swift`, `Thinker.swift`, `Speech.swift`, `OwnKeys.swift` | Eevee on the phone by itself, with keys of its own |
 | `CloudJobs.swift` | Agents in the cloud, for when the Mac can't be reached |
 | `AudioIO.swift` | Sound in and out |
 | `Root.swift` | The chat with the sidebar behind it, and what waits for a yes |

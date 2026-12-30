@@ -10,7 +10,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **The menu bar icon is crossed out while I'm in another app.** That app is using the microphone, so Eevee has let go of it. Click the icon to see which one. If an app keeps it all day, such as a noise remover, turn off **Settings > General > Leave the microphone to other apps**.
 
-**A key is right, but Eevee says it has no credit.** Claude and Deepgram are paid for separately from any subscription you have. Choose **Add credit**, then **Check again**.
+**A key is right, but Eevee says it has no credit.** API keys are paid for separately from any subscription you have, such as ChatGPT Plus or Claude Pro. Choose **Add credit**, then **Check again**.
 
 **Cloudflare's token isn't accepted.** Make it with **Get a token**, which fills in what it may do, and copy the whole of it. The Global API Key doesn't work, and Eevee refuses it because it can do anything on your account. If the relay "doesn't answer yet", wait a few minutes and choose **Try again**: a new address takes a while to spread.
 
@@ -71,6 +71,12 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 **Instagram asked for a break.** Instagram may ask on your phone whether a sign-in was you, so open it there and answer. Eevee leaves the account alone for six hours. If it happens again, disconnect it.
 
 **It doesn't tell me about a message.** It leaves out groups unless you include them, muted and archived chats, and anything older than two minutes. While your Mac is locked or you're talking to Eevee it waits. While another app uses the microphone it shows the message and says nothing.
+
+**It says the AI can't search the web, see pictures or use an app.** Not every AI can. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Keys > Thinks with**.
+
+**The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > iPhone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.
+
+**Signing in with OpenRouter or ChatGPT doesn't finish.** The browser has to come back to your own Mac, at `127.0.0.1`. A VPN or a strict browser extension can stop that. With OpenRouter you can paste a key instead.
 
 **The Claude bill is higher than I'd like.** Talking and messages use Claude Haiku 5.5, the cheapest. Background jobs and clicking in apps use Claude Sonnet 5.6, at 20 times the price, so they make up most of a bill. Asking for the "best" or "most careful" job uses Claude Opus 5.6, at twice that again. Each web search is one cent on top. **Settings > Spending** shows where it went. You can set a monthly limit in the Claude Console.
 

@@ -1,7 +1,11 @@
+import ipaddress
 import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from .minds import MINDS
 
 DATA_DIR = Path.home() / "Library/Application Support/Eevee"
 
@@ -37,6 +41,14 @@ class Config:
     token: str
     deepgram_key: str = field(default="", repr=False)
     anthropic_key: str = field(default="", repr=False)
+    mind: str = "claude"
+    mind_key: str = field(default="", repr=False)
+    mind_url: str = ""
+    mind_talk: str = ""
+    mind_work: str = ""
+    speech: str = "deepgram"
+    eleven_key: str = field(default="", repr=False)
+    eleven_voice: str = "EXAVITQu4vr4xnSDxMaL"
     spotify_token: str = field(default="", repr=False)
     mail_address: str = ""
     mail_password: str = field(default="", repr=False)
@@ -56,6 +68,9 @@ class Config:
     deepgram_ws: str = "wss://api.deepgram.com"
     deepgram_http: str = "https://api.deepgram.com"
     anthropic_url: str = "https://api.anthropic.com"
+    eleven_ws: str = "wss://api.elevenlabs.io"
+    eleven_http: str = "https://api.elevenlabs.io"
+    mind_test_url: str = ""
     spotify_api: str = "https://api.spotify.com"
     spotify_accounts: str = "https://accounts.spotify.com"
     idle_secs: float = 15.0
@@ -70,7 +85,35 @@ class Config:
         if os.environ.get("EEVEE_DEMO") != "1":
             for name in (
                 "deepgram_ws", "deepgram_http", "anthropic_url", "spotify_api", "spotify_accounts",
-                "data_dir", "folder",
+                "data_dir", "folder", "eleven_ws", "eleven_http", "mind_test_url",
             ):
                 setattr(config, name, cls.__dataclass_fields__[name].default)
+        config.settle()
         return config
+
+    def settle(self) -> None:
+        if self.mind not in MINDS or self.mind == "own" and not safe_address(self.mind_url):
+            self.mind = "claude"
+        if self.speech not in ("deepgram", "elevenlabs"):
+            self.speech = "deepgram"
+        mind = MINDS[self.mind]
+        if self.mind != "own":
+            self.mind_url = ""
+        if self.mind != "claude" or self.mind_talk or self.mind_work:
+            talk = self.mind_talk or mind.talk
+            self.model = talk
+            self.agent_model = self.mind_work or mind.work or talk
+            self.best_model = self.mind_work or mind.best or talk
+
+
+def safe_address(url: str) -> bool:
+    at = urlsplit(url)
+    if not at.hostname or at.username or at.password or at.query or at.fragment:
+        return False
+    if at.scheme == "https":
+        return True
+    try:
+        near = ipaddress.ip_address(at.hostname)
+        return at.scheme == "http" and (near.is_loopback or near.is_private)
+    except ValueError:
+        return at.scheme == "http" and (at.hostname == "localhost" or at.hostname.endswith(".local"))

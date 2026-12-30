@@ -233,7 +233,7 @@ async def test_bad_key_is_explained():
         await rig.open_voice()
         error = await rig.until(lambda e: e["type"] == "error")
         assert "key" in error["message"], error
-        assert await check_keys(rig.config) == {"deepgram": "rejected", "anthropic": "rejected"}
+        assert await check_keys(rig.config) == {"speech": "rejected", "thinking": "rejected"}
 
 
 @pytest.mark.parametrize("path", ["control", "voice"])
@@ -576,7 +576,7 @@ async def test_only_spotify_uris_reach_the_script(monkeypatch):
 
 
 async def test_missing_keys_reported():
-    assert await check_keys(Config(token="t")) == {"deepgram": "missing", "anthropic": "missing"}
+    assert await check_keys(Config(token="t")) == {"speech": "missing", "thinking": "missing"}
 
 
 def test_keys_cannot_be_redirected(monkeypatch):

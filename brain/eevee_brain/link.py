@@ -23,7 +23,7 @@ from .shell import Shell
 
 HELLO, REPLY, SEALED, UNKNOWN = 1, 2, 3, 4
 WORDS, SOUND, SHELL, FILE = 0, 1, 2, 3
-GIVEN = ("shell", "files")
+GIVEN = ("shell", "files", "keys")
 PAIR_SECS = 300
 MOST_PHONES = 4
 _URL = re.compile(r"https://[a-z0-9.-]+\.[a-z]{2,}|http://127\.0\.0\.1:\d+")
@@ -169,7 +169,8 @@ class Phone:
 class Link:
 
     def __init__(self, url: str, access: str, own: str, token: str, phones: str, changed: Callable[..., Awaitable[None]], named: str = "",
-                 inbox: Path | None = None, expired: Callable[[], Awaitable[None]] | None = None):
+                 inbox: Path | None = None, expired: Callable[[], Awaitable[None]] | None = None, keys: Callable[[], Awaitable[dict]] | None = None):
+        self._keys = keys
         self.url = url.rstrip("/") if _URL.fullmatch(url.rstrip("/")) else ""
         self._access, self._mac_key, self._token, self._changed, self._named = access, own, token, changed, named
         self._inbox = inbox
@@ -258,6 +259,7 @@ class Link:
                     if not on and what == "files":
                         await phone.files.close()
                     await phone.say(given=self._given(id_))
+                    await self._hand_keys(phone)
             await self.report(keep=True)
 
     def _given(self, id_: str) -> list[str]:
@@ -437,8 +439,13 @@ class Link:
             await self._drop(slot)
             return
         await phone.say(ready=True, mac=self._named, given=self._given(phone.id))
+        await self._hand_keys(phone)
         phone.begin()
         await self.report()
+
+    async def _hand_keys(self, phone: Phone) -> None:
+        if self._keys and self.may(phone.id, "keys"):
+            await phone.say(keys=await self._keys())
 
     async def _settle(self, phone: Phone) -> None:
         made, self._pairing = self._pairing, None

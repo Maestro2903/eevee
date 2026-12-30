@@ -53,10 +53,12 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 - **It asks before anything that matters.** Emails and commands wait on a card for your approval. The model has no tool that can approve them.
 - **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac.
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
-- **It shows what it costs.** Every call to Claude and Deepgram is counted on your Mac, and a finished job tells you its price.
+- **You choose what it thinks with.** Claude, or OpenRouter, OpenAI, Gemini, NVIDIA, Groq, your ChatGPT plan, or Ollama on your own Mac. It speaks with Deepgram or ElevenLabs.
+- **It shows what it costs.** Every call is counted on your Mac, and a finished job tells you its price.
 - **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
 - **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
+- **Your iPhone works without the Mac too,** if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys in its keychain.
 - **It stays awake when you shut the Mac,** if you want it to, so music, downloads and your iPhone go on. One switch in the menu bar, no password.
 - **It leaves your microphone alone.** The moment another app uses it, Eevee stops listening, and it's back when that's done.
 - **Its eyes listen too.** They react to your voice and to what you say.
@@ -111,16 +113,16 @@ While your Mac sleeps, the phone can still ask an agent in the cloud to look som
 Eevee is yours to run: your Mac, your keys, your accounts. There's nothing to sign up for with Eevee, and nobody in between.
 
 1. **[Download it](https://github.com/Maestro2903/eevee/releases/latest)**: the `.dmg` for your Mac and, if you like, the `.ipa` for your iPhone.
-2. **Open it on your Mac.** It lists the keys it needs, with a button to get each one. Copy it, choose **Paste**, and Eevee checks that it works.
+2. **Open it on your Mac.** Choose what it thinks and speaks with. Sign in, or paste a key from the page it opens, and Eevee checks that it works.
 3. **For your iPhone,** paste a Cloudflare token the same way. Eevee puts a small relay on your account and shows a code. Scan it, and the phone works too. There's nothing to type on it.
 
-<img src="docs/setup.webp" width="100%" alt="Setting Eevee up: a key for Claude and one for Deepgram, both working, and the code to scan with an iPhone" />
+<img src="docs/setup.webp" width="100%" alt="Setting Eevee up: something to think with and something to speak with, both working, and the code to scan with an iPhone" />
 
-| Key | For | Cost |
+| For | Choose one | Cost |
 | --- | --- | --- |
-| [Claude](https://platform.claude.com/settings/keys) | Thinking | You pay Anthropic for what you use |
-| [Deepgram](https://console.deepgram.com) | Hearing and speaking | You pay Deepgram, after its free credit |
-| [Cloudflare](https://dash.cloudflare.com/sign-up) | Joining your iPhone. Optional | Free |
+| Thinking | [Claude](https://platform.claude.com/settings/keys), [OpenRouter](https://openrouter.ai), a ChatGPT plan, [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [NVIDIA](https://build.nvidia.com/settings/api-keys), [Groq](https://console.groq.com/keys), or your own address | You pay that company for what you use. OpenRouter and NVIDIA have free models |
+| Hearing and speaking | [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) | You pay that company. Deepgram starts with free credit |
+| Your iPhone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token, if you want it | Free |
 
 You need an Apple silicon Mac with macOS 26 or later. The iPhone needs iOS 18, or iOS 26 to answer to its name.
 
@@ -172,9 +174,9 @@ flowchart LR
     UI <-->|"WebSocket"| Tools
     Voice --> Tools --> Jobs
     Voice --> Know
-    Voice <--> DG["Deepgram<br/>Nova-3, Aura-2"]
-    Voice <--> Claude["Claude Haiku 5.5"]
-    Jobs <--> Sonnet["Claude Sonnet 5.6"]
+    Voice <--> DG["Your voice service<br/>Deepgram or ElevenLabs"]
+    Voice <--> Claude["Your AI<br/>a quick model"]
+    Jobs <--> Sonnet["Your AI<br/>a stronger model"]
     Jobs <-->|"if you turn them on"| Clouds["Agents on your<br/>Cloudflare account"]
     Clouds <--> Sonnet
     Phone["Eevee on your iPhone"] <-->|"encrypted"| Relay["Relay on your<br/>Cloudflare account"]
@@ -183,7 +185,7 @@ flowchart LR
     Tools <--> Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
 ```
 
-The wake word is recognised on your Mac. After it, speech is streamed to Deepgram and the words to Claude, and the reply is spoken as it's written. [Architecture](docs/architecture.md) has the details.
+The wake word is recognised on your Mac. After it, speech is streamed to your voice service and the words to your AI, and the reply is spoken as it's written. [Architecture](docs/architecture.md) has the details.
 
 ## Make it yours
 
@@ -193,7 +195,7 @@ Four shapes, six colours and six voices are in Settings, along with what it reme
 
 ### What it costs
 
-You pay Claude and Deepgram directly. **Settings > Spending** shows how much, on which days, on which model and for what.
+You pay those companies directly. **Settings > Spending** shows how much, on which days, on which model and for what.
 
 <img src="docs/spending.webp" width="100%" alt="Spending in Eevee's settings, with made-up figures: the total, a bar for each day, and what each model costs" />
 
@@ -214,7 +216,7 @@ You pay Claude and Deepgram directly. **Settings > Spending** shows how much, on
 
 ## Credits
 
-The kinds of key that `redact.py` recognises come from [gitleaks](https://github.com/gitleaks/gitleaks) (MIT). Built on [Pipecat](https://github.com/pipecat-ai/pipecat), [LangGraph](https://github.com/langchain-ai/langgraph) and [FastEmbed](https://github.com/qdrant/fastembed). WhatsApp works through [Neonize](https://github.com/krypton-byte/neonize) (Apache 2.0) and [whatsmeow](https://github.com/tulir/whatsmeow) (MPL 2.0). Instagram works through [instagrapi](https://github.com/subzeroid/instagrapi) (MIT). Neither is official, and Eevee isn't connected with WhatsApp or Instagram. The terminal on the iPhone is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). The typeface is [Geist](https://github.com/vercel/geist-font) (OFL) and the icons are Microsoft's [Fluent](https://github.com/microsoft/fluentui-system-icons) (MIT). Their licences are beside them in `app/Resources`.
+The companies' marks belong to them, and Eevee isn't made or endorsed by any of them. The drawings are from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) and [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). The kinds of key that `redact.py` recognises come from [gitleaks](https://github.com/gitleaks/gitleaks) (MIT). Built on [Pipecat](https://github.com/pipecat-ai/pipecat), [LangGraph](https://github.com/langchain-ai/langgraph) and [FastEmbed](https://github.com/qdrant/fastembed). WhatsApp works through [Neonize](https://github.com/krypton-byte/neonize) (Apache 2.0) and [whatsmeow](https://github.com/tulir/whatsmeow) (MPL 2.0). Instagram works through [instagrapi](https://github.com/subzeroid/instagrapi) (MIT). Neither is official, and Eevee isn't connected with WhatsApp or Instagram. The terminal on the iPhone is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). The typeface is [Geist](https://github.com/vercel/geist-font) (OFL) and the icons are Microsoft's [Fluent](https://github.com/microsoft/fluentui-system-icons) (MIT). Their licences are beside them in `app/Resources`.
 
 ## License
 

@@ -183,11 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if env["EEVEE_DEMO_FULL_LOOK"] == "1" { model.fullScreen = true }
             if let look = env["EEVEE_DEMO_RING"] {
-                let done: [Service: KeyRing.State] = [.claude: .works("…x7Qa"), .deepgram: .works("…91fe")]
+                let done: [Service: KeyRing.State] = [.claude: .works("…x7Qa"), .openrouter: .works("…k29d"), .chatgpt: .works("asha@example.com"), .own: .works("http://localhost:11434/v1"), .deepgram: .works("…91fe"), .elevenlabs: .works("…b40c")]
                 Task {
                     try? await Task.sleep(for: .seconds(2.5))
                     model.phones = Phones(["ready": ["code", "added"].contains(look), "items": look == "added" ? [["id": "a", "name": "iPhone", "on": true]] : []])
                     if look == "code" { model.phoneCode = "eevee://pair?u=https%3A%2F%2Feevee-link.example.workers.dev&a=made-up-made-up-made-up-made-up-00&i=0011223344556677&k=bWFkZS11cC1tYWRlLXVwLW1hZGUtdXAtbWFkZS11cDA&n=Mac" }
+                    if let mind = env["EEVEE_DEMO_MIND"].flatMap(Service.init) { model.ring.pretend(mind, env["EEVEE_DEMO_SPEECH"].flatMap(Service.init) ?? .deepgram) }
                     switch look {
                     case "empty": model.ring.show([:])
                     case "checking": model.ring.show([.claude: .works("…x7Qa"), .deepgram: .checking])

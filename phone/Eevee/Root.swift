@@ -167,7 +167,7 @@ extension PhoneModel {
         return switch link {
         case .on: ("Connected", mac)
         case .off, .connecting: ("Connecting", "Connecting to \(mac)")
-        case .waitingForMac: (inCloud ? "Cloud agents" : "Mac asleep", inCloud ? "\(mac) is asleep. Cloud agents are on" : "\(mac) is asleep or offline")
+        case .waitingForMac: alone ? ("On its own", "\(mac) is asleep. Eevee is on this iPhone") : (inCloud ? "Cloud agents" : "Mac asleep", inCloud ? "\(mac) is asleep. Cloud agents are on" : "\(mac) is asleep or offline")
         case .refused: ("Removed", "This iPhone was removed")
         }
     }

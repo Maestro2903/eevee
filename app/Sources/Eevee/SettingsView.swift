@@ -418,10 +418,9 @@ private struct LookPart: View {
 private struct VoicePart: View {
     @Bindable var model: EeveeModel
 
-    private static let voices: [(String, String, String)] = [
-        ("thalia", "Thalia", "American, energetic"), ("draco", "Draco", "British, warm, male"), ("athena", "Athena", "American, calm"),
-        ("pandora", "Pandora", "British, calm"), ("theia", "Theia", "Australian, expressive"), ("orion", "Orion", "American, calm, male"),
-    ]
+    @State private var mine: [Voices]?
+    @State private var failed = false
+    private var voices: [Voices] { model.ring.speech == .elevenlabs ? mine ?? [] : Voices.deepgram }
 
     var body: some View {
         Group_ {
@@ -435,20 +434,23 @@ private struct VoicePart: View {
                 .labelsHidden().fixedSize()
             }
         }
-        Group_(title: "Eevee’s voice") {
-            ForEach(Self.voices, id: \.0) { id, name, about in
-                let full = "aura-2-\(id)-en", here = model.voiceName == full
-                if id != Self.voices[0].0 { Rule(inset: 58) }
+        Group_(title: "Eevee’s voice", note: model.ring.speech == .elevenlabs ? "These are the voices in your ElevenLabs account. Add more on its site." : "") {
+            if model.ring.speech == .elevenlabs, mine == nil {
+                HStack { if failed { Text("Your voices couldn’t be read. The key has to allow reading Voices.").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) } }.frame(maxWidth: .infinity).padding(20)
+            }
+            ForEach(voices) { voice in
+                let here = model.voiceHere == voice.id
+                if voice.id != voices[0].id { Rule(inset: 58) }
                 HStack(spacing: 0) {
-                    Button { model.hearVoice(full) } label: {
+                    Button { model.hearVoice(voice.id) } label: {
                         Icon("play_filled", size: 14).frame(width: 32, height: 32).background(.primary.opacity(0.09), in: .circle).contentShape(.circle)
                     }
-                    .buttonStyle(Press()).accessibilityLabel("Hear \(name)").help("Hear \(name)").padding(.leading, 13).padding(.trailing, 13)
-                    Button { model.voiceName = full } label: {
+                    .buttonStyle(Press()).accessibilityLabel("Hear \(voice.name)").help("Hear \(voice.name)").padding(.leading, 13).padding(.trailing, 13)
+                    Button { model.voiceHere = voice.id } label: {
                         HStack(spacing: 0) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(name).fontWeight(here ? .medium : .regular)
-                                Text(about).font(.ui(12.5)).foregroundStyle(.secondary)
+                                Text(voice.name).fontWeight(here ? .medium : .regular)
+                                if !voice.about.isEmpty { Text(voice.about).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(1) }
                             }
                             Spacer()
                             if here { Icon("checkmark", size: 17).transition(.fluid(from: 0.5)) }
@@ -459,8 +461,12 @@ private struct VoicePart: View {
                 }
             }
         }
-        .animation(.quick, value: model.voiceName)
-        Group_(title: "Names and words", note: "While you talk, these names are sent to Deepgram and Claude, so they’re heard and spelled right.") {
+        .task(id: model.ring.speech) {
+            guard model.ring.speech == .elevenlabs else { return }
+            do { mine = try await Voices.elevenLabs(Keychain.read(.elevenlabs)); failed = false } catch { failed = true }
+        }
+        .animation(.quick, value: model.voiceHere)
+        Group_(title: "Names and words", note: "While you talk, these names are sent to \(model.ring.speech.name) and \(model.ring.mind.name), so they’re heard and spelled right.") {
             Setting(title: "Expect names I use", detail: "People you message, music you play, and your folders.") {
                 Toggle("Expect names I use", isOn: $model.expectsNames).labelsHidden().toggleStyle(InkToggle())
             }
@@ -699,9 +705,9 @@ private struct PrivacyPart: View {
 
     var body: some View {
         Group_(title: "Leaves this Mac") {
-            Setting(title: "To Deepgram", detail: "Your voice after you say “Eevee”, what Eevee says back, and names to listen for: ones you taught it, and unless you turn that off in Voice, people you message, music you play and your folders.", icon: "device_eq") { EmptyView() }
+            Setting(title: "To \(model.ring.speech.name)", detail: "Your voice after you say “Eevee”, what Eevee says back, and names to listen for: ones you taught it, and unless you turn that off in Voice, people you message, music you play and your folders.", icon: "device_eq") { EmptyView() }
             Rule(inset: 62)
-            Setting(title: "To Claude", detail: "The conversation, what Eevee remembers, how you write, and any file, email or screen you ask about.", icon: "chat") { EmptyView() }
+            Setting(title: "To \(model.ring.mind.name)", detail: "The conversation, what Eevee remembers, how you write, and any file, email or screen you ask about.", icon: "chat") { EmptyView() }
         }
         Group_(title: "Stays on this Mac") {
             Setting(title: "Listening for its name", detail: "Nothing is sent until Eevee hears it.", icon: "mic") { EmptyView() }
@@ -762,7 +768,7 @@ struct MemoryView: View {
 
     var body: some View {
         Group_ {
-            Setting(title: "Learn from our chats", detail: "Eevee keeps lasting facts on this Mac and sends them to Claude when you talk.") {
+            Setting(title: "Learn from our chats", detail: "Eevee keeps lasting facts on this Mac and sends them to \(model.ring.mind.name) when you talk.") {
                 Toggle("Learn from our chats", isOn: $model.learns).labelsHidden().toggleStyle(InkToggle())
             }
         }

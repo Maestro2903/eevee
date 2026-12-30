@@ -11,6 +11,8 @@ from anthropic.types import Message
 from anthropic.types.beta import BetaMessage
 from loguru import logger
 
+from . import minds
+
 PRICED = "2026-12-30"
 DAYS = 30
 _CLAUDE = {
@@ -27,14 +29,18 @@ LONG = 100_000
 SEARCH = 0.01
 HEARING = (0.0048 + 0.0013) / 60
 SPEAKING = 0.030 / 1000
+ELEVEN_HEARING = (0.22 + 0.05) / 3600
+ELEVEN_SPEAKING = 0.04 / 1000
 _NAMES = {
     "claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-6": "Claude Sonnet 5.6", "claude-opus-5-6": "Claude Opus 5.6",
     "hearing": "Hearing you", "speaking": "Speaking", "search": "Web searches",
+    "hearing-eleven": "Hearing you", "speaking-eleven": "Speaking",
 }
 _LISTED = {
     "claude-haiku-5-5": "$0.10 in, $0.50 out per million tokens", "claude-sonnet-5-6": "$2 in, $10 out per million tokens",
     "claude-opus-5-6": "$4 in, $20 out per million tokens", "search": "$0.01 each, by Claude",
     "hearing": "$0.0061 a minute, by Deepgram", "speaking": "$0.03 per 1,000 characters, by Deepgram",
+    "hearing-eleven": "$0.27 an hour, by ElevenLabs", "speaking-eleven": "$0.04 per 1,000 characters, by ElevenLabs",
 }
 WORK = ("Talking", "Web search", "Background jobs", "Helpers", "Cloud agents", "Your screen", "Messages", "Using apps", "Remembering", "Other")
 
@@ -85,7 +91,13 @@ class Spending:
         if total := new + kept + again + written:
             self._add(model, total, price(model, new, kept, again, written), work)
 
+    def minded(self, mind: str, model: str, used: dict[str, float], work: str | None = None) -> None:
+        if total := used.get("new", 0) + used.get("again", 0) + used.get("written", 0):
+            self._add(model, total, minds.cost(mind, model, used), work)
+
     def claude(self, reply: Message | BetaMessage) -> None:
+        if not reply.model.startswith("claude-"):
+            return
         used = reply.usage
         self.tokens(reply.model, used.input_tokens, used.cache_creation_input_tokens or 0, used.cache_read_input_tokens or 0, used.output_tokens)
         server = getattr(used, "server_tool_use", None)
@@ -95,11 +107,11 @@ class Spending:
         if times:
             self._add("search", times, times * SEARCH, work)
 
-    def heard(self, seconds: float) -> None:
-        self._add("hearing", seconds, seconds * HEARING, "Talking")
+    def heard(self, seconds: float, by: str = "deepgram") -> None:
+        self._add("hearing" if by == "deepgram" else "hearing-eleven", seconds, seconds * (HEARING if by == "deepgram" else ELEVEN_HEARING), "Talking")
 
-    def said(self, characters: int, work: str = "Talking") -> None:
-        self._add("speaking", characters, characters * SPEAKING, work)
+    def said(self, characters: int, work: str = "Talking", by: str = "deepgram") -> None:
+        self._add("speaking" if by == "deepgram" else "speaking-eleven", characters, characters * (SPEAKING if by == "deepgram" else ELEVEN_SPEAKING), work)
 
     def report(self) -> dict[str, Any]:
         first = time.strftime("%Y-%m-%d", time.localtime(time.time() - (DAYS - 1) * 86400))
@@ -130,8 +142,11 @@ class Spending:
             "dollars": {"today": round(sum(r["cost"] for r in rows if r["day"] == today), 4), "last 7 days": round(sum(r["cost"] for r in rows if r["day"] >= week), 4),
                         "last 30 days": round(sum(r["cost"] for r in rows), 4)},
             "last 30 days by model": by("model"), "last 30 days by work": by("work"), "counting since": report["since"],
-            "note": "An estimate from public prices. The bills are in the Claude and Deepgram consoles.",
+            "note": "An estimate from public prices. The bills are with the companies whose keys are in Settings.",
         }
+
+    def counted(self, **given: Any) -> "Counted":
+        return Counted(self, **given)
 
     def close(self) -> None:
         self._db.close()

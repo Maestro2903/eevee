@@ -31,7 +31,7 @@ final class Brain {
     static let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(
         path: ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1" ? "Library/Logs/Eevee demo.log" : "Library/Logs/Eevee.log")
 
-    func start(deepgram: String, anthropic: String, spotify: String, mail: (address: String, password: String), learn: Bool, phones: String) async throws {
+    func start(keys: [String: String], spotify: String, mail: (address: String, password: String), learn: Bool, phones: String) async throws {
         stop()
         let env = ProcessInfo.processInfo.environment
         let dir = env["EEVEE_BRAIN"] ?? Bundle.main.object(forInfoDictionaryKey: "EeveeBrain") as? String ?? Bundle.main.resourceURL!.appending(path: "brain").path
@@ -61,8 +61,9 @@ final class Brain {
         process = p
         input = stdin
 
-        var config: [String: Any] = ["token": token, "deepgram_key": deepgram, "anthropic_key": anthropic, "spotify_token": spotify, "learn": learn,
+        var config: [String: Any] = ["token": token, "spotify_token": spotify, "learn": learn,
                                      "mail_address": mail.address, "mail_password": mail.password, "phones": phones, "mac_name": Host.current().localizedName ?? "Mac"]
+        config.merge(keys) { $1 }
         if env["EEVEE_DEMO"] == "1" {
             config["deepgram_ws"] = "ws://127.0.0.1:8791"
             config["deepgram_http"] = "http://127.0.0.1:8791"

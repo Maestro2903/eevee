@@ -133,7 +133,7 @@ async def work(client: AsyncAnthropic, model: str, knowledge: Knowledge, helper:
             **extra,
         )
         if reply.stop_reason == "refusal":
-            raise HelperError("Claude declined this part.")
+            raise HelperError("The AI declined this part.")
         if reply.stop_reason not in ("tool_use", "pause_turn"):
             last = max((i for i, b in enumerate(reply.content) if b.type.endswith("tool_result")), default=-1)
             report = "".join(b.text for b in reply.content[last + 1:] if b.type == "text").strip()

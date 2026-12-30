@@ -23,16 +23,30 @@ Your chats, memories, settings and keys are kept outside the app, so they stay. 
 
 ## Keys
 
-Eevee lists them the first time it opens, and in **Settings > Keys** after that. **Get a key** opens the right page. Copy the key and choose **Paste**. Eevee uses it once, for a tiny fraction of a cent, to see that it really works, and says what's wrong if it doesn't. If you paste a key in another's place, it goes where it belongs.
+Eevee asks for them the first time it opens, and they're in **Settings > Keys** after that. It needs two things: something to think with and something to speak with. Choose each from its list, and only that one's box shows.
 
-| Key | Used for | Needed |
+| Thinks with | How | Good to know |
 | --- | --- | --- |
-| [Claude](https://platform.claude.com/settings/keys) | Thinking, web search and background jobs | Yes. Add credit under Billing, or it can't answer |
-| [Deepgram](https://console.deepgram.com) | Hearing and speaking | Yes. New accounts come with free credit |
-| Cloudflare token | Joining your iPhone to this Mac | Only for the [iPhone](iphone.md). Free |
-| Gmail app password, Spotify Client ID | Your email and music | Only if you want them |
+| [Claude](https://platform.claude.com/settings/keys) | Paste a key | Eevee was made for it. Only Claude can click and type in your apps, and run cloud agents |
+| [OpenRouter](https://openrouter.ai) | Sign in, or paste a key | One account for Claude, GPT, Gemini and hundreds more, some of them free |
+| ChatGPT plan | Sign in | Uses the plan you already pay for. New at OpenAI, so it may change. Not for the iPhone on its own |
+| [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey) | Paste a key | Paid by use. Gemini has a free tier |
+| [NVIDIA](https://build.nvidia.com/settings/api-keys) | Paste a key | Open models, free to try. Can't search the web |
+| [Groq](https://console.groq.com/keys) | Paste a key | Open models, very fast. Can't see pictures or your screen |
+| Your own address | Type it | Ollama, LM Studio, or anything that speaks OpenAI's format. Can't search the web. Plain `http` only on your Mac or your own network |
 
-The first two are kept in your login keychain. You pay Anthropic and Deepgram directly. The demo (`./scripts/demo.sh`) needs no keys.
+| Speaks with | |
+| --- | --- |
+| [Deepgram](https://console.deepgram.com) | New accounts come with free credit |
+| [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) | Any voice in your account. Choose it in **Settings > Voice** |
+
+**Get a key** opens the right page. Copy the key, paste it in the box and choose **Check**. Eevee uses it once, for a tiny fraction of a cent, to see that it really works, and says what's wrong if it doesn't. A key pasted in another's place goes where it belongs. Eevee picks good models by itself. Under **Model** you can choose any other the company has.
+
+A Claude Pro or Max plan can't be used. [Anthropic doesn't allow it](https://code.claude.com/docs/en/legal-and-compliance) in other apps, so Eevee needs an API key.
+
+Two more are only for those who want them: a Cloudflare token to [join your iPhone](iphone.md), which is free, and a Gmail app password or Spotify Client ID for your email and music.
+
+Keys are kept in your login keychain, and you pay those companies directly. The demo (`./scripts/demo.sh`) needs no keys.
 
 ## Permissions
 

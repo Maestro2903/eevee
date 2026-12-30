@@ -1,17 +1,17 @@
 # On your iPhone
 
-The iPhone app is a second place to talk to the Eevee on your Mac. The work is done on the Mac, so your keys and accounts stay there, and the Mac has to be on and awake. A file goes to the phone only when you ask.
+The iPhone app is a second place to talk to the Eevee on your Mac. The work is done on the Mac, so your accounts and files stay there. While the Mac sleeps, the phone can also [work on its own](#while-your-mac-is-asleep), if you let it.
 
 ## What you need
 
-- Eevee set up on your Mac, with its two keys
+- Eevee set up on your Mac, with something to think with and something to speak with
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account
 - An iPhone with iOS 18 or later
 
 ## Set it up
 
 1. In Eevee on your Mac, open **Settings > Keys** and find **For your iPhone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
-2. Choose **Paste**. Eevee finds your account, puts the relay there and waits until it answers, which takes about a minute. Then it shows a code.
+2. Paste it in the box and choose **Set it up**. Eevee finds your account, puts the relay there and waits until it answers, which takes about a minute. Then it shows a code.
 3. Install Eevee on your iPhone, in one of the two ways below.
 4. Scan the code with Eevee on the iPhone, or with the iPhone's Camera. That's all: the phone uses the keys on your Mac.
 
@@ -84,6 +84,19 @@ Turn on **Settings > iPhone > Terminal** on the Mac, which asks for Touch ID or 
 **What you type runs at once, as you.** Eevee's approval cards don't apply here, because it's you typing and not Eevee. Eevee can't use this terminal or see what's in it.
 
 ## While your Mac is asleep
+
+### Eevee on its own
+
+Turn on **Settings > iPhone > Works without this Mac** on the Mac. It asks for Touch ID or your password, then copies your AI and voice keys to the phone, encrypted. From then on, when the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
+
+- It can't reach the Mac's files, apps, music, email or messages until the Mac is awake.
+- What you talked about is added to your chats when the Mac is back.
+- It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
+- A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
+- What it costs is on those companies' bills, but isn't counted in **Spending**.
+- When you change a key or an AI on the Mac, the phone gets it the next time it connects.
+
+### Cloud agents
 
 You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Cloud agents** on the Mac. Eevee needs a Cloudflare token for that again, unless you've pasted one since it opened.
 

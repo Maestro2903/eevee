@@ -412,8 +412,11 @@ final class EeveeModel {
         didSet { UserDefaults.own.set(english, forKey: "english"); sendSpeech() }
     }
     @ObservationIgnored private var sample: NSSound?
+    @ObservationIgnored private var planTimer: Timer?
+    var elevenVoice = UserDefaults.own.string(forKey: "elevenVoice") ?? Voices.usual { didSet { UserDefaults.own.set(elevenVoice, forKey: "elevenVoice"); sendSpeech() } }
+    var voiceHere: String { get { ring.speech == .elevenlabs ? elevenVoice : voiceName } set { if ring.speech == .elevenlabs { elevenVoice = newValue } else { voiceName = newValue } } }
 
-    private func sendSpeech() { brain.send("speech", ["name": name, "voice": voiceName, "language": english, "expect": expectsNames]) }
+    private func sendSpeech() { brain.send("speech", ["name": name, "voice": voiceHere, "language": english, "expect": expectsNames]) }
     var expectsNames = UserDefaults.own.object(forKey: "expectsNames") as? Bool ?? true { didSet { UserDefaults.own.set(expectsNames, forKey: "expectsNames"); sendSpeech() } }
     func hearVoice(_ id: String) { brain.send("voice_sample", ["voice": id]) }
     private(set) var micDenied = false
@@ -574,13 +577,16 @@ final class EeveeModel {
         }
         ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
         ring.onRelay = { [weak self] in self?.relayChanged() }
+        ring.onChoice = { [weak self] in self?.choiceChanged() }
+        if !UserDefaults.demo {
+            planTimer = .scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in Task { @MainActor in if let self, self.ring.mind == .chatgpt { await self.renewPlan() } } }
+        }
     }
 
     func launch(again: Bool = false) async {
         let demo = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1"
-        let deepgram = demo ? "good" : Keychain.read(.deepgram)
-        let anthropic = demo ? "good" : Keychain.read(.anthropic)
-        guard !deepgram.isEmpty, !anthropic.isEmpty else { setup = .needsKeys; introducing = true; return }
+        guard demo || ring.enough else { setup = .needsKeys; introducing = true; return }
+        if !demo, ring.mind == .chatgpt { await renewPlan() }
         if !again || setup != .ready { setup = .starting }
         do {
             let spotify = demo ? "refresh-0" : Keychain.read(.spotify)
@@ -588,7 +594,7 @@ final class EeveeModel {
             let saved = demo ? [] : Keychain.read(.gmail).split(separator: "\n").map(String.init)
             let mail = saved.count == 2 ? (address: saved[0], password: saved[1]) : (address: demo ? "you@gmail.com" : "", password: "")
             mailAddress = mail.address
-            try await brain.start(deepgram: deepgram, anthropic: anthropic, spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
+            try await brain.start(keys: demo ? ["deepgram_key": "good", "anthropic_key": "good"] : keysForBrain(), spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
             setup = .ready
             checkKeys()
             askPhones()
@@ -603,12 +609,35 @@ final class EeveeModel {
         await startAudio()
     }
 
+    private func keysForBrain() -> [String: String] {
+        let mind = ring.mind, pick = ring.model(mind)
+        return ["mind": mind.rawValue, "mind_key": mind == .claude ? "" : mind == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(mind.kept), "mind_url": mind == .own ? ring.own.address : "",
+                "mind_talk": pick, "mind_work": pick, "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
+                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : ""]
+    }
+
+    private func renewPlan() async {
+        guard let plan = ChatGPTPlan.read(), plan.until < .now.addingTimeInterval(900) else { return }
+        do {
+            let new = try await plan.renewed()
+            new.keep()
+            brain.send("mind_key", ["key": new.access])
+        } catch SignInProblem.declined { ring.signedOut(.chatgpt) } catch {}
+    }
+
     private func gotKey(_ service: Service, _ key: String) {
-        guard Keychain.write(service == .claude ? .anthropic : .deepgram, key) else { report("The keychain didn’t take the key. Unlock it, then paste the key again."); return }
+        guard !service.takesKey || Keychain.write(service.kept, key) else { report("The keychain didn’t take the key. Unlock it, then paste the key again."); return }
         keyStatus = nil
-        guard !Keychain.read(.deepgram).isEmpty, !Keychain.read(.anthropic).isEmpty else { return }
+        guard service == ring.mind || service == ring.speech, ring.enough else { return }
         endVoice()
         Task { await launch() }
+    }
+
+    private func choiceChanged() {
+        keyStatus = nil
+        guard ring.enough else { return }
+        endVoice()
+        Task { await launch(again: true) }
     }
 
     private func relayChanged() {
@@ -1192,7 +1221,11 @@ final class EeveeModel {
         Task {
             if on {
                 let context = LAContext()
-                let reason = what == "shell" ? "let \(phone.name) run commands on this Mac" : "let \(phone.name) see the files on this Mac"
+                let reason = switch what {
+                case "shell": "let \(phone.name) run commands on this Mac"
+                case "keys": "copy your AI and voice keys to \(phone.name)"
+                default: "let \(phone.name) see the files on this Mac"
+                }
                 guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
             }
             brain.send("phone_give", ["id": phone.id, "what": what, "on": on])
@@ -1551,10 +1584,10 @@ final class EeveeModel {
         case "job_done":
             if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         case "keys":
-            keyStatus = ["deepgram", "anthropic"].reduce(into: [:]) { $0[$1] = e[$1] as? String }
+            keyStatus = ["speech", "thinking"].reduce(into: [:]) { $0[$1] = e[$1] as? String }
             if keyStatus?.values.contains("rejected") == true {
-                if keyStatus?["deepgram"] == "rejected" { ring.refused(.deepgram) }
-                if keyStatus?["anthropic"] == "rejected" { ring.refused(.claude) }
+                if keyStatus?["speech"] == "rejected" { ring.refused(ring.speech) }
+                if keyStatus?["thinking"] == "rejected" { ring.refused(ring.mind) }
                 endVoice()
                 (setup, introducing) = (.needsKeys, true)
                 openWindow()

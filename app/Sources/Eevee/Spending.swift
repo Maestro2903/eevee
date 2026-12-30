@@ -15,8 +15,7 @@ struct SpendingPage<Group: View>: View {
             group("By model", "", AnyView(lines(spending.byModel(days), of: spending.cost(on: days), empty: "")))
             group("By what it did", note(spending), AnyView(lines(spending.byWork(days), of: spending.cost(on: days), empty: "Nothing in this time.")))
             HStack(spacing: 18) {
-                Link("Claude’s bill", destination: URL(string: "https://platform.claude.com/usage")!)
-                Link("Deepgram’s bill", destination: URL(string: "https://console.deepgram.com")!)
+                ForEach([model.ring.mind, model.ring.speech]) { s in if let page = s.billing { Link("\(s.name)’s bill", destination: page) } }
             }
             .foregroundStyle(.secondary).padding(.leading, 4)
         }

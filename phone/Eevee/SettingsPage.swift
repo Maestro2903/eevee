@@ -121,6 +121,11 @@ private struct MacPage: View {
             } footer: { note(model.cloudOn == true ? "While your Mac sleeps, what you type here goes to an agent that searches the web. It can’t see your Mac’s files." : "They can look things up while your Mac sleeps. Turn them on in Eevee’s Settings on your Mac, under iPhone.") }
             .row()
             Section {
+                HStack(spacing: 13) { Badge("phone", on: model.ownKeys != nil); Text("Works without the Mac"); Spacer(); Text(model.ownKeys != nil ? "On" : "Off").foregroundStyle(.secondary) }
+                if let keys = model.ownKeys { fact("Thinks with", keys.thinks); fact("Speaks with", keys.speaks) }
+            } footer: { note(model.whyNoKeys ?? (model.ownKeys != nil ? "While your Mac sleeps, Eevee talks to these companies straight from this iPhone. Their keys are in its keychain, which only opens while it’s unlocked, and never leave it." : "Turn it on in Eevee’s Settings on your Mac, under iPhone. It asks for Touch ID there, then sends this iPhone the keys it needs, encrypted.")) }
+            .row()
+            Section {
                 allowed("folder", "Files", "files")
                 allowed("window_console", "Terminal", "shell")
             } footer: { note("Only your Mac can turn these on: Eevee > Settings > iPhone, with Touch ID. Files are for looking at and playing, and nothing can be changed. The terminal asks for Face ID each time.") }

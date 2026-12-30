@@ -7,7 +7,7 @@ from typing import Any
 from anthropic import APIError, AsyncAnthropic
 from loguru import logger
 
-from .approvals import Approvals
+from .approvals import ActionError, Approvals
 from .hub import Hub
 from .spending import paying_for
 
@@ -36,9 +36,9 @@ class Halt(Exception):
 
 
 class Hands:
-    def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, quick: str, approvals: Approvals, told: Callable[[str], Awaitable[None]]):
+    def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, quick: str, approvals: Approvals, told: Callable[[str], Awaitable[None]], able: bool = True):
         self._hub, self._client, self._model, self._quick = hub, client, model, quick
-        self._approvals, self._told = approvals, told
+        self._approvals, self._told, self._able = approvals, told, able
         self._task: asyncio.Task | None = None
         self._asking: str | None = None
         self._typed = ""
@@ -48,6 +48,9 @@ class Hands:
         return self._task is not None and not self._task.done()
 
     async def propose(self, app: str, goal: str) -> None:
+        if not self._able:
+            raise ActionError("Using apps only works with Claude for now. The user can choose Claude in Settings, under Keys.")
+
         async def begin(_: dict) -> None:
             await self.stop()
             self._task = asyncio.create_task(self._work(app, goal))
@@ -73,7 +76,7 @@ class Hands:
             said = str(e)
         except APIError as e:
             logger.warning(f"using an app failed: {type(e).__name__}")
-            said = "Claude couldn't be reached, so it stopped partway."
+            said = "Its AI couldn't be reached, so it stopped partway."
         except asyncio.CancelledError:
             raise
         except Exception:

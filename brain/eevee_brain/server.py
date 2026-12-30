@@ -8,6 +8,7 @@ import re
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -21,6 +22,7 @@ from .approvals import ActionError, Approvals
 from .expect import Expect
 from .hands import Hands
 from .hub import Hub, from_phone
+from .persona import alone_prompt
 from .pocket import Pocket
 from .instagram import Instagram
 from .kit import Kit
@@ -28,12 +30,14 @@ from .knowledge import Knowledge
 from .learning import learn
 from .link import Link
 from .mail import Mail
+from .minds import MINDS, client
 from .news import News
 from .pointing import Lessons
-from .spending import Counted, Spending
+from .spending import Spending
 from .spotify import URI, Spotify, SpotifyError
 from .tools import SOFTER, in_mood, offer, show_music
 from .voice import Memory, VoiceSession
+from .voices import known_voice, spoken
 from .whatsapp import WhatsApp
 from .work import Work
 from .words import correction
@@ -57,19 +61,19 @@ async def check_keys(config: Config) -> dict[str, str]:
             return "ok"
         return "rejected" if status in (400, 401) else "unreachable"
 
-    deepgram, anthropic = await asyncio.gather(
-        probe(
-            config.deepgram_key,
-            f"{config.deepgram_http}/v1/projects",
-            {"Authorization": f"Token {config.deepgram_key}"},
-        ),
-        probe(
-            config.anthropic_key,
-            f"{config.anthropic_url}/v1/models",
-            {"x-api-key": config.anthropic_key, "anthropic-version": "2023-06-01"},
-        ),
-    )
-    return {"deepgram": deepgram, "anthropic": anthropic}
+    mind = MINDS[config.mind]
+    if mind.id == "claude":
+        thinks = probe(config.anthropic_key, f"{config.anthropic_url}/v1/models", {"x-api-key": config.anthropic_key, "anthropic-version": "2023-06-01"})
+    else:
+        at = (config.mind_test_url or config.mind_url or mind.url).rstrip("/")
+        thinks = probe(config.mind_key or ("none" if mind.id == "own" else ""), f"{at}/{'key' if mind.id == 'openrouter' else 'models'}",
+                       {"Authorization": f"Bearer {config.mind_key}"} if config.mind_key else {})
+    if config.speech == "elevenlabs":
+        speaks = probe(config.eleven_key, f"{config.eleven_http}/v1/models", {"xi-api-key": config.eleven_key})
+    else:
+        speaks = probe(config.deepgram_key, f"{config.deepgram_http}/v1/projects", {"Authorization": f"Token {config.deepgram_key}"})
+    speech, thinking = await asyncio.gather(speaks, thinks)
+    return {"speech": speech, "thinking": thinking}
 
 
 async def open_in_browser(url: str) -> None:
@@ -79,10 +83,11 @@ async def open_in_browser(url: str) -> None:
 
 FROM_PHONE = {
     "text", "interrupt", "sleep", "approve", "reject", "cancel_job", "new_talk", "continue_talk", "talk", "find_talks", "rename_talk", "pin_talk", "delete_talk",
-    "music", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply",
+    "music", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone",
 }
 
 MOST_PICTURE = 1_000_000
+MOST_ALONE = 200
 
 
 def create_app(config: Config) -> FastAPI:
@@ -90,7 +95,7 @@ def create_app(config: Config) -> FastAPI:
     knowledge = Knowledge(Path(config.data_dir), Path(config.folder))
     memory = Memory(knowledge)
     spending = Spending(Path(config.data_dir))
-    claude = Counted(spending, api_key=config.anthropic_key, base_url=config.anthropic_url)
+    claude = client(config, spending)
     current: dict[str, VoiceSession | None] = {"session": None}
     pending_text: list[tuple[str, float, str]] = []
     pending_notes: list[str] = []
@@ -106,9 +111,32 @@ def create_app(config: Config) -> FastAPI:
     async def code_ended() -> None:
         await hub.send("phone_code", code="")
 
+    async def keys_for_phone() -> dict:
+        mind = MINDS[config.mind]
+        if mind.id == "chatgpt":
+            return {"why": "A ChatGPT plan only works on the Mac for now. Choose another AI in Eevee's Settings there, under Keys."}
+        if mind.id == "own" and not config.mind_url.startswith("https://"):
+            return {"why": "Your own AI's address only works at home. Choose another AI in Eevee's Settings on your Mac, under Keys."}
+        facts = await knowledge.run(knowledge.memories)
+        return {"mind": mind.id, "key": config.anthropic_key if mind.id == "claude" else config.mind_key, "url": config.mind_url or mind.url, "model": config.model,
+                "speech": config.speech, "speech_key": config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key,
+                "voice": config.eleven_voice if config.speech == "elevenlabs" else config.voice, "language": config.language,
+                "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:])}
+
+    async def heard_alone(turns: Any, id_: str) -> None:
+        kept = [(t["who"], t["text"][:4000]) for t in turns[:MOST_ALONE] if isinstance(t, dict) and t.get("who") in ("User", "Eevee") and isinstance(t.get("text"), str) and t["text"].strip()] if isinstance(turns, list) else []
+        if any(who == "User" for who, _ in kept):
+            talk = await knowledge.run(knowledge.new_talk, next(text for who, text in kept if who == "User"))
+            for who, text in kept:
+                await knowledge.run(knowledge.add_turn, talk, who, text)
+            await send_talks()
+        await hub.send("alone_kept", id=id_)
+        if kept:
+            await learn_from([text for who, text in kept if who == "User"])
+
     far = config.relay or relay(config.data_dir)
     pocket = Pocket(hub, Path(config.data_dir))
-    link = Link(far.url, far.key, far.mac, config.token, config.phones, phones_changed, config.mac_name, Path(config.folder) / "From iPhone", code_ended)
+    link = Link(far.url, far.key, far.mac, config.token, config.phones, phones_changed, config.mac_name, Path(config.folder) / "From iPhone", code_ended, keys_for_phone)
     pocket.paired, pocket.may = link.names, link.may
 
     async def token_changed(token: str) -> None:
@@ -172,7 +200,7 @@ def create_app(config: Config) -> FastAPI:
             await session.tell(f"{note}\nTell the user the outcome in a few words.")
 
     clouds = Cloud(far.url, far.mac, far.agents, hub, knowledge, spending, job_done)
-    agent = Agent(claude, config.agent_model, config.best_model, knowledge, hub, job_done, helper=config.model, spending=spending)
+    agent = Agent(claude, config.agent_model, config.best_model, knowledge, hub, job_done, helper=config.model, spending=spending, thinks=MINDS[config.mind].name)
     mail = Mail(config.mail_address, config.mail_password)
     approvals = Approvals(hub, approval_result)
     approvals.may = link.may
@@ -185,7 +213,7 @@ def create_app(config: Config) -> FastAPI:
     lessons = Lessons(hub, claude, config.model, speak)
     whatsapp = WhatsApp(hub, config.data_dir)
     instagram = Instagram(hub, config.data_dir)
-    hands = Hands(hub, claude, config.agent_model, config.model, approvals, approval_result)
+    hands = Hands(hub, claude, config.agent_model, config.model, approvals, approval_result, able=config.mind == "claude")
 
     async def work_note(text: str) -> None:
         session = current["session"]
@@ -332,17 +360,11 @@ def create_app(config: Config) -> FastAPI:
 
     async def voiced(text: str, voice: str = "") -> str | None:
         try:
-            async with httpx.AsyncClient(timeout=15) as http:
-                reply = await http.post(
-                    f"{config.deepgram_http}/v1/speak", json={"text": text},
-                    params={"model": voice or config.voice, "encoding": "linear16", "container": "wav", "sample_rate": 24000, "mip_opt_out": "true"},
-                    headers={"Authorization": f"Token {config.deepgram_key}"},
-                )
-            reply.raise_for_status()
-            spending.said(len(text), "Other" if voice else "Messages")
-            return base64.b64encode(reply.content).decode()
+            sound = await spoken(config, text, voice)
         except httpx.HTTPError:
             return None
+        spending.said(len(text), "Other" if voice else "Messages", config.speech)
+        return base64.b64encode(sound).decode()
 
     news = News(hub, voiced, lambda: current["session"] is not None, instagram,
                 lambda: ["nice", "like_me", "blunt", *(["explicit"] if kit.explicit else [])])
@@ -463,11 +485,17 @@ def create_app(config: Config) -> FastAPI:
                 await hub.send("mail", connected=False, address="", password="")
             case "speech":
                 config.name = str(message.get("name", ""))[:60]
-                if re.fullmatch(r"aura-2-[a-z]+-en", str(message.get("voice"))):
-                    config.voice = message["voice"]
+                if known_voice(config, voice := str(message.get("voice"))):
+                    setattr(config, "eleven_voice" if config.speech == "elevenlabs" else "voice", voice)
                 if message.get("language") in ("en-IN", "en-US", "en-GB", "en-AU"):
                     config.language = message["language"]
                 expect.on = message.get("expect") is not False
+            case "mind_key":
+                config.mind_key = str(message.get("key", ""))
+                if translator := getattr(claude, "translator", None):
+                    translator.key = config.mind_key
+                if session:
+                    session.new_key(config.mind_key)
             case "voice_sample":
                 start(sample(str(message.get("voice", ""))))
             case "spending":
@@ -493,6 +521,8 @@ def create_app(config: Config) -> FastAPI:
                 if from_phone.get():
                     paths = [p for p in paths if Path(p).parent == Path(config.folder) / "From iPhone"]
                 await handed(paths)
+            case "alone":
+                start(heard_alone(message.get("turns"), str(message.get("id", ""))[:60]))
             case "phone_reply":
                 hub.answered(message)
             case "hands_stopped":

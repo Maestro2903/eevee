@@ -188,6 +188,10 @@ final class PhoneModel {
     let audio = AudioIO()
     @ObservationIgnored private let log = Logger(subsystem: "com.eevee.phone", category: "voice")
     @ObservationIgnored private let line = Link()
+    @ObservationIgnored let own = Alone()
+    private(set) var ownKeys = Keep.readKeys()
+    private(set) var whyNoKeys: String?
+    @ObservationIgnored private var byItself = false
     @ObservationIgnored private var session = Session.none
     @ObservationIgnored private var eager = false
     @ObservationIgnored private var liveUser: UUID?
@@ -218,7 +222,9 @@ final class PhoneModel {
     private enum Session { case none, opening, open }
 
     var ready: Bool { link == .on }
-    var canType: Bool { ready || inCloud }
+    var alone: Bool { ownKeys != nil && !ready && link == .waitingForMac }
+    var canTalk: Bool { ready || alone }
+    var canType: Bool { canTalk || inCloud }
     var waiting: [Card] { moments.compactMap { if case .card(let id) = $0.kind { cards[id] } else { nil } }.filter(\.waits) }
 
     init() {
@@ -226,7 +232,13 @@ final class PhoneModel {
         line.onWords = { [weak self] in self?.told($0) }
         line.onShell = { [weak self] in self?.shell.came($0) }
         line.onFile = { [weak self] in self?.files.came($0) }
-        line.onGiven = { [weak self] in self?.given = $0 }
+        line.onGiven = { [weak self] in self?.given = $0; if !$0.contains("keys") { self?.takeKeys(nil) } }
+        own.use(ownKeys)
+        own.onWords = { [weak self] in self?.told($0) }
+        own.onSound = { [weak self] in self?.clear(); self?.audio.play($0) }
+        own.hears = { [weak self] in self?.talking ?? false }
+        own.speaks = { [weak self] in self.map { $0.talking || Prefs.shared.readsAloud } ?? false }
+        own.speaksFor = { [weak self] in self?.audio.speaksFor ?? 0 }
         line.onSound = { [weak self] in if let self, self.talking || Prefs.shared.readsAloud { self.clear(); self.audio.play($0) } }
         line.onPairing = { [weak self] in self?.pairing = $0; Keep.write($0) }
         audio.onMic = { [weak self] sound in
@@ -254,6 +266,7 @@ final class PhoneModel {
         let env = ProcessInfo.processInfo.environment
         guard link == .off, moments.isEmpty else { return }
         if let code = env["EEVEE_PAIR"] { unpair(); _ = pair(code) }
+        if let keys = env["EEVEE_KEYS"], let d = try? JSONSerialization.jsonObject(with: Data(keys.utf8)) as? [String: Any] { takeKeys(OwnKeys(d)) }
         if let files = env["EEVEE_HAND"] {
             Task { while !ready { try? await Task.sleep(for: .milliseconds(100)) }; hand(files.split(separator: "|").map { URL(fileURLWithPath: String($0)) }) }
         }
@@ -284,12 +297,15 @@ final class PhoneModel {
         clouded?.cancel()
         inCloud = false
         Keep.write(nil)
+        takeKeys(nil)
+        own.forget()
         (pairing, moments, cards, talks, here, given) = (nil, [], [:], [], nil, [])
         (track, songs, playlists, letters, opened, spending, problems, loading, cloudOn) = (nil, [], [], [], [:], nil, [:], [], nil)
     }
 
     func appeared() {
         (away, lent) = (false, false)
+        if ownKeys == nil, let kept = Keep.readKeys() { ownKeys = kept; own.use(kept) }
         if leaving {
             leaving = false
             if talking { muted = mutedBefore; do { try audio.start(beside: audio.beside) } catch { stop() } }
@@ -335,19 +351,23 @@ final class PhoneModel {
     private func changed(_ now: Link.Status) {
         link = now
         watchCloud()
+        if now == .refused { takeKeys(nil) }
         if now == .on {
+            giveBack()
             for (id, card) in cards where card.unfinished && !id.hasPrefix("cloud-") { cards[id] = nil; moments.removeAll { $0.kind == .card(id) } }
             music("refresh")
             listenForName()
             if eager { eager = false; talk() }
         } else { loading = []; files.lost() }
+        if byItself, session != .none { return }
         if now != .on { closing = 0 }
         if now != .on, now != .connecting || session != .none { finished() }
+        if alone { listenForName(); if eager { eager = false; talk() } }
     }
 
     private var waitsForName: Bool {
         guard #available(iOS 26, *) else { return false }
-        return ready && !talking && Prefs.shared.wake != .off && (!away || Prefs.shared.wake == .always) && !lent && AVAudioApplication.shared.recordPermission == .granted
+        return canTalk && !talking && Prefs.shared.wake != .off && (!away || Prefs.shared.wake == .always) && !lent && AVAudioApplication.shared.recordPermission == .granted
     }
 
     func listenForName() {
@@ -390,7 +410,7 @@ final class PhoneModel {
 
     private func wasCalled(_ how: String) {
         log.info("heard its name: \(how), \(self.session == .none ? "answering" : "already talking")")
-        guard waitingForName, session == .none, ready else { return }
+        guard waitingForName, session == .none, canTalk else { return }
         called = how
         listen()
     }
@@ -424,7 +444,7 @@ final class PhoneModel {
     }
 
     private func heard(_ sound: Data) {
-        if session == .open, talking { if !muted { line.hear(sound) }; return }
+        if session == .open, talking { if !muted { hear(sound) }; return }
         recent.append(sound)
         if recent.count > 62 { recent.removeFirst() }
     }
@@ -444,7 +464,7 @@ final class PhoneModel {
 
     func talk() {
         guard !talking else { return }
-        guard ready else { eager = true; appeared(); return }
+        guard canTalk else { eager = true; appeared(); return }
         AVAudioApplication.requestRecordPermission { [weak self] yes in
             Task { @MainActor in
                 guard let self else { return }
@@ -455,7 +475,7 @@ final class PhoneModel {
     }
 
     private func listen() {
-        guard ready, !talking else { return }
+        guard canTalk, !talking else { return }
         if !audio.hearing { recent = []; do { try audio.start() } catch { notice = "The microphone couldn’t be started. Close other apps that use it, then try again."; return } }
         hush()
         (talking, muted) = (true, false)
@@ -467,7 +487,8 @@ final class PhoneModel {
     private func open() {
         session = .opening
         phase = .listening
-        line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called])
+        byItself = !ready && alone
+        if byItself { own.open() } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
         island.show(self)
     }
 
@@ -481,16 +502,38 @@ final class PhoneModel {
 
     func mute() { muted.toggle(); Haptic.picked.play(); island.show(self) }
 
-    private func endTalk() { if session != .none { closing += 1; line.ask("sleep"); line.say(["voice": "close"]) } }
+    private func endTalk() {
+        guard session != .none else { return }
+        if byItself { byItself = false; session = .none; own.shut(); return }
+        closing += 1
+        line.ask("sleep")
+        line.say(["voice": "close"])
+    }
 
-    func interrupt() { audio.hush(); line.ask("interrupt") }
+    private func hear(_ sound: Data) { if byItself { own.hear(sound) } else { line.hear(sound) } }
+
+    func interrupt() { audio.hush(); if byItself { own.interrupt() } else { line.ask("interrupt") } }
+
+    private func giveBack() {
+        guard ready, !byItself else { return }
+        for talk in own.talks where !talk.turns.isEmpty { line.ask("alone", ["id": talk.id, "turns": talk.turns.map { ["who": $0.who, "text": $0.text] }]) }
+    }
+
+    private func takeKeys(_ keys: OwnKeys?) {
+        if keys == nil { whyNoKeys = nil }
+        guard keys != ownKeys else { return }
+        guard Keep.writeKeys(keys) || keys == nil else { whyNoKeys = "Set a passcode on this iPhone first. Without one, its keychain won’t keep them."; return }
+        ownKeys = keys
+        own.use(keys)
+    }
 
     private func finished() {
         (talking, muted, session, phase, liveUser, liveEevee, called, recent) = (false, false, .none, .asleep, nil, nil, "", [])
-        leaving = false
+        (leaving, byItself) = (false, false)
         if waitingForName, !waitsForName { hush() }
         if !(waitsForName && audio.hearing && audio.plain) { audio.stop() }
         UIApplication.shared.isIdleTimerDisabled = false
+        giveBack()
         listenForName()
         island.show(self)
     }
@@ -498,10 +541,10 @@ final class PhoneModel {
     func type(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, canType else { return }
-        guard ready else { sendToCloud(text); return }
+        guard canTalk else { sendToCloud(text); return }
         audio.hush()
         Haptic.sent.play()
-        line.ask("text", ["text": text])
+        if byItself || alone { own.type(text) } else { line.ask("text", ["text": text]) }
         if session == .none {
             if Prefs.shared.readsAloud { try? audio.start(listening: false) }
             open()
@@ -513,6 +556,7 @@ final class PhoneModel {
         cleared.formUnion(cards.filter { $0.key.hasPrefix("cloud-") && !$0.value.unfinished }.keys)
         moments = moments.filter { if case .card(let id) = $0.kind { cards[id]?.waits == true || id.hasPrefix("cloud-") && cards[id]?.unfinished == true } else { false } }
         here = nil
+        own.newTalk()
         line.ask("new_talk")
     }
 
@@ -605,7 +649,7 @@ final class PhoneModel {
             case "open":
                 guard session == .opening, closing == 0 else { return }
                 session = .open
-                if talking, !muted { for sound in recent { line.hear(sound) } }
+                if talking, !muted { for sound in recent { hear(sound) } }
                 recent = []
             case "flush": audio.hush()
             case "busy":
@@ -618,8 +662,13 @@ final class PhoneModel {
             default: break
             }
         }
+        if let keys = words["keys"] as? [String: Any] {
+            if let why = keys["why"] as? String { takeKeys(nil); whyNoKeys = why } else if given.contains("keys"), let mine = OwnKeys(keys) { whyNoKeys = nil; takeKeys(mine) }
+            return
+        }
         guard let e = words["event"] as? [String: Any] else { return }
         switch e["type"] as? String {
+        case "alone_kept": if let id = e["id"] as? String { own.given(id) }
         case "state":
             guard let next = Phase(rawValue: e["state"] as? String ?? ""), session != .none, next != .asleep else { return }
             phase = next
@@ -732,6 +781,14 @@ final class PhoneModel {
         }
     }
 
+    private func starter(_ pairing: Pairing) -> (String) async -> String {
+        { [weak self] task in
+            do { try await CloudJobs(pairing: pairing).start(task) } catch { return error.localizedDescription }
+            self?.watchCloud(again: true)
+            return "Started. Its card is on the screen."
+        }
+    }
+
     private func watchCloud(again: Bool = false) {
         guard link == .waitingForMac, let pairing else {
             if link != .connecting { clouded?.cancel(); clouded = nil; inCloud = false }
@@ -744,6 +801,7 @@ final class PhoneModel {
                 var busy = false
                 if let (on, there) = try? await CloudJobs(pairing: pairing).list(), !Task.isCancelled {
                     (inCloud, cloudOn) = (on, on)
+                    own.cloud = on ? starter(pairing) : nil
                     for card in there where !cleared.contains(card.id) { show(card) }
                     for (id, card) in cards where id.hasPrefix("cloud-") && card.unfinished && !there.contains(where: { $0.id == id }) { remove(id) }
                     busy = there.contains(where: \.unfinished)
