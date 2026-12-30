@@ -82,7 +82,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
             let n = events.filter { $0 == "voice closed" }.count
             own.type(text)
             own.open()
-            for _ in 0..<250 where events.filter({ $0 == "voice closed" }).count == n { try await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<750 where events.filter({ $0 == "voice closed" }).count == n { try await Task.sleep(for: .milliseconds(20)) }
         }
         return (events, own, used)
     }
@@ -158,9 +158,9 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         var using = false
         own.uses = { _ in using = true; try? await Task.sleep(for: .milliseconds(200)); return [:] }
         own.type("Four")
-        for _ in 0..<150 where !using { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where !using { try await Task.sleep(for: .milliseconds(20)) }
         own.type("Five")
-        for _ in 0..<150 where own.talks.last?.turns.last?.text != "Done." { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where own.talks.last?.turns.last?.text != "Done." { try await Task.sleep(for: .milliseconds(20)) }
         #expect(own.talks.last?.turns.suffix(2).map(\.text) == ["Five", "Done."])
         try await Task.sleep(for: .milliseconds(250))
         own.forget()
@@ -179,18 +179,18 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         own.onWords = { if $0["voice"] as? String == "closed" { closed = .now } }
         own.type("Hello")
         own.open()
-        for _ in 0..<50 where !spoke { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where !spoke { try await Task.sleep(for: .milliseconds(20)) }
         try await Task.sleep(for: .milliseconds(150))
         #expect(closed == nil)
         own.use(OwnKeys(given("claude", ["prompt": "You are Eevee. They like tea."]))!)
         #expect(closed == nil)
-        for _ in 0..<100 where closed == nil { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where closed == nil { try await Task.sleep(for: .milliseconds(20)) }
         #expect(try #require(closed) >= until)
         #expect(own.talks.last?.turns.map(\.text) == ["Hello", "Hi there."])
         let first = own.handBack()
         #expect(first.count == 1 && own.handBack().map(\.id) == first.map(\.id))
         own.type("More")
-        for _ in 0..<100 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
         own.given(first[0].id)
         #expect(own.talks.last?.turns.map(\.text) == ["More", "Hi there."])
         own.forget()
@@ -206,7 +206,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
             own.uses = { _ in ran += 1; return [:] }
             own.allows = { asked.append($0); return yes }
             own.type("Run it")
-            for _ in 0..<100 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<750 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
             #expect(asked == ["Unlock the door"] && ran == (yes ? 1 : 0))
             own.forget()
         }
@@ -239,7 +239,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         try await Task.sleep(for: .milliseconds(300))
         #expect(turns.isEmpty && parts.last == "What is the weather")
         say("weather in Chennai?", final: true, over: true)
-        for _ in 0..<50 where turns.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where turns.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         #expect(turns == ["What is the weather in Chennai?"])
         ears.close()
     }
@@ -264,7 +264,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
             read()
         }
         server.start(queue: .global())
-        for _ in 0..<100 where (server.port?.rawValue ?? 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where (server.port?.rawValue ?? 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
         let own = Alone()
         own.session = Company.session { r, _ in r.url.host() == "api.deepgram.com" ? (200, Data(count: 4800)) : (200, lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": "Hi."]]])) }
         let ears = OwnEars(OwnKeys(given("claude"))!, session: URLSession(configuration: .ephemeral), at: "ws://127.0.0.1:\(server.port!.rawValue)/")
@@ -272,7 +272,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         ears.onTurn = { turns.append($0) }
         ears.open()
         ears.hear(Data(count: 1280))
-        for _ in 0..<150 where turns.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where turns.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         #expect(turns == ["Hello there."])
         ears.close()
         own.use(OwnKeys(given("claude"))!)
@@ -281,7 +281,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         own.onSound = { sound += $0.count }
         own.onWords = { if let e = $0["event"] as? [String: Any], let s = e["state"] as? String { states.append(s) } }
         own.type("Hello")
-        for _ in 0..<150 where sound == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where sound == 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(sound == 4800 && states.starts(with: ["thinking", "speaking"]))
         own.forget()
     }

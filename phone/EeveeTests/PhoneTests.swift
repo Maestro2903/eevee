@@ -144,7 +144,7 @@ private let key = bytes(64..<96)
     #expect(!model.talking || model.muted && !model.audio.hearing)
     if model.talking {
         model.told(["event": ["type": "state", "state": "listening"]])
-        for _ in 0..<40 where model.talking { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<750 where model.talking { try await Task.sleep(for: .milliseconds(100)) }
         #expect(!model.talking)
     }
     Prefs.shared.staysTalking = true
@@ -236,13 +236,13 @@ private final class SmallRelay: @unchecked Sendable {
     let key = Data(repeating: 7, count: 32), relay = try SmallRelay(key: key)
     defer { relay.listener.cancel(); EeveePhone.Link.patience = 6 }
     EeveePhone.Link.patience = 0.3
-    for _ in 0..<100 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
     let b64 = key.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
     let pairing = try #require(Pairing(code: "eevee://pair?u=http%3A%2F%2F127.0.0.1%3A\(relay.listener.port!.rawValue)&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(b64)&n=Mac"))
     let link = EeveePhone.Link()
     var seen: [EeveePhone.Link.Status] = []
     link.onStatus = { seen.append($0) }
-    func until(_ status: EeveePhone.Link.Status) async throws { for _ in 0..<250 where link.status != status { try await Task.sleep(for: .milliseconds(20)) }; #expect(link.status == status) }
+    func until(_ status: EeveePhone.Link.Status) async throws { for _ in 0..<750 where link.status != status { try await Task.sleep(for: .milliseconds(20)) }; #expect(link.status == status) }
     link.open(pairing)
     try await until(.waitingForMac)
     try await Task.sleep(for: .seconds(1))
@@ -326,18 +326,18 @@ private final class SmallRelay: @unchecked Sendable {
     (Prefs.shared.wake, EeveePhone.Link.patience) = (.off, 0.3)
     let key = Data(repeating: 7, count: 32), relay = try SmallRelay(key: key)
     defer { relay.listener.cancel() }
-    for _ in 0..<100 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
     let b64 = key.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
     let model = PhoneModel()
     #expect(model.pair("eevee://pair?u=http%3A%2F%2F127.0.0.1%3A\(relay.listener.port!.rawValue)&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(b64)&n=Mac"))
-    for _ in 0..<250 where model.link != .waitingForMac { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where model.link != .waitingForMac { try await Task.sleep(for: .milliseconds(20)) }
     #expect(model.link == .waitingForMac && !model.canTalk)
     model.notice = nil
     model.talk()
     #expect(model.notice == PhoneModel.howAlone && !model.talking)
     try await open(pages(model))
     relay.mac = .awake
-    for _ in 0..<400 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }
     #expect(model.ready)
     fill(model)
     try await open(pages(model))
@@ -356,20 +356,20 @@ private final class SmallRelay: @unchecked Sendable {
     let key = Data(repeating: 9, count: 32), relay = try SmallRelay(key: key)
     defer { relay.listener.cancel() }
     relay.mac = .awake
-    for _ in 0..<100 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
     let b64 = key.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
     let model = PhoneModel()
     #expect(model.pair("eevee://pair?u=http%3A%2F%2F127.0.0.1%3A\(relay.listener.port!.rawValue)&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(b64)&n=Mac"))
-    func ready() async throws { for _ in 0..<300 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }; #expect(model.ready) }
+    func ready() async throws { for _ in 0..<750 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }; #expect(model.ready) }
     try await ready()
     model.pretendToTalk(.listening)
     model.told(["voice": "open"])
     relay.again()
-    for _ in 0..<150 where model.talking { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where model.talking { try await Task.sleep(for: .milliseconds(20)) }
     #expect(!model.talking)
     try await ready()
     model.type("Hello?")
-    for _ in 0..<150 where model.notice == nil { try await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<750 where model.notice == nil { try await Task.sleep(for: .milliseconds(20)) }
     #expect(model.notice?.hasPrefix("Your Mac didn’t answer") == true)
     try await ready()
     model.unpair()

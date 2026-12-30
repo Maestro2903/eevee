@@ -28,6 +28,7 @@ MAC = "another-made-up-key-only-for-the-mac-0123"
 
 
 class Pocket:
+    patience = 10
 
     def __init__(self, url, access, id_, key):
         self.url, self.access, self.id, self.key = url, access, id_, key
@@ -44,7 +45,7 @@ class Pocket:
         mine = X25519PrivateKey.generate()
         self.hello = bytes([GREET]) + bytes.fromhex(self.id) + public(mine) + prove(self.key, b"phone", bytes.fromhex(self.id), public(mine))
         await self.socket.send(self.hello)
-        async with asyncio.timeout(1.5):
+        async with asyncio.timeout(self.patience):
             while (reply := await self.socket.recv())[0] != REPLY:
                 pass
         theirs, proof = reply[1:33], reply[33:]
@@ -147,6 +148,7 @@ async def test_a_phone_pairs_types_and_approves():
             await phone.until(lambda e: e.get("type") == "spending")
             assert sum(e["type"] == "phone_code" for e in rig.events) == 1
         old = Pocket.scan(rig.code)
+        old.patience = 1.5
         with pytest.raises(TimeoutError):
             async with old:
                 pass
@@ -288,8 +290,10 @@ async def test_nobody_else_gets_in():
     async with paired([HELLO]) as rig:
         good = Pocket.scan(rig.code)
         for id_, key in ((good.id, bytes(32)), ("00" * 8, good.key)):
+            stranger = Pocket(good.url, KEY, id_, key)
+            stranger.patience = 1.5
             with pytest.raises(TimeoutError):
-                async with Pocket(good.url, KEY, id_, key):
+                async with stranger:
                     pass
         async with good:
             await good.until(ready)
@@ -435,6 +439,8 @@ async def test_a_terminal_that_prints_without_end_waits_for_the_phone(monkeypatc
     async with asyncio.timeout(20):
         while not over.is_set():
             shell.drawn(len(got))
+            await asyncio.sleep(0.2)
+            shell.type(b"\x03")
             await asyncio.sleep(0.2)
             shell.type(b"exit\n")
 

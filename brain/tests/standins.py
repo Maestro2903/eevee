@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import functools
 import json
 import math
@@ -507,16 +508,17 @@ def relay(key: str, mac: str) -> FastAPI:
             while True:
                 data = await socket.receive_bytes()
                 state.passed.append(data)
-                if slot is not None and state.mac:
-                    await state.mac.send_bytes(bytes([slot]) + data)
-                elif slot is None and data[0] in state.phones:
-                    await state.phones[data[0]].send_bytes(data[1:])
+                there, sent = (state.mac, bytes([slot]) + data) if slot is not None else (state.phones.get(data[0]), data[1:])
+                if there:
+                    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                        await there.send_bytes(sent)
         except (WebSocketDisconnect, KeyError, RuntimeError):
             if slot is None:
                 state.mac = None
             else:
                 state.phones.pop(slot, None)
                 if state.mac:
-                    await state.mac.send_json({"phone": slot, "on": False})
+                    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                        await state.mac.send_json({"phone": slot, "on": False})
 
     return app
