@@ -39,7 +39,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - In Mail, open an email and tell Eevee what to answer. It writes the reply on a card for you to check.
 - For the Action button, choose **Settings > Action Button > Shortcut > Talk to Eevee** on the iPhone. Or say "Hey Siri, talk to Eevee".
 - What needs a yes shows on the phone, also when you asked for it on the Mac. Press the button, or say "send it". Commands, and using an app on the Mac, can be approved here only when **Terminal** is on for this phone. Face ID is asked for before commands. Change that in **Settings > Face ID**.
-- Ask for a file or folder and it opens on the phone, with a card to open it again. Say "on my Mac" to have it opened there. Music plays on the Mac.
+- Ask for a file or folder and it opens on the phone, with a card to open it again. Say "on my Mac" to have it opened there. Music plays on the Mac. To hear it on the phone, choose **On this iPhone** in **Music**, or say "play it on my phone". The song opens in the Spotify app there.
 - Say "send it to my phone" to keep a copy. It's in the Files app under **On My iPhone > Eevee**, and a picture or video can be saved to Photos from its card. You can ask from the Mac too. If the phone is away, it's copied the next time Eevee is open there.
 - To send something to the Mac, tap **+** and choose **Send a file to your Mac**. It's kept in `~/Eevee/From iPhone`.
 - Past chats are the same on both.
@@ -49,6 +49,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - **Files** has to be on for this phone, in Settings on the Mac, before Eevee finds or reads the Mac's files when you ask here.
 - While you talk, the Dynamic Island and the Lock Screen show what Eevee is doing. Touch and hold the island to mute or end.
 - Add **Talk to Eevee** to Control Centre or the Lock Screen from their own edit screens.
+- Vibration works while Eevee listens. The keyboard's own is in the iPhone's **Settings > Sounds & Haptics > Keyboard Feedback**. If you'd rather have Eevee do it, turn on **Tap on every key** in its Settings.
 - Settings on the phone has its character and colours, light and dark, Spending, and whether it listens as soon as it opens. The voice and accounts are set on the Mac.
 
 Eevee talks with you in one place at a time. Talk or type on the phone and the conversation moves there from the Mac.
@@ -87,9 +88,9 @@ Turn on **Settings > iPhone > Terminal** on the Mac, which asks for Touch ID or 
 
 ### Eevee on its own
 
-Turn on **Settings > iPhone > Works without this Mac** on the Mac. It asks for Touch ID or your password, then copies your AI and voice keys to the phone, encrypted. From then on, when the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
+The first time an iPhone connects, Eevee on the Mac offers this on a card. You can also turn on **Settings > iPhone > Works without this Mac** there. It asks for Touch ID or your password, then copies your AI and voice keys to the phone, encrypted. From then on, when the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
 
-- It can't reach the Mac's files, apps, music, email or messages until the Mac is awake.
+- It can't reach the Mac's files, apps, email or messages until the Mac is awake. Music it can only open in Spotify on the phone.
 - What you talked about is added to your chats when the Mac is back.
 - It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
 - A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
@@ -98,11 +99,11 @@ Turn on **Settings > iPhone > Works without this Mac** on the Mac. It asks for T
 
 ### Cloud agents
 
-You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Cloud agents** on the Mac. Eevee needs a Cloudflare token for that again, unless you've pasted one since it opened.
+You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Research in the cloud** on the Mac. Eevee needs a Cloudflare token for that again, unless you've pasted one since it opened.
 
 It stores your Claude key as a secret on your Cloudflare account. To use another key only for this, with a monthly limit of its own, run `./scripts/cloud.sh --agents` from the project instead.
 
-- **On the iPhone,** when the Mac can't be reached, type what you want to know. An agent works on it, and you can close the app meanwhile.
+- **On the iPhone,** when the Mac can't be reached and Eevee isn't on its own there, type what you want to know. If it is, ask it to start an agent. An agent works on it, and you can close the app meanwhile.
 - **On the Mac,** say "in the cloud", as in "compare these phones in the cloud".
 - **When the Mac is awake,** Eevee collects the result, saves it as a document in your files and erases it from Cloudflare. If the Mac stays off, it's erased after a week.
 

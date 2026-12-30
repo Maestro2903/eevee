@@ -163,7 +163,7 @@ final class PhoneModel {
     private(set) var cards: [String: Card] = [:]
     private(set) var talks: [Talk] = []
     private(set) var here: Int?
-    private(set) var track: Track?
+    private(set) var track: Track? { didSet { follow() } }
     private(set) var songs: [Song] = []
     private(set) var playlists: [Song] = []
     private(set) var letters: [Letter] = []
@@ -214,9 +214,22 @@ final class PhoneModel {
     @ObservationIgnored private(set) var leaving = false
     @ObservationIgnored private var mutedBefore = false
     @ObservationIgnored private var closing = 0
+    @ObservationIgnored private var starting: Task<Void, Never>?
+    @ObservationIgnored private var lingering: Task<Void, Never>?
+    @ObservationIgnored private var tidying: Task<Void, Never>?
+    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private var sentBack: Set<String> = []
+    @ObservationIgnored private var touched = Date.distantPast
+    @ObservationIgnored private var askedMail = ""
+    private(set) var unread: [String: String] = [:]
+    private(set) var shortcut: Shortcut?
+    struct Shortcut: Equatable { let name: String; var id = UUID() }
+    @ObservationIgnored private var allowing: CheckedContinuation<Bool, Never>?
+    static var patience = 12.0
     @ObservationIgnored private var trying: Task<Void, Never>?
     @ObservationIgnored private var called = ""
     @ObservationIgnored private var recent: [Data] = []
+    @ObservationIgnored private var stale: Set<String> = []
     @ObservationIgnored private var restarts = 0
     @ObservationIgnored let island = Island()
     private enum Session { case none, opening, open }
@@ -238,6 +251,7 @@ final class PhoneModel {
         own.onSound = { [weak self] in self?.clear(); self?.audio.play($0) }
         own.hears = { [weak self] in self?.talking ?? false }
         own.speaks = { [weak self] in self.map { $0.talking || Prefs.shared.readsAloud } ?? false }
+        own.allows = { [weak self] in await self?.allow($0) ?? false }
         own.speaksFor = { [weak self] in self?.audio.speaksFor ?? 0 }
         line.onSound = { [weak self] in if let self, self.talking || Prefs.shared.readsAloud { self.clear(); self.audio.play($0) } }
         line.onPairing = { [weak self] in self?.pairing = $0; Keep.write($0) }
@@ -305,6 +319,7 @@ final class PhoneModel {
 
     func appeared() {
         (away, lent) = (false, false)
+        lingering?.cancel()
         if ownKeys == nil, let kept = Keep.readKeys() { ownKeys = kept; own.use(kept) }
         if leaving {
             leaving = false
@@ -324,12 +339,28 @@ final class PhoneModel {
         if talking, !Prefs.shared.staysTalking {
             guard [.thinking, .working, .speaking].contains(phase) else { goQuiet(); return }
             (leaving, mutedBefore, muted) = (true, muted, true)
-            do { try audio.start(listening: false) } catch { goQuiet() }
+            do { try audio.stopHearing() } catch { goQuiet() }
             return
         }
         if Prefs.shared.wake == .always, waitingForName { return }
         rest()
-        if !talking { endTalk(); closeLine() }
+        if !talking { linger() }
+    }
+
+    private var expects: Bool { session != .none && !talking && (moments.last?.mine == true || [.thinking, .working, .speaking].contains(phase)) || handover.busy }
+
+    private func linger() {
+        guard expects else { endTalk(); closeLine(); return }
+        lingering?.cancel()
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = app.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.lingering?.cancel() } }
+        lingering = Task {
+            let end = Date.now.addingTimeInterval(25)
+            while !Task.isCancelled, expects, Date.now < end { try? await Task.sleep(for: .milliseconds(250)) }
+            if away, !talking { endTalk(); closeLine() }
+            app.endBackgroundTask(task)
+        }
     }
 
     private func goQuiet() {
@@ -342,7 +373,7 @@ final class PhoneModel {
     private func leaveNow() {
         guard leaving else { return }
         Task {
-            try? await Task.sleep(for: .seconds(min(4, audio.speaksFor) + 0.2))
+            try? await Task.sleep(for: .seconds(min(60, audio.speaksFor) + 0.2))
             guard away, leaving else { return }
             goQuiet()
         }
@@ -354,15 +385,27 @@ final class PhoneModel {
         if now == .refused { takeKeys(nil) }
         if now == .on {
             giveBack()
-            for (id, card) in cards where card.unfinished && !id.hasPrefix("cloud-") { cards[id] = nil; moments.removeAll { $0.kind == .card(id) } }
+            tidy()
             music("refresh")
             listenForName()
             if eager { eager = false; talk() }
-        } else { loading = []; files.lost() }
+        } else { loading = []; sentBack = []; tidying?.cancel(); files.lost() }
         if byItself, session != .none { return }
         if now != .on { closing = 0 }
         if now != .on, now != .connecting || session != .none { finished() }
         if alone { listenForName(); if eager { eager = false; talk() } }
+        if now == .waitingForMac, !alone, eager { eager = false; notice = Self.howAlone }
+    }
+
+    private func tidy() {
+        stale = Set(cards.filter { $0.value.unfinished && !$0.key.hasPrefix("cloud-") }.keys)
+        tidying?.cancel()
+        tidying = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, ready else { return }
+            for id in stale { remove(id) }
+            stale = []
+        }
     }
 
     private var waitsForName: Bool {
@@ -410,9 +453,11 @@ final class PhoneModel {
 
     private func wasCalled(_ how: String) {
         log.info("heard its name: \(how), \(self.session == .none ? "answering" : "already talking")")
-        guard waitingForName, session == .none, canTalk else { return }
-        called = how
+        guard waitingForName else { return }
+        guard canTalk else { hush(); listenForName(); return }
+        called = session == .none ? how : ""
         listen()
+        if !talking, waitingForName { hush(); listenForName() }
     }
 
     private func lostName() {
@@ -451,7 +496,7 @@ final class PhoneModel {
 
     private func mend() {
         guard audio.broken else { return }
-        if talking { do { if leaving { try audio.start(listening: false) } else { try audio.start(beside: audio.beside) } } catch { stop() } } else if waitingForName { hush(); audio.stop(); listenForName() }
+        if talking { do { if leaving { try audio.stopHearing() } else { try audio.start(beside: audio.beside) } } catch { stop() } } else if waitingForName { hush(); audio.stop(); listenForName() }
     }
 
     private func pressed(_ button: Buttons) {
@@ -464,7 +509,10 @@ final class PhoneModel {
 
     func talk() {
         guard !talking else { return }
-        guard canTalk else { eager = true; appeared(); return }
+        guard canTalk else {
+            if link == .waitingForMac { notice = Self.howAlone } else { eager = true; appeared() }
+            return
+        }
         AVAudioApplication.requestRecordPermission { [weak self] yes in
             Task { @MainActor in
                 guard let self else { return }
@@ -481,13 +529,26 @@ final class PhoneModel {
         (talking, muted) = (true, false)
         UIApplication.shared.isIdleTimerDisabled = Prefs.shared.staysOn
         Haptic.began.play()
-        if session == .none { open() }
+        if session == .none { open(); return }
+        if byItself { own.listen() }
+        if session == .open { for sound in recent { hear(sound) }; recent = [] }
+        island.show(self)
     }
 
     private func open() {
         session = .opening
         phase = .listening
         byItself = !ready && alone
+        starting?.cancel()
+        if !byItself {
+            starting = Task {
+                try? await Task.sleep(for: .seconds(Self.patience))
+                guard !Task.isCancelled, session == .opening, !byItself else { return }
+                finished()
+                notice = "Your Mac didn’t answer. Try again in a moment."
+                if let pairing { line.open(pairing) }
+            }
+        }
         if byItself { own.open() } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
         island.show(self)
     }
@@ -516,16 +577,20 @@ final class PhoneModel {
 
     private func giveBack() {
         guard ready, !byItself else { return }
-        for talk in own.talks where !talk.turns.isEmpty { line.ask("alone", ["id": talk.id, "turns": talk.turns.map { ["who": $0.who, "text": $0.text] }]) }
+        for talk in own.handBack() where sentBack.insert(talk.id).inserted { line.ask("alone", ["id": talk.id, "turns": talk.turns.map { ["who": $0.who, "text": $0.text] }]) }
     }
 
     private func takeKeys(_ keys: OwnKeys?) {
         if keys == nil { whyNoKeys = nil }
         guard keys != ownKeys else { return }
+        let first = keys != nil && ownKeys == nil
         guard Keep.writeKeys(keys) || keys == nil else { whyNoKeys = "Set a passcode on this iPhone first. Without one, its keychain won’t keep them."; return }
         ownKeys = keys
         own.use(keys)
+        if first, ready { notice = "Eevee works on this iPhone now, even while your Mac sleeps." }
     }
+
+    static let howAlone = "Your Mac is asleep. To talk to Eevee without it, turn on Works without this Mac in Eevee’s Settings on the Mac, under iPhone."
 
     private func finished() {
         (talking, muted, session, phase, liveUser, liveEevee, called, recent) = (false, false, .none, .asleep, nil, nil, "", [])
@@ -546,24 +611,48 @@ final class PhoneModel {
         Haptic.sent.play()
         if byItself || alone { own.type(text) } else { line.ask("text", ["text": text]) }
         if session == .none {
-            if Prefs.shared.readsAloud { try? audio.start(listening: false) }
+            if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }
             open()
         }
+    }
+
+    private func allow(_ name: String) async -> Bool {
+        answer(shortcut: false)
+        guard !away else { return false }
+        Haptic.asks.play()
+        let asked = Shortcut(name: name)
+        shortcut = asked
+        Task { try? await Task.sleep(for: .seconds(45)); if shortcut == asked { answer(shortcut: false) } }
+        return await withCheckedContinuation { allowing = $0 }
+    }
+
+    func answer(shortcut yes: Bool) {
+        shortcut = nil
+        allowing?.resume(returning: yes)
+        allowing = nil
     }
 
     func newTalk() {
         stop()
         cleared.formUnion(cards.filter { $0.key.hasPrefix("cloud-") && !$0.value.unfinished }.keys)
-        moments = moments.filter { if case .card(let id) = $0.kind { cards[id]?.waits == true || id.hasPrefix("cloud-") && cards[id]?.unfinished == true } else { false } }
+        moments = standing
         here = nil
         own.newTalk()
         line.ask("new_talk")
     }
 
+    private var standing: [Moment] {
+        moments.filter {
+            guard case .card(let id) = $0.kind, let card = cards[id] else { return false }
+            if case .handover(let group) = card.content { return handover.goes(group) }
+            return card.unfinished
+        }
+    }
+
     func open(_ talk: Talk) {
         guard ready else { notice = "Your Mac has to be awake to open that."; return }
         stop()
-        (moments, here) = ([], talk.id)
+        (moments, here) = (standing, talk.id)
         line.ask("talk", ["id": talk.id])
         line.ask("continue_talk", ["id": talk.id])
     }
@@ -608,18 +697,34 @@ final class PhoneModel {
     }
     func music(_ action: String, _ value: Double = 0) {
         switch action {
-        case "toggle": track?.position = track?.elapsed(at: .now) ?? 0; track?.asOf = .now; track?.playing.toggle(); Haptic.picked.play()
-        case "seek": track?.position = value; track?.asOf = .now
+        case "toggle":
+            if var now = track { (now.position, now.asOf, now.playing) = (now.elapsed(at: .now), .now, !now.playing); track = now }
+            Haptic.picked.play()
+        case "seek": if var now = track { (now.position, now.asOf) = (value, .now); track = now }
         case "volume": track?.volume = value
         case "refresh": break
         default: Haptic.picked.play()
         }
+        if action != "refresh" { touched = .now }
         line.ask("music", ["action": action, "value": value])
     }
-    func play(_ uri: String) { Haptic.picked.play(); line.ask("play", ["uri": uri]) }
+
+    private func follow() {
+        following?.cancel()
+        guard let track, track.playing, ready else { return }
+        following = Task {
+            try? await Task.sleep(for: .seconds(max(5, track.duration - track.elapsed(at: .now) + 1.5)))
+            if !Task.isCancelled, ready { music("refresh") }
+        }
+    }
+    func play(_ uri: String) {
+        Haptic.picked.play()
+        guard Prefs.shared.playsHere else { line.ask("play", ["uri": uri]); return }
+        Task { if let problem = await PhoneApps.does(["action": "music", "what": uri])["problem"] as? String { notice = problem } }
+    }
     func queue(_ uri: String) { Haptic.picked.play(); line.ask("queue", ["uri": uri]) }
     func findMusic(_ query: String, kind: String = "track") { fetch(.music, "music_find", ["query": query, "kind": query.isEmpty ? "playlist" : kind]) }
-    func findMail(_ query: String = "") { fetch(.mail, "mail_list", ["query": query]) }
+    func findMail(_ query: String = "") { askedMail = query; fetch(.mail, "mail_list", ["query": query]) }
     func askSpending() { fetch(.spending, "spending") }
 
     private func fetch(_ page: Page, _ type: String, _ more: [String: Any] = [:]) {
@@ -633,7 +738,11 @@ final class PhoneModel {
         type("Reply to the email from \(letter.from) called “\(letter.subject)”: \(words)")
     }
     func read(_ letter: Letter) { self.letter = letter }
-    func fetchLetter(_ letter: Letter) { if opened[letter.id] == nil { line.ask("mail_open", ["id": letter.id]) } }
+    func fetchLetter(_ letter: Letter) {
+        guard ready, opened[letter.id] == nil else { return }
+        unread[letter.id] = nil
+        line.ask("mail_open", ["id": letter.id])
+    }
     func leavePages() { home += 1 }
 
     func checkCloud() async {
@@ -649,10 +758,12 @@ final class PhoneModel {
             case "open":
                 guard session == .opening, closing == 0 else { return }
                 session = .open
+                starting?.cancel()
                 if talking, !muted { for sound in recent { hear(sound) } }
                 recent = []
             case "flush": audio.hush()
             case "busy":
+                if closing > 0 { closing -= 1; return }
                 let unsure = called == "maybe"
                 finished()
                 if !unsure { notice = "Eevee is busy on your Mac. Try again in a moment." }
@@ -704,6 +815,7 @@ final class PhoneModel {
             let found = (e["items"] as? [[String: Any]] ?? []).compactMap(Song.init)
             if (e["query"] as? String ?? "").isEmpty { playlists = found } else { songs = found }
         case "mail_list":
+            guard (e["query"] as? String ?? askedMail) == askedMail else { return }
             loading.remove(.mail)
             problems[.mail] = e["problem"] as? String
             letters = (e["items"] as? [[String: Any]] ?? []).compactMap(Letter.init)
@@ -731,12 +843,18 @@ final class PhoneModel {
             moments = (e["turns"] as? [[String: Any]] ?? []).compactMap {
                 guard let text = $0["text"] as? String else { return nil }
                 return Moment(old: true, kind: $0["who"] as? String == "User" ? .user(text) : .eevee(text))
-            }
+            } + standing
         case "mail_letter":
-            guard let full = (e["letter"] as? [String: Any]).flatMap(Letter.init) else { return }
+            guard let full = (e["letter"] as? [String: Any]).flatMap(Letter.init) else {
+                if let id = e["id"] as? String { unread[id] = e["problem"] as? String ?? "That email couldn’t be opened." }
+                return
+            }
+            unread[full.id] = nil
             opened[full.id] = full
             if full.id == letter?.id { letter = full }
-        case "notice", "error": notice = e["message"] as? String ?? e["text"] as? String
+        case "notice", "error":
+            notice = e["message"] as? String ?? e["text"] as? String
+            if e["type"] as? String == "error", Date.now.timeIntervalSince(touched) < 12 { touched = .distantPast; music("refresh") }
         default: break
         }
     }
@@ -761,6 +879,7 @@ final class PhoneModel {
     }
 
     private func show(_ card: Card) {
+        stale.remove(card.id)
         if cards[card.id] != card { cards[card.id] = card }
         if !moments.contains(where: { $0.kind == .card(card.id) }) { add(.card(card.id)) }
     }

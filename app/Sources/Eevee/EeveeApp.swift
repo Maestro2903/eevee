@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if let part = env["EEVEE_DEMO_PART"].flatMap(SettingsPart.init) { model.settingsPart = part }
             if env["EEVEE_DEMO_TALK"] == "1" { Task { try? await Task.sleep(for: .seconds(2)); model.toggleTalk() } }
             if env["EEVEE_DEMO_NEWS"] == "1" { Task { try? await Task.sleep(for: .seconds(4)); model.demoNews() } }
+            if env["EEVEE_DEMO_NEWS"] == "offer" { Task { try? await Task.sleep(for: .seconds(4)); model.demoOffer() } }
             if env["EEVEE_DEMO_NEWS"] == "unsend" { Task { try? await Task.sleep(for: .seconds(4)); model.demoUnsend() } }
             if env["EEVEE_DEMO_NEWS"] == "settings" { model.news = .all; model.newsAsks = true; model.explicit = true }
             if env["EEVEE_DEMO_INSTAGRAM"] == "1" { Task { try? await Task.sleep(for: .seconds(4)); model.instagram = .init(connected: true, name: "you"); model.whatsapp = .init(connected: true, linked: true, name: "You") } }

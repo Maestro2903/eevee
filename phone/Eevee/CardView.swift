@@ -144,7 +144,7 @@ struct ApprovalCard: View {
     }
 
     private func field(_ name: String, _ key: String, lines: ClosedRange<Int> = 1...2, code: Bool = false) -> some View {
-        TextField(name, text: .init { fields[key] ?? approval.fields[key] ?? "" } set: { fields[key] = $0 }, axis: .vertical)
+        TextField(name, text: .init { fields[key] ?? approval.fields[key] ?? "" } set: { fields[key] = $0 }, axis: .vertical).taps(fields[key] ?? approval.fields[key] ?? "")
             .font(code ? .system(size: 15, design: .monospaced) : .ui(16)).lineSpacing(3).lineLimit(lines).autocorrectionDisabled(code || key == "to").textInputAutocapitalization(code || key == "to" ? .never : .sentences)
             .padding(14).background(Color.page, in: .rect(cornerRadius: 14, style: .continuous)).disabled(!open).accessibilityLabel(name)
     }

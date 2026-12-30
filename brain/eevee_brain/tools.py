@@ -403,14 +403,14 @@ def build_tools(kit: Kit, end_conversation) -> list:
     @tool_options(timeout_secs=60)
     async def use_iphone(
         params: FunctionCallParams,
-        action: Literal["open_app", "call", "text", "whatsapp", "directions", "timer", "flashlight", "battery", "run_shortcut"],
+        action: Literal["open_app", "music", "call", "text", "whatsapp", "directions", "timer", "flashlight", "battery", "run_shortcut"],
         what: str = "", words: str = "", minutes: float = 0,
     ):
         """Do something with the apps on the iPhone the user is talking from. A call, text or WhatsApp message is only got ready: they press the last button themselves. iOS lets no app see or press things inside another, so for anything else they can make a shortcut in the Shortcuts app, and you can run it.
 
         Args:
             action: What to do. flashlight turns it on, or off with what "off".
-            what: For open_app the app's name. For call, text and whatsapp a person's name as in their contacts, or a number. For directions the place. For timer what it's for. For run_shortcut the shortcut's exact name.
+            what: For open_app the app's name. For music a song, artist or playlist, which opens in Spotify on the iPhone. Use it only when they want it on the phone, since play_music plays on the Mac. For call, text and whatsapp a person's name as in their contacts, or a number. For directions the place. For timer what it's for. For run_shortcut the shortcut's exact name.
             words: The message for text and whatsapp, or what to hand a shortcut.
             minutes: For timer, how long.
         """

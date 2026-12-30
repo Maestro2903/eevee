@@ -48,7 +48,7 @@ With Claude, a job you ask to be done with the most care uses Claude Opus 5.6, w
 - New messages are told only if you turn that on, in **Settings > Accounts**. What's said is put together on your Mac without the model, and Eevee can't be woken by its own voice, so a message read aloud can't give it orders. With **Ask how to answer** on, the microphone opens for a moment after each one.
 - Emails are shown as plain text. No pictures are fetched, a link shows the site it really goes to, and nothing is marked as read.
 - An iPhone gets in only with a secret made when you scan the code. The secret is kept in the two keychains and never goes to Cloudflare. The code works once, for five minutes. **Remove** in **Settings > iPhone** shuts that phone out at once.
-- Cloud agents need a Claude key on your Cloudflare account. When you turn them on in Settings, Eevee puts the Claude key from your keychain there, as a secret. It's never sent there otherwise, and **Turn off** takes it away. `scripts/cloud.sh --agents` lets you use another key.
+- Cloud agents need a Claude key on your Cloudflare account. When you turn on **Research in the cloud** in Settings, Eevee puts the Claude key from your keychain there, as a secret. It's never sent there otherwise, and **Turn off** takes it away. `scripts/cloud.sh --agents` lets you use another key.
 - What Eevee costs is counted in `~/Library/Application Support/Eevee/spending.db`. It holds only totals, never anything you said. If you ask Eevee about it, those totals go to your AI so it can answer.
 - The log is `~/Library/Logs/Eevee.log`.
 

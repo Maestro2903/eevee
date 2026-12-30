@@ -95,7 +95,7 @@ struct PhonePage<Group: View, Line: View>: View {
               ? "Turning it off takes the key away again. Say “in the cloud” when you ask for something, or type it on your iPhone while this Mac sleeps. They search the web, and never see this Mac’s files."
               : "They go on working while this Mac sleeps. For that, your Claude key is put on your Cloudflare account as a secret. What you give them can be read there, until this Mac collects it.", AnyView(
             VStack(alignment: .leading, spacing: 0) {
-                line("globe", "Work while this Mac sleeps", phones.agents ? "On. Your Claude key is saved on your Cloudflare account" : "Research that doesn’t need this Mac", phones.agents, AnyView(SwiftUI.Group {
+                line("globe", "Research in the cloud", phones.agents ? "On. Your Claude key is saved on your Cloudflare account" : "An agent looks things up. To talk to Eevee, use Works without this Mac", phones.agents, AnyView(SwiftUI.Group {
                     if ring.agentsBusy { ProgressView().controlSize(.small) }
                     else if ring.hasToken { Button(phones.agents ? "Turn off" : "Turn on") { ring.agents(!phones.agents) }.buttonStyle(QuietButton()) }
                     else { Button(asking ? "Cancel" : phones.agents ? "Turn off" : "Turn on") { asking.toggle() }.buttonStyle(QuietButton()) }

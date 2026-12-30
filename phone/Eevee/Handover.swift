@@ -98,6 +98,9 @@ final class Handover {
         throw MacFiles.Problem(errorDescription: "Your Mac is away.")
     }
 
+    var busy: Bool { running > 0 }
+    func goes(_ group: UUID) -> Bool { all[group]?.contains { if case .going = $0.state { true } else { false } } ?? false }
+
     private func begin() {
         running += 1
         if background == .invalid { background = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.rest() } } }

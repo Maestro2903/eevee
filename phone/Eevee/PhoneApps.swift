@@ -21,6 +21,13 @@ enum PhoneApps {
         return known[name].flatMap(URL.init(string:))
     }
 
+    static func song(_ what: String) -> URL? {
+        let what = what.trimmingCharacters(in: .whitespacesAndNewlines)
+        if what.wholeMatch(of: #/spotify:(track|album|playlist|artist):[A-Za-z0-9]{10,40}/#) != nil { return URL(string: what) }
+        guard !what.isEmpty, let words = what.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return URL(string: "spotify:search:" + words)
+    }
+
     static func does(_ e: [String: Any]) async -> [String: Any] {
         let what = e["what"] as? String ?? "", words = e["words"] as? String ?? ""
         switch e["action"] as? String {
@@ -33,6 +40,9 @@ enum PhoneApps {
         case "open_app":
             guard let url = address(of: what) else { return problem("iOS doesn’t let Eevee open \(what) by name. A shortcut in the Shortcuts app can, and Eevee can run that.") }
             return await open(url, "opened", what, failed: "\(what) isn’t on this iPhone.")
+        case "music":
+            guard let url = song(what) else { return problem("Say what to play.") }
+            return await open(url, "opened_in_spotify_on_iphone", what, failed: "Spotify isn’t on this iPhone.")
         case "directions":
             var c = URLComponents(string: "maps://")!
             c.queryItems = [URLQueryItem(name: "daddr", value: what)]

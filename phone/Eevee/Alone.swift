@@ -27,6 +27,9 @@ final class Alone {
     var hears: () -> Bool = { false }
     var speaks: () -> Bool = { false }
     var speaksFor: () -> Double = { 0 }
+    var allows: (String) async -> Bool = { _ in false }
+    private var now = ""
+    private var answered = false
     var cloud: ((String) async -> String)?
     var uses: ([String: Any]) async -> [String: Any] = { await PhoneApps.does($0) }
     var session = Straight.session()
@@ -44,38 +47,46 @@ final class Alone {
 
     func use(_ keys: OwnKeys?) {
         guard keys != self.keys else { return }
-        if isOpen { shut() }
+        if keys == nil, isOpen { shut() }
         self.keys = keys
         if keys == nil { forget() }
     }
 
     func forget() { (talk, talks) = ([], []); AloneTalk.write([]) }
     func newTalk() { interrupt(); talk = []; if talks.last?.turns.isEmpty == false { talks.append(AloneTalk()) } }
+    func handBack() -> [AloneTalk] {
+        if talks.last?.turns.isEmpty == false { talks.append(AloneTalk()) }
+        return talks.filter { !$0.turns.isEmpty }
+    }
     func given(_ id: String) { talks.removeAll { $0.id == id }; talk = []; AloneTalk.write(talks) }
 
     func open() {
-        guard let keys, !isOpen else { return }
+        guard keys != nil, !isOpen else { return }
         isOpen = true
+        listen()
         tell(["voice": "open"])
-        if hears() {
-            let made = OwnEars(keys, session: session, at: earsAt)
-            made.onPart = { [weak self] in self?.heard($0) }
-            made.onTurn = { [weak self] in self?.type($0, spoken: true) }
-            made.onLost = { [weak self] in
-                guard let self, self.isOpen else { return }
-                self.event("error", ["message": "\(keys.speaks) couldn’t hear you. Check your connection and its key."])
-                self.shut()
-            }
-            ears = made
-            made.open()
-            state("listening")
+        rest()
+    }
+
+    func listen() {
+        guard let keys, isOpen, ears == nil, hears() else { return }
+        let made = OwnEars(keys, session: session, at: earsAt)
+        made.onPart = { [weak self] in self?.heard($0) }
+        made.onTurn = { [weak self] in self?.type($0, spoken: true) }
+        made.onLost = { [weak self] in
+            guard let self, self.isOpen else { return }
+            self.event("error", ["message": "\(keys.speaks) couldn’t hear you. Check your connection and its key."])
+            self.shut()
         }
+        ears = made
+        made.open()
+        if answering == nil, speaksFor() <= 0 { state("listening") }
         rest()
     }
 
     func shut() {
         guard isOpen else { return }
-        isOpen = false
+        (isOpen, now, answered) = (false, "", false)
         stopAnswer()
         resting?.cancel()
         ears?.close()
@@ -86,16 +97,24 @@ final class Alone {
     func hear(_ sound: Data) { ears?.hear(sound) }
 
     func interrupt() {
-        guard answering != nil else { return }
+        guard answering != nil || now == "speaking" else { return }
         stopAnswer()
         tell(["voice": "flush"])
         if isOpen { state("listening"); rest() }
     }
 
     private func stopAnswer() {
+        guard answering != nil else { return }
         answering?.cancel()
         answering = nil
-        if !spoken.isEmpty { talk.append(.eevee(spoken, raw: nil)); keep("Eevee", spoken); spoken = "" }
+        if !spoken.isEmpty { keep("Eevee", spoken) }
+        settle(spoken.isEmpty ? "(Stopped before an answer.)" : spoken)
+        spoken = ""
+    }
+
+    private func settle(_ said: String) {
+        while let last = talk.last { if case .user = last { break }; talk.removeLast() }
+        if !talk.isEmpty { talk.append(.eevee(said, raw: nil)) }
     }
 
     private func heard(_ text: String) {
@@ -107,6 +126,7 @@ final class Alone {
         }
         event("user_text", ["text": text, "final": false])
         state("listening")
+        rest()
     }
 
     static func onlyName(_ text: String) -> Bool {
@@ -119,8 +139,9 @@ final class Alone {
         event("user_text", ["text": text, "final": true])
         if aloud, Self.onlyName(text) { state("listening"); rest(); return }
         keep("User", text)
-        talk.append(.user(text))
+        talk.append(.user("(\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())))\n\(text)"))
         resting?.cancel()
+        answered = true
         answering = Task { [weak self] in await self?.answer() }
     }
 
@@ -154,25 +175,25 @@ final class Alone {
             } onCancel: { saying.cancel() }
             guard !Task.isCancelled else { return }
             if !spoken.isEmpty { keep("Eevee", spoken) }
+            settle(spoken.isEmpty ? "(Nothing to add.)" : spoken)
             event("eevee_done", ["text": spoken, "interrupted": false])
         } catch {
             line.finish()
             saying.cancel()
             guard !Task.isCancelled, !(error is CancellationError) else { return }
-            if case .user? = talk.last {} else { talk.append(.user("(The last answer failed.)")) }
+            settle("(This answer failed.)")
             event("error", ["message": (error as? Thinker.Problem)?.errorDescription ?? "That didn’t work. Try again."])
         }
         spoken = ""
         answering = nil
-        guard isOpen else { return }
-        if hears() { state("listening"); rest() } else { shut() }
+        if isOpen { rest() }
     }
 
     private func think(_ keys: OwnKeys, _ onText: (String) -> Void, between: () -> Void) async throws {
         let thinker = Thinker(keys: keys, session: session)
         var tools = [Thinker.Tool(name: "use_iphone", about: "Do something on the user's iPhone. Calls and messages are only got ready, and they press the last button themselves.", needs: [
-            "action": ["type": "string", "enum": ["open_app", "directions", "call", "text", "whatsapp", "timer", "battery", "flashlight", "run_shortcut"]],
-            "what": ["type": "string", "description": "The app, place, person, shortcut or name of the timer. For the flashlight, on or off."],
+            "action": ["type": "string", "enum": ["open_app", "music", "directions", "call", "text", "whatsapp", "timer", "battery", "flashlight", "run_shortcut"]],
+            "what": ["type": "string", "description": "The app, song, artist, place, person, shortcut or name of the timer. For the flashlight, on or off."],
             "words": ["type": "string", "description": "The exact message, for text and whatsapp."], "minutes": ["type": "number", "description": "For a timer."]], required: ["action"])]
         if keys.mind == "gemini" { tools.append(.init(name: "web_search", about: "Search the web for current facts.", needs: ["query": ["type": "string"]], required: ["query"])) }
         if cloud != nil { tools.append(.init(name: "start_cloud_agent", about: "Start longer research that goes on in the cloud by itself. Its result shows as a card. Only when they ask for research or an agent.", needs: ["task": ["type": "string", "description": "The whole task, complete on its own."]], required: ["task"])) }
@@ -181,7 +202,7 @@ final class Alone {
             let (turn, kept) = try await thinker.stream(sent(), tools: step == 7 ? [] : tools, box: box, onText: onText)
             try Task.checkCancellation()
             box = kept
-            if turn.calls.isEmpty, !turn.goesOn { talk.append(.eevee(turn.text.isEmpty ? "(Nothing to add.)" : turn.text, raw: nil)); return }
+            if turn.calls.isEmpty, !turn.goesOn { return }
             between()
             talk.append(.eevee(turn.text, raw: turn.raw))
             guard !turn.calls.isEmpty else { continue }
@@ -189,7 +210,8 @@ final class Alone {
             var results: [(id: String, text: String)] = []
             for call in turn.calls {
                 let text: String = switch call.name {
-                case "use_iphone": Self.words(await uses(call.input))
+                case "use_iphone":
+                    if call.input["action"] as? String == "run_shortcut", !(await allows(call.input["what"] as? String ?? "")) { "They didn’t say yes, so it hasn’t run." } else { Self.words(await uses(call.input)) }
                 case "web_search": await thinker.find(call.input["query"] as? String ?? "")
                 case "start_cloud_agent": await cloud?(call.input["task"] as? String ?? "") ?? "Cloud agents aren’t on."
                 default: "There’s no such tool."
@@ -202,10 +224,8 @@ final class Alone {
     }
 
     private func sent() -> [Thinker.Said] {
-        let now = "(It’s \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())), where the user is.)\n"
         var some = Array(talk.suffix(40))
         while let first = some.first, !{ if case .user = first { true } else { false } }() { some.removeFirst() }
-        if case .user(let text)? = some.first { some[0] = .user(now + text) }
         return some
     }
 
@@ -214,12 +234,15 @@ final class Alone {
     private func rest() {
         resting?.cancel()
         resting = Task { [weak self] in
-            while let self, !Task.isCancelled {
-                let more = self.speaksFor()
-                try? await Task.sleep(for: .seconds(more > 0 ? more + 0.05 : Self.idle))
+            while let more = self?.speaksFor(), more > 0 {
+                try? await Task.sleep(for: .seconds(more + 0.05))
                 if Task.isCancelled { return }
-                if more <= 0, self.answering == nil { self.shut(); return }
             }
+            guard let self, self.answering == nil else { return }
+            guard self.hears() || !self.answered else { self.shut(); return }
+            if self.hears() { self.state("listening") }
+            try? await Task.sleep(for: .seconds(Self.idle))
+            if !Task.isCancelled, self.answering == nil { self.shut() }
         }
     }
 
@@ -231,5 +254,5 @@ final class Alone {
 
     private func tell(_ words: [String: Any]) { onWords?(words) }
     private func event(_ type: String, _ more: [String: Any] = [:]) { tell(["event": more.merging(["type": type]) { $1 }]) }
-    private func state(_ now: String) { event("state", ["state": now]) }
+    private func state(_ new: String) { now = new; event("state", ["state": new]) }
 }

@@ -137,6 +137,86 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         #expect(error.contains("OpenRouter didn’t accept its key") && !error.contains("made-up-key") && events.contains("eevee_text Here."))
     }
 
+    @Test func whatItSendsStaysInOrderAfterToolsFailuresAndStops() async throws {
+        let use = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": "use_iphone", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": #"{"action":"battery"}"#]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]])
+        let done = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": "Done."]]])
+        let (_, own, _) = try await run("claude", says: ["One", "Two", "Three"]) { r, n in
+            let messages = r.body["messages"] as! [[String: Any]], roles = messages.map { $0["role"] as! String }
+            #expect(zip(roles, roles.dropFirst()).allSatisfy { $0 != $1 } && roles.last == "user")
+            if [1, 3, 5].contains(n) {
+                #expect(messages.allSatisfy { m in m["content"] is String || (m["content"] as! [[String: Any]]).allSatisfy { $0["type"] as? String == "text" } })
+            }
+            return switch n { case 1, 3: (200, use); case 4: (500, Data()); default: (200, done) }
+        }
+        #expect(own.talks.last?.turns.map(\.text) == ["One", "Done.", "Two", "Three", "Done."])
+        own.session = Company.session { r, n in
+            let messages = r.body["messages"] as! [[String: Any]]
+            if n == 1 { return (200, use) }
+            #expect((messages.last?["content"] as? String)?.hasSuffix("Five") == true && !messages.contains { ($0["content"] as? [[String: Any]])?.contains { $0["type"] as? String == "tool_use" } == true })
+            return (200, done)
+        }
+        var using = false
+        own.uses = { _ in using = true; try? await Task.sleep(for: .milliseconds(200)); return [:] }
+        own.type("Four")
+        for _ in 0..<150 where !using { try await Task.sleep(for: .milliseconds(20)) }
+        own.type("Five")
+        for _ in 0..<150 where own.talks.last?.turns.last?.text != "Done." { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(own.talks.last?.turns.suffix(2).map(\.text) == ["Five", "Done."])
+        try await Task.sleep(for: .milliseconds(250))
+        own.forget()
+    }
+
+    private let says = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": "Hi there."]]])
+
+    @Test func itFinishesSpeakingBeforeItListensOrCloses() async throws {
+        let own = Alone(), says = says
+        own.session = Company.session { r, _ in r.url.host() == "api.deepgram.com" ? (200, Data(count: 4800)) : (200, says) }
+        own.use(OwnKeys(given("claude"))!)
+        var until = Date.distantPast, closed: Date?, spoke = false
+        own.speaks = { true }
+        own.speaksFor = { max(0, until.timeIntervalSinceNow) }
+        own.onSound = { _ in spoke = true; until = .now.addingTimeInterval(0.6) }
+        own.onWords = { if $0["voice"] as? String == "closed" { closed = .now } }
+        own.type("Hello")
+        own.open()
+        for _ in 0..<50 where !spoke { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(closed == nil)
+        own.use(OwnKeys(given("claude", ["prompt": "You are Eevee. They like tea."]))!)
+        #expect(closed == nil)
+        for _ in 0..<100 where closed == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try #require(closed) >= until)
+        #expect(own.talks.last?.turns.map(\.text) == ["Hello", "Hi there."])
+        let first = own.handBack()
+        #expect(first.count == 1 && own.handBack().map(\.id) == first.map(\.id))
+        own.type("More")
+        for _ in 0..<100 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        own.given(first[0].id)
+        #expect(own.talks.last?.turns.map(\.text) == ["More", "Hi there."])
+        own.forget()
+    }
+
+    @Test func aShortcutOnlyRunsAfterAYes() async throws {
+        let use = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": "use_iphone", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": #"{"action":"run_shortcut","what":"Unlock the door"}"#]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]])
+        for yes in [false, true] {
+            let own = Alone(), says = says
+            own.session = Company.session { _, n in (200, n == 1 ? use : says) }
+            own.use(OwnKeys(given("claude"))!)
+            var ran = 0, asked: [String] = []
+            own.uses = { _ in ran += 1; return [:] }
+            own.allows = { asked.append($0); return yes }
+            own.type("Run it")
+            for _ in 0..<100 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(asked == ["Unlock the door"] && ran == (yes ? 1 : 0))
+            own.forget()
+        }
+    }
+
+    @Test func onlyKeysPressedByHandTap() {
+        #expect(TypingTaps.isKey("he", "hel") && TypingTaps.isKey("hel", "he") && TypingTaps.isKey("a", "b"))
+        #expect(!TypingTaps.isKey("a whole question", "") && !TypingTaps.isKey("", "pasted words") && !TypingTaps.isKey("a", "a"))
+    }
+
     @Test func speaksInSentences() {
         var text = "It’s 4.5 km. Shall we go? Not y"
         #expect(OwnMouth.sentences(&text) == ["It’s 4.5 km.", "Shall we go?"] && text == "Not y")

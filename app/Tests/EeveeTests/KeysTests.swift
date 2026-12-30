@@ -262,3 +262,8 @@ private final class Cloudflare: @unchecked Sendable {
 }
 
 private actor Seen { private(set) var all: [RelaySetup.Step] = []; func add(_ s: RelaySetup.Step) { all.append(s) } }
+
+@Test func onlyKeysThatWorkAwayFromHomeAreOffered() {
+    #expect(Service.claude.travels("") && Service.openrouter.travels("") && !Service.chatgpt.travels(""))
+    #expect(Service.own.travels("https://ai.example.com/v1") && !Service.own.travels("http://127.0.0.1:11434/v1"))
+}

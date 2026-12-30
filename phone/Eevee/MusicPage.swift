@@ -38,6 +38,7 @@ struct NowPlaying: View {
 
 struct MusicPage: View {
     let model: PhoneModel
+    @Bindable private var prefs = Prefs.shared
     @State private var query = ""
     @State private var seeking: Double?
     @State private var loud: Double?
@@ -46,6 +47,10 @@ struct MusicPage: View {
         Page(title: "Music") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
+                    if model.ready {
+                        Picker("Play on", selection: $prefs.playsHere) { Text("On your Mac").tag(false); Text("On this iPhone").tag(true) }.pickerStyle(.segmented)
+                        if prefs.playsHere { Text("What you choose opens in Spotify on this iPhone.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
+                    }
                     if query.isEmpty {
                         if let track = model.track { player(track) }
                         if model.track != nil, let problem = model.problems[.music] { Text(problem).font(.ui(15)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
@@ -57,7 +62,7 @@ struct MusicPage: View {
                                         Button { model.play(p.id) } label: {
                                             VStack(alignment: .leading, spacing: 8) { Art(url: p.artwork, radius: 14).aspectRatio(1, contentMode: .fit); Text(p.title).font(.ui(15, .medium)).lineLimit(1) }.contentShape(.rect)
                                         }
-                                        .buttonStyle(Press()).accessibilityHint("Plays it on your Mac")
+                                        .buttonStyle(Press()).accessibilityHint(hint)
                                     }
                                 }
                             }
@@ -70,18 +75,23 @@ struct MusicPage: View {
             }
             .overlay { blank }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, artists or albums")
-            .task(id: query) {
+            .task(id: "\(model.ready) \(query)") {
                 let asked = query.trimmingCharacters(in: .whitespaces)
                 if asked.isEmpty { if model.playlists.isEmpty { model.findMusic("") }; return }
                 try? await Task.sleep(for: .milliseconds(350))
                 if !Task.isCancelled { model.findMusic(asked) }
             }
-            .task { model.music("refresh") }
+            .task(id: model.ready) { while !Task.isCancelled, model.ready { model.music("refresh"); try? await Task.sleep(for: .seconds(10)) } }
         }
     }
 
     @ViewBuilder private var blank: some View {
-        if !model.ready { Blank(icon: "music_note_2", title: "Your Mac is away", text: "Music plays on your Mac, so it has to be awake.") }
+        if !model.ready {
+            VStack(spacing: 18) {
+                Blank(icon: "music_note_2", title: "Your Mac is away", text: "Finding music needs your Mac. You can still play it in Spotify on this iPhone.").fixedSize(horizontal: false, vertical: true)
+                Button("Open Spotify") { Task { if let problem = await PhoneApps.does(["action": "open_app", "what": "Spotify"])["problem"] as? String { model.notice = problem } } }.buttonStyle(InkButton())
+            }
+        }
         else if let problem = model.problems[.music], model.track == nil || !query.isEmpty { Blank(icon: "plug_connected", title: "Spotify isn’t ready", text: problem) }
         else if !query.isEmpty, model.songs.isEmpty { if model.loading.contains(.music) { ProgressView() } else { Blank(icon: "search", title: "Nothing found", text: "Try other words.") } }
         else if query.isEmpty, model.track == nil, model.playlists.isEmpty { if model.loading.contains(.music) { ProgressView() } else { Blank(icon: "music_note_2", title: "Nothing is playing", text: "Search for something to play on your Mac.") } }
@@ -134,18 +144,20 @@ struct MusicPage: View {
             }
             .padding(.vertical, 8).padding(.horizontal, 10).contentShape(.rect)
         }
-        .buttonStyle(RowPress()).padding(.horizontal, -10).accessibilityHint("Plays it on your Mac")
-        .contextMenu { Button("Play now") { model.play(s.id) }; Button("Add to the queue") { model.queue(s.id) } }
+        .buttonStyle(RowPress()).padding(.horizontal, -10).accessibilityHint(hint)
+        .contextMenu { Button("Play now") { model.play(s.id) }; if !prefs.playsHere { Button("Add to the queue") { model.queue(s.id) } } }
     }
 
-    private func clock(_ seconds: Double) -> String { let s = Int(seconds); return "\(s / 60):" + String(format: "%02d", s % 60) }
+    private var hint: String { prefs.playsHere ? "Opens it in Spotify on this iPhone" : "Plays it on your Mac" }
+    private func clock(_ seconds: Double) -> String { let s = seconds.isFinite ? Int(min(seconds, 359_999)) : 0; return "\(s / 60):" + String(format: "%02d", s % 60) }
 }
 
 struct Slide: View {
     let value: Double
     let label: String
     let change: (_ part: Double, _ done: Bool) -> Void
-    @State private var held = false
+    @GestureState private var held = false
+    @State private var last: Double?
 
     var body: some View {
         GeometryReader { room in
@@ -153,10 +165,11 @@ struct Slide: View {
             ZStack(alignment: .leading) { Capsule().fill(Color.primary.opacity(0.14)); Capsule().fill(Color.ink).frame(width: room.size.width * part) }
                 .frame(height: tall).frame(maxHeight: .infinity).contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { if !held { held = true; Haptic.picked.play() }; change(min(1, max(0, $0.location.x / room.size.width)), false) }
-                    .onEnded { held = false; change(min(1, max(0, $0.location.x / room.size.width)), true) })
+                    .updating($held) { _, now, _ in now = true }
+                    .onChanged { if last == nil { Haptic.picked.play() }; let part = min(1, max(0, $0.location.x / max(1, room.size.width))); last = part; change(part, false) })
         }
         .frame(height: 30).animation(.quick, value: held)
+        .onChange(of: held) { if !held, let part = last { last = nil; change(part, true) } }
         .accessibilityElement().accessibilityLabel(label).accessibilityValue(Text(value, format: .percent.precision(.fractionLength(0))))
         .accessibilityAdjustableAction { change(min(1, max(0, value + ($0 == .increment ? 0.05 : -0.05))), true) }
     }

@@ -162,6 +162,7 @@ final class Link {
                 case .string(let text):
                     guard let said = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], let mac = said["mac"] as? Bool else { continue }
                     if mac {
+                        if status == .on { status = .connecting }
                         try await hello()
                         asking?.cancel()
                         asking = Task {

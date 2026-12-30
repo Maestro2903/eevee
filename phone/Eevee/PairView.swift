@@ -8,8 +8,8 @@ struct PairView: View {
     @State private var refused = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
+        Tall { VStack(spacing: 0) {
+            Spacer(minLength: 12)
             Orb(phase: .listening, audio: model.audio, resting: true).frame(width: 168, height: 168)
             Text("Eevee, wherever you are").font(.ui(30, .semibold)).multilineTextAlignment(.center).padding(.top, 26)
             Text("Eevee on your Mac does the work, with the keys you gave it there. Nothing to type here, just one code to scan.")
@@ -20,12 +20,12 @@ struct PairView: View {
                 step(3, "Scan the code it shows")
             }
             .padding(.top, 34)
-            Spacer()
+            Spacer(minLength: 24)
             Button("Scan the code") { Task { if await AVCaptureDevice.requestAccess(for: .video) { scanning = true } else { refused = true } } }
                 .buttonStyle(InkButton()).padding(.bottom, 14)
             SwiftUI.Link("Get Eevee for your Mac", destination: URL(string: "https://github.com/Maestro2903/eevee")!).font(.ui(15, .medium)).foregroundStyle(.secondary).frame(minHeight: 44).padding(.bottom, 10)
         }
-        .padding(.horizontal, 24).frame(maxWidth: .infinity)
+        .padding(.horizontal, 24).frame(maxWidth: .infinity) }
         .fullScreenCover(isPresented: $scanning) {
             ZStack {
                 Scanner { code in

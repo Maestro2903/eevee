@@ -1,5 +1,5 @@
 import CryptoKit
-import CryptoKit
+import SwiftUI
 import Foundation
 import Network
 import Testing
@@ -191,6 +191,8 @@ private final class SmallRelay: @unchecked Sendable {
     let listener: NWListener, key: Data
     private let lock = NSLock()
     private var kind = Mac.asleep
+    private var there: NWConnection?
+    func again() { if let c = lock.withLock({ there }) { Self.send(c, Data(#"{"mac":true}"#.utf8), .text) } }
     var mac: Mac { get { lock.withLock { kind } } set { lock.withLock { kind = newValue } } }
 
     init(key: Data) throws {
@@ -200,6 +202,7 @@ private final class SmallRelay: @unchecked Sendable {
         listener = try NWListener(using: p, on: .any)
         listener.newConnectionHandler = { [weak self] c in
             c.start(queue: .global())
+            self?.lock.withLock { self?.there = c }
             Self.send(c, Data(#"{"mac":true}"#.utf8), .text)
             self?.read(c)
         }
@@ -231,15 +234,15 @@ private final class SmallRelay: @unchecked Sendable {
 
 @MainActor @Test func aSleepingMacIsNotARemoval() async throws {
     let key = Data(repeating: 7, count: 32), relay = try SmallRelay(key: key)
-    defer { relay.listener.cancel(); Link.patience = 6 }
-    Link.patience = 0.3
+    defer { relay.listener.cancel(); EeveePhone.Link.patience = 6 }
+    EeveePhone.Link.patience = 0.3
     for _ in 0..<100 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
     let b64 = key.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
     let pairing = try #require(Pairing(code: "eevee://pair?u=http%3A%2F%2F127.0.0.1%3A\(relay.listener.port!.rawValue)&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(b64)&n=Mac"))
-    let link = Link()
-    var seen: [Link.Status] = []
+    let link = EeveePhone.Link()
+    var seen: [EeveePhone.Link.Status] = []
     link.onStatus = { seen.append($0) }
-    func until(_ status: Link.Status) async throws { for _ in 0..<250 where link.status != status { try await Task.sleep(for: .milliseconds(20)) }; #expect(link.status == status) }
+    func until(_ status: EeveePhone.Link.Status) async throws { for _ in 0..<250 where link.status != status { try await Task.sleep(for: .milliseconds(20)) }; #expect(link.status == status) }
     link.open(pairing)
     try await until(.waitingForMac)
     try await Task.sleep(for: .seconds(1))
@@ -251,4 +254,143 @@ private final class SmallRelay: @unchecked Sendable {
     link.open(pairing)
     try await until(.refused)
     link.close()
+}
+
+@MainActor @Test func everyMusicButtonWorks() {
+    let before = Prefs.shared.playsHere
+    defer { Prefs.shared.playsHere = before }
+    Prefs.shared.playsHere = false
+    let model = PhoneModel()
+    for action in ["toggle", "seek", "volume", "next", "previous", "shuffle", "repeat", "refresh"] { model.music(action, 12) }
+    model.told(["event": ["type": "now_playing", "track": ["title": "Song", "artist": "Band", "playing": true, "position": 10.0, "duration": 60.0, "volume": 40.0]]])
+    model.music("toggle")
+    #expect(model.track?.playing == false && (model.track?.position ?? 0) >= 10)
+    model.music("toggle")
+    #expect(model.track?.playing == true)
+    model.music("seek", 30)
+    #expect((model.track?.elapsed(at: .now) ?? 0) >= 30)
+    model.music("volume", 70)
+    #expect(model.track?.volume == 70)
+    for action in ["next", "previous", "shuffle", "repeat", "refresh"] { model.music(action) }
+    model.play("spotify:track:0123456789abcdefghijkl")
+    model.queue("spotify:track:0123456789abcdefghijkl")
+}
+
+@MainActor @Test func aSongOpensOnThePhone() {
+    #expect(PhoneApps.song("spotify:track:0123456789abcdefghijkl")?.absoluteString == "spotify:track:0123456789abcdefghijkl")
+    #expect(PhoneApps.song("Kesariya & more")?.absoluteString == "spotify:search:Kesariya%20%26%20more")
+    #expect(PhoneApps.song("  ") == nil && PhoneApps.song("https://example.com")?.scheme == "spotify")
+}
+
+@MainActor private func fill(_ model: PhoneModel) {
+    func event(_ e: [String: Any]) { model.told(["event": e]) }
+    let long = "A very long name that goes on for quite a while, to see what happens when it doesn’t fit"
+    event(["type": "now_playing", "track": ["title": long, "artist": long, "playing": true, "position": 10.0, "duration": 0.0, "volume": 40.0]])
+    event(["type": "music_found", "query": "", "items": [["id": "spotify:playlist:0123456789abcdefghijkl", "title": long, "by": "Me"]]])
+    event(["type": "mail_list", "query": "", "items": [["id": "i1", "from": long, "subject": long, "text": "Hello", "unread": true, "date": "2026-12-30T09:41:00+05:30"]]])
+    event(["type": "talks", "items": [["id": 1, "title": long, "at": 1_800_000_000.0]]])
+    event(["type": "spending", "days": [], "models": []])
+    event(["type": "user_text", "text": long, "final": true])
+    event(["type": "eevee_text", "text": long])
+    event(["type": "card", "id": "m", "kind": "music", "data": ["title": "Song", "artist": "Band", "playing": true, "position": 1.0, "duration": 60.0]])
+    event(["type": "card", "id": "a", "kind": "approval", "data": ["verb": "send", "fields": ["to": "asha@example.com", "subject": "Hi", "body": long], "status": "waiting", "note": ""]])
+    event(["type": "card", "id": "t", "kind": "task", "data": ["id": "t", "title": long, "status": "working", "step": "Searching", "summary": "", "body": "", "helpers": [["name": "One", "state": "working"]]]])
+}
+
+@MainActor private func open(_ pages: [(String, AnyView)]) async throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+    for size in [DynamicTypeSize.large, .accessibility5] {
+        for (name, page) in pages {
+            let window = UIWindow(windowScene: scene), host = UIHostingController(rootView: page.environment(\.dynamicTypeSize, size))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .milliseconds(180))
+            #expect(host.view.window != nil && host.view.bounds.width > 0, "\(name)")
+            window.isHidden = true
+        }
+    }
+}
+
+@MainActor private func pages(_ model: PhoneModel) throws -> [(String, AnyView)] {
+    let letter = try #require(Letter(["id": "i1", "from": "Asha", "subject": "Hi", "text": "Hello"]))
+    return [("root", AnyView(Root(model: model))), ("music", AnyView(MusicPage(model: model))), ("mail", AnyView(MailPage(model: model))), ("letter", AnyView(LetterPage(model: model, letter: letter))),
+            ("files", AnyView(FilesPage(model: model))), ("settings", AnyView(SettingsPage(model: model))), ("waiting", AnyView(WaitingPage(model: model))), ("terminal", AnyView(TerminalPage(model: model))), ("pair", AnyView(PairView(model: model)))]
+}
+
+@MainActor @Test func everyPageOpensWithAndWithoutTheMac() async throws {
+    let before = (Keep.read(), Prefs.shared.wake, Prefs.shared.check, EeveePhone.Link.patience)
+    defer { Keep.write(before.0); (Prefs.shared.wake, Prefs.shared.check, EeveePhone.Link.patience) = (before.1, before.2, before.3) }
+    let kept = Keep.readKeys()
+    defer { Keep.writeKeys(kept) }
+    Keep.writeKeys(nil)
+    (Prefs.shared.wake, EeveePhone.Link.patience) = (.off, 0.3)
+    let key = Data(repeating: 7, count: 32), relay = try SmallRelay(key: key)
+    defer { relay.listener.cancel() }
+    for _ in 0..<100 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let b64 = key.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    let model = PhoneModel()
+    #expect(model.pair("eevee://pair?u=http%3A%2F%2F127.0.0.1%3A\(relay.listener.port!.rawValue)&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(b64)&n=Mac"))
+    for _ in 0..<250 where model.link != .waitingForMac { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(model.link == .waitingForMac && !model.canTalk)
+    model.notice = nil
+    model.talk()
+    #expect(model.notice == PhoneModel.howAlone && !model.talking)
+    try await open(pages(model))
+    relay.mac = .awake
+    for _ in 0..<400 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(model.ready)
+    fill(model)
+    try await open(pages(model))
+    for card in Array(model.cards.values) { model.reject(card); model.cancelJob(card) }
+    model.type("Hello")
+    model.interrupt()
+    model.newTalk()
+    model.unpair()
+    #expect(model.pairing == nil && !model.ready)
+}
+
+@MainActor @Test func aSilentOrReplacedMacNeverLeavesItHanging() async throws {
+    let before = (Keep.read(), Prefs.shared.wake, PhoneModel.patience)
+    defer { Keep.write(before.0); (Prefs.shared.wake, PhoneModel.patience) = (before.1, before.2) }
+    (Prefs.shared.wake, PhoneModel.patience) = (.off, 0.4)
+    let key = Data(repeating: 9, count: 32), relay = try SmallRelay(key: key)
+    defer { relay.listener.cancel() }
+    relay.mac = .awake
+    for _ in 0..<100 where relay.listener.port == nil || relay.listener.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let b64 = key.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    let model = PhoneModel()
+    #expect(model.pair("eevee://pair?u=http%3A%2F%2F127.0.0.1%3A\(relay.listener.port!.rawValue)&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(b64)&n=Mac"))
+    func ready() async throws { for _ in 0..<300 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }; #expect(model.ready) }
+    try await ready()
+    model.pretendToTalk(.listening)
+    model.told(["voice": "open"])
+    relay.again()
+    for _ in 0..<150 where model.talking { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(!model.talking)
+    try await ready()
+    model.type("Hello?")
+    for _ in 0..<150 where model.notice == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(model.notice?.hasPrefix("Your Mac didn’t answer") == true)
+    try await ready()
+    model.unpair()
+}
+
+@MainActor @Test func anEmailThatCannotBeReadSaysSo() {
+    let model = PhoneModel()
+    model.told(["event": ["type": "mail_letter", "id": "gone", "problem": "That email was deleted."]])
+    #expect(model.unread["gone"] == "That email was deleted.")
+    model.findMail("asha")
+    model.told(["event": ["type": "mail_list", "query": "old", "items": [["id": "1", "from": "X", "subject": "Old"]]]])
+    #expect(model.letters.isEmpty)
+    model.told(["event": ["type": "mail_list", "query": "asha", "items": [["id": "2", "from": "Asha", "subject": "New"]]]])
+    #expect(model.letters.map(\.id) == ["2"])
+}
+
+@MainActor @Test func openingAnOldChatKeepsWhatWaitsForAYes() {
+    let model = PhoneModel()
+    model.told(["event": ["type": "card", "id": "a", "kind": "approval", "data": ["verb": "send", "fields": ["to": "x"], "status": "waiting", "note": ""]]])
+    model.told(["event": ["type": "card", "id": "j", "kind": "task", "data": ["id": "j", "title": "T", "status": "working", "step": "", "summary": "", "body": ""]]])
+    model.told(["event": ["type": "card", "id": "m", "kind": "music", "data": ["title": "Song", "artist": "Band"]]])
+    model.told(["event": ["type": "talk", "id": 3, "turns": [["who": "User", "text": "Old"], ["who": "Eevee", "text": "Answer"]]]])
+    #expect(model.moments.map(\.kind) == [.user("Old"), .eevee("Answer"), .card("a"), .card("j")] && model.waiting.count == 1)
 }

@@ -44,6 +44,7 @@ struct SettingsPage: View {
                     toggle("speaker_2", "Read replies aloud when I type", $prefs.readsAloud)
                     toggle("phone", "Keep the screen on while talking", $prefs.staysOn)
                     toggle("device_eq", "Haptics", $prefs.haptics)
+                    if prefs.haptics { toggle("keyboard", "Tap on every key", $prefs.typing) }
                 } header: { heading("Talking") } footer: { note(!hearsName ? "The voice is chosen in Eevee’s Settings on your Mac. Answering to its name needs iOS 26." : prefs.wake != .always && !prefs.staysTalking ? "The microphone is off as soon as you leave Eevee or lock the iPhone. While it’s open, its name is heard on this iPhone, and nothing is sent until you say it. The voice is chosen on your Mac." : prefs.wake == .always ? "Always keeps the microphone on in the background, so the orange dot stays and it uses more battery. Your name for it is heard on this iPhone, and nothing is sent until you say it." : "Its name is heard on this iPhone, and nothing is sent until you say it. The voice is chosen on your Mac.") }
                 .row()
                 Section {
@@ -118,7 +119,7 @@ private struct MacPage: View {
                     Text("Cloud agents"); Spacer()
                     Text(model.cloudOn.map { $0 ? "On" : "Off" } ?? "").foregroundStyle(.secondary)
                 }
-            } footer: { note(model.cloudOn == true ? "While your Mac sleeps, what you type here goes to an agent that searches the web. It can’t see your Mac’s files." : "They can look things up while your Mac sleeps. Turn them on in Eevee’s Settings on your Mac, under iPhone.") }
+            } footer: { note(model.cloudOn == true ? "They look things up while your Mac sleeps, and can’t see its files. Ask Eevee to start one, or just type if it doesn’t work without the Mac yet." : "They can look things up while your Mac sleeps. Turn them on in Eevee’s Settings on your Mac, under iPhone.") }
             .row()
             Section {
                 HStack(spacing: 13) { Badge("phone", on: model.ownKeys != nil); Text("Works without the Mac"); Spacer(); Text(model.ownKeys != nil ? "On" : "Off").foregroundStyle(.secondary) }
@@ -230,7 +231,7 @@ private struct SpendingPage: View {
                 if model.ready { ProgressView() } else { Blank(icon: "wallet_credit_card", title: "Your Mac is away", text: "Spending is counted on your Mac, so it has to be awake.") }
             }
         }
-        .task { model.askSpending() }.sensoryFeedback(.selection, trigger: range) { _, _ in Prefs.shared.haptics }
+        .task(id: model.ready) { model.askSpending() }.sensoryFeedback(.selection, trigger: range) { _, _ in Prefs.shared.haptics }
     }
 
     @ViewBuilder private func totals(_ name: String, _ all: [Spending.Total], detail: Bool = false) -> some View {

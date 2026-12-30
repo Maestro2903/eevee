@@ -89,19 +89,6 @@ extension Blank where Action == EmptyView {
     init(icon: String, title: String, text: String) { self.init(icon: icon, title: title, text: text) { EmptyView() } }
 }
 
-struct Page<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
-        }
-        .font(.ui(16)).tint(Color.ink).presentationBackground(Color.page).presentationDragIndicator(.visible).presentationCornerRadius(34)
-    }
-}
-
 extension View {
     func plainPage() -> some View { scrollContentBackground(.hidden).background(Color.page).listRowSpacing(0) }
 }

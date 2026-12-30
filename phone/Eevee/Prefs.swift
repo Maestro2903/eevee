@@ -31,6 +31,8 @@ final class Prefs {
     var tint: BodyColor { didSet { keep(tint.rawValue, "tint") } }
     var check: Check { didSet { keep(check.rawValue, "check") } }
     var haptics: Bool { didSet { keep(haptics, "haptics") } }
+    var playsHere: Bool { didSet { keep(playsHere, "playsHere") } }
+    var typing: Bool { didSet { keep(typing, "typing") } }
     var staysOn: Bool { didSet { keep(staysOn, "staysOn") } }
     var readsAloud: Bool { didSet { keep(readsAloud, "readsAloud") } }
     var startsListening: Bool { didSet { keep(startsListening, "startsListening") } }
@@ -48,12 +50,31 @@ final class Prefs {
         wake = chosen == .always && !settled ? .open : chosen
         staysTalking = on("staysTalking", false)
         island = on("island", true)
+        (typing, playsHere) = (on("typing", false), on("playsHere", false))
         (haptics, staysOn, readsAloud, startsListening) = (on("haptics", true), on("staysOn", true), on("readsAloud", false), on("startsListening", false))
         if !settled { keep(true, "leavingEndsListening"); keep(wake.rawValue, "wake") }
     }
 
     private func keep(_ value: Any, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
 }
+
+@MainActor
+struct TypingTaps: ViewModifier {
+    let text: String
+    @State private var tap = UIImpactFeedbackGenerator(style: .light)
+
+    nonisolated static func isKey(_ old: String, _ new: String) -> Bool { old != new && abs(new.count - old.count) <= 1 }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: text) { old, new in
+            guard Prefs.shared.haptics, Prefs.shared.typing, Self.isKey(old, new) else { return }
+            tap.impactOccurred(intensity: 0.7)
+            tap.prepare()
+        }
+    }
+}
+
+extension View { func taps(_ text: String) -> some View { modifier(TypingTaps(text: text)) } }
 
 @MainActor
 enum Haptic {

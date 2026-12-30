@@ -10,6 +10,7 @@ enum Service: String, CaseIterable, Identifiable {
     static let speakers: [Service] = [.deepgram, .elevenlabs]
     var thinks: Bool { Self.minds.contains(self) }
     var speaks: Bool { Self.speakers.contains(self) }
+    func travels(_ address: String) -> Bool { self != .chatgpt && (self != .own || address.hasPrefix("https://")) }
     var signsIn: Bool { self == .openrouter || self == .chatgpt }
     var kept: Keychain.Key { switch self { case .claude: .anthropic; case .cloudflare: .phones; default: Keychain.Key(rawValue: rawValue)! } }
     var takesKey: Bool { self != .chatgpt && self != .own }

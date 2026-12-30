@@ -6,6 +6,7 @@ struct TerminalPage: View {
     let model: PhoneModel
     @State private var stage = Stage.locked
     @State private var asking = false
+    @State private var left = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
 
@@ -39,8 +40,8 @@ struct TerminalPage: View {
         .font(.ui(16)).tint(SwiftUI.Color.ink).background(SwiftUI.Color.page)
         .task { unlock() }
         .onChange(of: scene) {
-            if scene == .background { model.shell.leave(); if stage == .open { stage = .locked } }
-            else if scene == .active, stage == .locked { unlock() }
+            if scene == .background { left = true; model.shell.leave(); if stage == .open { stage = .locked } }
+            else if scene == .active, left { left = false; if stage == .locked { unlock() } }
         }
         .onChange(of: model.link) { if model.link == .on, stage == .open { model.shell.open() } }
         .onChange(of: model.given) { if !model.given.contains("shell") { dismiss() } }

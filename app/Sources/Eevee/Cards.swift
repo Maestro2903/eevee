@@ -16,7 +16,7 @@ struct CardView: View {
 
     private var titled: Bool {
         switch card.content {
-        case .music, .app, .connectMail, .connectSpotify, .added, .approval, .job: false
+        case .music, .app, .connectMail, .offerPhone, .connectSpotify, .added, .approval, .job: false
         default: true
         }
     }
@@ -81,6 +81,19 @@ struct CardView: View {
             .padding(.horizontal, 16).padding(.vertical, 8)
         case .github(let title, let about, let repos): GitHubCard(title: title, about: about, repos: repos)
         case .connectMail: ConnectCard(title: "Connect Gmail to read and send email", action: "Connect Gmail") { model.openWindow(.mail) }
+        case .offerPhone(let id, let name):
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Use Eevee on \(name) without this Mac?").font(.ui(16, .semibold))
+                    Text("Then you can talk to Eevee on it while this Mac sleeps. It gets a copy of your \(model.ring.mind.name) and \(model.ring.speech.name) keys, encrypted.").foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Not now") { model.dismiss(card) }.buttonStyle(QuietButton())
+                    Button("Turn on") { if let phone = model.phones.items.first(where: { $0.id == id }) { model.give(phone, "keys", true) } }.buttonStyle(InkButton())
+                }
+            }
+            .padding(16)
         case .connectSpotify: ConnectCard(title: "Connect Spotify to find music", action: "Connect Spotify") { model.connectSpotify() }
         }
     }

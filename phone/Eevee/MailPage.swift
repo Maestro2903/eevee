@@ -13,7 +13,7 @@ struct MailPage: View {
             .listStyle(.plain).plainPage().refreshable { model.findMail(query); try? await Task.sleep(for: .seconds(0.8)) }
             .overlay { blank }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all your mail")
-            .task(id: query) {
+            .task(id: "\(model.ready) \(query)") {
                 if !query.isEmpty { try? await Task.sleep(for: .milliseconds(450)) }
                 if !Task.isCancelled { model.findMail(query) }
             }
@@ -56,7 +56,7 @@ struct LetterPage: View {
     @State private var words = ""
     @Environment(\.dismiss) private var dismiss
 
-    private var full: Letter { model.letter?.id == letter.id ? model.letter! : model.opened[letter.id] ?? letter }
+    private var full: Letter { model.opened[letter.id] ?? letter }
 
     var body: some View {
         ScrollView {
@@ -68,14 +68,19 @@ struct LetterPage: View {
                     Spacer(minLength: 0)
                     if let date = full.date { Text(MailPage.when(date)).font(.ui(13)).foregroundStyle(.secondary) }
                 }
-                if full.text.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 30) } else { Text(full.text).lineSpacing(6).textSelection(.enabled) }
+                if !full.text.isEmpty { Text(full.text).lineSpacing(6).textSelection(.enabled) }
+                if model.opened[letter.id] == nil {
+                    if let problem = model.unread[letter.id] { Text(problem).foregroundStyle(.secondary) }
+                    else if !model.ready { Text("Your Mac has to be awake to open the whole email.").foregroundStyle(.secondary) }
+                    else { ProgressView().frame(maxWidth: .infinity).padding(.top, 30) }
+                } else if full.text.isEmpty { Text("This email has no words in it. It may only hold a picture or a file.").foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(Space.page)
         }
         .background(Color.page).scrollDismissesKeyboard(.interactively).navigationBarTitleDisplayMode(.inline).navigationTitle("")
         .safeAreaInset(edge: .bottom) {
             HStack(alignment: .bottom, spacing: 0) {
-                TextField("Tell Eevee what to answer", text: $words, axis: .vertical).lineLimit(1...5).padding(.leading, 18).padding(.vertical, 14)
+                TextField("Tell Eevee what to answer", text: $words, axis: .vertical).lineLimit(1...5).taps(words).padding(.leading, 18).padding(.vertical, 14)
                 Button { model.answer(full, words); words = ""; model.leavePages() } label: {
                     Icon("arrow_up", size: 20).foregroundStyle(Color.onMarker).frame(width: 40, height: 40).background { Shading(round: true, width: 6, seed: 6) }.padding(5).contentShape(.circle)
                 }
@@ -83,7 +88,7 @@ struct LetterPage: View {
             }
             .floating(.rect(cornerRadius: Space.field)).padding(.horizontal, 16).padding(.bottom, 8)
         }
-        .task { model.fetchLetter(letter) }
+        .task(id: model.ready) { model.fetchLetter(letter) }
     }
 
     private var empty: Bool { words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.ready }

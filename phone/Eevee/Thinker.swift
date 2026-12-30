@@ -123,7 +123,7 @@ struct Thinker {
         case "gemini": body["reasoning_effort"] = "low"
         default: break
         }
-        body["tools"] = given
+        if !given.isEmpty { body["tools"] = given }
         var turn = Turn(), calls: [Int: [String: Any]] = [:], details: [Any] = []
         try await events(request("/chat/completions", body)) { e in
             if e["error"] != nil { throw Problem(status: 500, who: keys.thinks) }

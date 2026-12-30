@@ -12,6 +12,7 @@ struct TalkView: View {
     private let prefs = Prefs.shared
 
     private var empty: Bool { model.moments.isEmpty }
+    private var busy: Bool { model.phase == .thinking || model.phase == .working }
 
     var body: some View {
         ZStack { if empty { welcome.transition(.opacity) } else { conversation.transition(.opacity) } }
@@ -20,7 +21,11 @@ struct TalkView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { foot }
             .animation(.fluid, value: empty)
             .sheet(item: $model.letter) { letter in Page(title: "Email") { LetterPage(model: model, letter: letter) } }
-            .overlay(alignment: .top) { notice }.animation(.fluid, value: model.notice)
+            .overlay(alignment: .top) { NoticeView(model: model) }
+            .alert("Run your shortcut?", isPresented: .init(get: { model.shortcut != nil }, set: { if !$0, model.shortcut != nil { model.answer(shortcut: false) } }), presenting: model.shortcut) { _ in
+                Button("Run") { model.answer(shortcut: true) }
+                Button("Cancel", role: .cancel) { model.answer(shortcut: false) }
+            } message: { Text($0.name) }
     }
 
     private var bar: some View {
@@ -30,7 +35,7 @@ struct TalkView: View {
             Spacer(minLength: 0)
             if !model.ready {
                 HStack(spacing: 8) {
-                    if model.link == .connecting || model.link == .off { ProgressView().controlSize(.mini) } else { Circle().fill(model.alone || model.inCloud ? Color.allowed : .secondary.opacity(0.6)).frame(width: 7, height: 7) }
+                    if model.link == .connecting || model.link == .off { ProgressView().controlSize(.mini) } else { Circle().fill(model.alone ? Color.allowed : .secondary.opacity(0.6)).frame(width: 7, height: 7) }
                     Text(model.status.title).font(.ui(14, .medium)).contentTransition(.opacity)
                 }
                 .padding(.horizontal, 14).frame(height: 36).floating(.capsule).transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -48,35 +53,23 @@ struct TalkView: View {
             .padding(edge == .top ? .bottom : .top, -18).ignoresSafeArea().allowsHitTesting(false)
     }
 
-    @ViewBuilder private var notice: some View {
-        if let notice = model.notice {
-            Text(notice).font(.ui(15, .medium)).lineSpacing(2).padding(.horizontal, 18).padding(.vertical, 13).floating(.rect(cornerRadius: 24)).padding(.horizontal, 20).padding(.top, 58)
-                .transition(.move(edge: .top).combined(with: .opacity)).onTapGesture { model.notice = nil }.accessibilityAddTraits(.isStaticText)
-                .task(id: notice) {
-                    AccessibilityNotification.Announcement(notice).post()
-                    try? await Task.sleep(for: .seconds(5)); if !Task.isCancelled { model.notice = nil }
-                }
-        }
-    }
-
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) { case 5..<12: "Good morning"; case 12..<17: "Good afternoon"; default: "Good evening" }
     }
 
     private var welcome: some View {
-        ScrollView {
+        Tall {
             VStack(spacing: 0) {
                 Spacer(minLength: 12)
                 face(model.talking ? 208 : writing ? 104 : 164)
-                Text(model.talking ? model.phase.words : greeting).font(.ui(30, .semibold)).contentTransition(.opacity).padding(.top, 22)
+                Text(model.talking ? model.muted ? "Muted" : model.phase.words : greeting).font(.ui(30, .semibold)).contentTransition(.opacity).padding(.top, 22)
                 Group {
                     if model.talking { Text(model.live ?? " ").foregroundStyle(.secondary) }
                     else if model.link == .refused { VStack(spacing: 16) { Text("Add it again in Eevee’s Settings on your Mac.").foregroundStyle(.secondary); Button("Scan a new code") { model.unpair() }.buttonStyle(InkButton()) } }
                     else if model.alone { Text("Your Mac is asleep, so I’m on my own here. \(model.earReady ? "Say “Eevee”, or tap me." : "Tap me to talk.")").foregroundStyle(.secondary).contentTransition(.opacity) }
-                    else if model.inCloud { Text("Your Mac is asleep, but an agent in the cloud can look things up on the web. Type what you want to know.").foregroundStyle(.secondary) }
+                    else if model.link == .waitingForMac { Text("\(model.whyNoKeys ?? PhoneModel.howAlone)\(model.inCloud ? " Until then, you can type something for a cloud agent to look up." : "")").foregroundStyle(.secondary) }
                     else if model.waitingForName { Text(model.earReady ? "Say “Eevee”, or tap me" : "Getting ready to hear its name").foregroundStyle(.secondary).contentTransition(.opacity) }
                     else if let problem = model.earProblem, prefs.wake != .off { Text("Tap me to talk. I can’t listen for my name now. \(problem)").foregroundStyle(.secondary) }
-                    else if model.link == .waitingForMac { Text("Your Mac is asleep. This connects by itself when it wakes. To talk to me even then, open Eevee’s Settings there, then iPhone, and turn on Works without this Mac.").foregroundStyle(.secondary) }
                 }
                 .lineSpacing(3).multilineTextAlignment(.center).padding(.top, 8).frame(maxWidth: 320)
                 Spacer(minLength: 24)
@@ -91,10 +84,8 @@ struct TalkView: View {
                     .transition(.offset(y: 16).combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, Space.page).padding(.bottom, 12).containerRelativeFrame(.vertical, alignment: .center) { h, _ in h }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Space.page).padding(.bottom, 12)
         }
-        .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
         .animation(.fluid, value: model.talking).animation(.fluid, value: writing).animation(.fluid, value: model.ready).animation(.fluid, value: model.track == nil)
         .contentShape(.rect).onTapGesture { writing = false }
     }
@@ -115,12 +106,12 @@ struct TalkView: View {
     }
 
     private var conversation: some View {
-        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, thinking: model.phase == .thinking), mine: model.moments.last?.mine == true, jump: jump, atEnd: $atEnd) {
+        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, thinking: busy), mine: model.moments.last?.mine == true, jump: jump, atEnd: $atEnd) {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(model.moments) { moment in
                     if moment.mine { said(moment).transition(.sent) } else { said(moment).transition(.came) }
                 }
-                if model.phase == .thinking { Thinking().transition(.asymmetric(insertion: AnyTransition(.came).animation(ChatMotion.spring.delay(0.18)), removal: .opacity.animation(.easeOut(duration: 0.12)))) }
+                if busy { Thinking().transition(.asymmetric(insertion: AnyTransition(.came).animation(ChatMotion.spring.delay(0.18)), removal: .opacity.animation(.easeOut(duration: 0.12)))) }
             }
             .padding(.horizontal, Space.page).padding(.top, 14).padding(.bottom, 10)
         }
@@ -190,7 +181,6 @@ private struct Composer: View {
     @State private var picked: PhotosPickerItem?
 
     private var typed: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var works: Bool { typed ? model.canType : model.canTalk || !model.inCloud }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
@@ -201,7 +191,7 @@ private struct Composer: View {
             } label: { Icon("add", size: 23).frame(width: 46, height: 52).contentShape(.rect) }
                 .disabled(!model.ready).opacity(model.ready ? 1 : 0.35).accessibilityLabel("Add a photo or file")
                 .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.hand(urls) } }
-            TextField(model.inCloud && !model.alone ? "Ask a cloud agent" : "Ask anything", text: $text, axis: .vertical).lineLimit(1...6).focused(writing).font(.ui(17))
+            TextField(model.inCloud && !model.alone ? "Something to look up" : "Ask anything", text: $text, axis: .vertical).lineLimit(1...6).taps(text).focused(writing).font(.ui(17))
                 .padding(.vertical, 15).frame(minHeight: 52)
             Button { typed ? send() : model.talk() } label: {
                 ZStack {
@@ -210,7 +200,7 @@ private struct Composer: View {
                 }
                 .frame(width: 42, height: 42).padding(5).contentShape(.circle)
             }
-            .buttonStyle(Press()).disabled(!works).opacity(works ? 1 : 0.35).accessibilityLabel(typed ? "Send" : "Talk to Eevee")
+            .buttonStyle(Press()).accessibilityLabel(typed ? "Send" : "Talk to Eevee")
         }
         .floating(.rect(cornerRadius: Space.field)).animation(.quick, value: typed)
         .photosPicker(isPresented: $choosing, selection: $picked, matching: .images)
@@ -222,7 +212,12 @@ private struct Composer: View {
         }
     }
 
-    private func send() { guard typed, model.canType else { return }; model.type(text); text = "" }
+    private func send() {
+        guard typed else { return }
+        guard model.canType else { model.notice = model.link == .waitingForMac ? PhoneModel.howAlone : "Still connecting to your Mac. Try again in a moment."; return }
+        model.type(text)
+        text = ""
+    }
     private func give(_ picture: UIImage) { model.give(picture); writing.wrappedValue = true }
 }
 

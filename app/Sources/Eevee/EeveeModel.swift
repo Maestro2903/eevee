@@ -224,6 +224,7 @@ struct Card: Identifiable, Equatable {
         case inbox(query: String, [Letter])
         case letter(Letter)
         case connectMail
+        case offerPhone(id: String, name: String)
         case browse(URL)
         case timer(Countdown)
         case agenda([Plan])
@@ -240,7 +241,7 @@ struct Card: Identifiable, Equatable {
         case .job(let j): j.status == .working
         case .approval(let a): a.status == .waiting || a.status == .acting
         case .timer(let t): t.ringing
-        case .reply: true
+        case .reply, .offerPhone: true
         default: false
         }
     }
@@ -259,6 +260,7 @@ struct Card: Identifiable, Equatable {
         case .inbox: ("mail_inbox", "Mail")
         case .letter: ("mail", "Email")
         case .connectMail: ("gmail", "Gmail")
+        case .offerPhone(_, let name): ("phone", name)
         case .browse(let url): (FileItem(url)?.isFolder == true ? "folder" : "document", url.lastPathComponent)
         case .timer: ("timer", "Timer")
         case .agenda: ("calendar_ltr", "Calendar")
@@ -425,6 +427,7 @@ final class EeveeModel {
     private(set) var spotifyConnected = false
     private(set) var spending: Spending?
     var phones = Phones([:])
+    @ObservationIgnored private var offered: Set<String> = []
     var phoneCode = ""
     var place = Place.chat {
         didSet { if case .past(let id) = place, place != oldValue { turns = []; brain.send("talk", ["id": id]) } }
@@ -765,6 +768,12 @@ final class EeveeModel {
         awake.stop()
         audio.stop()
         brain.stop()
+    }
+
+    func demoOffer() {
+        overlay?.show()
+        overlaid = true
+        present(Card(id: "offer-a", content: .offerPhone(id: "a", name: "iPhone")))
     }
 
     func demoUnsend() {
@@ -1547,6 +1556,7 @@ final class EeveeModel {
             let before = phones
             phones = Phones(e)
             keepAwake()
+            offerPhone()
             if let new = phones.items.first(where: { p in p.open && !before.items.contains { $0.id == p.id && $0.open } }) { say("\(new.name) opened a terminal on this Mac.") }
         case "phone_code": phoneCode = e["code"] as? String ?? ""
         case "memories":
@@ -1653,7 +1663,16 @@ final class EeveeModel {
             brain.send("cancel_job", ["id": card.id])
         }
         if case .approval(let a) = card.content, a.status == .waiting { brain.send("reject", ["id": card.id]) }
+        if case .offerPhone(let id, _) = card.content { UserDefaults.own.set(true, forKey: "offered." + id) }
         remove(card.id)
+    }
+
+    private func offerPhone() {
+        for case .offerPhone(let id, _)? in cards.values.map(\.content) where phones.items.first(where: { $0.id == id })?.keys != false { remove("offer-" + id) }
+        guard setup == .ready, !UserDefaults.demo, ring.mind.travels(ring.own.address),
+              let phone = phones.items.first(where: { $0.on && !$0.keys && !offered.contains($0.id) && !UserDefaults.own.bool(forKey: "offered." + $0.id) }) else { return }
+        offered.insert(phone.id)
+        present(Card(id: "offer-" + phone.id, content: .offerPhone(id: phone.id, name: phone.name)))
     }
 
     func answer(_ card: Card, in mood: String) {

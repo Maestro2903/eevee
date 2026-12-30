@@ -15,6 +15,7 @@ final class AudioIO: @unchecked Sendable {
     private var on = false, hears = false
     private(set) var beside = false
     private var queuedUntil: CFTimeInterval = 0, cushion = 0.18
+    private var queued = Data()
     var broken: Bool { on && !engine.isRunning }
 
     var micLevel: Float { lock.withLock { _mic } }
@@ -30,6 +31,7 @@ final class AudioIO: @unchecked Sendable {
         (self.beside, self.plain) = (beside, plain)
         let session = AVAudioSession.sharedInstance()
         if listening { try session.setCategory(.playAndRecord, mode: plain ? .default : .voiceChat, options: beside ? [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP] : [.defaultToSpeaker, .allowBluetoothHFP]) } else { try session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers) }
+        if listening { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
         try session.setActive(true)
         (engine, player) = (AVAudioEngine(), AVAudioPlayerNode())
         engine.attach(player)
@@ -51,17 +53,24 @@ final class AudioIO: @unchecked Sendable {
         }
         let format = mic.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure.noMicrophone }
-        let one = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
-        converter = AVAudioConverter(from: one, to: Self.micFormat)
-        mic.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in self?.heard(buffer, as: one) }
+        converter = nil
+        mic.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in self?.heard(buffer) }
     }
+
+    func stopHearing() throws {
+        let left = rest
+        try start(listening: false)
+        play(left)
+    }
+
+    var rest: Data { Data(queued.suffix(Int(speaksFor * Self.speakerFormat.sampleRate) * 2)) }
 
     enum Failure: Error { case noMicrophone }
 
     func stop() {
         guard on else { return }
         on = false
-        queuedUntil = 0
+        (queuedUntil, queued) = (0, Data())
         if hears { engine.inputNode.removeTap(onBus: 0) }
         engine.mainMixerNode.removeTap(onBus: 0)
         player.stop()
@@ -77,6 +86,7 @@ final class AudioIO: @unchecked Sendable {
         sound.withUnsafeBytes { raw in for i in 0..<count { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768 } }
         let now = CACurrentMediaTime()
         if queuedUntil < now {
+            queued = Data()
             let quiet = AVAudioFrameCount(Self.speakerFormat.sampleRate * cushion)
             if let gap = AVAudioPCMBuffer(pcmFormat: Self.speakerFormat, frameCapacity: quiet) {
                 gap.frameLength = quiet
@@ -87,6 +97,7 @@ final class AudioIO: @unchecked Sendable {
             queuedUntil = now + Double(quiet) / Self.speakerFormat.sampleRate
             for i in 0..<min(96, count) { out[i] *= Float(i) / 96 }
         }
+        queued.append(sound)
         queuedUntil += Double(count) / Self.speakerFormat.sampleRate
         player.scheduleBuffer(buffer)
     }
@@ -94,14 +105,16 @@ final class AudioIO: @unchecked Sendable {
     var speaksFor: TimeInterval { max(0, queuedUntil - CACurrentMediaTime()) }
 
     func hush() {
-        queuedUntil = 0
+        (queuedUntil, queued) = (0, Data())
         guard engine.isRunning else { return }
         player.stop()
         player.play()
     }
 
-    private func heard(_ buffer: AVAudioPCMBuffer, as one: AVAudioFormat) {
+    private func heard(_ buffer: AVAudioPCMBuffer) {
         measure(buffer, mic: true)
+        guard let one = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate, channels: 1, interleaved: false) else { return }
+        if converter?.inputFormat.sampleRate != one.sampleRate { converter = AVAudioConverter(from: one, to: Self.micFormat) }
         guard let converter, let from = buffer.floatChannelData?[0], let single = AVAudioPCMBuffer(pcmFormat: one, frameCapacity: buffer.frameLength) else { return }
         single.frameLength = buffer.frameLength
         single.floatChannelData![0].update(from: from, count: Int(buffer.frameLength))

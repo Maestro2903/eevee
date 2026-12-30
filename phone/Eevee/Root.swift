@@ -28,6 +28,7 @@ struct Root: View {
         }
         .background(Color.panel.ignoresSafeArea())
         .onChange(of: model.home) { sheet = nil; settle(false) }
+        .environment(model)
         #if DEBUG
         .task {
             guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"] else { return }
@@ -88,7 +89,7 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Icon("search", size: 18).foregroundStyle(.secondary)
-                TextField("Search chats", text: $search).submitLabel(.search).autocorrectionDisabled()
+                TextField("Search chats", text: $search).submitLabel(.search).taps(search).autocorrectionDisabled()
                 if !search.isEmpty { Button { search = "" } label: { Icon("dismiss", size: 15).frame(width: 30, height: 30).contentShape(.rect) }.foregroundStyle(.secondary).accessibilityLabel("Clear") }
             }
             .padding(.leading, 14).padding(.trailing, 6).frame(height: Space.touch).background(Color.primary.opacity(0.07), in: .capsule).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 10)
@@ -167,7 +168,7 @@ extension PhoneModel {
         return switch link {
         case .on: ("Connected", mac)
         case .off, .connecting: ("Connecting", "Connecting to \(mac)")
-        case .waitingForMac: alone ? ("On its own", "\(mac) is asleep. Eevee is on this iPhone") : (inCloud ? "Cloud agents" : "Mac asleep", inCloud ? "\(mac) is asleep. Cloud agents are on" : "\(mac) is asleep or offline")
+        case .waitingForMac: alone ? ("On its own", "\(mac) is asleep. Eevee is on this iPhone") : ("Mac asleep", inCloud ? "\(mac) is asleep. Cloud agents are on" : "\(mac) is asleep or offline")
         case .refused: ("Removed", "This iPhone was removed")
         }
     }
