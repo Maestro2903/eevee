@@ -17,11 +17,13 @@ jobs:
       - run: swift build --build-tests
         working-directory: app
       - run: |
-          swift test --skip-build & tests=$!
+          swift test --skip-build > run.log 2>&1 & tests=$!
           (sleep 150; sample swiftpm-testing 2 -mayDie 2>/dev/null | head -150; pkill swiftpm-testing; kill $tests) & watch=$!
           wait $tests; result=$?
           kill $watch 2>/dev/null || true
-          exit $result
+          grep -E '✘|error:|Test run with' run.log
+          grep -q 'Test run with .* passed' run.log && exit $result
+          exit 1
         shell: bash {0}
         working-directory: app
 

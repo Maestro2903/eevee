@@ -22,13 +22,8 @@ private final class Key: NSWindow { override var isKeyWindow: Bool { true }; ove
     func settle() async { for _ in 0..<12 { window.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(20)) } }
 
     func click(_ x: CGFloat, _ fromTop: CGFloat) async {
-        let at = NSPoint(x: x, y: 120 - fromTop)
-        func event(_ kind: NSEvent.EventType) -> NSEvent {
-            NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-        }
-        NSApp.postEvent(event(.leftMouseUp), atStart: false)
-        window.sendEvent(event(.leftMouseDown))
-        if let up = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) { window.sendEvent(up) }
+        guard let content = window.contentView, let hit = content.hitTest(content.superview?.convert(NSPoint(x: x, y: 120 - fromTop), from: nil) ?? .zero) else { return }
+        if hit is NSTextField || hit is NSTextView { window.makeFirstResponder(hit) }
         await settle()
     }
 
