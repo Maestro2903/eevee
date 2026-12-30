@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: app
+
+  brain:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --python 3.13 pytest -n 3
+        working-directory: brain
+
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
+          xcodebuild test -project Eevee.xcodeproj -scheme Eevee -destination "id=$phone" -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- -quiet
+        working-directory: phone
+
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run check && npm test
+        working-directory: cloud
+      - run: npm run bundle && git diff --exit-code relay.js
+        working-directory: cloud

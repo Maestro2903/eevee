@@ -1,0 +1,202 @@
+import AVFoundation
+import Speech
+
+@available(iOS 26, *)
+final class WakeWord: @unchecked Sendable {
+    enum Call: Int, Comparable {
+        case no, maybe, yes
+        static func < (a: Call, b: Call) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    static let names: Set<String> = ["eevee", "evie", "evee", "evy", "evvie", "yvie"]
+    private static let near: Set<String> = ["ivy", "evi", "eve", "ev", "eva", "evey", "eevi", "tv", "ee", "heavy", "evil"]
+    private static let fused: Set<String> = ["heavy", "haley", "hailey", "hayley", "amy", "av", "ev", "iv", "ivy", "eve", "ive", "highway"]
+    private static let clipped: Set<String> = ["ev", "av", "iv", "pv", "ive"]
+    private static let commands = Set("""
+        play pause stop close open quit check show tell send call search find what whats who when where
+        how why can could would will please do did does is are turn set switch switched change read
+        write message reply unsend remind remember start resume next skip circle point draw look take give get put
+        add make unlock lock let
+        """.split { $0.isWhitespace }.map(String.init))
+    private static let greetings: Set<String> = ["hey", "hi", "ok", "okay", "hello"]
+
+    static let expected = ["Evie", "Hey Evie", "Evie, play some music", "Evie, open", "Evie, close the tab", "Evie, what's", "Evie, can you", "Evie, check my", "Evie, show me", "Hey Evie, play"]
+
+    static func hears(_ text: String) -> Call {
+        let words = text.lowercased().split { !$0.isLetter }.map(String.init)
+        if words.contains(where: names.contains) { return .yes }
+        for (first, second) in zip(words, words.dropFirst()) {
+            if first == "ee" && second == "vee" || first == "e" && ["vee", "v"].contains(second) { return .yes }
+            if greetings.contains(first) && near.contains(second) { return .maybe }
+        }
+        var rest = words[...]
+        while let first = rest.first, greetings.contains(first) { rest = rest.dropFirst() }
+        for taken in 1...2 where rest.count > taken && clipped.contains(rest.prefix(taken).joined()) && commands.contains(rest[rest.startIndex + taken]) { return .maybe }
+        return .no
+    }
+
+    static func fused(_ text: String) -> Bool {
+        let words = text.lowercased().split { !$0.isLetter }.map(String.init)
+        return words.count == 1 && fused.contains(words[0]) || words.count == 2 && ["av", "ev", "iv", "ive"].contains(words.joined())
+    }
+
+    static func hints(_ text: String) -> Bool {
+        let words = text.lowercased().split { !$0.isLetter }.map(String.init)
+        guard (1...2).contains(words.count) else { return false }
+        if fused(text) { return true }
+        if words.count == 1 { return words[0] == "hey" || names.contains(words[0]) || near.contains(words[0]) }
+        return hears(text) != .no || greetings.contains(words[0]) && (words[1].hasPrefix("e") || words[1].hasPrefix("iv"))
+    }
+
+    static func judge(_ guesses: [String]) -> Call {
+        let first = guesses.first.map(hears) ?? .no
+        return first == .yes ? .yes : guesses.contains { hears($0) != .no } ? .maybe : .no
+    }
+
+    private let onWake: @Sendable (Call) -> Void
+    private let onFail: @Sendable () -> Void
+    private let onHint: @Sendable (Bool) -> Void
+    private var analyzer: SpeechAnalyzer?
+    private var feed: AsyncStream<AnalyzerInput>.Continuation?
+    private var converter: AVAudioConverter?
+    private var format: AVAudioFormat?
+    private var results: Task<Void, Never>?
+    private let lock = NSLock()
+    private var quiet = 0.0
+    private var hush = Hush()
+    private var held: [AVAudioPCMBuffer] = []
+
+    init(onWake: @escaping @Sendable (Call) -> Void, onHint: @escaping @Sendable (Bool) -> Void = { _ in }, onFail: @escaping @Sendable () -> Void) {
+        (self.onWake, self.onHint, self.onFail) = (onWake, onHint, onFail)
+    }
+
+    func start() async throws {
+        await stop()
+        let locale = await DictationTranscriber.supportedLocale(equivalentTo: .current) ?? Locale(identifier: "en-US")
+        let transcriber = DictationTranscriber(
+            locale: locale.language.languageCode == .english ? locale : Locale(identifier: "en-US"),
+            contentHints: [.shortForm], transcriptionOptions: [],
+            reportingOptions: [.volatileResults, .alternativeTranscriptions], attributeOptions: [])
+        if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            try await install.downloadAndInstall()
+        }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let context = AnalysisContext()
+        context.contextualStrings[.general] = Self.expected
+        try await analyzer.setContext(context)
+        let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        let (stream, feed) = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(200))
+        let onWake = onWake, onHint = onHint, onFail = onFail
+        results = Task {
+            var hinted = false, settled = ""
+            var doubt: Task<Void, Never>?
+            defer { doubt?.cancel() }
+            do {
+                for try await result in transcriber.results {
+                    if Task.isCancelled { return }
+                    let said = result.alternatives.map { String($0.characters) }
+                    doubt?.cancel()
+                    let alone = said.first.map(Self.fused) ?? false
+                    let whole = settled.isEmpty ? .no : said.first.map { Self.hears(settled + " " + $0) } ?? .no
+                    let call = max(Self.judge(said), whole == .no ? .no : .maybe, alone ? .maybe : .no)
+                    if result.isFinal { settled = said.first ?? "" }
+                    if call == .yes || call == .maybe && result.isFinal {
+                        onWake(call)
+                        return
+                    }
+                    let hint = !result.isFinal && (call == .maybe || Self.hints(said.first ?? ""))
+                    if hint != hinted { hinted = hint; onHint(hint) }
+                    if alone {
+                        doubt = Task {
+                            try? await Task.sleep(for: .seconds(0.4))
+                            if !Task.isCancelled { onWake(.maybe) }
+                        }
+                    }
+                }
+            } catch {}
+            if !Task.isCancelled { onFail() }
+        }
+        try await analyzer.start(inputSequence: stream)
+        lock.withLock {
+            self.analyzer = analyzer
+            self.format = format
+            self.feed = feed
+        }
+    }
+
+    func stop() async {
+        let old = lock.withLock { () -> SpeechAnalyzer? in
+            feed?.finish()
+            feed = nil
+            converter = nil
+            held = []
+            quiet = 0
+            defer { analyzer = nil }
+            return analyzer
+        }
+        results?.cancel()
+        results = nil
+        await old?.cancelAndFinishNow()
+    }
+
+    func hear(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let feed else { return }
+        let lasts = Double(buffer.frameLength) / buffer.format.sampleRate
+        if hush.heard(Self.peak(buffer), for: lasts) { quiet = 0 } else { quiet += lasts }
+        guard quiet < 1.5 else {
+            held.append(buffer)
+            if Double(held.count) * lasts > 0.45 { held.removeFirst() }
+            return
+        }
+        for old in held { pass(old, to: feed) }
+        held.removeAll(keepingCapacity: true)
+        pass(buffer, to: feed)
+    }
+
+    struct Hush {
+        private(set) var level = 200.0
+        private var lasted = 0.0
+        mutating func heard(_ peak: Int, for secs: Double) -> Bool {
+            let p = Double(peak)
+            level += (p - level) * min(1, secs * (p < level ? 6 : 0.12))
+            lasted = p > min(1400, max(260, level * 2)) ? lasted + secs : 0
+            return lasted >= 0.03
+        }
+    }
+
+    static func peak(_ buffer: AVAudioPCMBuffer) -> Int {
+        guard let s = buffer.int16ChannelData?[0] else { return .max }
+        var top = 0
+        for i in 0..<Int(buffer.frameLength) { top = max(top, abs(Int(s[i]))) }
+        return top
+    }
+
+    private func pass(_ buffer: AVAudioPCMBuffer, to feed: AsyncStream<AnalyzerInput>.Continuation) {
+        guard let format else { return }
+        if buffer.format == format {
+            feed.yield(AnalyzerInput(buffer: buffer))
+            return
+        }
+        if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+        if let converter, let out = converter.convertAll(buffer) { feed.yield(AnalyzerInput(buffer: out)) }
+    }
+}
+
+extension AVAudioConverter {
+    func convertAll(_ input: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let ratio = outputFormat.sampleRate / inputFormat.sampleRate
+        let capacity = AVAudioFrameCount(Double(input.frameLength) * ratio) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return nil }
+        var given = false
+        var error: NSError?
+        convert(to: out, error: &error) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return input
+        }
+        return error == nil && out.frameLength > 0 ? out : nil
+    }
+}

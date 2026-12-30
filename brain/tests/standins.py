@@ -1,0 +1,522 @@
+import asyncio
+import functools
+import json
+import math
+import subprocess
+import sys
+import tempfile
+import uuid
+from array import array
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response, JSONResponse, StreamingResponse
+
+
+@functools.lru_cache
+def speak(text: str, rate: int) -> bytes:
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "a.wav"
+        for tries_left in (2, 1, 0):
+            try:
+                subprocess.run(["say", "-v", "Samantha", "-o", path, f"--data-format=LEI16@{rate}", text], check=True, timeout=12)
+                break
+            except subprocess.TimeoutExpired:
+                if not tries_left:
+                    raise
+        raw = path.read_bytes()
+        return raw[raw.index(b"data") + 8 :]
+
+
+def hum(text: str, rate: int) -> bytes:
+    return array("h", (int(6000 * math.sin(i * 1130 / rate)) for i in range(int(rate * (0.3 + len(text) * 0.06))))).tobytes()
+
+
+def create(script: list[str], good_key: str = "good", aloud: bool = False) -> FastAPI:
+    app = FastAPI()
+    app.state.heard = 0
+    app.state.requests = []
+    app.state.looks = []
+    app.state.driven = []
+    app.state.written = []
+    app.state.spoken = []
+    app.state.expected = []
+    app.state.doubted = []
+    app.state.stubborn = False
+    app.state.agent_delay = 0.0
+    app.state.helped = []
+    app.state.together = 1
+    app.state.helper_slow = 0.0
+
+    @app.websocket("/v1/listen")
+    async def listen(ws: WebSocket):
+        if ws.headers.get("authorization") != f"Token {good_key}":
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        app.state.listening = dict(ws.query_params), ws.query_params.getlist("keyterm")
+
+        async def heard(text: str, final: bool = False, asked: bool = False):
+            await ws.send_json({
+                "type": "Results", "is_final": final, "speech_final": final, "from_finalize": asked,
+                "start": 0.0, "duration": 1.0, "channel_index": [0, 1],
+                "channel": {"alternatives": [{"transcript": text, "confidence": 0.95, "words": [
+                    {"word": w, "confidence": 0.3 if w in app.state.doubted else 0.98} for w in text.split()]}]},
+            })
+
+        talking, quiet, loud, shown, line = False, 0.0, 0.0, 0, ""
+        try:
+            while True:
+                message = await ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    return
+                if "Configure" in (message.get("text") or ""):
+                    if app.state.stubborn:
+                        await ws.send_json({"type": "ConfigureFailure", "code": "CONFIGURE_KEYTERMS_NOT_SUPPORTED"})
+                    else:
+                        app.state.expected.append(json.loads(message["text"])["keyterms"])
+                        await ws.send_json({"type": "ConfigureSuccess", "keyterms": app.state.expected[-1]})
+                    continue
+                if "Finalize" in (message.get("text") or ""):
+                    done = talking and loud > 0.18 * min(3, len(line.split()))
+                    await heard(line if done else "", True, True)
+                    if done:
+                        app.state.heard += 1
+                        talking, loud = False, 0.0
+                    continue
+                audio = message.get("bytes")
+                if not audio:
+                    continue
+                samples = array("h", audio)
+                secs = len(samples) / 16000
+                level = max(map(abs, samples), default=0)
+                if level > 1200:
+                    loud, quiet = loud + secs, 0.0
+                else:
+                    quiet += secs
+                if not talking and loud > 0.08:
+                    talking = True
+                    line = script[app.state.heard % len(script)]
+                    shown = 0
+                    await heard(line.split()[0])
+                if talking and loud > 0.18 * (shown + 1) and shown < len(line.split()):
+                    shown += 1
+                    await heard(" ".join(line.split()[:shown]))
+        except (WebSocketDisconnect, RuntimeError):
+            return
+
+    @app.post("/v1/speak")
+    async def said(request: Request):
+        app.state.spoken.append((await request.json())["text"])
+        return Response(b"RIFFmade-up", media_type="audio/wav")
+
+    @app.websocket("/v1/speak")
+    async def tts(ws: WebSocket):
+        await ws.accept()
+        rate = int(ws.query_params["sample_rate"])
+        try:
+            while True:
+                message = json.loads(await ws.receive_text())
+                if message["type"] == "Speak" and message["text"].strip():
+                    audio = await asyncio.to_thread(speak if aloud else hum, message["text"], rate)
+                    for i in range(0, len(audio), 4800):
+                        await ws.send_bytes(audio[i : i + 4800])
+                elif message["type"] == "Flush":
+                    await ws.send_json({"type": "Flushed", "sequence_id": 0})
+                elif message["type"] == "Clear":
+                    await ws.send_json({"type": "Cleared", "sequence_id": 0})
+                elif message["type"] == "Close":
+                    return
+        except (WebSocketDisconnect, RuntimeError):
+            return
+
+    @app.get("/v1/projects")
+    async def projects(request: Request):
+        ok = request.headers.get("authorization") == f"Token {good_key}"
+        return JSONResponse({"projects": []}, 200 if ok else 401)
+
+    @app.get("/v1/models")
+    async def models(request: Request):
+        ok = request.headers.get("x-api-key") == good_key
+        return JSONResponse({"data": []}, 200 if ok else 401)
+
+    app.state.refresh = "refresh-0"
+    app.state.queued = []
+
+    @app.post("/api/token")
+    async def token(request: Request):
+        form = dict(await request.form())
+        app.state.token_form = form
+        good = form.get("code") == "the-code" or form.get("refresh_token") == app.state.refresh
+        if not good or "client_secret" in form:
+            return JSONResponse({"error": "invalid_grant"}, 400)
+        app.state.refresh = f"refresh-{int(app.state.refresh.split('-')[1]) + 1}"
+        return {"access_token": "access", "expires_in": 3600, "refresh_token": app.state.refresh}
+
+    @app.get("/v1/search")
+    async def spotify_search(q: str, type: str, limit: int):
+        assert limit <= 10
+        song = {"uri": "spotify:track:abc123", "name": "Midnight City", "duration_ms": 243000,
+                "artists": [{"name": "M83"}],
+                "album": {"images": [{"url": "https://i/640", "width": 640}, {"url": "https://i/300", "width": 300},
+                                     {"url": "https://i/64", "width": 64}]}}
+        return {f"{type}s": {"items": [None, song, {**song, "uri": 'spotify:track:x" & evil'}]}}
+
+    @app.get("/v1/me/playlists")
+    async def playlists():
+        return {"items": [{"uri": "spotify:playlist:gym1", "name": "Gym Mix", "images": None, "owner": {"display_name": "Me"}},
+                          {"uri": "spotify:playlist:theirs", "name": "Someone else's", "images": None, "owner": {"display_name": "Someone"}}]}
+
+    @app.get("/v1/playlists/{which}/items")
+    async def on_playlist(which: str, limit: int):
+        if which != "gym1":
+            return JSONResponse({"error": {"status": 403}}, 403)
+        song = lambda *who: {"item": {"artists": [{"name": n} for n in who]}}
+        return {"items": [song("Tame Impala"), None, {"item": None}, song("The Weeknd", "Daft Punk"), song("The Weeknd")]}
+
+    @app.post("/v1/me/player/queue")
+    async def queue(uri: str):
+        app.state.queued.append(uri)
+        return JSONResponse(None, 200)
+
+    def reply(blocks: list[dict], stop: str, stream: bool, model: str):
+        usage = {"input_tokens": 10, "output_tokens": 10}
+        base = {"id": "msg_1", "type": "message", "role": "assistant", "model": model}
+        if not stream:
+            return JSONResponse(
+                {**base, "content": blocks, "stop_reason": stop, "stop_sequence": None, "usage": usage}
+            )
+
+        async def events():
+            def sse(kind, **data):
+                return f"event: {kind}\ndata: {json.dumps({'type': kind, **data})}\n\n"
+
+            yield sse("message_start", message={**base, "content": [], "stop_reason": None,
+                                                "stop_sequence": None, "usage": usage})
+            for i, b in enumerate(blocks):
+                if b["type"] == "text":
+                    yield sse("content_block_start", index=i, content_block={"type": "text", "text": ""})
+                    for word in b["text"].split(" "):
+                        yield sse("content_block_delta", index=i,
+                                  delta={"type": "text_delta", "text": word + " "})
+                        await asyncio.sleep(0.01)
+                else:
+                    yield sse("content_block_start", index=i, content_block={**b, "input": {}})
+                    yield sse("content_block_delta", index=i,
+                              delta={"type": "input_json_delta", "partial_json": json.dumps(b["input"])})
+                yield sse("content_block_stop", index=i)
+            yield sse("message_delta", delta={"stop_reason": stop, "stop_sequence": None}, usage=usage)
+            yield sse("message_stop")
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    @app.post("/v1/messages")
+    async def messages(request: Request):
+        body = await request.json()
+        app.state.requests.append(body)
+        stream, model = body.get("stream", False), body["model"]
+        if request.headers.get("x-api-key") != good_key:
+            return JSONResponse(
+                {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}},
+                401,
+            )
+        if "block_binding" in (body.get("thinking") or {}) and "thinking-binding-controls-2026-08-01" not in request.headers.get("anthropic-beta", ""):
+            return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": "thinking.block_binding: Extra inputs are not permitted"}}, 400)
+        if "You are one of several helpers" in json.dumps(body.get("system", "")):
+            part = body["messages"][0]["content"]
+            if len(body["messages"]) == 1:
+                app.state.helped.append(body)
+                end = asyncio.get_running_loop().time() + 5
+                while len(app.state.helped) < app.state.together and asyncio.get_running_loop().time() < end:
+                    await asyncio.sleep(0.01)
+                await asyncio.sleep(app.state.helper_slow * len(app.state.helped))
+                if "price" in part:
+                    return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": "no"}}, 400)
+                if any(t["name"] == "search_files" for t in body["tools"]):
+                    return reply([{"type": "tool_use", "id": "toolu_f0", "name": "search_files", "input": {"query": "laptop"}}], "tool_use", stream, model)
+            return reply([{"type": "text", "text": f"Report: {part.splitlines()[-1]}"}], "end_turn", stream, model)
+        if "You write one text message for the user" in json.dumps(body.get("system", "")):
+            app.state.written.append(body["messages"][0]["content"])
+            mood = body["messages"][0]["content"].split("Mood. ")[1].split(":")[0]
+            if "awkward" in body["messages"][0]["content"] and model.startswith("claude-haiku"):
+                return reply([], "refusal", stream, model)
+            worried = "worried about you" in body["messages"][0]["content"]
+            return reply([{"type": "text", "text": json.dumps({"message": f"A {mood} answer", "softer": worried})}], "end_turn", stream, model)
+        if (body.get("output_config") or {}).get("format") and "image" not in json.dumps(body["messages"]):
+            facts = {"add": ["Lives in Chennai", "Their password is: example"], "remove": []}
+            return reply([{"type": "text", "text": json.dumps(facts)}], "end_turn", stream, model)
+        if any(t.get("type") == "computer_toolset_20260801" for t in body.get("tools", [])):
+            if body.get("cache_control") != {"type": "ephemeral"}:
+                return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": "pictures not kept"}}, 400)
+            app.state.driven.append(body)
+            turns = sum(m["role"] == "assistant" for m in body["messages"])
+            def use(i, name, **what):
+                return {"type": "tool_use", "id": f"toolu_h{turns}{i}", "name": name, "toolset_name": "computer", "input": what}
+            script = [
+                [use(0, "left_click", coordinate=[300, 200]), use(1, "type", text="Running late, sorry")],
+                [use(0, "left_click", coordinate=[900, 700])],
+            ]
+            if turns < len(script):
+                return reply(script[turns], "tool_use", stream, model)
+            return reply([{"type": "text", "text": "The note is sent."}], "end_turn", stream, model)
+        if model.startswith(("claude-opus", "claude-sonnet")):
+            turns = sum(m["role"] == "assistant" for m in body["messages"])
+            await asyncio.sleep(app.state.agent_delay)
+            if "several agents" in json.dumps(body["messages"][0]):
+                if turns:
+                    return reply([{"type": "text", "text": "The Orbit 14 is the best fit.\n\n- **Battery:** 18 hours"}], "end_turn", stream, model)
+                team = [{"name": "Battery life", "looks_in": "web", "task": "Compare the battery life"}, {"name": "Price", "looks_in": "web", "task": "Compare the price"},
+                        {"name": "Your notes", "looks_in": "files", "task": "Find what they need"}]
+                return reply([{"type": "tool_use", "id": "toolu_t0", "name": "send_helpers", "input": {"helpers": team}}], "tool_use", stream, model)
+            if turns < 2:
+                name, args = [
+                    ("search_files", {"query": "work experience"}),
+                    ("save_document", {"title": "Cover letter: Stripe", "markdown": "# Hello\n\nI **built** Orbit.\n\n- One"}),
+                ][turns]
+                return reply([{"type": "tool_use", "id": f"toolu_a{turns}", "name": name, "input": args}],
+                             "tool_use", stream, model)
+            return reply([{"type": "text", "text": "Your cover letter is ready.\n\nIt leads with **Orbit**."}],
+                         "end_turn", stream, model)
+        if "A click is about to land" in json.dumps(body["messages"]):
+            return reply([{"type": "text", "text": json.dumps({"name": "a paper plane button", "serious": True})}], "end_turn", stream, model)
+        if "Answer briefly from this picture" in json.dumps(body["messages"]):
+            app.state.looks.append(body["messages"][0]["content"][1]["text"])
+            return reply([{"type": "text", "text": "A small red square."}], "end_turn", stream, model)
+        if "image" in json.dumps(body["messages"])[:200000] and (body.get("output_config") or {}).get("format"):
+            asked = body["messages"][0]["content"][1]["text"]
+            app.state.looks.append(asked)
+            if "You are teaching" in asked:
+                n = asked.split("Steps given so far:")[1].count("\n1. ") + asked.split("Steps given so far:")[1].count("\n2. ")
+                found = [
+                    {"finished": False, "say": "Click File, at the top left.", "marks": [
+                        {"kind": "point", "x1": 60, "y1": 4, "x2": 100, "y2": 26, "label": "File"}]},
+                    {"finished": False, "say": "Now choose Export.", "marks": [
+                        {"kind": "point", "x1": 60, "y1": 180, "x2": 220, "y2": 204, "label": "Export"}]},
+                    {"finished": True, "say": "That's it, it's exported.", "marks": []},
+                ][min(n, 2)]
+            elif "at most six marks" in asked:
+                found = {"answer": "Tools are at the top, and your layers are on the right.", "marks": [
+                    {"kind": "box", "x1": 40, "y1": 60, "x2": 1240, "y2": 110, "label": "Tools"},
+                    {"kind": "circle", "x1": 1010, "y1": 200, "x2": 1230, "y2": 420, "label": "Layers"},
+                    {"kind": "arrow", "x1": 560, "y1": 380, "x2": 960, "y2": 320, "label": ""},
+                    {"kind": "underline", "x1": 120, "y1": 560, "x2": 420, "y2": 590, "label": "Title"},
+                    {"kind": "step", "x1": 300, "y1": 300, "x2": 520, "y2": 460, "label": "Your drawing"},
+                    {"kind": "laser", "x1": 0, "y1": 0, "x2": 9, "y2": 9, "label": "no such kind"},
+                ]}
+            elif "kind point" in asked:
+                found = {"answer": "Export is at the top right.", "marks": [
+                    {"kind": "point", "x1": 1090, "y1": 66, "x2": 1180, "y2": 102, "label": "Export"}]}
+            else:
+                found = {"answer": "The error says disk full.", "marks": []}
+            return reply([{"type": "text", "text": json.dumps(found)}], "end_turn", stream, model)
+        if "image" in json.dumps(body["messages"])[:200000] and not body.get("tools"):
+            return reply([{"type": "text", "text": "The error says disk full."}], "end_turn", stream, model)
+        if any(str(t.get("type", "")).startswith("web_search") for t in body.get("tools", [])):
+            await asyncio.sleep(1.2)
+            results = [
+                ("Tokyo weather this week", "https://www.example.com/tokyo"),
+                ("Japan forecast and radar", "https://weather.example.org/japan"),
+                ("What to pack for Tokyo in winter", "https://travel.example.net/tokyo-winter"),
+            ]
+            return reply(
+                [
+                    {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search",
+                     "input": {"query": "tokyo weather"}},
+                    {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": [
+                        {"type": "web_search_result", "title": t, "url": u,
+                         "encrypted_content": "x", "page_age": None} for t, u in results]},
+                    {"type": "text", "text": "Tokyo is clear and cold today, around nine degrees, "
+                                             "dropping to two overnight. No rain until Friday."},
+                ],
+                "end_turn", stream, model,
+            )
+        last = body["messages"][-1]["content"]
+        if isinstance(last, list) and last[-1].get("type") == "tool_result":
+            result = json.dumps(last)
+            if "goodbye" in result:
+                text = "Talk soon."
+            elif "Midnight City" in result:
+                text = "Midnight City, coming up."
+            elif "connected" in result:
+                text = "Spotify needs connecting first."
+            elif "Tokyo" in result:
+                text = "It's clear and cold in Tokyo, around nine degrees. No rain until Friday."
+            else:
+                text = "Done."
+            return reply([{"type": "text", "text": text}], "end_turn", stream, model)
+        text = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last)
+        low = text.lower()
+        call = None
+        if "weather" in low:
+            call = ("web_search", {"query": "What is the weather in Tokyo today?"})
+        elif "how much have i spent" in low:
+            call = ("check_spending", {})
+        elif "in the cloud" in low:
+            call = ("start_job", {"title": "Train times", "task": "Find the train times.", "in_the_cloud": True})
+        elif "three agents" in low:
+            call = ("start_job", {"title": "Compare three laptops", "task": "Compare three laptops. They asked for several agents."})
+        elif "cover letter" in low and "finished" not in low:
+            call = ("start_job", {"title": "Cover letter", "task": "Write a cover letter for Stripe."})
+        elif "resume" in low:
+            call = ("search_my_files", {"query": "work experience at companies"})
+        elif "open chat" in low:
+            call = ("open_eevee", {"part": "chat_bubble"})
+        elif "timer" in low:
+            call = ("timer", {"action": "start", "seconds": 300, "label": "Pasta"})
+        elif "calendar" in low:
+            call = ("see_calendar", {"first_day": "2026-12-29", "days": 1})
+        elif "how is my mac" in low:
+            call = ("check_mac", {})
+        elif "close that" in low:
+            call = ("close_panels", {"which": "latest"})
+        elif "server" in low:
+            call = ("do_on_computer", {"computer_name": "home server", "what": "Shows the time it has been on.", "command": "uptime"})
+        elif "quit notes" in low:
+            call = ("close_app", {"name": "Notes"})
+        elif "where do i export" in low:
+            call = ("see_screen", {"question": "Where is Export?", "show": "point"})
+        elif "explain this screen" in low:
+            call = ("see_screen", {"question": "What is on this screen?", "show": "draw"})
+        elif "who messaged me" in low:
+            call = ("check_whatsapp", {})
+        elif "what did asha say" in low:
+            call = ("check_whatsapp", {"person": "Asha"})
+        elif "tell ravi" in low:
+            call = ("send_whatsapp", {"person": "Ravi", "text": "Running late, sorry"})
+        elif "tell asha" in low:
+            call = ("send_whatsapp", {"person": "Asha", "text": "Running late, sorry"})
+        elif "who wrote on instagram" in low:
+            call = ("check_instagram", {})
+        elif "instagram meera" in low:
+            call = ("send_instagram", {"person": "Meera", "text": "See you at six"})
+        elif "unsend from asha" in low:
+            call = ("unsend_message", {"app": "WhatsApp", "person": "Asha"})
+        elif "unsend the thanks" in low:
+            call = ("unsend_message", {"app": "Instagram", "person": "Arjun", "words": "thanks"})
+        elif "unsend from meera" in low:
+            call = ("unsend_message", {"app": "Instagram", "person": "Meera"})
+        elif "instagram a stranger" in low:
+            call = ("send_instagram", {"person": "Nobody Atall", "text": "Hi"})
+        elif "swear at asha" in low:
+            call = ("send_whatsapp", {"person": "Asha", "text": "", "mood": "explicit"})
+        elif "nicely to asha" in low:
+            call = ("send_whatsapp", {"person": "Asha", "text": "yes to six", "mood": "nice"})
+        elif "fill in the note" in low:
+            call = ("use_app", {"app": "Notes", "goal": "Write that I am running late and send it"})
+        elif "teach me" in low:
+            call = ("teach", {"goal": "Export a picture"})
+        elif "what now" in low:
+            call = ("lesson", {"action": "next"})
+        elif "let me show you" in low:
+            call = ("let_user_draw", {})
+        elif "this error" in low:
+            call = ("see_screen", {"question": "What does the error say?"})
+        elif "email meera" in low:
+            call = ("draft_email", {"to": "meera@example.com", "subject": "Lunch", "body": "Lunch on Friday?", "attach": "resume.md"})
+        elif "tidy" in low:
+            call = ("do_on_mac", {"what": "Prints a word.", "command": "echo tidy-$((40+2))"})
+        elif "show me songs" in low:
+            call = ("play_music", {"query": "Midnight City M83", "action": "show"})
+        elif "github" in low:
+            call = ("look_at_github", {"kind": "repository", "name": "farzaa/clicky"})
+        elif "play" in low:
+            call = ("play_music", {"query": "Midnight City M83"})
+        elif "bye" in low:
+            call = ("go_to_sleep", {})
+        if call:
+            blocks = [{"type": "tool_use", "id": f"toolu_{len(app.state.requests)}",
+                       "name": call[0], "input": call[1]}]
+            return reply(blocks, "tool_use", stream, model)
+        if "story" in low:
+            text = ("Once there was a lighthouse keeper who collected storms in glass jars. " * 6).strip()
+        else:
+            text = "Hello! I'm right here. What would you like to do?"
+        return reply([{"type": "text", "text": text}], "end_turn", stream, model)
+
+    return app
+
+
+async def serve(app: FastAPI, port: int = 0) -> tuple[uvicorn.Server, int, asyncio.Task]:
+    server = uvicorn.Server(uvicorn.Config(app, port=port, host="127.0.0.1", lifespan="off", log_level="warning"))
+    task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.02)
+    return server, server.servers[0].sockets[0].getsockname()[1], task
+
+
+if __name__ == "__main__":
+    async def demo():
+        _, port, task = await serve(create([sys.argv[1] if len(sys.argv) > 1 else "Eevee, what's the weather in Tokyo?"], aloud=True), 8791)
+        print(f"stand-ins on {port}", flush=True)
+        await task
+
+    asyncio.run(demo())
+
+
+def relay(key: str, mac: str) -> FastAPI:
+    app = FastAPI()
+    app.state.passed, app.state.mac, app.state.phones = [], None, {}
+    app.state.jobs, app.state.allowed = [], []
+
+    def mine(request: Request) -> None:
+        if request.headers.get("authorization") != f"Bearer {mac}":
+            raise HTTPException(401)
+
+    @app.get("/jobs")
+    async def jobs(request: Request):
+        mine(request)
+        return {"on": True, "jobs": app.state.jobs}
+
+    @app.post("/jobs", status_code=201)
+    async def start(request: Request):
+        mine(request)
+        given = await request.json()
+        app.state.jobs.append({"id": str(uuid.uuid4()), **given, "status": "working", "step": "Searching the web", "summary": "", "body": "", "helpers": [], "used": {}})
+        return {"id": app.state.jobs[-1]["id"]}
+
+    @app.delete("/jobs/{id_}")
+    async def forget(request: Request, id_: str):
+        mine(request)
+        app.state.jobs[:] = [j for j in app.state.jobs if j["id"] != id_]
+        return {"ok": True}
+
+    @app.put("/jobs/phones")
+    async def allow(request: Request):
+        mine(request)
+        app.state.allowed = (await request.json())["phones"]
+        return {"ok": True}
+
+    @app.websocket("/link")
+    async def link(socket: WebSocket, role: str):
+        state = app.state
+        if socket.headers.get("authorization") != f"Bearer {mac if role == 'mac' else key}":
+            await socket.close(code=1008)
+            return
+        await socket.accept()
+        slot = next(n for n in range(4) if n not in state.phones) if role == "phone" else None
+        try:
+            if slot is None:
+                state.mac = socket
+                await socket.send_json({"phones": list(state.phones)})
+            else:
+                state.phones[slot] = socket
+                await socket.send_json({"mac": state.mac is not None})
+                if state.mac:
+                    await state.mac.send_json({"phone": slot, "on": True})
+            while True:
+                data = await socket.receive_bytes()
+                state.passed.append(data)
+                if slot is not None and state.mac:
+                    await state.mac.send_bytes(bytes([slot]) + data)
+                elif slot is None and data[0] in state.phones:
+                    await state.phones[data[0]].send_bytes(data[1:])
+        except (WebSocketDisconnect, KeyError, RuntimeError):
+            if slot is None:
+                state.mac = None
+            else:
+                state.phones.pop(slot, None)
+                if state.mac:
+                    await state.mac.send_json({"phone": slot, "on": False})
+
+    return app

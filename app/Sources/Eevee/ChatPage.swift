@@ -1,0 +1,197 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ChatPage: View {
+    @Bindable var model: EeveeModel
+    @Environment(\.column) private var column
+    @Namespace private var slide
+    @State private var atEnd = true
+
+    private var home: Bool { model.moments.isEmpty && !model.talking }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                if home {
+                    VStack(spacing: 0) {
+                        Header(title: "")
+                        Home(model: model, slide: slide)
+                    }
+                    .transition(.fluid)
+                } else {
+                    VStack(spacing: 0) {
+                        Header(title: "")
+                        if !model.moments.isEmpty { stream.transition(.fluid) }
+                        if model.talking { Presence(model: model, slide: slide).transition(.opacity) }
+                    }
+                    .transition(.fluid)
+                }
+            }
+            .animation(.fluid, value: home).animation(.fluid, value: model.moments.isEmpty).animation(.fluid, value: model.talking)
+            Composer(model: model) { model.toggleTalk() }.padding(.bottom, 10)
+        }
+        .onExitCommand { if model.phase != .asleep { model.toggleTalk() } }
+    }
+
+    private var stream: some View {
+        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, talking: model.talking, phase: model.phase), mine: { if case .user = model.moments.last?.kind { true } else { false } }(), atEnd: $atEnd) {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(model.moments) { moment in
+                    Group {
+                        switch moment.kind {
+                        case .user(let text): UserBubble(text: text) { model.correct(text) }
+                        case .eevee(let text): EeveeText(text: text, old: moment.old)
+                        case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
+                        }
+                    }
+                    .transition({ if case .user = moment.kind { AnyTransition(.sent) } else { AnyTransition(.came) } }())
+                }
+                if !model.talking { Presence(model: model, slide: slide).transition(.opacity) }
+            }
+            .frame(maxWidth: column).padding(.horizontal, 24).padding(.vertical, 16)
+        }
+        .fadedEdges()
+    }
+
+    private struct Seen: Equatable { let moments: [Moment]; let cards: [String: Card]; let talking: Bool; let phase: Phase }
+}
+
+extension EnvironmentValues {
+    @Entry var column: CGFloat = 764
+    @Entry var tight = false
+}
+
+enum Column {
+    static func width(in page: CGFloat) -> CGFloat { min(920, max(764, (page * 0.54 / 20).rounded() * 20)) }
+}
+
+struct UserBubble: View {
+    let text: String
+    var correct: (() -> Void)?
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Spacer(minLength: correct == nil ? 64 : 0)
+            if let correct {
+                CopyButton(text: text).opacity(hovering ? 1 : 0)
+                IconButton("edit", "Put it right and send again", size: 15, action: correct).opacity(hovering ? 1 : 0)
+            }
+            Text(text).lineSpacing(3).textSelection(.enabled)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.primary.opacity(0.09), in: .rect(cornerRadius: 18, style: .continuous))
+                .accessibilityLabel("You: \(text)")
+        }
+        .contentShape(.rect).onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.14), value: hovering)
+    }
+}
+
+private struct CopyButton: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        IconButton(copied ? "checkmark" : "copy", copied ? "Copied" : "Copy", size: 15) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+        }
+        .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(1.5)); copied = false } }
+    }
+}
+
+struct EeveeText: View {
+    let text: String
+    var old = true
+    @State private var hovering = false
+
+    var body: some View {
+        ArrivingText(text: text, old: old).font(.ui(15.5)).lineSpacing(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Eevee: \(text)")
+            .padding(.trailing, 34)
+            .overlay(alignment: .topTrailing) { CopyButton(text: text).opacity(hovering ? 1 : 0).offset(y: -5) }
+            .contentShape(.rect).onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.14), value: hovering)
+    }
+}
+
+struct Composer: View {
+    @Bindable var model: EeveeModel
+    let talk: () -> Void
+    @Environment(\.column) private var column
+    @State private var choosing = false
+    @FocusState private var focused: Bool
+
+    private var awake: Bool { model.phase != .asleep }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.correcting != nil {
+                HStack(spacing: 8) {
+                    Icon("edit", size: 14)
+                    Text("Fix what Eevee misheard. A corrected name is remembered.").lineLimit(1)
+                    Spacer(minLength: 0)
+                    IconButton("dismiss", "Stop editing", size: 13) { model.correcting = nil; model.composing = "" }
+                }
+                .font(.ui(13)).foregroundStyle(.secondary).padding(.leading, 18).padding(.trailing, 10).padding(.top, 8)
+            }
+            HStack(spacing: 6) {
+                IconButton("add", "Give Eevee files") { choosing = true }
+                    .fileImporter(isPresented: $choosing,
+                                  allowedContentTypes: EeveeModel.readable.sorted().compactMap { UTType(filenameExtension: $0) },
+                                  allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.add(urls) } }
+                TextField(prompt, text: $model.composing, axis: .vertical)
+                    .textFieldStyle(.plain).font(.ui(16)).lineLimit(1...8)
+                    .focused($focused).onSubmit(send)
+                    .accessibilityLabel("Message Eevee")
+                if !model.composing.isEmpty {
+                    round("arrow_up", "Send", send)
+                } else if awake {
+                    if model.phase == .speaking { Button("Interrupt") { model.interrupt() }.buttonStyle(QuietButton()) }
+                    round("stop_filled", "Stop talking", talk)
+                } else {
+                    round("device_eq", "Talk to Eevee", talk)
+                }
+            }
+            .padding(8)
+        }
+        .background(Color.panel.opacity(0.6), in: .rect(cornerRadius: 26, style: .continuous))
+        .glass(26)
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .frame(maxWidth: column).padding(.horizontal, 24)
+        .animation(.fluid, value: awake).animation(.fluid, value: model.correcting)
+        .animation(.quick, value: model.composing.isEmpty)
+        .onChange(of: model.correcting) { if model.correcting != nil { focused = true } }
+        .safeAreaInset(edge: .bottom, spacing: 8) {
+            if model.micDenied {
+                HStack(spacing: 6) {
+                    Text("Eevee can’t use the microphone.").foregroundStyle(.secondary)
+                    Button("Turn it on") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+                    }
+                    .buttonStyle(.link)
+                }
+                .font(.ui(13))
+            }
+        }
+    }
+
+    private var prompt: String { model.wakeReady ? "Ask, or say “Eevee”" : "Ask Eevee" }
+
+    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Icon(icon, size: 18).foregroundStyle(Color.onMarker).frame(width: 36, height: 36)
+                .background { Shading(round: true, width: 5, seed: 2) }.contentShape(.circle)
+        }
+        .buttonStyle(Press()).accessibilityLabel(label).help(label)
+    }
+
+    private func send() {
+        let text = model.composing
+        model.composing = ""
+        model.type(text)
+    }
+}

@@ -1,0 +1,382 @@
+import AVKit
+import QuickLook
+import SwiftUI
+
+struct FilesPage: View {
+    let model: PhoneModel
+    var start: Folder?
+    @State private var places: [(name: String, path: String)] = []
+    @State private var found: [MacFile]?
+    @State private var query = ""
+    @State private var problem = ""
+    @State private var shown: Folder?
+    @State private var begun = false
+
+    var body: some View {
+        Page(title: "Files") {
+            SwiftUI.Group {
+                if let found, !query.isEmpty { Listing(model: model, items: found, tiles: false) }
+                else {
+                    List(places, id: \.path) { place in
+                        NavigationLink(value: Folder(name: place.name, path: place.path)) {
+                            HStack(spacing: 14) { Badge(Self.icon(place.name)); Text(place.name).font(.ui(17, .medium)) }.frame(minHeight: 40)
+                        }
+                        .listRowBackground(Color.clear).listRowSeparatorTint(Color.hairline)
+                    }
+                    .listStyle(.plain).plainPage()
+                }
+            }
+            .overlay {
+                if !model.ready { Blank(icon: "folder", title: "Your Mac is away", text: "Files stay on your Mac, so it has to be awake.") }
+                else if !problem.isEmpty { Blank(icon: "alert", title: "That didn’t work", text: problem) }
+                else if places.isEmpty || !query.isEmpty && found == nil { ProgressView() }
+                else if !query.isEmpty, found?.isEmpty == true { Blank(icon: "search", title: "Nothing found", text: "Try other words.") }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your Mac")
+            .navigationDestination(for: Folder.self) { FolderPage(model: model, folder: $0) }
+            .task(id: model.ready) { await load() }
+            .navigationDestination(item: $shown) { FolderPage(model: model, folder: $0) }
+            .onAppear { if let start, !begun { begun = true; shown = start } }
+            #if DEBUG
+            .task { if let path = ProcessInfo.processInfo.environment["EEVEE_FOLDER"] { try? await Task.sleep(for: .seconds(0.8)); shown = Folder(name: (path as NSString).lastPathComponent, path: path) } }
+            #endif
+            .task(id: query) {
+                found = nil
+                let asked = query.trimmingCharacters(in: .whitespaces)
+                guard !asked.isEmpty else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                if Task.isCancelled { return }
+                do { let got = try await model.files.items("find", ["query": asked]).compactMap(MacFile.init); if !Task.isCancelled { found = got } }
+                catch { if !(error is CancellationError) { found = []; problem = error.localizedDescription } }
+            }
+        }
+        .onDisappear { MacFiles.tidy() }
+    }
+
+    private func load() async {
+        guard model.ready else { return }
+        problem = ""
+        do { places = try await model.files.items("places").compactMap { d in (d["name"] as? String).flatMap { n in (d["path"] as? String).map { (n, $0) } } } }
+        catch { if !(error is CancellationError) { problem = error.localizedDescription } }
+    }
+
+    static func icon(_ name: String) -> String {
+        ["Desktop": "desktop", "Documents": "document_text", "Downloads": "arrow_download", "Pictures": "image", "Movies": "play", "Music": "music_note_2", "Home": "home", "iCloud Drive": "globe"][name] ?? "folder"
+    }
+}
+
+struct Folder: Hashable { let name, path: String }
+
+private struct FolderPage: View {
+    let model: PhoneModel
+    let folder: Folder
+    @State private var items: [MacFile]?
+    @State private var problem = ""
+    @State private var tiles: Bool?
+    @AppStorage("newest") private var newest = false
+
+    var body: some View {
+        let sorted = newest ? (items ?? []).sorted { $0.changed > $1.changed } : items ?? []
+        let asTiles = tiles ?? (sorted.count { $0.shows } * 2 > sorted.count)
+        Listing(model: model, items: sorted, tiles: asTiles)
+            .overlay {
+                if !problem.isEmpty { Blank(icon: "lock_closed", title: "Not from here", text: problem) }
+                else if items == nil { ProgressView() }
+                else if items?.isEmpty == true { Blank(icon: "folder", title: "Empty", text: "There’s nothing in this folder.") }
+            }
+            .navigationTitle(folder.name).navigationBarTitleDisplayMode(.inline).background(Color.page)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Show as", selection: .init(get: { asTiles }, set: { tiles = $0 })) { Text("Pictures").tag(true); Text("List").tag(false) }
+                        Picker("Order", selection: $newest) { Text("By name").tag(false); Text("Newest first").tag(true) }
+                    } label: { Icon("more_horizontal").frame(width: 36, height: 36) }.accessibilityLabel("How it’s shown")
+                }
+            }
+            .task(id: model.ready) { if items == nil { await load() } }.refreshable { await load() }
+    }
+
+    private func load() async {
+        do { items = try await model.files.items("folder", ["path": folder.path]).compactMap(MacFile.init); problem = "" }
+        catch { if !(error is CancellationError) { problem = error.localizedDescription } }
+    }
+}
+
+private struct Listing: View {
+    let model: PhoneModel
+    let items: [MacFile]
+    let tiles: Bool
+    @State private var showing: MacFile?
+    @State private var coming: (file: MacFile, part: Double)?
+    @State private var work: Task<Void, Never>?
+    @State private var preview: URL?
+    @State private var problem = ""
+
+    var body: some View {
+        SwiftUI.Group {
+            if tiles {
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 3), spacing: 3) { ForEach(items) { f in opening(f) { Tile(model: model, file: f) } } }
+                }
+            } else {
+                List(items) { f in
+                    opening(f) { row(f) }.listRowBackground(Color.clear).listRowInsets(.init(top: 7, leading: 20, bottom: 7, trailing: 16)).listRowSeparatorTint(Color.hairline)
+                }
+                .listStyle(.plain)
+            }
+        }
+        .plainPage()
+        .fullScreenCover(item: $showing) { Gallery(model: model, items: items.filter { $0.shows || $0.kind == .sound }, at: $0.id) }
+        .quickLookPreview($preview)
+        .overlay(alignment: .bottom) {
+            if let coming {
+                HStack(spacing: 14) {
+                    ProgressView(value: coming.part).tint(Color.ink).frame(width: 90)
+                    Text(coming.file.name).font(.ui(15)).lineLimit(1).truncationMode(.middle)
+                    Button { work?.cancel(); self.coming = nil } label: { Icon("dismiss", size: 16).frame(width: 40, height: 40).contentShape(.rect) }.accessibilityLabel("Stop")
+                }
+                .padding(.leading, 18).padding(.trailing, 6).frame(height: 54).floating(.capsule).padding(.horizontal, 20).padding(.bottom, 10).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.fluid, value: coming?.file)
+        .alert("That didn’t work", isPresented: .init(get: { !problem.isEmpty }, set: { if !$0 { problem = "" } })) { Button("OK") {} } message: { Text(problem) }
+        #if DEBUG
+        .onChange(of: items, initial: true) { if let name = ProcessInfo.processInfo.environment["EEVEE_FILE"], let f = items.first(where: { $0.name == name }) { Task { try? await Task.sleep(for: .seconds(1)); open(f) } } }
+        #endif
+        .onDisappear { if showing == nil, preview == nil { work?.cancel() } }
+    }
+
+    @ViewBuilder private func opening(_ f: MacFile, @ViewBuilder label: () -> some View) -> some View {
+        if f.kind == .folder { NavigationLink(value: Folder(name: f.name, path: f.path), label: label).buttonStyle(.plain) }
+        else { Button { open(f) } label: { label().contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(f.name) }
+    }
+
+    private func row(_ f: MacFile) -> some View {
+        HStack(spacing: 14) {
+            Thumb(model: model, file: f, size: 160).frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) { Text(f.name).font(.ui(16, .medium)).lineLimit(1).truncationMode(.middle); if !f.detail.isEmpty { Text(f.detail).font(.ui(13)).foregroundStyle(.secondary) } }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func open(_ f: MacFile) {
+        guard f.kind == .file else { showing = f; return }
+        work?.cancel()
+        coming = (f, 0)
+        work = Task {
+            do {
+                let url = try await model.files.fetch(f) { part in if coming?.file == f { coming?.part = part } }
+                if Task.isCancelled { return }
+                (coming, preview) = (nil, url)
+            } catch { if !(error is CancellationError) { coming = nil; problem = error.localizedDescription } }
+        }
+    }
+}
+
+private struct Tile: View {
+    let model: PhoneModel
+    let file: MacFile
+    var body: some View {
+        Color.panel.aspectRatio(1, contentMode: .fit).overlay { Thumb(model: model, file: file, size: 360) }.clipped()
+            .overlay(alignment: .bottomLeading) {
+                if !file.shows { Text(file.name).font(.ui(12)).lineLimit(1).truncationMode(.middle).padding(6) }
+                else if file.kind == .film { Icon("play_filled", size: 16).foregroundStyle(.white).shadow(radius: 3).padding(7) }
+            }
+    }
+}
+
+private struct Thumb: View {
+    let model: PhoneModel
+    let file: MacFile
+    let size: Int
+    @State private var image: UIImage?
+    var body: some View {
+        Color.panel.overlay {
+            if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon(file.icon, size: 21).foregroundStyle(.secondary) }
+        }
+        .clipped().animation(.easeOut(duration: 0.18), value: image)
+        .task(id: file) { if image == nil, file.kind != .folder, file.kind != .sound { image = try? await model.files.picture(file, size: size) } }
+    }
+}
+
+struct Gallery: View {
+    let model: PhoneModel
+    let items: [MacFile]
+    @State var at: String
+    @State private var bare = false
+    @State private var shared: Shared?
+    @State private var fetching = false
+    @State private var problem = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private struct Shared: Identifiable { let id = UUID(); let url: URL }
+
+    var body: some View {
+        let here = items.first { $0.id == at }
+        TabView(selection: $at) {
+            ForEach(items) { f in
+                SwiftUI.Group { if f.kind == .picture { Photo(model: model, file: f) } else { Playing(model: model, file: f, here: at == f.id) } }.tag(f.id).ignoresSafeArea()
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never)).ignoresSafeArea().background(.black)
+        .onTapGesture { if here?.kind == .picture { withAnimation(.easeOut(duration: 0.2)) { bare.toggle() } } }
+        .overlay(alignment: .top) {
+            if !bare {
+                HStack(spacing: 12) {
+                    button("dismiss", "Close") { dismiss() }
+                    Text(here?.name ?? "").font(.ui(15, .medium)).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity)
+                    if fetching { ProgressView().tint(.white).frame(width: 44, height: 44) } else { button("open", "Share") { share(here) } }
+                }
+                .foregroundStyle(.white).padding(.horizontal, 14).padding(.top, 4).transition(.opacity)
+            }
+        }
+        .statusBarHidden(bare).preferredColorScheme(.dark)
+        .sheet(item: $shared) { Sharing(url: $0.url).presentationDetents([.medium, .large]) }
+        .alert("That didn’t work", isPresented: .init(get: { !problem.isEmpty }, set: { if !$0 { problem = "" } })) { Button("OK") {} } message: { Text(problem) }
+    }
+
+    private func button(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Icon(icon, size: 20).frame(width: 44, height: 44).background(.black.opacity(0.45), in: .circle).contentShape(.circle) }.buttonStyle(Press()).accessibilityLabel(name)
+    }
+
+    private func share(_ f: MacFile?) {
+        guard let f else { return }
+        fetching = true
+        Task {
+            do { shared = Shared(url: try await model.files.fetch(f) { _ in }) } catch { problem = error.localizedDescription }
+            fetching = false
+        }
+    }
+}
+
+private struct Sharing: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+    func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
+}
+
+private struct Photo: View {
+    let model: PhoneModel
+    let file: MacFile
+    @State private var image: UIImage?
+    @State private var problem = ""
+    var body: some View {
+        ZStack {
+            if let image { Zoom(image: image) } else if problem.isEmpty { ProgressView().tint(.white) } else { Text(problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            if image == nil { image = try? await model.files.picture(file, size: 360) }
+            do { image = try await model.files.picture(file, size: 2400) } catch { if image == nil, !(error is CancellationError) { problem = error.localizedDescription } }
+        }
+    }
+}
+
+private struct Zoom: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scroll = UIScrollView(), picture = context.coordinator.picture
+        (scroll.maximumZoomScale, scroll.delegate, scroll.showsVerticalScrollIndicator, scroll.showsHorizontalScrollIndicator, scroll.contentInsetAdjustmentBehavior) = (6, context.coordinator, false, false, .never)
+        (picture.contentMode, picture.frame, picture.autoresizingMask) = (.scaleAspectFit, scroll.bounds, [.flexibleWidth, .flexibleHeight])
+        scroll.addSubview(picture)
+        let twice = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.twice))
+        twice.numberOfTapsRequired = 2
+        scroll.addGestureRecognizer(twice)
+        return scroll
+    }
+
+    func updateUIView(_ scroll: UIScrollView, context: Context) { context.coordinator.picture.image = image }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        let picture = UIImageView()
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+        @objc func twice(_ tap: UITapGestureRecognizer) {
+            guard let scroll = tap.view as? UIScrollView else { return }
+            if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: true); return }
+            let at = tap.location(in: picture), size = CGSize(width: scroll.bounds.width / 2.6, height: scroll.bounds.height / 2.6)
+            scroll.zoom(to: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height), animated: true)
+        }
+    }
+}
+
+private struct Playing: View {
+    let model: PhoneModel
+    let file: MacFile
+    let here: Bool
+    @State private var streamed: Streamed?
+    var body: some View {
+        ZStack { if let streamed { VideoPlayer(player: streamed.player) } else { ProgressView().tint(.white) } }
+            .onChange(of: here, initial: true) {
+                if here, streamed == nil {
+                    model.quiet(true)
+                    let s = Streamed(file, from: model.files)
+                    streamed = s
+                    s.player.play()
+                } else if !here { end() }
+            }
+            .onDisappear { end() }
+    }
+
+    private func end() {
+        guard let old = streamed else { return }
+        old.stop()
+        streamed = nil
+        model.quiet(false)
+    }
+}
+
+struct Shown: View {
+    let model: PhoneModel
+    let file: MacFile
+
+    var body: some View {
+        switch file.kind {
+        case .folder: FilesPage(model: model, start: Folder(name: file.name, path: file.path))
+        case .picture, .film, .sound: Gallery(model: model, items: [file], at: file.id)
+        case .file: Opening(model: model, file: file)
+        }
+    }
+}
+
+private struct Opening: View {
+    let model: PhoneModel
+    let file: MacFile
+    @State private var part = 0.0
+    @State private var url: URL?
+    @State private var problem = ""
+
+    var body: some View {
+        Page(title: file.name) {
+            ZStack {
+                if let url { Look(url: url).ignoresSafeArea(edges: .bottom).transition(.opacity) }
+                else if !problem.isEmpty { Blank(icon: "alert", title: "That didn’t open", text: problem) }
+                else {
+                    VStack(spacing: 18) {
+                        Icon("document", size: 34).foregroundStyle(.secondary)
+                        ProgressView(value: part).tint(Color.ink).frame(width: 180)
+                        Text("Coming from your Mac").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).animation(.fluid, value: url)
+            .toolbar { if let url { ToolbarItem(placement: .topBarLeading) { ShareLink(item: url) { Image("open") } } } }
+        }
+        .task { if url == nil { do { url = try await model.files.fetch(file) { part = $0 } } catch { if !(error is CancellationError) { problem = error.localizedDescription } } } }
+        .onDisappear { MacFiles.tidy() }
+    }
+
+    private struct Look: UIViewControllerRepresentable {
+        let url: URL
+        func makeCoordinator() -> Source { Source(url) }
+        func makeUIViewController(context: Context) -> QLPreviewController { let c = QLPreviewController(); c.dataSource = context.coordinator; return c }
+        func updateUIViewController(_ c: QLPreviewController, context: Context) {}
+        final class Source: NSObject, QLPreviewControllerDataSource {
+            let url: URL
+            init(_ url: URL) { self.url = url }
+            func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+            func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
+        }
+    }
+}

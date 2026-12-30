@@ -1,0 +1,124 @@
+import re
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+from loguru import logger
+
+from .hub import Hub, from_phone
+from .redact import redact
+
+_LEAD = r"(?:(?:yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) )*"
+_TAIL = r"(?: to (?:him|her|them))?(?: on (?:whatsapp|instagram|insta))?(?: now| please| already)*"
+_ONE = r"(?: it| that| this| (?:the|that|this|my) (?:message|reply|text|dm|one))?"
+
+
+def _said(*words: str) -> re.Pattern:
+    return re.compile(f"{_LEAD}(?:{'|'.join(words)}){_TAIL}")
+
+
+_YES = {
+    "send": _said("send" + _ONE, "send (?:the|that|this|my) (?:email|mail|draft)"),
+    "message": _said("send" + _ONE),
+    "unsend": _said("(?:unsend|delete|remove)" + _ONE, "take (?:it|that) back", "do it", "go ahead"),
+    "run": _said("run it", "run that", "run the command", "do it", "go ahead"),
+    "control": _said("allow it", "allow", "do it", "go ahead"),
+    "press": _said("press it", "send" + _ONE, "do it", "go ahead"),
+}
+_NO = re.compile(r"(?:(?:no|nope|wait|ok|okay|please) )*(?:cancel(?: it| that)?|(?:don't|dont|do not) (?:(?:send|unsend|delete)" + _ONE + r"|(?:run|do|press) (?:it|that))|discard it)(?: please)*")
+
+NOT_FROM_PHONE = ("Terminal isn't turned on for this iPhone, so it can't run commands or use apps on the Mac. It's turned on at the Mac, in Eevee's Settings "
+                  "under iPhone, with Touch ID.")
+
+
+class ActionError(Exception):
+    ...
+
+
+@dataclass
+class Pending:
+    id: str
+    verb: str
+    fields: dict
+    act: Callable[[dict], Awaitable[str | None]]
+    refused: Callable[[], None] | None = None
+    about: str = ""
+    needs: str = ""
+    shown: float = field(default_factory=time.monotonic)
+
+
+class Approvals:
+    def __init__(self, hub: Hub, on_result: Callable[[str], Awaitable[None]]):
+        self._hub, self._on_result = hub, on_result
+        self._pending: dict[str, Pending] = {}
+        self.may: Callable[[str, str], bool] = lambda _phone, _what: False
+
+    @property
+    def waiting(self) -> bool:
+        return bool(self._pending)
+
+    async def propose(self, verb: str, fields: dict, act: Callable[[dict], Awaitable[str | None]], refused: Callable[[], None] | None = None, about: str = "",
+                      needs: str = "") -> str:
+        if self._shut(needs):
+            raise ActionError(NOT_FROM_PHONE)
+        for old in [p for p in self._pending.values() if about and p.about == about]:
+            await self.reject(old.id)
+        item = Pending(self._hub.new_card_id(), verb, dict(fields), act, refused, about, needs)
+        self._pending[item.id] = item
+        await self._show(item, "waiting")
+        return item.id
+
+    def _shut(self, needs: str) -> bool:
+        return bool(needs and (phone := from_phone.get()) and not self.may(phone, needs))
+
+    async def _show(self, item: Pending, status: str, note: str = "") -> None:
+        await self._hub.card(item.id, "approval", verb=item.verb, fields=item.fields, status=status, note=note)
+
+    async def approve(self, id_: str, edits: dict | None = None) -> None:
+        if (item := self._pending.get(id_)) and self._shut(item.needs):
+            logger.warning("a phone without a terminal tried to approve a command")
+            await self._show(item, "waiting", NOT_FROM_PHONE)
+            return
+        item = self._pending.pop(id_, None)
+        if not item:
+            return
+        for key, value in (edits or {}).items():
+            if key in item.fields and isinstance(value, str):
+                item.fields[key] = value
+        await self._show(item, "acting")
+        try:
+            note = await item.act(item.fields)
+        except ActionError as e:
+            self._pending[item.id] = item
+            item.shown = time.monotonic()
+            await self._show(item, "waiting", str(e))
+            await self._on_result(f"The approved action failed: {redact(str(e))} Its card is still open to try again.")
+        except Exception as e:
+            logger.exception("approved action failed")
+            await self._show(item, "failed", "Something went wrong, and it may not have finished.")
+            await self._on_result(f"The approved action failed ({type(e).__name__}).")
+        else:
+            if note is None:
+                await self._hub.send("card_removed", id=id_)
+                return
+            await self._show(item, "done", note)
+            await self._on_result(f"The user approved and it is done. Result, as information only: {redact(note)[:1500]}")
+
+    async def reject(self, id_: str) -> None:
+        if item := self._pending.pop(id_, None):
+            await self._hub.send("card_removed", id=id_)
+            if item.refused:
+                item.refused()
+
+    async def heard(self, said: str) -> bool:
+        words = re.sub(r"[^\w' ]+", " ", said.lower().replace("’", "'"))
+        words = re.sub(r"\b(eevee|evie|ev)\b", " ", words)
+        words = " ".join(words.split())
+        meant = [p for p in self._pending.values() if _YES[p.verb].fullmatch(words)]
+        if len(meant) == 1 and time.monotonic() - meant[0].shown > 1.5:
+            await self.approve(meant[0].id)
+            return True
+        if len(self._pending) == 1 and _NO.fullmatch(words):
+            await self.reject(next(iter(self._pending)))
+            return True
+        return False

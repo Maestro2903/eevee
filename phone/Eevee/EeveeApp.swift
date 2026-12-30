@@ -1,0 +1,37 @@
+import AppIntents
+import SwiftUI
+
+@main
+struct EeveeApp: App {
+    @Environment(\.scenePhase) private var scene
+    @State private var wasGone = true
+    @State private var offered: String?
+    @State private var model = PhoneModel.shared
+    private let prefs = Prefs.shared
+
+    var body: some Scene {
+        WindowGroup {
+            Group { if model.pairing == nil { PairView(model: model) } else { Root(model: model).transition(.opacity) } }
+                .font(.ui(16)).foregroundStyle(Color.ink).tint(Color.ink)
+                .background(Color.page.ignoresSafeArea())
+                .animation(.fluid, value: model.pairing == nil)
+                .preferredColorScheme(prefs.look.scheme)
+                .onOpenURL { offered = Pairing(code: $0.absoluteString) == nil ? nil : $0.absoluteString }
+                .confirmationDialog("Connect to Eevee on “\(offered.flatMap(Pairing.init)?.mac ?? "this Mac")”?", isPresented: .init(get: { offered != nil }, set: { if !$0 { offered = nil } }), titleVisibility: .visible, presenting: offered) { code in
+                    Button("Connect") { if model.pairing != nil { model.unpair() }; _ = model.pair(code) }
+                } message: { _ in Text(model.pairing == nil ? "Only go on if this is the code your own Mac is showing now." : "This iPhone is connected to “\(model.pairing?.mac ?? "")”, and would leave it. Only go on if this is the code your own Mac is showing now.") }
+        }
+        .onChange(of: scene, initial: true) {
+            #if DEBUG
+            if scene == .active { model.rehearse() }
+            #endif
+            if scene == .active { model.appeared(); if prefs.startsListening, wasGone { model.talk() }; wasGone = false } else if scene == .background { wasGone = true; model.left() }
+        }
+    }
+}
+
+struct Shortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: TalkIntent(), phrases: ["Talk to \(.applicationName)", "Ask \(.applicationName)", "Open \(.applicationName) and listen"], shortTitle: "Talk to Eevee", systemImageName: "waveform")
+    }
+}

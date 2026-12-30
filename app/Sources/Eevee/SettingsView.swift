@@ -1,0 +1,836 @@
+import AVFoundation
+import EventKit
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+private struct Group_<Content: View>: View {
+    var title = ""
+    var aside = ""
+    var note = ""
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if !title.isEmpty {
+                HStack {
+                    Text(title).font(.ui(14, .semibold))
+                    Spacer(minLength: 8)
+                    Text(aside).font(.ui(13).monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
+                }
+                .padding(.horizontal, 4)
+            }
+            VStack(alignment: .leading, spacing: 0) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.panel.opacity(0.8), in: .rect(cornerRadius: 16, style: .continuous))
+                .clipShape(.rect(cornerRadius: 16, style: .continuous))
+            if !note.isEmpty {
+                Text(note).font(.ui(12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+private struct Setting<Control: View>: View {
+    let title: String
+    var detail = ""
+    var icon = ""
+    var lit = false
+    @ViewBuilder let control: Control
+    @Environment(\.tight) private var tight
+
+    var body: some View {
+        HStack(spacing: 13) {
+            if !icon.isEmpty {
+                Icon(icon, size: 18).foregroundStyle(lit ? Color.allowed : .ink).frame(width: 34, height: 34)
+                    .background(lit ? Color.allowed.opacity(0.16) : .primary.opacity(0.09), in: .rect(cornerRadius: 10, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if !detail.isEmpty { Text(detail).font(.ui(12.5)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: tight ? 6 : 16)
+            control.fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 15).padding(.vertical, 10).frame(minHeight: 52)
+    }
+}
+
+private struct Rule: View {
+    var inset: CGFloat = 15
+    var body: some View { Color.hairline.frame(height: 1).padding(.leading, inset) }
+}
+
+private struct ComputersForm: View {
+    let model: EeveeModel
+    @State private var name = ""
+    @State private var address = ""
+    @State private var wrong = false
+
+    var body: some View {
+        ForEach(model.computers) { c in
+            Setting(title: c.name, detail: c.address) {
+                Button("Remove") { model.removeComputer(c) }.buttonStyle(QuietButton()).accessibilityLabel("Remove \(c.name)")
+            }
+            Rule()
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 10) {
+                field("Name", $name, "Home server")
+                field("SSH address", $address, "user@host")
+                Button("Add") {
+                    wrong = !model.addComputer(name: name, address: address)
+                    if !wrong { (name, address) = ("", "") }
+                }
+                .buttonStyle(QuietButton()).disabled(name.isEmpty || address.isEmpty)
+            }
+            if wrong { Text("Use a new name, and an address like user@host or user@host:22.").font(.ui(12.5)).foregroundStyle(.red) }
+        }
+        .padding(16)
+    }
+
+    private func field(_ label: String, _ text: Binding<String>, _ example: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).font(.ui(13))
+            TextField(label, text: text, prompt: Text(example)).labelsHidden().textFieldStyle(.plain)
+                .padding(.horizontal, 10).frame(height: 34)
+                .background(Color.page, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.hairline) }
+        }
+    }
+}
+
+private struct WordsForm: View {
+    let model: EeveeModel
+    @State private var meant = ""
+    @State private var heard = ""
+
+    var body: some View {
+        ForEach(model.vocabulary) { word in
+            Setting(title: word.meant, detail: word.heard.isEmpty ? "" : "Was heard as “\(word.heard)”") {
+                IconButton("delete", "Forget \(word.meant)", size: 16) { model.forgetWord(word) }
+            }
+            Rule()
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 10) {
+                field("Right spelling", $meant, "Nachos")
+                field("Heard as, if you know", $heard, "matches")
+                Button("Add", action: add).buttonStyle(QuietButton()).disabled(meant.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            Text("Or tell Eevee “no, it’s Nachos, not matches”, or edit your message in a chat.").font(.ui(13)).foregroundStyle(.secondary)
+        }
+        .padding(16)
+    }
+
+    private func add() {
+        model.learnWord(meant, heard: heard)
+        (meant, heard) = ("", "")
+    }
+
+    private func field(_ label: String, _ text: Binding<String>, _ example: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).font(.ui(13))
+            TextField(label, text: text, prompt: Text(example)).labelsHidden().textFieldStyle(.plain).onSubmit(add)
+                .padding(.horizontal, 10).frame(height: 34)
+                .background(Color.page, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.hairline) }
+        }
+    }
+}
+
+enum SettingsPart: String, CaseIterable {
+    case general = "General", look = "Appearance", voice = "Voice", memory = "Memory", keys = "Keys", accounts = "Accounts", spending = "Spending", phone = "iPhone", mac = "This Mac",
+         shortcuts = "Shortcuts", privacy = "Privacy", about = "About"
+
+    var icon: String {
+        switch self {
+        case .general: "settings"
+        case .look: "paint_brush"
+        case .voice: "device_eq"
+        case .memory: "brain"
+        case .keys: "lock_closed"
+        case .accounts: "plug_connected"
+        case .spending: "wallet_credit_card"
+        case .phone: "phone"
+        case .mac: "desktop"
+        case .shortcuts: "keyboard"
+        case .privacy: "shield"
+        case .about: "info"
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Bindable var model: EeveeModel
+    @State private var room = Room(width: 900)
+    @Namespace private var slide
+
+    private var narrow: Bool { room.narrow }
+
+    private struct Room: Equatable {
+        let tight, narrow, large: Bool
+        init(width: CGFloat) { (tight, narrow, large) = (width < 520, width < 720, width > 1300) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Header(title: "Settings")
+            if narrow {
+                ScrollViewReader { strip in
+                    ScrollView(.horizontal) { HStack(spacing: 2) { parts }.background { mark }.padding(.horizontal, 20) }
+                        .scrollIndicators(.never).padding(.bottom, 6)
+                        .onAppear { strip.scrollTo(model.settingsPart, anchor: .center) }
+                        .onChange(of: model.settingsPart) { withAnimation(.fluid) { strip.scrollTo(model.settingsPart, anchor: .center) } }
+                }
+                page
+            } else {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(spacing: 1) { parts }.background { mark }.frame(width: room.large ? 210 : 172).padding(.top, 14).padding(.leading, 14)
+                    page
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onGeometryChange(for: Room.self) { Room(width: $0.size.width) } action: { room = $0 }
+        .animation(.fluid, value: model.settingsPart).animation(.fluid, value: narrow).steadyWhileDragging()
+    }
+
+    private var parts: some View {
+        ForEach(SettingsPart.allCases, id: \.self) { part in
+            let here = model.settingsPart == part
+            Button { model.settingsPart = part } label: {
+                HStack(spacing: 10) {
+                    Icon(part.icon, size: 17)
+                    Text(part.rawValue).fontWeight(here ? .medium : .regular).lineLimit(1)
+                    if !narrow { Spacer(minLength: 0) }
+                }
+                .foregroundStyle(.primary.opacity(here ? 1 : 0.72)).padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
+            }
+            .buttonStyle(Press()).accessibilityAddTraits(here ? .isSelected : [])
+            .matchedGeometryEffect(id: part, in: slide)
+        }
+    }
+
+    private var mark: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(0.1))
+            .matchedGeometryEffect(id: model.settingsPart, in: slide, isSource: false)
+    }
+
+    private var page: some View {
+        ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    Text(model.settingsPart.rawValue).font(.ui(24, .semibold)).tracking(-0.4).padding(.leading, 4)
+                    switch model.settingsPart {
+                    case .general: GeneralPart(model: model)
+                    case .look: LookPart(model: model)
+                    case .voice: VoicePart(model: model)
+                    case .memory: MemoryView(model: model)
+                    case .keys: KeysPart(model: model) { title, note, content in Group_(title: title, note: note) { content } }
+                    case .accounts: AccountsPart(model: model)
+                    case .spending: SpendingPage(model: model) { title, note, content in Group_(title: title, note: note) { content } }
+                    case .phone: PhonePage(model: model) { title, note, content in Group_(title: title, note: note) { content } } line: { icon, title, detail, lit, control in Setting(title: title, detail: detail, icon: icon, lit: lit) { control } }
+                    case .mac: MacPart(model: model)
+                    case .shortcuts: ShortcutsPart()
+                    case .privacy: PrivacyPart(model: model)
+                    case .about: AboutPart()
+                    }
+                }
+                .frame(maxWidth: room.large ? 720 : 600, alignment: .leading)
+                .padding(.horizontal, narrow ? 24 : 32).padding(.top, 14).padding(.bottom, 40)
+                .padding(.trailing, room.large ? 224 : 0)
+                .frame(maxWidth: .infinity)
+            }
+            .id(model.settingsPart).transition(.fluid)
+            .environment(\.tight, room.tight)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct GeneralPart: View {
+    @Bindable var model: EeveeModel
+    @State private var atLogin = SMAppService.mainApp.status == .enabled
+    @Namespace private var slide
+
+    var body: some View {
+        Group_ {
+            Setting(title: "Your name", detail: "What Eevee calls you.") {
+                TextField("Your name", text: $model.name, prompt: Text("No name")).labelsHidden().textFieldStyle(.plain)
+                    .padding(.horizontal, 11).frame(width: 190, height: 32).background(Color.page, in: .rect(cornerRadius: 9, style: .continuous))
+            }
+        }
+        Group_(title: "Talking") {
+            Setting(title: "Wake when I say “Eevee”", detail: "Eevee listens for its name on this Mac. \(HotKey.label) always works.") {
+                Toggle("Wake when I say Eevee", isOn: $model.wakeEnabled).labelsHidden().toggleStyle(InkToggle())
+            }
+            Rule()
+            Setting(title: "Leave the microphone to other apps", detail: model.micWith.map { "\($0) is using it, so Eevee isn’t listening." } ?? "Eevee stops listening while another app uses it, and is back when that’s done.") {
+                Toggle("Leave the microphone to other apps", isOn: $model.sharesMic).labelsHidden().toggleStyle(InkToggle())
+            }
+            Rule()
+            Setting(title: "Captions", detail: "Show the words beside Eevee while you talk.") {
+                Toggle("Captions", isOn: $model.captions).labelsHidden().toggleStyle(InkToggle())
+            }
+        }
+        Group_(title: "On this Mac") {
+            Setting(title: "Open at login", detail: "So Eevee is there when you say its name.") {
+                Toggle("Open at login", isOn: $atLogin).labelsHidden().toggleStyle(InkToggle())
+            }
+            .onChange(of: atLogin) {
+                guard atLogin != (SMAppService.mainApp.status == .enabled) else { return }
+                do { try atLogin ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() } catch {
+                    atLogin = SMAppService.mainApp.status == .enabled
+                    model.report("macOS didn’t allow that. Try System Settings, General, Login Items.")
+                }
+            }
+            Rule()
+            Setting(title: "Show in the Dock", detail: model.inMenuBar ? "Off, open Eevee from the menu bar, with \(HotKey.label), or by saying its name." : "Stays on while the menu bar icon is hidden.") {
+                Toggle("Show in the Dock", isOn: $model.inDock).labelsHidden().toggleStyle(InkToggle()).disabled(!model.inMenuBar)
+            }
+            Rule()
+            Setting(title: "Show in the menu bar", detail: model.inDock ? "The small Eevee at the top right, with quick controls." : "Stays on while the Dock icon is hidden.") {
+                Toggle("Show in the menu bar", isOn: $model.inMenuBar).labelsHidden().toggleStyle(InkToggle()).disabled(!model.inDock)
+            }
+        }
+        Group_(title: "Where Eevee lives", note: model.notch != nil && model.inNotch ? "On a display without a notch, Eevee floats." : "") {
+            if model.notch != nil {
+                HStack(spacing: 12) {
+                    home("In the notch", true)
+                    home("Floating", false)
+                }
+                .padding(14)
+                .accessibilityElement(children: .contain).accessibilityLabel("Where Eevee lives")
+                Rule()
+                if model.inNotch {
+                    Setting(title: "Open when I point at it", detail: "Off, it opens when you click it.") {
+                        Toggle("Open when I point at it", isOn: $model.notchHover).labelsHidden().toggleStyle(InkToggle())
+                    }
+                    Rule()
+                    Setting(title: "Show music", detail: "The cover beside the camera while a song plays.") {
+                        Toggle("Show music in the notch", isOn: $model.notchMusic).labelsHidden().toggleStyle(InkToggle())
+                    }
+                    Rule()
+                }
+            }
+            Setting(title: model.notch != nil && model.inNotch ? "Place on other displays" : "Place on screen", detail: model.orbMoved ? "Where you last dropped it." : "The top right. Drag Eevee to move it.") {
+                if model.orbMoved { Button("Reset") { model.overlay?.resetSpot() }.buttonStyle(QuietButton()) }
+            }
+        }
+        .animation(.fluid, value: model.inNotch)
+    }
+
+    private func home(_ name: String, _ notch: Bool) -> some View {
+        let here = model.inNotch == notch
+        return Button { model.inNotch = notch } label: {
+            VStack(spacing: 9) {
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(0.1))
+                    Rectangle().fill(.primary.opacity(0.07)).frame(height: 13)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.primary.opacity(0.1)).padding(.horizontal, 44).padding(.top, 40).padding(.bottom, -8)
+                    if notch {
+                        NotchShape(flare: 3, round: 8).fill(.black).frame(width: 112, height: 26)
+                        HStack { little(13); Spacer(); HStack(spacing: 2) { ForEach([5, 9, 7, 4], id: \.self) { Capsule().fill(.white.opacity(0.85)).frame(width: 2, height: $0) } } }
+                            .padding(.horizontal, 12).frame(width: 112, height: 19)
+                    } else {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            little(20)
+                            Capsule().fill(.black).frame(width: 46, height: 11)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 18).padding(.trailing, 10)
+                    }
+                }
+                .frame(height: 92).clipShape(.rect(cornerRadius: 10, style: .continuous))
+                .padding(4)
+                .background { if here { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.ink, lineWidth: 2).matchedGeometryEffect(id: "home", in: slide) } }
+                Text(name).font(.ui(13, here ? .semibold : .regular)).foregroundStyle(.primary.opacity(here ? 1 : 0.65))
+            }
+            .frame(maxWidth: .infinity).contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel(name).accessibilityAddTraits(here ? .isSelected : [])
+    }
+
+    private func little(_ size: CGFloat) -> some View {
+        Orb(phase: .listening, audio: model.audio, shape: model.bodyShape, tint: model.bodyColor, resting: true, saving: true).frame(width: size, height: size)
+    }
+}
+
+private struct LookPart: View {
+    @Bindable var model: EeveeModel
+    @State private var act = Phase.listening
+    @Namespace private var slide
+    @Environment(\.tight) private var tight
+
+    private static let acts: [(Phase, String)] = [(.listening, "Listening"), (.thinking, "Thinking"), (.working, "Working"), (.speaking, "Speaking"), (.asleep, "Asleep")]
+
+    var body: some View {
+        Group_ {
+            VStack(spacing: 18) {
+                Orb(phase: act, audio: model.audio, shape: model.bodyShape, tint: model.bodyColor, sample: true).frame(width: 148, height: 148)
+                HStack(spacing: 2) {
+                    ForEach(Self.acts, id: \.1) { phase, name in
+                        Button { act = phase } label: {
+                            Text(name).font(.ui(tight ? 12 : 13, act == phase ? .medium : .regular)).foregroundStyle(.primary.opacity(act == phase ? 1 : 0.62))
+                                .padding(.horizontal, tight ? 6 : 12).frame(height: 30).contentShape(.rect)
+                        }
+                        .buttonStyle(Press()).matchedGeometryEffect(id: phase, in: slide).accessibilityAddTraits(act == phase ? .isSelected : [])
+                    }
+                }
+                .background { Capsule().fill(.primary.opacity(0.12)).matchedGeometryEffect(id: act, in: slide, isSource: false) }
+                .padding(3).background(.primary.opacity(0.05), in: .capsule)
+            }
+            .frame(maxWidth: .infinity).padding(.top, 26).padding(.bottom, 18)
+            .animation(.fluid, value: act)
+        }
+        Group_ {
+            Setting(title: "Shape") {
+                HStack(spacing: 4) {
+                    ForEach(BodyShape.allCases, id: \.self) { shape in
+                        choice(shape.name, model.bodyShape == shape, "shape", shape) { model.bodyShape = shape } content: {
+                            Orb(phase: .listening, audio: model.audio, shape: shape, tint: model.bodyColor, resting: true, saving: true).frame(width: 34, height: 34)
+                        }
+                    }
+                }
+            }
+            Rule()
+            Setting(title: "Colour") {
+                HStack(spacing: tight ? 0 : 4) {
+                    ForEach(BodyColor.allCases, id: \.self) { tint in
+                        choice(tint.name, model.bodyColor == tint, "colour", tint) { model.bodyColor = tint } content: {
+                            Circle().fill(tint.color).strokeBorder(Color.ink.opacity(0.25)).frame(width: 24, height: 24).frame(width: tight ? 28 : 34, height: 34)
+                        }
+                    }
+                }
+            }
+        }
+        .animation(.fluid, value: model.bodyShape).animation(.fluid, value: model.bodyColor)
+    }
+
+    private func choice(_ name: String, _ here: Bool, _ row: String, _ id: some Hashable, _ pick: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
+        Button(action: pick) {
+            content().padding(4)
+                .background { if here { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.ink, lineWidth: 1.5).matchedGeometryEffect(id: row, in: slide) } }
+                .contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel(name).accessibilityAddTraits(here ? .isSelected : []).help(name)
+    }
+}
+
+private struct VoicePart: View {
+    @Bindable var model: EeveeModel
+
+    private static let voices: [(String, String, String)] = [
+        ("thalia", "Thalia", "American, energetic"), ("draco", "Draco", "British, warm, male"), ("athena", "Athena", "American, calm"),
+        ("pandora", "Pandora", "British, calm"), ("theia", "Theia", "Australian, expressive"), ("orion", "Orion", "American, calm, male"),
+    ]
+
+    var body: some View {
+        Group_ {
+            Setting(title: "Your accent", detail: "Eevee hears names and words far better with the right one.") {
+                Picker("Your accent", selection: $model.english) {
+                    Text("Indian").tag("en-IN")
+                    Text("American").tag("en-US")
+                    Text("British").tag("en-GB")
+                    Text("Australian").tag("en-AU")
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
+        Group_(title: "Eevee’s voice") {
+            ForEach(Self.voices, id: \.0) { id, name, about in
+                let full = "aura-2-\(id)-en", here = model.voiceName == full
+                if id != Self.voices[0].0 { Rule(inset: 58) }
+                HStack(spacing: 0) {
+                    Button { model.hearVoice(full) } label: {
+                        Icon("play_filled", size: 14).frame(width: 32, height: 32).background(.primary.opacity(0.09), in: .circle).contentShape(.circle)
+                    }
+                    .buttonStyle(Press()).accessibilityLabel("Hear \(name)").help("Hear \(name)").padding(.leading, 13).padding(.trailing, 13)
+                    Button { model.voiceName = full } label: {
+                        HStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(name).fontWeight(here ? .medium : .regular)
+                                Text(about).font(.ui(12.5)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if here { Icon("checkmark", size: 17).transition(.fluid(from: 0.5)) }
+                        }
+                        .padding(.trailing, 16).frame(height: 52).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : [])
+                }
+            }
+        }
+        .animation(.quick, value: model.voiceName)
+        Group_(title: "Names and words", note: "While you talk, these names are sent to Deepgram and Claude, so they’re heard and spelled right.") {
+            Setting(title: "Expect names I use", detail: "People you message, music you play, and your folders.") {
+                Toggle("Expect names I use", isOn: $model.expectsNames).labelsHidden().toggleStyle(InkToggle())
+            }
+            Rule()
+            WordsForm(model: model)
+        }
+        .animation(.fluid, value: model.vocabulary)
+    }
+}
+
+private struct AccountsPart: View {
+    @Bindable var model: EeveeModel
+
+    var body: some View {
+        Group_ {
+            Setting(title: "Gmail", detail: model.mailAddress.isEmpty ? "Read, search and answer your email." : model.mailAddress, icon: "mail", lit: !model.mailAddress.isEmpty) {
+                if model.mailAddress.isEmpty { Button("Connect") { model.place = .mail }.buttonStyle(QuietButton()) }
+                else { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectMail() }.buttonStyle(QuietButton()) }
+            }
+            Rule(inset: 62)
+            Setting(title: "Spotify", detail: "Search, play and queue music.", icon: "music_note_2", lit: model.spotifyConnected) {
+                if model.spotifyConnected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectSpotify() }.buttonStyle(QuietButton()) }
+                else { Button("Connect") { model.connectSpotify() }.buttonStyle(QuietButton()) }
+            }
+            Rule(inset: 62)
+            WhatsAppRow(model: model)
+            Rule(inset: 62)
+            InstagramRow(model: model)
+        }
+        .animation(.fluid, value: model.spotifyConnected).animation(.fluid, value: model.mailAddress)
+        Group_(title: "New messages", note: model.news == .off ? "" : "Waits while your Mac is locked, and stays silent while another app uses the microphone, as on a call. Codes are never read out. It doesn’t know about Focus. What’s read aloud goes to Deepgram, to be spoken.") {
+            Setting(title: "Tell me when one arrives", detail: model.whatsapp.connected || model.whatsapp.linked || model.instagram.connected ? "Then say “Eevee, reply…” to answer it." : "Connect WhatsApp or Instagram first.") {
+                Picker("Tell me when one arrives", selection: $model.news) { ForEach(EeveeModel.News.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden().fixedSize()
+            }
+            if model.news != .off {
+                Rule()
+                Setting(title: "Include groups", detail: "Muted and archived chats are always left out.") {
+                    Toggle("Include groups", isOn: $model.newsGroups).labelsHidden().toggleStyle(InkToggle())
+                }
+                Rule()
+                Setting(title: "Ask how to answer", detail: "Nice, like me, or blunt. Eevee writes it, and you check it before it goes. After reading one aloud it listens for your answer.") {
+                    Toggle("Ask how to answer", isOn: $model.newsAsks).labelsHidden().toggleStyle(InkToggle())
+                }
+                if model.instagram.connected {
+                    Rule()
+                    Setting(title: "Check Instagram too", detail: "Looks every 15 to 20 minutes. That’s riskier for your account than looking only when you ask.") {
+                        Toggle("Check Instagram too", isOn: $model.newsInstagram).labelsHidden().toggleStyle(InkToggle())
+                    }
+                }
+            }
+        }
+        .animation(.fluid, value: model.news)
+        Group_(title: "How replies sound", note: "Eevee follows what you’ve sent before. To steer it, keep a file called “How I text.md” among your files, with things you’ve really written.") {
+            Setting(title: "Explicit replies", detail: "Adds a mood that swears. It’s told never to write threats or slurs.") {
+                Toggle("Explicit replies", isOn: $model.explicit).labelsHidden().toggleStyle(InkToggle())
+            }
+        }
+    }
+}
+
+private struct Unofficial: View {
+    let text: String, action: String
+    let go: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(text).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            Button(action, action: go).buttonStyle(InkButton())
+        }
+        .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18).transition(.fluid(from: 0.96, anchor: .top))
+    }
+}
+
+private struct InstagramRow: View {
+    let model: EeveeModel
+    @State private var warning = false
+
+    private var it: EeveeModel.Instagram { model.instagram }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Setting(title: "Instagram", detail: it.connected && !it.name.isEmpty ? "@" + it.name : it.problem.isEmpty ? "Read messages, and send what you approve." : it.problem, icon: "image", lit: it.connected) {
+                if it.connected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectInstagram() }.buttonStyle(QuietButton()) }
+                else if it.busy { ProgressView().controlSize(.small); Text("Signing in").foregroundStyle(.secondary) }
+                else if warning { Button("Cancel") { warning = false }.buttonStyle(QuietButton()) }
+                else { Button("Connect") { warning = true }.buttonStyle(QuietButton()) }
+            }
+            if warning && !it.connected && !it.busy {
+                Unofficial(text: "This isn’t an official Instagram app. Instagram can lock or ban accounts that use one, and Eevee can’t undo that. You sign in on Instagram’s own page, so Eevee never sees your password. It looks only when you ask, and sends at most 10 messages an hour, each with your yes.",
+                           action: "I understand, sign in") { warning = false; model.connectInstagram() }
+            }
+        }
+        .animation(.fluid, value: it).animation(.fluid, value: warning)
+    }
+}
+
+private struct WhatsAppRow: View {
+    let model: EeveeModel
+    @State private var warning = false
+
+    private var it: EeveeModel.WhatsApp { model.whatsapp }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Setting(title: "WhatsApp", detail: it.connected ? (it.name.isEmpty ? "Read chats, and send what you approve." : it.name) : !it.problem.isEmpty ? it.problem : "Read chats, and send what you approve.", icon: "chat", lit: it.connected) {
+                if it.connected { OnBadge(text: "Connected"); Button("Disconnect") { model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
+                else if it.linked && it.problem.isEmpty { Text("Connecting").foregroundStyle(.secondary); Button("Disconnect") { model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
+                else if warning || it.asked || !it.code.isEmpty { Button("Cancel") { warning = false; model.whatsapp.asked = false; model.disconnectWhatsApp() }.buttonStyle(QuietButton()) }
+                else { Button("Connect") { warning = true }.buttonStyle(QuietButton()) }
+            }
+            if !it.connected && (!it.linked || !it.problem.isEmpty) {
+                if !it.code.isEmpty { scan.transition(.fluid(from: 0.96, anchor: .top)) }
+                else if it.asked && it.problem.isEmpty {
+                    HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Asking WhatsApp for a code").foregroundStyle(.secondary) }.padding(.leading, 62).padding(.bottom, 18)
+                } else if warning {
+                    Unofficial(text: "This isn’t an official WhatsApp app. WhatsApp can restrict or ban accounts that use one, and Eevee can’t undo that. It never sends without your yes, and at most 30 messages an hour.",
+                               action: "I understand, show the code") { warning = false; model.connectWhatsApp() }
+                }
+            }
+        }
+        .animation(.fluid, value: it).animation(.fluid, value: warning)
+    }
+
+    private var scan: some View {
+        HStack(alignment: .top, spacing: 20) {
+            if let image = Self.square(it.code) {
+                Image(nsImage: image).interpolation(.none).resizable().frame(width: 190, height: 190).padding(12).background(.white, in: .rect(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel("Code to scan with WhatsApp on your phone")
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                Text("On your phone").font(.ui(15, .semibold))
+                Text("1.  Open WhatsApp\n2.  Go to Settings, Linked devices\n3.  Choose Link a device\n4.  Point it at this code").lineSpacing(7)
+                Text("The code changes every few seconds.").font(.ui(13)).foregroundStyle(.secondary)
+            }
+            .padding(.top, 6)
+        }
+        .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 20)
+    }
+
+    private static func square(_ text: String) -> NSImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data(text.utf8), "inputCorrectionLevel": "L"]), let made = filter.outputImage else { return nil }
+        let rep = NSCIImageRep(ciImage: made), image = NSImage(size: rep.size)
+        image.addRepresentation(rep)
+        return image
+    }
+}
+
+private struct MacPart: View {
+    let model: EeveeModel
+    @State private var allowed = Allowed()
+
+    private static let all: [(Allowed.Kind, String, String, String)] = [
+        (.microphone, "mic", "Microphone", "To hear you."),
+        (.calendar, "calendar_ltr", "Calendar", "To show your day and add to it."),
+        (.screen, "eye", "Screen", "To look when you ask “what’s this?”, and to point and teach."),
+        (.accessibility, "cursor", "Accessibility", "To click and type for you when you allow it, and to point exactly."),
+        (.disk, "folder", "Full Disk Access", "To read any file you ask about, except passwords and keys."),
+    ]
+
+    var body: some View {
+        Group_(title: "Permissions", aside: "\(allowed.count) of \(Self.all.count) on", note: "Eevee works without the ones you leave off. You can change your mind in System Settings.") {
+            ForEach(Self.all, id: \.0) { kind, icon, name, why in
+                if kind != Self.all[0].0 { Rule(inset: 62) }
+                row(kind, icon, name, why, allowed.answers[kind] ?? .off)
+            }
+        }
+        .animation(.fluid, value: allowed.answers)
+        .task {
+            while !Task.isCancelled {
+                allowed.refresh()
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+        }
+        LidGroup(model: model) { title, note, content in Group_(title: title, note: note) { content } }
+        Group_(title: "Other computers", note: "Sign in with an SSH key first. You approve every command.") { ComputersForm(model: model) }
+            .animation(.fluid, value: model.computers)
+    }
+
+    private func row(_ kind: Allowed.Kind, _ icon: String, _ name: String, _ why: String, _ answer: Allowed.Answer) -> some View {
+        Setting(title: name, detail: answer == .reopen ? "Allowed. Eevee can use it once it reopens." : why, icon: icon, lit: answer != .off) {
+            switch answer {
+            case .on: OnBadge().transition(.fluid(from: 0.7))
+            case .reopen: Button("Reopen Eevee") { Allowed.reopen() }.buttonStyle(QuietButton()).transition(.fluid(from: 0.9))
+            case .off: Button("Turn on") { allowed.turnOn(kind, model: model) }.buttonStyle(QuietButton()).transition(.fluid(from: 0.9))
+            }
+        }
+        .accessibilityElement(children: .combine).accessibilityValue(answer == .off ? "Off" : "On")
+    }
+}
+
+private struct OnBadge: View {
+    var text = "On"
+    @Environment(\.tight) private var tight
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Icon("checkmark", size: 12).foregroundStyle(Color.page).frame(width: 18, height: 18).background(Color.allowed, in: .circle)
+            if !tight { Text(text).fontWeight(.medium).foregroundStyle(Color.allowed) }
+        }
+        .padding(.trailing, tight ? 0 : 4)
+        .accessibilityElement(children: .ignore).accessibilityLabel(text)
+    }
+}
+
+private struct ShortcutsPart: View {
+    private static let groups: [(String, [(String, [String])])] = [
+        ("Anywhere", [("Talk to Eevee, or stop", ["⌃", "⌥", "E"]), ("Circle something to ask about", ["⌃", "⌥", "D"])]),
+        ("In the window", [("Search everything", ["⌘", "K"]), ("New chat", ["⌘", "N"]), ("Talk to Eevee, or stop", ["⌘", "T"]), ("Interrupt Eevee", ["⌘", "."]),
+                           ("Home, Mail, Music, Files", ["⌘", "1–4"]), ("Show or hide the sidebar", ["⌃", "⌘", "S"]), ("Settings", ["⌘", ","])]),
+        ("In Files and Mail", [("Move through files", ["←", "→", "↑", "↓"]), ("Move through emails", ["↑", "↓"]), ("Quick Look at a file", ["Space"]), ("Open", ["Return"])]),
+    ]
+
+    var body: some View {
+        ForEach(Self.groups, id: \.0) { name, keys in
+            Group_(title: name) {
+                ForEach(keys, id: \.0) { what, caps in
+                    if what != keys[0].0 { Rule() }
+                    HStack(spacing: 4) {
+                        Text(what)
+                        Spacer(minLength: 12)
+                        ForEach(caps, id: \.self) { cap in
+                            Text(cap).font(.ui(13, .medium)).padding(.horizontal, 8).frame(minWidth: 26, minHeight: 25)
+                                .background(.primary.opacity(0.1), in: .rect(cornerRadius: 7, style: .continuous))
+                        }
+                    }
+                    .padding(.horizontal, 15).frame(height: 46).accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
+private struct PrivacyPart: View {
+    let model: EeveeModel
+    @State private var clearing = false
+
+    var body: some View {
+        Group_(title: "Leaves this Mac") {
+            Setting(title: "To Deepgram", detail: "Your voice after you say “Eevee”, what Eevee says back, and names to listen for: ones you taught it, and unless you turn that off in Voice, people you message, music you play and your folders.", icon: "device_eq") { EmptyView() }
+            Rule(inset: 62)
+            Setting(title: "To Claude", detail: "The conversation, what Eevee remembers, how you write, and any file, email or screen you ask about.", icon: "chat") { EmptyView() }
+        }
+        Group_(title: "Stays on this Mac") {
+            Setting(title: "Listening for its name", detail: "Nothing is sent until Eevee hears it.", icon: "mic") { EmptyView() }
+            Rule(inset: 62)
+            Setting(title: "Keys and passwords", detail: "In your keychain. Eevee never reads files that hold them.", icon: "lock_closed") { EmptyView() }
+            Rule(inset: 62)
+            Setting(title: model.talks.count == 1 ? "1 saved chat" : "\(model.talks.count) saved chats", icon: "document_text") {
+                Button("Delete all") { clearing = true }.buttonStyle(QuietButton()).disabled(model.talks.isEmpty)
+            }
+        }
+        .confirmationDialog("Delete all chats?", isPresented: $clearing) {
+            Button("Delete all chats", role: .destructive) { model.deleteAllTalks() }
+        } message: { Text("You can’t undo this. Eevee’s memory of you stays.") }
+        Link("Read more about privacy", destination: URL(string: "https://github.com/Maestro2903/eevee/blob/main/docs/privacy.md")!)
+            .foregroundStyle(.secondary).padding(.leading, 4)
+    }
+}
+
+private struct AboutPart: View {
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+    var body: some View {
+        Group_ {
+            HStack(spacing: 16) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Eevee").font(.ui(20, .semibold))
+                    Text("Version \(Self.version)").foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+        }
+        Group_ {
+            link("Latest version", "arrow_download", "https://github.com/Maestro2903/eevee/releases/latest")
+            Rule(inset: 62)
+            link("Source code", "code", "https://github.com/Maestro2903/eevee")
+            Rule(inset: 62)
+            link("Report a problem", "chat", "https://github.com/Maestro2903/eevee/issues")
+            Rule(inset: 62)
+            row("Show the log", "document_text") { NSWorkspace.shared.activateFileViewerSelecting([Brain.logURL]) }
+        }
+    }
+
+    private func link(_ name: String, _ icon: String, _ address: String) -> some View {
+        row(name, icon) { NSWorkspace.shared.open(URL(string: address)!) }
+    }
+
+    private func row(_ name: String, _ icon: String, _ open: @escaping () -> Void) -> some View {
+        RowButton(radius: 0, action: open) { Setting(title: name, icon: icon) { Icon("arrow_up_right", size: 15).foregroundStyle(.secondary) } }
+    }
+}
+
+struct MemoryView: View {
+    @Bindable var model: EeveeModel
+    @State private var confirming = false
+    @State private var choosing = false
+
+    var body: some View {
+        Group_ {
+            Setting(title: "Learn from our chats", detail: "Eevee keeps lasting facts on this Mac and sends them to Claude when you talk.") {
+                Toggle("Learn from our chats", isOn: $model.learns).labelsHidden().toggleStyle(InkToggle())
+            }
+        }
+        Group_(title: "What Eevee remembers") {
+            if model.memories.isEmpty {
+                Text("Nothing yet. Try “Remember that I prefer short emails”.").foregroundStyle(.secondary).padding(.horizontal, 15).frame(minHeight: 52)
+            }
+            ForEach(model.memories.reversed()) { memory in
+                HStack {
+                    Text(memory.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 12)
+                    IconButton("delete", "Forget: \(memory.text)", size: 16) { model.forget(memory) }
+                }
+                .padding(.leading, 15).padding(.trailing, 9).padding(.vertical, 6).frame(minHeight: 46)
+                .transition(.fluid)
+                Rule()
+            }
+            if !model.memories.isEmpty {
+                HStack {
+                    Text(model.memories.count == 1 ? "1 thing" : "\(model.memories.count) things").font(.ui(13)).foregroundStyle(.secondary).contentTransition(.numericText())
+                    Spacer()
+                    Button("Forget everything") { confirming = true }.buttonStyle(QuietButton())
+                }
+                .padding(.leading, 15).padding(.trailing, 10).frame(height: 54)
+            }
+        }
+        .animation(.fluid, value: model.memories)
+        .confirmationDialog("Forget everything about you?", isPresented: $confirming) {
+            Button("Forget everything", role: .destructive) { model.forgetEverything() }
+        } message: { Text("You can’t undo this. Your files and chats stay.") }
+        Group_(title: "Files Eevee knows", note: "Resumes, notes or emails you’ve written. Eevee uses them to answer you and to write the way you do.") {
+            ForEach(model.files) { file in
+                let url = EeveeModel.folder.appending(path: file.name)
+                FileRow(url: url, title: file.name, detail: file.problem ?? "") { model.show(url) }.padding(.horizontal, 5).padding(.vertical, 1)
+                Rule(inset: 65)
+            }
+            HStack {
+                Text(model.files.isEmpty ? "Drop files onto the window, or choose them." : "Drop more onto the window, or choose them.").font(.ui(13)).foregroundStyle(.secondary)
+                Spacer()
+                Button("Add files") { choosing = true }.buttonStyle(QuietButton())
+            }
+            .padding(.leading, 15).padding(.trailing, 10).frame(height: 54)
+        }
+        .animation(.fluid, value: model.files)
+        .fileImporter(isPresented: $choosing, allowedContentTypes: EeveeModel.readable.sorted().compactMap { UTType(filenameExtension: $0) },
+                      allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.add(urls) } }
+    }
+}
+
+
+struct LidGroup<Group: View>: View {
+    @Bindable var model: EeveeModel
+    let group: (_ title: String, _ note: String, _ content: AnyView) -> Group
+
+    static func detail(_ on: Bool, _ pause: LidPause?) -> String {
+        guard on else { return "For music, downloads and your iPhone, with the Mac shut" }
+        return switch pause {
+        case .battery: "Paused, because the battery is low. It goes on once you plug it in"
+        case .heat: "Paused, because the Mac is hot. It goes on once it has cooled"
+        case nil: "On, until you turn it off or quit Eevee"
+        }
+    }
+
+    var body: some View {
+        group("With the lid closed", "The screen turns off, and nothing else does. It stops by itself at \(LidPause.low)% battery or when the Mac gets hot. Don’t put it in a bag like this, because a Mac that’s awake stays warm.", AnyView(
+            Setting(title: "Stay awake with the lid closed", detail: Self.detail(model.lidAwake, model.awake.pause), icon: "desktop", lit: model.lidAwake && model.awake.pause == nil) {
+                Toggle("Stay awake with the lid closed", isOn: $model.lidAwake).labelsHidden().toggleStyle(InkToggle())
+            }
+            .animation(.fluid, value: model.lidAwake).animation(.fluid, value: model.awake.pause)))
+    }
+}

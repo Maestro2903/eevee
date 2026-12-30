@@ -1,0 +1,241 @@
+import asyncio
+import base64
+import hashlib
+import hmac
+import re
+import secrets
+import time
+from collections.abc import Awaitable, Callable
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import httpx
+
+from .config import Config
+
+PORT = 8765
+REDIRECT = f"http://127.0.0.1:{PORT}/callback"
+SCOPES = "playlist-read-private user-modify-playback-state"
+KINDS = ("track", "album", "artist", "playlist")
+URI = re.compile(r"spotify:(track|album|artist|playlist):[A-Za-z0-9]{1,64}")
+
+_PAGE = """<!doctype html><meta charset=utf-8><title>Eevee</title>
+<style>:root{{color-scheme:light dark}}body{{font:20px system-ui;display:grid;place-items:center;height:90vh}}</style>
+<p>{}</p>"""
+
+
+class SpotifyError(Exception):
+    ...
+
+
+class NotConnected(SpotifyError):
+    def __init__(self):
+        super().__init__("Spotify isn't connected yet.")
+
+
+class Spotify:
+    def __init__(self, config: Config, on_token: Callable[[str], Awaitable[None]]):
+        self._config = config
+        self._on_token = on_token
+        self._refresh = config.spotify_token
+        self._access = ""
+        self._expires = 0.0
+        self._lock = asyncio.Lock()
+        self._sign_in: asyncio.Task | None = None
+        self._http = httpx.AsyncClient(timeout=10)
+
+    @property
+    def connected(self) -> bool:
+        return bool(self._refresh)
+
+    async def connect(self, open_url: Callable[[str], Awaitable[None]]) -> None:
+        if self._sign_in:
+            self._sign_in.cancel()
+            await asyncio.gather(self._sign_in, return_exceptions=True)
+        self._sign_in = asyncio.create_task(self._do_sign_in(open_url))
+        await self._sign_in
+
+    async def _do_sign_in(self, open_url) -> None:
+        if not self._config.spotify_client_id:
+            raise SpotifyError("Spotify needs a client ID first. docs/getting-started.md shows how to add one.")
+        verifier, state = secrets.token_urlsafe(64), secrets.token_urlsafe(24)
+        answer: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+
+        async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+            status, text = "404 Not Found", "Nothing here."
+            try:
+                line = (await asyncio.wait_for(reader.readline(), 5)).decode("latin-1").split(" ")
+                url = urlsplit(line[1]) if len(line) > 1 else urlsplit("")
+                query = {k: v[0] for k, v in parse_qs(url.query).items()}
+                if url.path == "/callback" and hmac.compare_digest(
+                    query.get("state", "").encode(), state.encode()
+                ):
+                    status = "200 OK"
+                    if "code" in query:
+                        text = "Spotify is connected. You can close this page."
+                        if not answer.done():
+                            answer.set_result(query["code"])
+                    else:
+                        text = "Spotify wasn't connected. You can close this page."
+                        if not answer.done():
+                            answer.set_exception(SpotifyError("Spotify sign-in was cancelled."))
+                body = _PAGE.format(text).encode()
+                writer.write(
+                    f"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n"
+                    f"Content-Length: {len(body)}\r\nCache-Control: no-store\r\n"
+                    "Referrer-Policy: no-referrer\r\nConnection: close\r\n\r\n".encode() + body
+                )
+                await writer.drain()
+            except (TimeoutError, ConnectionError, ValueError):
+                pass
+            finally:
+                writer.close()
+
+        try:
+            server = await asyncio.start_server(serve, "127.0.0.1", PORT)
+        except OSError:
+            raise SpotifyError(f"Another app is using port {PORT}, which Spotify sign-in needs.") from None
+        async with server:
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            await open_url(
+                f"{self._config.spotify_accounts}/authorize?"
+                + urlencode(
+                    {
+                        "client_id": self._config.spotify_client_id,
+                        "response_type": "code",
+                        "redirect_uri": REDIRECT,
+                        "scope": SCOPES,
+                        "state": state,
+                        "code_challenge_method": "S256",
+                        "code_challenge": challenge.rstrip(b"=").decode(),
+                    }
+                )
+            )
+            try:
+                code = await asyncio.wait_for(answer, 300)
+            except TimeoutError:
+                raise SpotifyError("Spotify sign-in timed out. Try connecting again.") from None
+        async with self._lock:
+            await self._token(
+                grant_type="authorization_code",
+                code=code,
+                redirect_uri=REDIRECT,
+                code_verifier=verifier,
+            )
+
+    async def disconnect(self) -> None:
+        self._refresh = self._access = ""
+        await self._on_token("")
+
+    async def _token(self, **form: str) -> None:
+        try:
+            r = await self._http.post(
+                f"{self._config.spotify_accounts}/api/token",
+                data={"client_id": self._config.spotify_client_id, **form},
+            )
+        except httpx.HTTPError:
+            raise SpotifyError("Eevee can't reach Spotify right now.") from None
+        if r.status_code >= 500 or r.status_code == 429:
+            raise SpotifyError("Spotify is having trouble. Try again in a moment.")
+        if r.status_code != 200:
+            if form["grant_type"] == "refresh_token":
+                await self.disconnect()
+                raise NotConnected
+            raise SpotifyError("Spotify didn't accept the sign-in. Try connecting again.")
+        data = r.json()
+        self._access = data["access_token"]
+        self._expires = time.monotonic() + data.get("expires_in", 3600) - 60
+        if new := data.get("refresh_token"):
+            if new != self._refresh:
+                self._refresh = new
+                await self._on_token(new)
+
+    async def _call(self, method: str, path: str, **params) -> dict:
+        for attempt in range(2):
+            async with self._lock:
+                if not self._refresh:
+                    raise NotConnected
+                if not self._access or time.monotonic() > self._expires:
+                    await self._token(grant_type="refresh_token", refresh_token=self._refresh)
+                access = self._access
+            try:
+                r = await self._http.request(
+                    method, f"{self._config.spotify_api}{path}", params=params,
+                    headers={"Authorization": f"Bearer {access}"},
+                )
+            except httpx.HTTPError:
+                raise SpotifyError("Eevee can't reach Spotify right now.") from None
+            if r.status_code == 401 and attempt == 0:
+                self._access = ""
+                continue
+            break
+        if r.status_code == 404 and "/player" in path:
+            raise SpotifyError("Nothing is playing in Spotify yet, so there's no queue to add to.")
+        if r.status_code == 403:
+            raise SpotifyError("Spotify refused. This needs Spotify Premium.")
+        if r.status_code == 429:
+            raise SpotifyError("Spotify is asking Eevee to slow down. Try again in a minute.")
+        if r.status_code >= 400:
+            raise SpotifyError("Spotify couldn't do that.")
+        return r.json() if r.content and "json" in r.headers.get("content-type", "") else {}
+
+    async def search(self, query: str, kind: str = "track", limit: int = 5) -> list[dict]:
+        if kind not in KINDS:
+            raise SpotifyError(f"Eevee can't search for {kind}.")
+        if kind == "playlist":
+            mine = await self._my_playlists(query)
+            if mine:
+                return mine
+        data = await self._call("GET", "/v1/search", q=query, type=kind, limit=limit)
+        return tidy((data.get(f"{kind}s") or {}).get("items"))
+
+    async def playlists(self) -> list[dict]:
+        return tidy((await self._call("GET", "/v1/me/playlists", limit=50)).get("items"))
+
+    async def artists(self) -> list[str]:
+        names: list[str] = []
+        for playlist in (await self.playlists())[:6]:
+            try:
+                data = await self._call("GET", f"/v1/playlists/{playlist['uri'].split(':')[-1]}/items", limit=50)
+            except SpotifyError:
+                continue
+            for item in data.get("items") or []:
+                song = (item or {}).get("item") or (item or {}).get("track") or {}
+                names += [a["name"] for a in song.get("artists") or [] if a.get("name")]
+        return names
+
+    async def _my_playlists(self, name: str) -> list[dict]:
+        data = await self._call("GET", "/v1/me/playlists", limit=50)
+        want = _plain(name)
+        found = [p for p in tidy(data.get("items")) if want and want in _plain(p["title"])]
+        return sorted(found, key=lambda p: len(p["title"]))[:5]
+
+    async def queue(self, uri: str) -> None:
+        await self._call("POST", "/v1/me/player/queue", uri=uri)
+
+
+def _plain(text: str) -> str:
+    words = re.findall(r"\w+", text.lower())
+    return " ".join(w for w in words if w not in ("my", "the", "playlist"))
+
+
+def tidy(items: list | None) -> list[dict]:
+    out = []
+    for item in items or []:
+        if not item or not URI.fullmatch(item.get("uri") or ""):
+            continue
+        album = item.get("album") or {}
+        images = item.get("images") or album.get("images") or []
+        by = ", ".join(a["name"] for a in item.get("artists") or [])
+        by = by or (item.get("owner") or {}).get("display_name") or ""
+        fit = [i for i in images if (i.get("width") or 300) >= 128]
+        art = (fit or images or [{}])[-1].get("url") or ""
+        out.append(
+            {
+                "uri": item["uri"],
+                "title": item.get("name") or "",
+                "by": by,
+                "artwork": art if art.startswith("https://") else None,
+                "duration": (item.get("duration_ms") or 0) / 1000,
+            }
+        )
+    return out

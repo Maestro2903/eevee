@@ -1,0 +1,125 @@
+import asyncio
+import itertools
+import json
+from contextvars import ContextVar
+from typing import Any
+
+from fastapi import WebSocket
+from loguru import logger
+
+from_phone: ContextVar[str] = ContextVar("from_phone", default="")
+_FOR_PHONE = {
+    "state", "user_text", "eevee_text", "eevee_done", "false_wake", "card", "card_removed", "talks", "talk", "talks_found", "notice", "error",
+    "now_playing", "music_found", "mail_list", "mail_letter", "spending", "job_done",
+}
+_BOTH = {"card_removed", "talks", "job_done"}
+_WATCHED = {"approval", "task"}
+KEPT = 12
+
+
+class Hub:
+
+    def __init__(self):
+        self._socket: WebSocket | None = None
+        self._phones: dict[WebSocket, str] = {}
+        self._cards: dict[str, dict] = {}
+        self._ids = itertools.count(1)
+        self._asked: dict[str, asyncio.Future] = {}
+        self._of: dict[str, str] = {}
+        self.state = "asleep"
+
+    def attach(self, socket: WebSocket) -> None:
+        self._socket = socket
+
+    def detach(self, socket: WebSocket) -> None:
+        if self._socket is socket:
+            self._socket = None
+
+    def phones(self) -> list[str]:
+        return list(self._phones.values())
+
+    async def attach_phone(self, socket: WebSocket, id_: str = "") -> None:
+        self._phones[socket] = id_
+        for event in list(self._cards.values()):
+            await self._tell(socket, event)
+
+    def detach_phone(self, socket: WebSocket) -> None:
+        self._phones.pop(socket, None)
+
+    async def _tell(self, socket: WebSocket, event: dict) -> bool:
+        text = json.dumps(event, ensure_ascii=False).encode("utf-8", "replace").decode()
+        try:
+            await socket.send_text(text)
+            return True
+        except Exception as e:
+            logger.debug(f"control channel gone: {e}")
+            self.detach_phone(socket)
+            self.detach(socket)
+            return False
+
+    async def send(self, type_: str, **data: Any) -> None:
+        event = {"type": type_, **data}
+        watched = type_ == "card" and data.get("kind") in _WATCHED
+        if watched:
+            self._cards.pop(data["id"], None)
+            self._cards[data["id"]] = event
+            while len(self._cards) > KEPT:
+                self._cards.pop(next(iter(self._cards)))
+        elif type_ == "card_removed":
+            self._cards.pop(data.get("id"), None)
+        phone = bool(from_phone.get()) and type_ in _FOR_PHONE
+        reached = False
+        if phone or watched or type_ in _BOTH:
+            for socket in list(self._phones):
+                reached |= await self._tell(socket, event)
+        if self._socket and (not phone or type_ in _BOTH or watched and not reached):
+            await self._tell(self._socket, event)
+
+    async def ask(self, type_: str, timeout: float, **data: Any) -> dict | None:
+        id_ = f"ask-{next(self._ids)}"
+        self._asked[id_] = asyncio.get_running_loop().create_future()
+        try:
+            await self.send(type_, id=id_, **data)
+            return await asyncio.wait_for(self._asked[id_], timeout)
+        except TimeoutError:
+            return None
+        finally:
+            del self._asked[id_]
+
+    async def ask_phone(self, phone: str, type_: str, timeout: float, **data: Any) -> dict | None:
+        socket = next((s for s, id_ in reversed(self._phones.items()) if id_ == phone), None)
+        if socket is None:
+            return None
+        id_ = f"phone-{next(self._ids)}"
+        self._of[id_] = phone
+        self._asked[id_] = asyncio.get_running_loop().create_future()
+        try:
+            if not await self._tell(socket, {"type": type_, "id": id_, **data}):
+                return None
+            async with asyncio.timeout(timeout):
+                while not self._asked[id_].done():
+                    if socket not in self._phones:
+                        return None
+                    await asyncio.wait([self._asked[id_]], timeout=0.5)
+            return self._asked[id_].result()
+        except TimeoutError:
+            return None
+        finally:
+            del self._asked[id_], self._of[id_]
+
+    def answered(self, message: dict) -> None:
+        id_ = str(message.get("id"))
+        future = self._asked.get(id_)
+        if future and not future.done() and self._of.get(id_, "") == from_phone.get():
+            future.set_result(message)
+
+    async def set_state(self, state: str) -> None:
+        if state != self.state:
+            self.state = state
+            await self.send("state", state=state)
+
+    def new_card_id(self) -> str:
+        return f"card-{next(self._ids)}"
+
+    async def card(self, id_: str, kind: str, **data: Any) -> None:
+        await self.send("card", id=id_, kind=kind, data=data)

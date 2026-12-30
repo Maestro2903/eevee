@@ -1,0 +1,225 @@
+import SwiftUI
+
+struct Icon: View {
+    let name: String
+    var size: CGFloat = 20
+
+    init(_ name: String, size: CGFloat = 20) {
+        self.name = name
+        self.size = size
+    }
+
+    var body: some View {
+        if let image = Self.load(name) {
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size * 1.1, height: size * 1.1).frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @MainActor private static var cache: [String: NSImage] = [:]
+
+    @MainActor static func load(_ name: String) -> NSImage? {
+        if let hit = cache[name] { return hit }
+        guard let url = Bundle.main.resourceURL?.appending(path: "Icons/\(name).svg"), let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        cache[name] = image
+        return image
+    }
+}
+
+extension Font {
+    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", fixedSize: size).weight(weight) }
+}
+
+extension Color {
+    static let page = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.055, alpha: 1) : .white })
+    static let panel = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.115, alpha: 1) : .init(white: 0.955, alpha: 1) })
+    static let chosen = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 1, alpha: 0.13) : .init(white: 1, alpha: 0.95) })
+    static let allowed = Color(nsColor: .init(name: nil) { $0.isDark ? .init(srgbRed: 0.31, green: 0.82, blue: 0.55, alpha: 1) : .init(srgbRed: 0.09, green: 0.58, blue: 0.33, alpha: 1) })
+    static let hairline = Color.primary.opacity(0.09)
+    static let ink = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.95, alpha: 1) : .init(white: 0.09, alpha: 1) })
+    static let marker = ink
+    static let onMarker = Color(nsColor: .init(name: nil) { $0.isDark ? .init(white: 0.05, alpha: 1) : .white })
+}
+
+private extension NSAppearance {
+    var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+}
+
+extension View {
+    func glass(_ radius: CGFloat) -> some View { glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous)) }
+}
+
+struct InkButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.ui(14, .medium)).foregroundStyle(Color.onMarker)
+            .padding(.horizontal, 18).frame(minHeight: 36)
+            .background { Shading(seed: 7) }
+            .opacity(enabled ? 1 : 0.35).scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.quick, value: configuration.isPressed)
+            .contentShape(.rect)
+    }
+}
+
+struct QuietButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.primary.opacity(enabled ? 1 : 0.4))
+            .padding(.horizontal, 14).frame(minHeight: 34)
+            .glassEffect(.regular.interactive(enabled), in: .capsule)
+            .contentShape(.capsule)
+    }
+}
+
+struct IconButton: View {
+    let icon: String
+    let label: String
+    var size: CGFloat = 18
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    init(_ icon: String, _ label: String, size: CGFloat = 18, action: @escaping () -> Void) {
+        (self.icon, self.label, self.size, self.action) = (icon, label, size, action)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            SwapIcon(name: icon, size: size)
+                .foregroundStyle(.primary.opacity(enabled ? (hovering ? 1 : 0.72) : 0.3))
+                .frame(width: size + 16, height: size + 16)
+                .background(.primary.opacity(hovering && enabled ? 0.08 : 0), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(Press())
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.16), value: hovering)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}
+
+struct SearchBox: View {
+    let prompt: String
+    @Binding var text: String
+    var submit: () -> Void = {}
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Icon("search", size: 16).foregroundStyle(.secondary)
+            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused).onSubmit(submit)
+            if !text.isEmpty {
+                Button { text = ""; submit() } label: { Icon("dismiss", size: 14).foregroundStyle(.secondary).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear")
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 36)
+        .background(Color.panel, in: .capsule)
+        .overlay { Capsule().strokeBorder(focused ? Color.ink.opacity(0.6) : .hairline) }
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+    }
+}
+
+extension View {
+    func fadedEdges() -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+            }
+        }
+    }
+}
+
+struct RowButton<Content: View>: View {
+    var selected = false
+    var radius: CGFloat = 10
+    let action: () -> Void
+    @ViewBuilder let content: Content
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            content
+                .background {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.primary.opacity(selected ? 0.15 : hovering ? 0.07 : 0))
+                        .transaction(value: selected) { $0.animation = nil }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(Press())
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.16), value: hovering)
+    }
+}
+
+struct Cover: View {
+    let url: URL?
+    var size: CGFloat
+    var radius: CGFloat = 6
+
+    var body: some View {
+        Art(url: url).frame(width: size, height: size).clipShape(.rect(cornerRadius: radius, style: .continuous))
+    }
+}
+
+struct Art: View {
+    let url: URL?
+    @State private var image: NSImage?
+
+    var body: some View {
+        Rectangle().fill(.primary.opacity(0.08))
+            .overlay {
+                if let image = image ?? Covers.seen(url) {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).id(url).transition(.opacity)
+                } else {
+                    GeometryReader { room in
+                        Icon("music_note_2", size: min(room.size.width, room.size.height) * 0.32).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+            .clipped()
+            .task(id: url) {
+                let next = if let url { await Covers.load(url) } else { NSImage?.none }
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.35)) { image = next } }
+            }
+    }
+}
+
+struct Initials: View {
+    let name: String
+    var size: CGFloat = 34
+
+    var body: some View {
+        let letters = name.split { !$0.isLetter && !$0.isNumber }.prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        Text(letters.isEmpty ? "?" : letters).font(.ui(size * 0.37, .medium)).foregroundStyle(.primary.opacity(0.85))
+            .frame(width: size, height: size).background(.primary.opacity(0.11), in: .circle).accessibilityHidden(true)
+    }
+}
+
+struct Blank<Action: View>: View {
+    let text: String
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+            action
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(32)
+    }
+}
+
+extension Blank where Action == EmptyView {
+    init(text: String) { self.init(text: text) { EmptyView() } }
+}

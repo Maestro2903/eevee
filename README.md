@@ -1,0 +1,221 @@
+<div align="center">
+
+<img src="docs/icon.png" width="112" alt="Eevee, a lavender flower with scribbled eyes" />
+
+# Eevee
+
+A voice agent that lives on your Mac. Say its name, ask, and it does the thing.
+
+[![CI](https://github.com/Maestro2903/eevee/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Maestro2903/eevee/actions/workflows/ci.yml) [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0f0f11?logo=apple&logoColor=white)](#set-it-up) [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](app/Package.swift) [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](brain/pyproject.toml) [![License: MIT](https://img.shields.io/badge/license-MIT-cfb2f0)](LICENSE)
+
+[What it can do](#what-it-can-do) · [Set it up](#set-it-up) · [How it works](#how-it-works) · [Privacy](docs/privacy.md) · [Docs](#documentation)
+
+</div>
+
+<img src="docs/eevee.webp" width="100%" alt="Six Eevees: asleep, listening, thinking, speaking, in love and dancing to music" />
+
+Eevee is a native SwiftUI app with a local Python brain. It floats over whatever you're doing, answers out loud, and opens what it finds beside it: folders, files, emails, songs and search results. You can interrupt it mid-sentence.
+
+> [!NOTE]
+> This is an early build. Expect rough edges.
+
+## What it can do
+
+| Say | What happens |
+| --- | --- |
+| "Eevee, unlock my portfolio folder" | Finds the folder, even if you get the name slightly wrong, and opens it on screen |
+| "What's my latest email?" | Reads you the gist and shows the message |
+| "Reply that I'll be ten minutes late" | Writes it in your style and waits for you to press Send |
+| "Play Midnight City" | Plays it in Spotify |
+| "What's this error?" | Looks at your screen once, and explains |
+| "Where do I export this?" | Flies a pointer to the button |
+| "Explain this screen" | Circles, boxes, arrows and labels, drawn over the app |
+| "Teach me to do this" | Points at one step, waits until you've done it, then shows the next |
+| "Fill in this form in Safari" | Asks first, then clicks and types in that one app. It asks again before anything is sent, bought or deleted |
+| "Who messaged me on WhatsApp?" | Reads you the chats waiting for a reply, without marking them as read |
+| "Tell Nachos on WhatsApp I'm running late" | Writes it and waits for your yes before sending. Instagram works the same way |
+| "Unsend my last message to Nachos on Instagram" | Shows you the message, and takes it back for everyone when you say "unsend it" |
+| "How's my battery?", "Is Bluetooth on?" | Tells you at once. It only looks, so there's nothing to approve |
+| A new message arrives | If you turn it on, reads it to you and asks how to answer: nice, like you, blunt, or explicit. It writes the reply in your voice and waits for your yes |
+| "Read my last text from Dad" | Opens Messages, once you allow it |
+| "What's on my calendar tomorrow?" | Shows your day |
+| "Set a ten minute timer" | Sets it |
+| "Research three laptops and write it up" | Works in the background and leaves you a document |
+| "Compare them with three agents" | Sends out up to four helpers at once, each on its own part, and puts their reports together |
+| "Send the trip photos to my phone" | Finds them and copies them to your iPhone |
+| "Text Nachos that I'm outside", on your iPhone | Gets the message ready in Messages, and you press Send |
+| Any of these, from your iPhone | Does it on your Mac, and shows the answer and whatever needs a yes on your phone |
+| "Find the best trains to Goa, in the cloud" | An agent on your own Cloudflare account does it, even while your Mac sleeps, and the result is in your files when it wakes. You turn this on yourself |
+| "How much have I spent on you?" | Tells you, by model and by kind of work. **Settings > Spending** has the chart |
+| "Check my home server" | Proposes an SSH command and runs it when you agree |
+
+- **It acts quietly.** Tell it to do something and it does it. It talks when you ask a question, when something fails, or when it can't tell what you want.
+- **It asks before anything that matters.** Emails and commands wait on a card for your approval. The model has no tool that can approve them.
+- **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac.
+- **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
+- **It shows what it costs.** Every call to Claude and Deepgram is counted on your Mac, and a finished job tells you its price.
+- **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
+- **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
+- **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
+- **It stays awake when you shut the Mac,** if you want it to, so music, downloads and your iPhone go on. One switch in the menu bar, no password.
+- **It leaves your microphone alone.** The moment another app uses it, Eevee stops listening, and it's back when that's done.
+- **Its eyes listen too.** They react to your voice and to what you say.
+
+<img src="docs/overlay.webp" width="100%" alt="Two things Eevee shows over the desktop: an answer from the web, and a photo with the rest of its folder in a strip" />
+
+### In the notch
+
+On a Mac with a notch, Eevee lives behind the camera. While you talk, its face and your voice show on either side and its words appear underneath. Point at the notch for the player, your day and quick buttons, or drop files and pictures on it to ask about them. On other displays it floats, and you can have it float everywhere.
+
+<img src="docs/notch.webp" width="100%" alt="Eevee in the notch: speaking, with its words below the camera, and opened, with the current song and four buttons" />
+
+### On your screen
+
+Eevee points and draws right on top of the app you're using, and your clicks go straight through. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> to circle something yourself, then ask about it.
+
+<img src="docs/draw.webp" width="100%" alt="Eevee's marks over a made-up drawing app: a box round the tools, a circle round the layers, a number, an arrow and an underline" />
+
+### In its own window
+
+Open the window and Eevee moves into the chat. It comes forward while you talk and sits beside its reply while you type. Switch to another app in the middle of a sentence and it comes along.
+
+<img src="docs/chat.webp" width="100%" alt="A spoken question about the weather, its answer, and Eevee speaking above the box to type in" />
+
+<table>
+<tr>
+<td width="50%"><img src="docs/home.webp" alt="Home: mail, today, the current song, recent folders and recent chats" /></td>
+<td width="50%"><img src="docs/music.webp" alt="Music: playlists as a wall of covers, with the player along the bottom" /></td>
+</tr>
+<tr>
+<td align="center">Home</td>
+<td align="center">Music</td>
+</tr>
+</table>
+
+### On your iPhone
+
+The iPhone app talks to the Eevee on your Mac, on any network. It has the same chats, cards and approvals, with your mail and music a swipe away. Take a photo and ask about it. Ask for a file and it opens on the phone, or have it copied there. Send one to the Mac the same way. Look through your Mac's files, watch a film that's on it, or open a terminal. It can open your iPhone's apps and get calls and texts ready, as far as iOS allows. Say "Eevee", or use the Action button, Control Centre or Siri. It stays in the Dynamic Island while you talk. Pick up the phone in the middle of a conversation with your Mac, and it carries on there.
+
+<img src="docs/phone.webp" width="100%" alt="Eevee on an iPhone: the home screen, an answer from the web, and the sidebar with past chats" />
+
+<img src="docs/phone-more.webp" width="100%" alt="Eevee on an iPhone: in the Dynamic Island over the home screen, a folder of photos that are on the Mac, and a terminal" />
+
+Files and the terminal are off until you turn them on, on the Mac, with Touch ID.
+
+It goes through a small relay on your own Cloudflare account, on the free plan. Everything is encrypted between the phone and the Mac, so the relay can't read it. Eevee sets it up from one token, and [the guide](docs/iphone.md) explains each step.
+
+While your Mac sleeps, the phone can still ask an agent in the cloud to look something up, if you [turn that on](docs/iphone.md#while-your-mac-is-asleep).
+
+## Set it up
+
+Eevee is yours to run: your Mac, your keys, your accounts. There's nothing to sign up for with Eevee, and nobody in between.
+
+1. **[Download it](https://github.com/Maestro2903/eevee/releases/latest)**: the `.dmg` for your Mac and, if you like, the `.ipa` for your iPhone.
+2. **Open it on your Mac.** It lists the keys it needs, with a button to get each one. Copy it, choose **Paste**, and Eevee checks that it works.
+3. **For your iPhone,** paste a Cloudflare token the same way. Eevee puts a small relay on your account and shows a code. Scan it, and the phone works too. There's nothing to type on it.
+
+<img src="docs/setup.webp" width="100%" alt="Setting Eevee up: a key for Claude and one for Deepgram, both working, and the code to scan with an iPhone" />
+
+| Key | For | Cost |
+| --- | --- | --- |
+| [Claude](https://platform.claude.com/settings/keys) | Thinking | You pay Anthropic for what you use |
+| [Deepgram](https://console.deepgram.com) | Hearing and speaking | You pay Deepgram, after its free credit |
+| [Cloudflare](https://dash.cloudflare.com/sign-up) | Joining your iPhone. Optional | Free |
+
+You need an Apple silicon Mac with macOS 26 or later. The iPhone needs iOS 18, or iOS 26 to answer to its name.
+
+The first time you open the Mac app, macOS says it can't check it, because this early build isn't notarised by Apple. Choose **Done**, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. An iPhone can't open an `.ipa` by itself: [how to install it](docs/iphone.md#from-the-ipa).
+
+### Build it from source
+
+You also need Xcode 26 or later. One command checks what's missing, builds Eevee, installs it and opens it:
+
+```bash
+git clone https://github.com/Maestro2903/eevee.git
+cd eevee
+./scripts/setup.sh
+```
+
+Keep the folder, because Eevee then runs from it. To update, run `git pull`, then `./scripts/setup.sh` again. [Updating](docs/getting-started.md#updating) keeps your chats, memories and settings.
+
+### Try it without keys
+
+The demo uses local stand-ins, so it needs no keys and no microphone, and sends nothing. Its settings are separate from yours:
+
+```bash
+./scripts/build.sh
+./scripts/demo.sh "what's the weather in Tokyo?"
+```
+
+[Getting started](docs/getting-started.md) covers permissions, Gmail, Spotify and SSH.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Mac["Your Mac"]
+        subgraph App["Eevee.app · SwiftUI"]
+            Wake["Wake word<br/>on device"]
+            UI["Window, notch, overlay,<br/>character"]
+            Audio["Microphone and speaker"]
+        end
+        subgraph Brain["Brain · Python"]
+            Voice["Voice loop<br/>Pipecat"]
+            Tools["Tools and approvals"]
+            Jobs["Background jobs<br/>LangGraph"]
+            Know["Memory and files<br/>SQLite, local embeddings"]
+            Link["Encrypted link<br/>to your iPhone"]
+        end
+    end
+    Wake --> Audio
+    Audio <-->|"WebSocket"| Voice
+    UI <-->|"WebSocket"| Tools
+    Voice --> Tools --> Jobs
+    Voice --> Know
+    Voice <--> DG["Deepgram<br/>Nova-3, Aura-2"]
+    Voice <--> Claude["Claude Haiku 5.5"]
+    Jobs <--> Sonnet["Claude Sonnet 5.6"]
+    Jobs <-->|"if you turn them on"| Clouds["Agents on your<br/>Cloudflare account"]
+    Clouds <--> Sonnet
+    Phone["Eevee on your iPhone"] <-->|"encrypted"| Relay["Relay on your<br/>Cloudflare account"]
+    Relay <-->|"encrypted"| Link
+    Link <-->|"talking, cards,<br/>files, terminal"| Tools
+    Tools <--> Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
+```
+
+The wake word is recognised on your Mac. After it, speech is streamed to Deepgram and the words to Claude, and the reply is spoken as it's written. [Architecture](docs/architecture.md) has the details.
+
+## Make it yours
+
+Four shapes, six colours and six voices are in Settings, along with what it remembers about you and what macOS lets it do. The character is drawn live in a Metal shader, with a different act for each state.
+
+<img src="docs/settings.webp" width="100%" alt="Appearance in Eevee's settings: a live preview of each act, four shapes and six colours" />
+
+### What it costs
+
+You pay Claude and Deepgram directly. **Settings > Spending** shows how much, on which days, on which model and for what.
+
+<img src="docs/spending.webp" width="100%" alt="Spending in Eevee's settings, with made-up figures: the total, a bar for each day, and what each model costs" />
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): install, permissions and accounts
+- [On your iPhone](docs/iphone.md): set up the relay and the app
+- [Architecture](docs/architecture.md): the parts, and why they're split that way
+- [Adding a tool](docs/adding-a-tool.md): teach Eevee something new
+- [Privacy and safety](docs/privacy.md): what leaves your Mac, and what Eevee can't do
+- [Troubleshooting](docs/troubleshooting.md)
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+## Not built yet
+
+- Meeting notes, and LinkedIn
+- The iPhone app in the App Store
+
+## Credits
+
+The kinds of key that `redact.py` recognises come from [gitleaks](https://github.com/gitleaks/gitleaks) (MIT). Built on [Pipecat](https://github.com/pipecat-ai/pipecat), [LangGraph](https://github.com/langchain-ai/langgraph) and [FastEmbed](https://github.com/qdrant/fastembed). WhatsApp works through [Neonize](https://github.com/krypton-byte/neonize) (Apache 2.0) and [whatsmeow](https://github.com/tulir/whatsmeow) (MPL 2.0). Instagram works through [instagrapi](https://github.com/subzeroid/instagrapi) (MIT). Neither is official, and Eevee isn't connected with WhatsApp or Instagram. The terminal on the iPhone is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). The typeface is [Geist](https://github.com/vercel/geist-font) (OFL) and the icons are Microsoft's [Fluent](https://github.com/microsoft/fluentui-system-icons) (MIT). Their licences are beside them in `app/Resources`.
+
+## License
+
+[MIT](LICENSE)

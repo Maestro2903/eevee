@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.eevee.app</string>
+  <key>CFBundleName</key><string>Eevee</string>
+  <key>CFBundleDisplayName</key><string>Eevee</string>
+  <key>CFBundleExecutable</key><string>Eevee</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.15.0</string>
+  <key>CFBundleVersion</key><string>28</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Eevee listens for its name on this Mac. After it hears it, your speech goes to Deepgram to be transcribed.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Eevee uses on-device speech recognition to hear its name.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Eevee controls Spotify when you ask for music.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Eevee shows your day and adds events when you ask.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Eevee shows your reminders and adds new ones when you ask.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Eevee finds and reads files here when you ask.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Eevee finds and reads files here when you ask.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Eevee finds and reads files here when you ask.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Eevee finds and reads files here when you ask.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Eevee finds and reads files here when you ask.</string>
+  <key>ATSApplicationFontsPath</key><string>Fonts</string>
+  <key>EeveeBrain</key><string>__BRAIN__</string>
+</dict>
+</plist>

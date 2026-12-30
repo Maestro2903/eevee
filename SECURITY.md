@@ -1,0 +1,18 @@
+# Security
+
+Eevee can read files, draft email and messages, propose commands, and click in an app you allow, so security reports matter.
+
+Please report problems privately through [GitHub's security advisories](https://github.com/Maestro2903/eevee/security/advisories/new), not in a public issue. Say what you did, what happened, and what you expected.
+
+Of most interest:
+
+- Anything that sends or runs something without the user's approval
+- Clicking or typing outside the app the user allowed, or past the second approval
+- Reading a file that `computer.py` should block
+- Reaching the brain's local server from a web page or another app
+- Getting past the pairing or the encryption between an iPhone and the Mac, or a phone doing something outside its list, such as opening files or a terminal it wasn't given on the Mac
+- A file sent from an iPhone landing anywhere but `~/Eevee/From iPhone`, or replacing one that's there
+- Starting or reading a cloud job without being the Mac or a phone it lists
+- Keys, or a WhatsApp or Instagram session, appearing in a log, an argument or another file
+
+Only the latest version on `main` is supported.

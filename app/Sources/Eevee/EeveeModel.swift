@@ -1,0 +1,1840 @@
+import AppKit
+import LocalAuthentication
+import AVFoundation
+import EventKit
+import SwiftUI
+import Observation
+
+enum Place: Hashable {
+    case chat, mail, music, files, settings
+    case past(Int)
+}
+
+struct Moment: Identifiable, Equatable {
+    enum Kind: Equatable { case user(String), eevee(String), card(String) }
+    let id: Int
+    var kind: Kind
+    var old = false
+}
+
+struct Talk: Identifiable, Equatable {
+    let id: Int
+    let title: String
+    let started: Date
+    var pinned = false
+    var last = ""
+}
+
+struct Word: Identifiable, Equatable {
+    let id: Int
+    let heard, meant: String
+}
+
+struct Turn: Identifiable, Equatable {
+    let id: Int
+    let who, text: String
+
+    static func joined(_ turns: [Turn]) -> [Turn] {
+        turns.reduce(into: []) { all, turn in
+            if turn.who == "User", let last = all.last, last.who == "User" {
+                all[all.count - 1] = Turn(id: last.id, who: "User", text: last.text + " " + turn.text)
+            } else { all.append(turn) }
+        }
+    }
+}
+
+struct Letter: Identifiable, Equatable {
+    let id, from, address, subject: String
+    let replyTo: String
+    let date: Date?
+    let unread: Bool
+    var text = ""
+    var attachments: [String] = []
+
+    init?(_ d: [String: Any]) {
+        guard let id = d["id"] as? String else { return nil }
+        self.id = id
+        from = d["from"] as? String ?? ""
+        address = d["address"] as? String ?? ""
+        replyTo = (d["reply_to"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? address
+        subject = d["subject"] as? String ?? ""
+        date = (d["date"] as? String).flatMap {
+            try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .colon))
+        }
+        unread = d["unread"] as? Bool ?? false
+        text = d["text"] as? String ?? ""
+        attachments = d["attachments"] as? [String] ?? []
+    }
+}
+
+struct Draft: Equatable {
+    var to = "", subject = "", body = ""
+    var replyTo: String?
+    var sending = false
+    var problem: String?
+
+    init() {}
+
+    init(answering l: Letter) {
+        to = l.replyTo
+        subject = l.subject.lowercased().hasPrefix("re:") ? l.subject : "Re: \(l.subject)"
+        replyTo = l.id
+    }
+}
+
+struct Repo: Identifiable, Equatable {
+    let id: URL
+    let name, about, language: String
+    let stars: Int
+    let isPrivate: Bool
+
+    init?(_ d: [String: Any]) {
+        guard let name = d["title"] as? String, let url = (d["url"] as? String).flatMap(URL.init(string:)), url.scheme == "https" else { return nil }
+        (id, self.name, about, language) = (url, name, d["about"] as? String ?? "", d["site"] as? String ?? "")
+        (stars, isPrivate) = (d["stars"] as? Int ?? 0, d["private"] as? Bool ?? false)
+    }
+}
+
+struct Computer: Identifiable, Equatable, Codable {
+    var id: String { name }
+    let name, address: String
+}
+
+struct Reply: Equatable {
+    let app, name, text: String
+    let moods: [String]
+    var writing: String?
+    var problem = ""
+
+    static func label(_ mood: String) -> String {
+        switch mood { case "nice": "Nice"; case "like_me": "Like me"; case "blunt": "Blunt"; case "explicit": "Explicit"; default: mood }
+    }
+}
+
+struct Approval: Equatable {
+    enum Status: String { case waiting, acting, done, failed }
+    let verb: String
+    var fields: [String: String]
+    let status: Status
+    let note: String
+}
+
+struct SearchSource: Identifiable, Equatable {
+    let title: String, site: String, url: URL
+    var id: URL { url }
+}
+
+struct Song: Identifiable, Equatable {
+    let id: String
+    let title, by: String
+    let artwork: URL?
+    let duration: Double
+
+    init?(_ d: [String: Any]) {
+        guard let uri = d["uri"] as? String, let title = d["title"] as? String else { return nil }
+        id = uri
+        self.title = title
+        by = d["by"] as? String ?? ""
+        artwork = (d["artwork"] as? String).flatMap(URL.init(string:))
+        duration = d["duration"] as? Double ?? 0
+    }
+}
+
+struct FileHit: Identifiable, Equatable {
+    let name, text: String
+    let url: URL
+    var id: URL { url }
+}
+
+struct Job: Equatable {
+    enum Status: String { case working, done, failed }
+    var title: String
+    var status: Status
+    var step = "", summary = "", body = ""
+    var documents: [URL] = []
+    var helpers: [Helper] = []
+    var cost = 0.0
+
+    var finished: String {
+        "Finished" + (helpers.count > 1 ? " with \(helpers.count) helpers" : "") + (cost > 0 ? ", for \(cost < 0.01 ? "" : "about ")\(Spending.dollars(cost))" : "")
+    }
+
+    struct Helper: Equatable {
+        let name: String, status: Status, step: String
+        init?(_ d: [String: Any]) {
+            guard let name = d["name"] as? String else { return nil }
+            (self.name, status, step) = (name, Status(rawValue: d["state"] as? String ?? "") ?? .working, d["step"] as? String ?? "")
+        }
+    }
+}
+
+struct Memory: Identifiable, Equatable {
+    let id: Int
+    let text: String
+}
+
+struct KnownFile: Identifiable, Equatable {
+    let name: String
+    let problem: String?
+    var id: String { name }
+}
+
+struct Track: Equatable {
+    var title, artist, album: String
+    var artwork: URL?
+    var playing: Bool
+    var position, duration: Double
+    var volume = 50.0
+    var shuffling = false, repeating = false
+    var asOf = Date()
+
+    init(title: String, artist: String, album: String, playing: Bool, position: Double, duration: Double, asOf: Date = Date()) {
+        (self.title, self.artist, self.album) = (title, artist, album)
+        (self.playing, self.position, self.duration, self.asOf) = (playing, position, duration, asOf)
+    }
+
+    init?(_ d: [String: Any]) {
+        guard let title = d["title"] as? String else { return nil }
+        self.init(title: title, artist: d["artist"] as? String ?? "", album: d["album"] as? String ?? "",
+                  playing: d["playing"] as? Bool ?? false,
+                  position: d["position"] as? Double ?? 0, duration: d["duration"] as? Double ?? 0)
+        artwork = (d["artwork"] as? String).flatMap(URL.init(string:))
+        volume = d["volume"] as? Double ?? 50
+        shuffling = d["shuffling"] as? Bool ?? false
+        repeating = d["repeating"] as? Bool ?? false
+    }
+
+    func elapsed(at date: Date) -> Double {
+        min(duration, max(0, position + (playing ? date.timeIntervalSince(asOf) : 0)))
+    }
+}
+
+struct Card: Identifiable, Equatable {
+    enum Search: Equatable { case loading, failed, done(answer: String, sources: [SearchSource]) }
+    enum Content: Equatable {
+        case search(query: String, Search)
+        case music(Track)
+        case app(name: String)
+        case songs(query: String, [Song])
+        case connectSpotify
+        case files(query: String, [FileHit])
+        case job(Job)
+        case approval(Approval)
+        case reply(Reply)
+        case inbox(query: String, [Letter])
+        case letter(Letter)
+        case connectMail
+        case browse(URL)
+        case timer(Countdown)
+        case agenda([Plan])
+        case added(Plan)
+        case github(title: String, about: String, [Repo])
+    }
+    let id: String
+    var content: Content
+
+    init(id: String, content: Content) { (self.id, self.content) = (id, content) }
+
+    var waits: Bool {
+        switch content {
+        case .job(let j): j.status == .working
+        case .approval(let a): a.status == .waiting || a.status == .acting
+        case .timer(let t): t.ringing
+        case .reply: true
+        default: false
+        }
+    }
+
+    var heading: (icon: String, title: String) {
+        switch content {
+        case .search: ("globe", "Web search")
+        case .music: ("music_note_2", "Now playing")
+        case .songs: ("music_note_2", "Songs")
+        case .app: ("window", "App")
+        case .connectSpotify: ("music_note_2", "Spotify")
+        case .reply(let r): ("chat", r.app)
+        case .files: ("search", "Files")
+        case .job: ("document_text", "Background job")
+        case .approval(let a): a.verb == "send" ? ("send", "Email draft") : ["message", "unsend"].contains(a.verb) ? ("chat", a.fields["on"] ?? "Message") : a.verb == "run" ? ("window_console", "Command") : ("cursor", "Eevee asks")
+        case .inbox: ("mail_inbox", "Mail")
+        case .letter: ("mail", "Email")
+        case .connectMail: ("mail", "Gmail")
+        case .browse(let url): (FileItem(url)?.isFolder == true ? "folder" : "document", url.lastPathComponent)
+        case .timer: ("timer", "Timer")
+        case .agenda: ("calendar_ltr", "Calendar")
+        case .added(let p): p.kind == .event ? ("calendar_ltr", "Added to Calendar") : ("alert", "Added to Reminders")
+        case .github: ("code", "GitHub")
+        }
+    }
+
+    init?(id: String, kind: String, data: [String: Any]) {
+        self.id = id
+        switch kind {
+        case "search":
+            guard let query = data["query"] as? String else { return nil }
+            switch data["status"] as? String {
+            case "done":
+                let sources = (data["sources"] as? [[String: Any]] ?? []).compactMap { s -> SearchSource? in
+                    guard let text = s["url"] as? String, let url = URL(string: text),
+                          ["http", "https"].contains(url.scheme) else { return nil }
+                    return SearchSource(title: s["title"] as? String ?? text, site: s["site"] as? String ?? "", url: url)
+                }
+                content = .search(query: query, .done(answer: data["answer"] as? String ?? "", sources: sources))
+            case "failed": content = .search(query: query, .failed)
+            default: content = .search(query: query, .loading)
+            }
+        case "music":
+            guard let track = Track(data) else { return nil }
+            content = .music(track)
+        case "songs":
+            let songs = (data["items"] as? [[String: Any]] ?? []).compactMap(Song.init)
+            guard !songs.isEmpty else { return nil }
+            content = .songs(query: data["query"] as? String ?? "", songs)
+        case "files":
+            let hits = (data["items"] as? [[String: Any]] ?? []).compactMap { f -> FileHit? in
+                guard let name = f["name"] as? String, let path = f["path"] as? String else { return nil }
+                return FileHit(name: name, text: f["text"] as? String ?? "", url: URL(filePath: path))
+            }
+            guard !hits.isEmpty else { return nil }
+            content = .files(query: data["query"] as? String ?? "", hits)
+        case "task":
+            guard let title = data["title"] as? String else { return nil }
+            content = .job(Job(
+                title: title, status: Job.Status(rawValue: data["status"] as? String ?? "") ?? .working,
+                step: data["step"] as? String ?? "", summary: data["summary"] as? String ?? "",
+                body: data["body"] as? String ?? "",
+                documents: (data["documents"] as? [String] ?? []).map { URL(filePath: $0) },
+                helpers: (data["helpers"] as? [[String: Any]] ?? []).compactMap(Job.Helper.init), cost: data["cost"] as? Double ?? 0))
+        case "reply":
+            content = .reply(Reply(app: data["app"] as? String ?? "", name: data["name"] as? String ?? "", text: data["text"] as? String ?? "", moods: data["moods"] as? [String] ?? []))
+        case "approval":
+            guard let fields = data["fields"] as? [String: String] else { return nil }
+            content = .approval(Approval(
+                verb: data["verb"] as? String ?? "run", fields: fields,
+                status: Approval.Status(rawValue: data["status"] as? String ?? "") ?? .failed,
+                note: data["note"] as? String ?? ""))
+        case "inbox":
+            let letters = (data["items"] as? [[String: Any]] ?? []).compactMap(Letter.init)
+            guard !letters.isEmpty else { return nil }
+            content = .inbox(query: data["query"] as? String ?? "", letters)
+        case "letter":
+            guard let letter = Letter(data) else { return nil }
+            content = .letter(letter)
+        case "github":
+            let repos = (data["sources"] as? [[String: Any]] ?? []).compactMap(Repo.init)
+            content = .github(title: data["title"] as? String ?? "", about: data["answer"] as? String ?? "", repos)
+        case "connect_mail": content = .connectMail
+        case "connect_spotify": content = .connectSpotify
+        case "app":
+            guard let name = data["name"] as? String else { return nil }
+            content = .app(name: name)
+        default: return nil
+        }
+    }
+}
+
+@MainActor @Observable
+final class EeveeModel {
+    enum Setup: Equatable { case starting, needsKeys, ready, failed(String) }
+
+    private(set) var setup = Setup.starting
+    private(set) var phase = Phase.asleep
+    private(set) var moments: [Moment] = []
+    private(set) var cards: [String: Card] = [:]
+    private(set) var notice: String?
+    private(set) var overlaid = false
+    @ObservationIgnored private var saidBefore = ""
+    @ObservationIgnored private var heardAt = Date.distantPast
+    private var spoken = false
+    var talking: Bool { spoken && phase != .asleep && !overlaid }
+    private(set) var floating: [String] = []
+    var orbAt = CGPoint(x: 430, y: 66)
+    var inNotch = UserDefaults.own.object(forKey: "notch") as? Bool ?? (!UserDefaults.demo || ProcessInfo.processInfo.environment["EEVEE_DEMO_NOTCH"] != nil) {
+        didSet { UserDefaults.own.set(inNotch, forKey: "notch"); home?.settle(); overlay?.settle() }
+    }
+    var notchMusic = UserDefaults.own.object(forKey: "notchMusic") as? Bool ?? true { didSet { UserDefaults.own.set(notchMusic, forKey: "notchMusic") } }
+    var notchHover = UserDefaults.own.object(forKey: "notchHover") as? Bool ?? true { didSet { UserDefaults.own.set(notchHover, forKey: "notchHover") } }
+    var inDock = UserDefaults.own.object(forKey: "inDock") as? Bool ?? true { didSet { UserDefaults.own.set(inDock, forKey: "inDock"); settleIcons?() } }
+    var inMenuBar = UserDefaults.own.object(forKey: "inMenuBar") as? Bool ?? true { didSet { UserDefaults.own.set(inMenuBar, forKey: "inMenuBar"); settleIcons?() } }
+    @ObservationIgnored var settleIcons: (() -> Void)?
+    var notch: CGSize?
+    var nearNotch = false
+    var notchDepth: CGFloat = 0
+    var notched = false
+    var orbMoved = UserDefaults.own.array(forKey: "orbSpot") != nil
+    var fullScreen = false
+    private(set) var pinned: Set<String> = []
+    @ObservationIgnored private var tucked: Set<String> = []
+    private(set) var timers: [Countdown] = []
+    var searching = false
+    private(set) var today: [Plan] = []
+    private(set) var todayIs = Calendar.current.startOfDay(for: .now)
+    private(set) var calendarAllowed = Planner.allowed
+    private(set) var computers: [Computer] = (UserDefaults.own.data(forKey: "computers"))
+        .flatMap { try? JSONDecoder().decode([Computer].self, from: $0) } ?? []
+    @ObservationIgnored private let clock = Timers()
+    @ObservationIgnored private let planner = Planner()
+    private(set) var greeting = false
+    private(set) var perked = false
+    @ObservationIgnored private var perking: Task<Void, Never>?
+    var filesNear = false
+    private(set) var typing = false
+    private(set) var caption: String?
+    var line: String? { caption ?? using.map { "Working in \($0). Move the mouse to stop." } }
+    @ObservationIgnored private var asking: String?
+    var captions = UserDefaults.own.object(forKey: "captions") as? Bool ?? true {
+        didSet { UserDefaults.own.set(captions, forKey: "captions") }
+    }
+    var bodyShape = (UserDefaults.own.object(forKey: "eeveeShape") as? Int).flatMap(BodyShape.init) ?? .flower {
+        didSet { UserDefaults.own.set(bodyShape.rawValue, forKey: "eeveeShape") }
+    }
+    var bodyColor = (UserDefaults.own.object(forKey: "eeveeColor") as? Int).flatMap(BodyColor.init) ?? .lavender {
+        didSet { UserDefaults.own.set(bodyColor.rawValue, forKey: "eeveeColor") }
+    }
+    private(set) var feeling: Feeling?
+    @ObservationIgnored private var calmingDown: Task<Void, Never>?
+    private func feel(_ new: Feeling) {
+        feeling = new
+        calmingDown?.cancel()
+        calmingDown = Task {
+            try? await Task.sleep(for: .seconds(2.6))
+            if !Task.isCancelled { feeling = nil }
+        }
+    }
+    private(set) var problem: String?
+    var name = UserDefaults.own.string(forKey: "name") ?? "" {
+        didSet { UserDefaults.own.set(name, forKey: "name"); sendSpeech() }
+    }
+    var voiceName = UserDefaults.own.string(forKey: "voice") ?? "aura-2-thalia-en" {
+        didSet { UserDefaults.own.set(voiceName, forKey: "voice"); sendSpeech() }
+    }
+    var english = UserDefaults.own.string(forKey: "english") ?? "en-IN" {
+        didSet { UserDefaults.own.set(english, forKey: "english"); sendSpeech() }
+    }
+    @ObservationIgnored private var sample: NSSound?
+
+    private func sendSpeech() { brain.send("speech", ["name": name, "voice": voiceName, "language": english, "expect": expectsNames]) }
+    var expectsNames = UserDefaults.own.object(forKey: "expectsNames") as? Bool ?? true { didSet { UserDefaults.own.set(expectsNames, forKey: "expectsNames"); sendSpeech() } }
+    func hearVoice(_ id: String) { brain.send("voice_sample", ["voice": id]) }
+    private(set) var micDenied = false
+    @ObservationIgnored private var echo: Task<Void, Never>?
+    private(set) var wakeReady = false
+    private(set) var spotifyConnected = false
+    private(set) var spending: Spending?
+    var phones = Phones([:])
+    var phoneCode = ""
+    var place = Place.chat {
+        didSet { if case .past(let id) = place, place != oldValue { turns = []; brain.send("talk", ["id": id]) } }
+    }
+    private(set) var talks: [Talk] = []
+    private(set) var turns: [Turn] = []
+    private(set) var currentTalk: Int?
+    private(set) var foundTalks: [(talk: Talk, text: String)] = []
+    private(set) var vocabulary: [Word] = []
+    var composing = ""
+    var correcting: String?
+    @ObservationIgnored private var resuming: Int?
+    @ObservationIgnored private var endedAt = Date.distantPast
+    private(set) var letters: [Letter] = []
+    private(set) var letter: Letter?
+    private(set) var letterLoading = false
+    private(set) var letterProblem: String?
+    private(set) var mailLoading = false
+    private(set) var unread = 0
+    private(set) var listProblem: String?
+    var draft: Draft?
+    private(set) var track: Track?
+    private(set) var songs: [Song] = []
+    private(set) var playlists: [Song] = []
+    private(set) var musicLoading = false
+    private(set) var musicProblem: String?
+    var folder = FileManager.default.homeDirectoryForCurrentUser
+    var chosen: URL?
+    private(set) var found: [URL]?
+    private(set) var finding = false
+    @ObservationIgnored private var mailQuery = ""
+    @ObservationIgnored private var musicQuery = ""
+    @ObservationIgnored private var musicKind = ""
+    @ObservationIgnored private var fileQuery = ""
+    @ObservationIgnored private var talkQuery = ""
+    @ObservationIgnored private var lettersToFloat: Set<String> = []
+    private(set) var mailAddress = ""
+    private(set) var mailProblem: String?
+    private(set) var mailConnecting = false
+    private(set) var memories: [Memory] = []
+    private(set) var files: [KnownFile] = []
+    var learns = UserDefaults.own.object(forKey: "learns") as? Bool ?? true {
+        didSet {
+            UserDefaults.own.set(learns, forKey: "learns")
+            brain.send("learn", ["on": learns])
+        }
+    }
+    var keyStatus: [String: String]?
+    var wakeEnabled = UserDefaults.own.object(forKey: "wake") as? Bool ?? true {
+        didSet {
+            UserDefaults.own.set(wakeEnabled, forKey: "wake")
+            Task { await refreshListening() }
+        }
+    }
+
+    @ObservationIgnored let audio = AudioIO()
+    @ObservationIgnored var showWindow: (() -> Void)?
+    @ObservationIgnored var closeWindow: (() -> Bool)?
+    @ObservationIgnored var inWindow: () -> Bool = { false }
+    enum News: String, CaseIterable {
+        case off, who, all
+        var name: String { switch self { case .off: "Off"; case .who: "Say who it’s from"; case .all: "Read it aloud" } }
+    }
+    var news = UserDefaults.own.string(forKey: "news").flatMap(News.init) ?? .off { didSet { UserDefaults.own.set(news.rawValue, forKey: "news"); sendNews() } }
+    var newsGroups = UserDefaults.own.bool(forKey: "newsGroups") { didSet { UserDefaults.own.set(newsGroups, forKey: "newsGroups"); sendNews() } }
+    var newsInstagram = UserDefaults.own.bool(forKey: "newsInstagram") { didSet { UserDefaults.own.set(newsInstagram, forKey: "newsInstagram"); sendNews() } }
+    var newsAsks = UserDefaults.own.bool(forKey: "newsAsks") { didSet { UserDefaults.own.set(newsAsks, forKey: "newsAsks"); sendNews() } }
+    var explicit = UserDefaults.own.bool(forKey: "explicit") { didSet { UserDefaults.own.set(explicit, forKey: "explicit"); sendNews() } }
+    private func sendNews() {
+        brain.send("news", ["how": news.rawValue, "groups": newsGroups, "instagram": newsInstagram, "asks": newsAsks, "explicit": explicit])
+    }
+    @ObservationIgnored private var announcing = false
+    @ObservationIgnored private var newsSound: NSSound?
+    @ObservationIgnored private var newsTimer: Task<Void, Never>?
+
+    struct WhatsApp: Equatable {
+        var connected = false, linked = false
+        var name = "", code = "", problem = ""
+        var asked = false
+    }
+    var whatsapp = WhatsApp()
+    struct Instagram: Equatable {
+        var connected = false, busy = false
+        var name = "", problem = ""
+    }
+    var instagram = Instagram()
+    @ObservationIgnored private var signingIn: InstagramSignIn?
+    @ObservationIgnored var overlay: Overlay?
+    @ObservationIgnored var home: Notch?
+    @ObservationIgnored private(set) lazy var board: Board = {
+        let b = Board(model: self)
+        b.acted = { [weak self] in self?.brain.send("lesson_did") }
+        b.stopped = { [weak self] in self?.brain.send("lesson_stop") }
+        b.drew = { [weak self] in self?.circled() }
+        b.home = { [weak self] in self?.overlay?.orb(on: $0) }
+        return b
+    }()
+    @ObservationIgnored private lazy var hands: Hands = {
+        let h = Hands()
+        h.onStop = { [weak self] in self?.brain.send("hands_stopped") }
+        return h
+    }()
+    private(set) var using: String?
+    @ObservationIgnored private var shot: Shot?
+    @ObservationIgnored private var clearing: Task<Void, Never>?
+    @ObservationIgnored private var held = false
+    @ObservationIgnored private let brain = Brain()
+    @ObservationIgnored private var wake: WakeWord!
+    @ObservationIgnored private let uplink = Uplink()
+    @ObservationIgnored private var voice: URLSessionWebSocketTask?
+    @ObservationIgnored private var liveUser: Int?
+    @ObservationIgnored private var liveEevee: Int?
+    @ObservationIgnored private var momentCount = 0
+    @ObservationIgnored private var musicPoll: Task<Void, Never>?
+    @ObservationIgnored private var problemTimer: Task<Void, Never>?
+    @ObservationIgnored private var restarts = 0
+    @ObservationIgnored private var audioRunning = false
+    @ObservationIgnored private let sharing = MicShare()
+    let ring = KeyRing()
+    let awake = Awake()
+    var lidAwake = UserDefaults.own.bool(forKey: "lidAwake") {
+        didSet { UserDefaults.own.set(lidAwake, forKey: "lidAwake"); keepAwake() }
+    }
+    var stayAwake = StayAwake(rawValue: UserDefaults.own.string(forKey: "stayAwake") ?? "") ?? .plugged {
+        didSet { UserDefaults.own.set(stayAwake.rawValue, forKey: "stayAwake"); keepAwake() }
+    }
+    var introducing = UserDefaults.own.bool(forKey: "introducing") { didSet { UserDefaults.own.set(introducing, forKey: "introducing") } }
+    @ObservationIgnored private var takingBack: Task<Void, Never>?
+    @ObservationIgnored private var mending: Task<Void, Never>?
+    private(set) var micWith: String?
+    var sharesMic = UserDefaults.own.object(forKey: "sharesMic") as? Bool ?? true { didSet { UserDefaults.own.set(sharesMic, forKey: "sharesMic"); othersListen(sharing.users) } }
+
+    init() {
+        wake = WakeWord(onWake: { [weak self] call in Task { @MainActor in self?.woke(call) } },
+                        onHint: { [weak self] on in Task { @MainActor in self?.perk(on) } },
+                        onFail: { [weak self] in Task { @MainActor in await self?.wakeFailed() } })
+        let wake = wake!, uplink = uplink
+        audio.onMic = { buffer in
+            wake.hear(buffer)
+            uplink.push(buffer)
+        }
+        audio.onDeviceChange = { [weak self] in Task { @MainActor in self?.deviceChanged() } }
+        brain.onEvent = { [weak self] in self?.handle($0) }
+        brain.onExit = { [weak self] in self?.brainStopped() }
+        if !UserDefaults.demo {
+            awake.onSleep = { [weak self] in self?.brain.send("mac_sleeps") }
+            awake.onWake = { [weak self] in self?.brain.send("mac_wakes") }
+            awake.start()
+            keepAwake()
+        }
+        ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
+        ring.onRelay = { [weak self] in self?.relayChanged() }
+    }
+
+    func launch(again: Bool = false) async {
+        let demo = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1"
+        let deepgram = demo ? "good" : Keychain.read(.deepgram)
+        let anthropic = demo ? "good" : Keychain.read(.anthropic)
+        guard !deepgram.isEmpty, !anthropic.isEmpty else { setup = .needsKeys; introducing = true; return }
+        if !again || setup != .ready { setup = .starting }
+        do {
+            let spotify = demo ? "refresh-0" : Keychain.read(.spotify)
+            spotifyConnected = !spotify.isEmpty
+            let saved = demo ? [] : Keychain.read(.gmail).split(separator: "\n").map(String.init)
+            let mail = saved.count == 2 ? (address: saved[0], password: saved[1]) : (address: demo ? "you@gmail.com" : "", password: "")
+            mailAddress = mail.address
+            try await brain.start(deepgram: deepgram, anthropic: anthropic, spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
+            setup = .ready
+            checkKeys()
+            askPhones()
+            sendComputers()
+            sendNews()
+            sendSpeech()
+            if spotifyConnected { brain.send("music", ["action": "refresh"]) }
+        } catch {
+            setup = .failed(error.localizedDescription)
+            return
+        }
+        await startAudio()
+    }
+
+    private func gotKey(_ service: Service, _ key: String) {
+        guard Keychain.write(service == .claude ? .anthropic : .deepgram, key) else { report("The keychain didn’t take the key. Unlock it, then paste the key again."); return }
+        keyStatus = nil
+        guard !Keychain.read(.deepgram).isEmpty, !Keychain.read(.anthropic).isEmpty else { return }
+        endVoice()
+        Task { await launch() }
+    }
+
+    private func relayChanged() {
+        Task {
+            endVoice()
+            await launch(again: true)
+            guard setup == .ready, phones.items.isEmpty else { return }
+            for _ in 0..<40 where !phones.ready { try? await Task.sleep(for: .seconds(0.25)) }
+            if phones.ready, phones.items.isEmpty, phoneCode.isEmpty { addPhone() }
+        }
+    }
+
+    func checkKeys() { brain.send("check_keys") }
+
+    private func startAudio() async {
+        let simulated = ProcessInfo.processInfo.environment["EEVEE_MIC_FILE"] != nil
+        let allowed = simulated ? true : await AVCaptureDevice.requestAccess(for: .audio)
+        micDenied = !allowed
+        guard allowed else { return }
+        if !simulated, sharing.onChange == nil {
+            sharing.onChange = { [weak self] in self?.othersListen($0) }
+            sharing.start()
+        }
+        guard micWith == nil || voice != nil else { return }
+        guard wakeEnabled || voice != nil else { return }
+        starting = true
+        defer { starting = false }
+        do {
+            try await audio.wait()
+            audioRunning = true
+            await refreshListening()
+        } catch {
+            audioRunning = false
+            report("Eevee can't use the microphone. \(error.localizedDescription)")
+        }
+    }
+
+    private func othersListen(_ users: [MicShare.User]) {
+        takingBack?.cancel()
+        let before = micWith
+        guard sharesMic, let first = users.first else {
+            guard before != nil else { return }
+            takingBack = Task {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                micWith = nil
+                audio.mayHear = true
+                if audioRunning { await refreshListening() } else { await startAudio() }
+            }
+            return
+        }
+        micWith = first.name
+        guard before == nil else { return }
+        if voice != nil, spoken { audio.hush(); brain.send("sleep") } else { letGo() }
+    }
+
+    private func letGo() {
+        guard micWith != nil, voice == nil || !spoken else { return }
+        audioRunning = false
+        wakeReady = false
+        perk(false)
+        audio.mayHear = false
+        audio.stop()
+        Task { await wake.stop() }
+    }
+
+    @ObservationIgnored private var starting = false
+
+    private func refreshListening() async {
+        if voice == nil, phase == .asleep, audioRunning {
+            let left = await audio.speaksFor
+            if left > 0 { try? await Task.sleep(for: .seconds(left + 0.1)) }
+            if voice == nil, micWith == nil { try? await audio.wait() }
+        }
+        if micWith != nil, voice == nil { letGo() }
+        if !wakeEnabled, audioRunning, voice == nil, phase == .asleep { audioRunning = false; audio.stop() }
+        if wakeEnabled, !audioRunning, voice == nil, micWith == nil, !micDenied, setup == .ready, !starting { await startAudio(); return }
+        guard audioRunning, wakeEnabled, voice == nil else {
+            wakeReady = false
+            await wake.stop()
+            return
+        }
+        do {
+            try await wake.start()
+            wakeReady = voice == nil && wakeEnabled
+        } catch {
+            wakeReady = false
+            await wake.stop()
+            report("Eevee can't listen for its name right now. Use \(HotKey.label) to talk.")
+        }
+    }
+
+    private func wakeFailed() async {
+        wakeReady = false
+        try? await Task.sleep(for: .seconds(3))
+        if voice == nil && !wakeReady { await refreshListening() }
+    }
+
+    private func deviceChanged() {
+        guard audioRunning else { return }
+        guard mending == nil else { return }
+        mending = Task {
+            defer { mending = nil }
+            try? await Task.sleep(for: .seconds(0.3))
+            do { if voice == nil { try await audio.wait() } else { try await audio.converse() } } catch { report("The microphone changed and Eevee couldn't switch to it.") }
+        }
+    }
+
+    private func brainStopped() {
+        endVoice()
+        guard restarts < 3 else {
+            setup = .failed("Eevee's brain keeps stopping. The log is at ~/Library/Logs/Eevee.log.")
+            return
+        }
+        restarts += 1
+        Task { await launch() }
+    }
+
+    func retry() {
+        restarts = 0
+        Task { await launch() }
+    }
+
+    func quit() {
+        awake.stop()
+        audio.stop()
+        brain.stop()
+    }
+
+    func demoUnsend() {
+        overlay?.show()
+        overlaid = true
+        present(Card(id: "unsend", content: .approval(Approval(verb: "unsend", fields: ["on": "Instagram", "to": "Nachos (@nachos)", "at": "Wed 30 Dec, 1:08 AM", "text": "See you at six, I'll bring the tickets."], status: .waiting, note: ""))))
+    }
+
+    func demoNews() {
+        greeting = true
+        caption = "Asha on WhatsApp: Are we still on for six?"
+        overlay?.show()
+        overlaid = true
+        present(Card(id: "reply", content: .reply(Reply(app: "WhatsApp", name: "Asha Menon", text: "Are we still on for six? The table is only held till quarter past.", moods: ["nice", "like_me", "blunt", "explicit"]))))
+    }
+
+    private func announce(_ line: String, sound: Data?, listen: Bool) {
+        guard voice == nil, !line.isEmpty else { return }
+        newsTimer?.cancel()
+        newsSound?.stop()
+        newsSound = sound.flatMap(NSSound.init(data:))
+        let lasts = newsSound?.duration ?? 0
+        if newsSound != nil { announcing = true; perk(false) }
+        greeting = true
+        caption = line
+        overlay?.show()
+        if !UserDefaults.demo { newsSound?.play() }
+        newsTimer = Task {
+            try? await Task.sleep(for: .seconds(listen ? lasts + 0.5 : max(6, lasts + 0.8)))
+            guard !Task.isCancelled else { return }
+            hushNews()
+            if listen && Quiet.now == .free && !UserDefaults.demo { startTalking(withWhatWasJustSaid: false); return }
+            guard greeting else { return }
+            greeting = false
+            caption = nil
+            clearFloating(after: 0)
+        }
+    }
+
+    private func hushNews() {
+        newsTimer?.cancel()
+        newsSound?.stop()
+        newsSound = nil
+        guard announcing else { return }
+        announcing = false
+        endedAt = .now
+        uplink.forget()
+        if voice == nil { Task { await refreshListening() } }
+    }
+
+    private func perk(_ on: Bool) {
+        perking?.cancel()
+        guard on else {
+            if perked { perked = false; clearFloating(after: 0) }
+            return
+        }
+        guard voice == nil, wakeEnabled, setup == .ready, !greeting, !announcing, !inWindow(), Date.now.timeIntervalSince(endedAt) > 1.2 else { return }
+        perked = true
+        overlay?.show()
+        perking = Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            if !Task.isCancelled { perk(false) }
+        }
+    }
+
+    private func woke(_ call: WakeWord.Call) {
+        guard voice == nil, wakeEnabled else { return }
+        guard !announcing else { Task { await refreshListening() }; return }
+        guard Date.now.timeIntervalSince(endedAt) > 1.2 else { Task { await refreshListening() }; return }
+        startTalking(withWhatWasJustSaid: true, unsure: call == .maybe)
+    }
+
+    func toggleTalk() {
+        guard setup == .ready else { showWindow?(); return }
+        if voice == nil { startTalking(withWhatWasJustSaid: false) } else { brain.send("sleep") }
+    }
+
+    private func startTalking(withWhatWasJustSaid: Bool, unsure: Bool = false) {
+        let inside = inWindow()
+        if inside, case .past(let id) = place { carryOn(id) }
+        spoken = true
+        begin(withWhatWasJustSaid: withWhatWasJustSaid, overlaid: !inside, unsure: unsure)
+    }
+
+    func leftWindow() {
+        guard voice != nil, spoken, !overlaid else { return }
+        clearing?.cancel()
+        overlaid = true
+        overlay?.show()
+    }
+
+    func enteredWindow() {
+        guard voice != nil, overlaid, !typing else { return }
+        moveInside()
+    }
+
+    private func moveInside() {
+        overlaid = false
+        greeting = false
+        caption = nil
+        clearFloating(after: 0)
+    }
+
+    func endTalk() {
+        greeting = false
+        if voice != nil { audio.hush(); brain.send("sleep") }
+        clearFloating(after: 0)
+    }
+
+    func interrupt() {
+        audio.hush()
+        brain.send("interrupt")
+    }
+
+    func type(_ text: String, overScreen: Bool = false) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, setup == .ready else { return }
+        audio.hush()
+        if !overScreen {
+            if case .past(let id) = place { carryOn(id) }
+            place = .chat
+        }
+        var message = ["text": text]
+        if let correcting { message["instead_of"] = correcting }
+        correcting = nil
+        brain.send("text", message)
+        if voice == nil {
+            spoken = false
+            begin(withWhatWasJustSaid: false, overlaid: overScreen)
+        }
+    }
+
+    func talkOn(_ id: Int) {
+        guard setup == .ready else { return }
+        carryOn(id)
+        spoken = true
+        begin(withWhatWasJustSaid: false, overlaid: false)
+    }
+
+    private func carryOn(_ id: Int) {
+        if voice != nil { audio.hush(); endVoice(); Task { await refreshListening() } }
+        brain.send("continue_talk", ["id": id])
+        let said = turns
+        clearChat()
+        for turn in said { add(turn.who == "User" ? .user(turn.text) : .eevee(turn.text)) }
+        for i in moments.indices { moments[i].old = true }
+        currentTalk = id
+        place = .chat
+    }
+
+    func resume(_ talk: Talk) {
+        guard talk.id != currentTalk || moments.isEmpty else { return }
+        resuming = talk.id
+        brain.send("talk", ["id": talk.id])
+    }
+
+    func showPlayer() {
+        guard let track else { return }
+        cards["music"] = Card(id: "music", content: .music(track))
+        float("music")
+    }
+
+    func open(_ talk: Talk) { place = talk.id == currentTalk && !moments.isEmpty ? .chat : .past(talk.id) }
+
+    private func begin(withWhatWasJustSaid: Bool, overlaid: Bool, unsure: Bool = false) {
+        guard setup == .ready, voice == nil else { return }
+        if micDenied { report("Turn on the microphone for Eevee in System Settings to talk.") }
+        hushNews()
+        if !audioRunning, !micDenied, spoken {
+            audioRunning = true
+            audio.mayHear = true
+            Task { do { try await audio.wait() } catch { audioRunning = false; report("Eevee can't use the microphone. \(error.localizedDescription)") } }
+        }
+        let socket = brain.openVoice(unsure: unsure, called: withWhatWasJustSaid)
+        voice = socket
+        wakeReady = false
+        liveUser = nil
+        saidBefore = ""
+        heardAt = .distantPast
+        liveEevee = nil
+        phase = .listening
+        perking?.cancel()
+        perked = false
+        self.overlaid = overlaid
+        greeting = false
+        caption = nil
+        if overlaid {
+            clearing?.cancel()
+            overlay?.show()
+        }
+        uplink.open(socket, includingRecent: withWhatWasJustSaid)
+        Task { await wake.stop() }
+        Task { [weak self] in
+            while let message = try? await socket.receive() {
+                guard let self, self.voice === socket else { return }
+                switch message {
+                case .data(let pcm): self.audio.speak(pcm)
+                case .string(let text) where text.contains("flush"): self.audio.hush()
+                default: break
+                }
+            }
+            guard let self, self.voice === socket else { return }
+            self.endVoice()
+            await self.refreshListening()
+        }
+    }
+
+    private func endVoice() {
+        uplink.close()
+        voice?.cancel(with: .normalClosure, reason: nil)
+        if voice != nil { endedAt = .now }
+        voice = nil
+        phase = .asleep
+        asking = nil
+        if !typing { caption = nil }
+        if overlaid || !floating.isEmpty { clearFloating(after: 20) }
+        board.talkEnded()
+        overlaid = false
+    }
+
+    func greet() {
+        greeting = true
+        caption = wakeEnabled && !micDenied && micWith == nil ? "Say “Eevee” any time" : "Press \(HotKey.label) any time"
+        overlay?.show()
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard greeting else { return }
+            greeting = false
+            caption = nil
+            clearFloating(after: 0)
+        }
+    }
+
+    func startTyping() {
+        greeting = false
+        typing = true
+        caption = nil
+        clearing?.cancel()
+        overlay?.show()
+        overlay?.takeKeys()
+    }
+
+    func stopTyping() {
+        typing = false
+        caption = nil
+        if phase == .asleep { clearFloating(after: 0) }
+    }
+
+    private func float(_ id: String) {
+        if !(floating.contains(id) && cards[id]?.waits == true) {
+            floating.removeAll { $0 == id }
+            floating.append(id)
+        }
+        while floating.count > 2, let i = floating.dropLast().firstIndex(where: { !stays($0) }) { floating.remove(at: i) }
+        overlay?.show()
+    }
+
+    private func stays(_ id: String) -> Bool { pinned.contains(id) || cards[id]?.waits == true }
+
+    func pin(_ id: String) {
+        if pinned.remove(id) == nil { pinned.insert(id) }
+    }
+
+    func close(_ id: String) {
+        held = false
+        pinned.remove(id)
+        if let card = cards[id] {
+            switch card.content {
+            case .approval(let a) where a.status == .waiting: dismiss(card)
+            case .timer(let t) where t.ringing:
+                clock.cancel(id)
+                timers = clock.all
+                remove(id)
+            default: if card.waits { tucked.insert(id) }
+            }
+        }
+        floating.removeAll { $0 == id }
+        if floating.isEmpty && phase == .asleep { clearFloating(after: 0) }
+    }
+
+    func closeAll() {
+        board.clear()
+        floating.forEach(close)
+    }
+
+    func makeWay() {
+        held = false
+        QuickLookPanel.shared.close()
+        floating.filter { !stays($0) }.forEach(close)
+    }
+
+    func hand(_ urls: [URL]) {
+        filesNear = false
+        let files = urls.filter(\.isFileURL).prefix(8)
+        guard setup == .ready, let first = files.first else { return }
+        brain.send("handed", ["paths": files.map { $0.path(percentEncoded: false) }])
+        if voice == nil { startTalking(withWhatWasJustSaid: false) }
+        asking = files.count == 1 ? "Ask about \(first.lastPathComponent)" : "Ask about these \(files.count) files"
+        if overlaid { caption = asking }
+    }
+
+    private func circled() {
+        brain.send("circled")
+        if voice == nil { startTalking(withWhatWasJustSaid: false) }
+    }
+
+    private func marks(_ found: Any?, in shot: Shot) -> [Mark] {
+        var number = 0
+        return (found as? [[String: Any]] ?? []).enumerated().compactMap { i, m in
+            guard let kind = Mark.Kind(rawValue: m["kind"] as? String ?? ""), let box = m["box"] as? [Int], var (from, to) = shot.place(box) else { return nil }
+            if kind == .point || kind == .step || kind == .box, let exact = Exactly.control(near: CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y), on: shot.screen) {
+                (from, to) = (CGPoint(x: exact.minX, y: exact.minY), CGPoint(x: exact.maxX, y: exact.maxY))
+            }
+            if kind == .step { number += 1 }
+            return Mark(id: shot.id * 100 + i, kind: kind, from: from, to: to, label: m["label"] as? String ?? "", number: number)
+        }
+    }
+
+    func leave() {
+        closeAll()
+        typing = false
+        caption = nil
+        endTalk()
+    }
+
+    @discardableResult
+    func closeLatest() -> String? {
+        if !board.isEmpty { board.clear(); return "the drawings" }
+        if QuickLookPanel.shared.isOpen { QuickLookPanel.shared.close(); return "the preview" }
+        if typing { stopTyping(); return "the chat box" }
+        if let last = floating.last {
+            let title = cards[last]?.heading.title ?? "the panel"
+            close(last)
+            return title
+        }
+        return putWindowAway() ? "Eevee's window" : nil
+    }
+
+    private func clearScreen() -> String? {
+        let any = !board.isEmpty || QuickLookPanel.shared.isOpen || typing || !floating.isEmpty
+        QuickLookPanel.shared.close()
+        if typing { stopTyping() }
+        closeAll()
+        return putWindowAway() || any ? "everything" : nil
+    }
+
+    private func putWindowAway() -> Bool {
+        guard closeWindow?() == true else { return false }
+        leftWindow()
+        return true
+    }
+
+    func hold(_ on: Bool) {
+        held = on
+        if !on && phase == .asleep { clearFloating(after: 6) }
+    }
+
+    private func clearFloating(after seconds: Double) {
+        clearing?.cancel()
+        clearing = Task { [weak self] in
+            if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
+            guard let self, !Task.isCancelled, !self.held else { return }
+            self.floating.removeAll { !self.stays($0) }
+            try? await Task.sleep(for: .seconds(0.5))
+            if !Task.isCancelled, self.voice == nil || !self.overlaid, self.floating.isEmpty, !self.greeting, !self.perked, self.using == nil, !self.typing { self.overlay?.hide() }
+        }
+    }
+
+    private func present(_ card: Card) {
+        cards[card.id] = card
+        moments.removeAll { $0.kind == .card(card.id) }
+        add(.card(card.id))
+        if overlaid || card.waits { float(card.id) }
+    }
+
+    private func plan(_ e: [String: Any]) async throws -> [String: Any] {
+        let title = e["title"] as? String ?? ""
+        switch e["type"] as? String {
+        case "timer": return runTimer(e)
+        case "quit_app": return quitApp(e["name"] as? String ?? "")
+        case "calendar":
+            guard let first = Planner.date(e["first_day"] as? String ?? "") else { throw Planner.Problem("That isn't a date.") }
+            let plans = try await planner.plans(from: first, days: e["days"] as? Int ?? 1)
+            if !plans.isEmpty { present(Card(id: "agenda", content: .agenda(plans))) }
+            return ["plans": plans.map(\.spoken), "note": "Information only."]
+        case "add_event":
+            guard let start = Planner.date(e["start"] as? String ?? "") else { throw Planner.Problem("That isn't a date and time.") }
+            let added = try await planner.addEvent(title, start: start, minutes: e["minutes"] as? Int ?? 60, place: e["place"] as? String ?? "")
+            present(Card(id: "added-" + added.id, content: .added(added)))
+            return ["added": added.spoken]
+        default:
+            let text = e["due"] as? String ?? ""
+            let due = Planner.date(text)
+            if !text.isEmpty {
+                guard let due else { throw Planner.Problem("That isn't a date and time.") }
+                guard due > .now else { throw Planner.Problem("That time has already passed.") }
+            }
+            let added = try await planner.addReminder(title, due: due)
+            present(Card(id: "added-" + added.id, content: .added(added)))
+            return ["added": added.spoken]
+        }
+    }
+
+    private func quitApp(_ name: String) -> [String: Any] {
+        let running = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && $0 != .current && $0.bundleIdentifier != "com.apple.finder"
+        }
+        guard let app = running.first(where: { $0.localizedName?.localizedCaseInsensitiveCompare(name) == .orderedSame })
+            ?? running.first(where: { name.count > 2 && $0.localizedName?.localizedCaseInsensitiveContains(name) == true })
+        else { return ["error": "\(name) isn't open.", "open_apps": running.compactMap(\.localizedName)] }
+        return app.terminate() ? ["closed": app.localizedName ?? name] : ["error": "\(name) didn't close."]
+    }
+
+    private func runTimer(_ e: [String: Any]) -> [String: Any] {
+        let label = e["label"] as? String ?? ""
+        func left(_ t: Countdown) -> [String: Any] { ["label": t.title, "seconds_left": max(0, Int(t.end.timeIntervalSinceNow.rounded()))] }
+        switch e["action"] as? String {
+        case "start":
+            let seconds = e["seconds"] as? Int ?? 0
+            guard (1...86_400).contains(seconds) else { return ["error": "A timer runs from one second to a day. Use a reminder for longer."] }
+            let t = clock.start(seconds: seconds, label: label)
+            timers = clock.all
+            present(Card(id: t.id, content: .timer(t)))
+            return ["started": left(t)]
+        case "cancel":
+            let matching = clock.all.filter { label.isEmpty || $0.label.localizedCaseInsensitiveContains(label) }
+            matching.forEach { cancelTimer($0.id) }
+            return matching.isEmpty ? ["error": "There is no such timer."] : ["cancelled": matching.map(\.title)]
+        default: return ["timers": clock.all.map(left)]
+        }
+    }
+
+    func cancelTimer(_ id: String) {
+        clock.cancel(id)
+        timers = clock.all
+        remove(id)
+    }
+
+    func askPhones() { brain.send("phones") }
+    private func keepAwake() {
+        guard !UserDefaults.demo else { return }
+        awake.update(stayAwake, paired: !phones.items.isEmpty, connected: phones.items.contains(where: \.on), lid: lidAwake)
+    }
+
+    func addPhone() { brain.send("phone_pair") }
+    func dropCode() {
+        guard !phoneCode.isEmpty else { return }
+        phoneCode = ""
+        brain.send("phone_pair_end")
+    }
+    func removePhone(_ id: String) { brain.send("phone_remove", ["id": id]) }
+
+    func give(_ phone: Phones.One, _ what: String, _ on: Bool) {
+        Task {
+            if on {
+                let context = LAContext()
+                let reason = what == "shell" ? "let \(phone.name) run commands on this Mac" : "let \(phone.name) see the files on this Mac"
+                guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
+            }
+            brain.send("phone_give", ["id": phone.id, "what": what, "on": on])
+        }
+    }
+
+    func askSpending() { brain.send("spending") }
+
+    func refreshHome() {
+        if !mailAddress.isEmpty && letters.isEmpty && !mailLoading { loadMail() }
+        if spotifyConnected && playlists.isEmpty { findMusic("", kind: "playlist") }
+        calendarAllowed = Planner.allowed
+        refreshToday()
+    }
+
+    private func refreshToday() {
+        guard calendarAllowed else { return }
+        Task {
+            let plans = (try? await planner.plans(from: .now, days: 1)) ?? []
+            withAnimation(.fluid) { today = plans; todayIs = Calendar.current.startOfDay(for: .now) }
+        }
+    }
+
+    private func watchToday() {
+        for name in [Notification.Name.NSCalendarDayChanged, .EKEventStoreChanged, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refreshToday(); self?.todayIs = Calendar.current.startOfDay(for: .now) }
+            }
+        }
+    }
+
+    func allowCalendar() {
+        Task {
+            do { today = try await planner.plans(from: .now, days: 1) } catch { report(error.localizedDescription) }
+            calendarAllowed = Planner.allowed
+        }
+    }
+
+    func watchTimers() {
+        watchToday()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.activationPolicy == .regular, app?.processIdentifier != getpid() else { return }
+            Task { @MainActor in self?.makeWay() }
+        }
+        clock.onRing = { [weak self] t in
+            guard let self else { return }
+            timers = clock.all
+            tucked.remove(t.id)
+            present(Card(id: t.id, content: .timer(t)))
+        }
+        clock.restore()
+        timers = clock.all
+    }
+
+    func undo(_ card: Card) {
+        guard case .added(let plan) = card.content else { return }
+        do { try planner.remove(plan); remove(card.id) } catch { report(error.localizedDescription) }
+    }
+
+    func addComputer(name: String, address: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespaces), address = address.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !computers.contains(where: { $0.name.lowercased() == name.lowercased() }),
+              address.wholeMatch(of: #/(?:[A-Za-z0-9_][A-Za-z0-9._\-]*@)?[A-Za-z0-9][A-Za-z0-9._\-]*(?::\d{1,5})?/#) != nil else { return false }
+        computers.append(Computer(name: name, address: address))
+        sendComputers()
+        return true
+    }
+
+    func removeComputer(_ c: Computer) {
+        computers.removeAll { $0 == c }
+        sendComputers()
+    }
+
+    private func sendComputers() {
+        UserDefaults.own.set(try? JSONEncoder().encode(computers), forKey: "computers")
+        brain.send("computers", ["items": computers.map { ["name": $0.name, "address": $0.address] }])
+    }
+
+    var settingsPart = UserDefaults.own.string(forKey: "settingsTab").flatMap(SettingsPart.init) ?? .general {
+        didSet { UserDefaults.own.set(settingsPart.rawValue, forKey: "settingsTab") }
+    }
+
+    func showSettings(_ part: SettingsPart) {
+        settingsPart = part
+        place = .settings
+    }
+
+    func openWindow(_ to: Place? = nil) {
+        if let to { place = to }
+        typing = false
+        held = false
+        QuickLookPanel.shared.close()
+        if voice == nil { endTalk() } else { moveInside() }
+        NSApp.activate()
+        showWindow?()
+    }
+
+    func reveal(_ url: URL) { if floating.isEmpty && !overlaid { show(url) } else { browse(url) } }
+
+    func browse(_ url: URL) {
+        cards["browse"] = Card(id: "browse", content: .browse(url))
+        float("browse")
+    }
+
+    func openInMail(_ l: Letter) {
+        openWindow(.mail)
+        if letters.isEmpty { loadMail() }
+        read(l)
+    }
+
+    private func handle(_ e: [String: Any]) {
+        switch e["type"] as? String {
+        case "state":
+            if let next = Phase(rawValue: e["state"] as? String ?? "") {
+                if next != .asleep || voice == nil { phase = next }
+                if next != .asleep { restarts = 0 }
+                if next == .thinking, voice != nil { Task { try? await audio.converse() } }
+                if next == .thinking { liveEevee = nil }
+                if next == .thinking || next == .speaking { asking = nil }
+                if next == .listening && !typing { caption = overlaid ? asking : nil }
+            }
+        case "user_text":
+            let final = e["final"] as? Bool == true
+            if liveUser == nil, !final, let last = moments.last, case .user(let before) = last.kind, Date.now.timeIntervalSince(heardAt) < 8 {
+                (liveUser, saidBefore) = (last.id, before + " ")
+            }
+            heardAt = .now
+            asking = nil
+            let text = saidBefore + (e["text"] as? String ?? "")
+            if final { saidBefore = "" }
+            liveEevee = nil
+            if let i = moments.lastIndex(where: { $0.id == liveUser }) {
+                moments[i].kind = .user(text)
+            } else { liveUser = add(.user(text)) }
+            if final { liveUser = nil } else { spoken = true }
+            if let feeling = Feeling(hearing: text) { feel(feeling) }
+            if overlaid && captions && !typing { caption = text }
+        case "false_wake":
+            if case .user = moments.last?.kind { moments.removeLast() }
+            liveUser = nil
+            caption = nil
+            clearFloating(after: 0)
+        case "vocabulary":
+            vocabulary = (e["items"] as? [[String: Any]] ?? []).compactMap {
+                guard let id = $0["id"] as? Int, let meant = $0["meant"] as? String else { return nil }
+                return Word(id: id, heard: $0["heard"] as? String ?? "", meant: meant)
+            }
+        case "talks_found":
+            guard e["query"] as? String == talkQuery else { return }
+            foundTalks = (e["items"] as? [[String: Any]] ?? []).compactMap { t in
+                guard let id = t["id"] as? Int, let title = t["title"] as? String else { return nil }
+                return (Talk(id: id, title: title, started: .now), t["text"] as? String ?? "")
+            }
+        case "eevee_text":
+            let piece = (e["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            guard !piece.isEmpty else { return }
+            if let i = moments.lastIndex(where: { $0.id == liveEevee }), case .eevee(let said) = moments[i].kind {
+                moments[i].kind = .eevee(said + " " + piece)
+            } else { liveEevee = add(.eevee(piece)) }
+            if overlaid && typing, let i = moments.lastIndex(where: { $0.id == liveEevee }), case .eevee(let said) = moments[i].kind {
+                caption = said
+            } else if overlaid && captions { caption = piece }
+        case "card":
+            guard let id = e["id"] as? String, let kind = e["kind"] as? String,
+                  let card = Card(id: id, kind: kind, data: e["data"] as? [String: Any] ?? [:]) else { return }
+            let known = cards[id] != nil
+            cards[id] = card
+            if !card.waits { tucked.remove(id) }
+            let wanted = kind != "app" && (kind != "music" || (e["data"] as? [String: Any])?["asked"] as? Bool == true)
+            if kind == "app" { makeWay() }
+            if wanted, !tucked.contains(id), overlaid || floating.contains(id) || (phase == .asleep && kind == "task" && !NSApp.isActive) { float(id) }
+            if known, ["songs", "inbox", "files", "music"].contains(kind) { moments.removeAll { $0.kind == .card(id) } }
+            if !known || !moments.contains(where: { $0.kind == .card(id) }) { add(.card(id)) }
+            if wanted, !known, talking, inWindow() { place = .chat }
+        case "now_playing":
+            track = (e["track"] as? [String: Any]).flatMap(Track.init)
+            watchMusic()
+        case "music_found":
+            let query = e["query"] as? String ?? ""
+            let items = (e["items"] as? [[String: Any]] ?? []).compactMap(Song.init)
+            if query.isEmpty { playlists = items } else if query != musicQuery || e["kind"] as? String != musicKind { return } else {
+                musicLoading = false
+                songs = items
+            }
+            musicProblem = e["problem"] as? String
+        case "mail_list":
+            guard e["query"] as? String == mailQuery else { return }
+            mailLoading = false
+            listProblem = e["problem"] as? String
+            letters = (e["items"] as? [[String: Any]] ?? []).compactMap(Letter.init)
+            if mailQuery.isEmpty && listProblem == nil { unread = letters.count { $0.unread } }
+        case "mail_letter":
+            let opened = (e["letter"] as? [String: Any]).flatMap(Letter.init)
+            guard let id = opened?.id ?? e["id"] as? String else { return }
+            if lettersToFloat.remove(id) != nil {
+                if let opened {
+                    cards["mail-\(id)"] = Card(id: "mail-\(id)", content: .letter(opened))
+                    float("mail-\(id)")
+                } else { report(e["problem"] as? String ?? "That email couldn’t be opened.") }
+            }
+            if letter?.id == id {
+                letterLoading = false
+                letterProblem = e["problem"] as? String
+                if let opened { letter = opened }
+            }
+        case "mail_sent":
+            if e["ok"] as? Bool == true { draft = nil; say(e["note"] as? String ?? "Sent.") }
+            else { draft?.sending = false; draft?.problem = e["note"] as? String }
+        case "capture":
+            let id = e["id"] as? String ?? ""
+            Task {
+                do {
+                    let shot = try await Screen.capture(circled: board.circled)
+                    self.shot = shot
+                    brain.send("answer", ["id": id, "image": shot.image, "shot": shot.id, "width": shot.width, "height": shot.height, "circled": shot.circled])
+                }
+                catch { brain.send("answer", ["id": id, "problem": error.localizedDescription]) }
+            }
+        case "hands_begin":
+            Task {
+                var reply: [String: Any] = ["id": e["id"] as? String ?? ""]
+                do {
+                    board.clear()
+                    let name = try await hands.begin(e["app"] as? String ?? "")
+                    using = name
+                    overlay?.show()
+                    reply.merge(["ok": true, "app": name]) { $1 }
+                } catch { reply["problem"] = error.localizedDescription }
+                brain.send("answer", reply)
+            }
+        case "hands_see":
+            Task {
+                var reply: [String: Any] = ["id": e["id"] as? String ?? ""]
+                do {
+                    let s = try await hands.see((e["region"] as? [NSNumber])?.map(\.intValue))
+                    reply.merge(["image": s.image, "width": s.width, "height": s.height]) { $1 }
+                } catch is CancellationError { reply["stopped"] = true } catch { reply["problem"] = error.localizedDescription }
+                brain.send("answer", reply)
+            }
+        case "hands_do":
+            Task {
+                var reply = await hands.act(e["action"] as? String ?? "", e["input"] as? [String: Any] ?? [:], sure: e["sure"] as? Bool == true ? e["was"] as? String : nil)
+                reply["id"] = e["id"] as? String ?? ""
+                brain.send("answer", reply)
+            }
+        case "hands_over":
+            hands.end()
+            using = nil
+            clearFloating(after: 0)
+        case "voice_sample":
+            sample?.stop()
+            sample = (e["audio"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap(NSSound.init(data:))
+            sample?.play()
+        case "marks":
+            Task {
+                var drawn = 0
+                if let shot, e["shot"] as? Int == shot.id {
+                    let marks = marks(e["marks"], in: shot)
+                    board.show(marks, on: shot.screen)
+                    drawn = await board.isShown() ? marks.count : 0
+                }
+                brain.send("answer", ["id": e["id"] as? String ?? "", "drawn": drawn])
+            }
+        case "lesson":
+            guard let shot, e["shot"] as? Int == shot.id else { return }
+            board.show(marks(e["marks"], in: shot), on: shot.screen,
+                       lesson: .init(step: e["step"] as? Int ?? 1, text: e["text"] as? String ?? "", finished: e["finished"] as? Bool ?? false))
+        case "lesson_over": board.lessonOver()
+        case "draw_mode": board.draw()
+        case "close":
+            let closed = e["which"] as? String == "all" ? clearScreen() : closeLatest()
+            brain.send("answer", ["id": e["id"] ?? "", "closed": closed ?? ""])
+        case "copy":
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(e["text"] as? String ?? "", forType: .string)
+        case "timer", "calendar", "add_event", "add_reminder", "quit_app":
+            Task {
+                var reply: [String: Any]
+                do { reply = try await plan(e) } catch { reply = ["error": error.localizedDescription] }
+                reply["id"] = e["id"]
+                brain.send("answer", reply)
+            }
+        case "open_eevee":
+            let pages: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "settings": .settings, "window": .chat]
+            let part = e["part"] as? String ?? ""
+            if part == "memory" { showSettings(.memory); openWindow() }
+            else if part == "spending" { showSettings(.spending); openWindow() }
+            else if let page = pages[part] { openWindow(page) } else { startTyping() }
+        case "open_path":
+            if let path = e["path"] as? String { overlaid ? browse(URL(filePath: path)) : show(URL(filePath: path)) }
+        case "found":
+            guard e["query"] as? String == fileQuery, finding else { return }
+            finding = false
+            found = (e["items"] as? [[String: Any]] ?? []).compactMap { ($0["path"] as? String).map { URL(filePath: $0) } }
+        case "notice":
+            say(e["message"] as? String ?? "")
+        case "card_removed":
+            if let id = e["id"] as? String { remove(id) }
+        case "reply_failed":
+            if let id = e["id"] as? String, case .reply(var r) = cards[id]?.content {
+                (r.writing, r.problem) = (nil, e["problem"] as? String ?? "")
+                cards[id]?.content = .reply(r)
+            }
+        case "news_state":
+            brain.send("answer", ["id": e["id"] as? String ?? "", "state": (voice != nil || announcing ? .busy : Quiet.now).rawValue])
+        case "news": announce(e["line"] as? String ?? "", sound: (e["audio"] as? String).flatMap { Data(base64Encoded: $0) }, listen: e["listen"] as? Bool == true)
+        case "instagram":
+            instagram = .init(connected: e["connected"] as? Bool ?? false, name: e["name"] as? String ?? "", problem: e["problem"] as? String ?? "")
+        case "whatsapp":
+            whatsapp = .init(connected: e["connected"] as? Bool ?? false, linked: e["linked"] as? Bool ?? false, name: e["name"] as? String ?? "", code: e["qr"] as? String ?? "", problem: e["problem"] as? String ?? "")
+        case "spotify":
+            Keychain.write(.spotify, e["token"] as? String ?? "")
+            spotifyConnected = e["connected"] as? Bool ?? false
+            if spotifyConnected { musicProblem = nil; brain.send("music_find", ["query": ""]); brain.send("music", ["action": "refresh"]) }
+        case "spending": spending = Spending(e)
+        case "phones":
+            if let saved = e["saved"] as? String { Keychain.write(.phones, saved == "[]" ? "" : saved); phoneCode = "" }
+            let before = phones
+            phones = Phones(e)
+            keepAwake()
+            if let new = phones.items.first(where: { p in p.open && !before.items.contains { $0.id == p.id && $0.open } }) { say("\(new.name) opened a terminal on this Mac.") }
+        case "phone_code": phoneCode = e["code"] as? String ?? ""
+        case "memories":
+            memories = (e["items"] as? [[String: Any]] ?? []).compactMap {
+                guard let id = $0["id"] as? Int, let text = $0["text"] as? String else { return nil }
+                return Memory(id: id, text: text)
+            }
+        case "files":
+            files = (e["items"] as? [[String: Any]] ?? []).compactMap {
+                guard let name = $0["name"] as? String else { return nil }
+                return KnownFile(name: name, problem: $0["problem"] as? String)
+            }
+        case "talks":
+            talks = (e["items"] as? [[String: Any]] ?? []).compactMap {
+                guard let id = $0["id"] as? Int, let title = $0["title"] as? String else { return nil }
+                return Talk(id: id, title: title, started: Date(timeIntervalSince1970: $0["started"] as? Double ?? 0), pinned: $0["pinned"] as? Bool ?? false, last: $0["last"] as? String ?? "")
+            }
+            if !moments.isEmpty, let current = e["current"] as? Int { currentTalk = current }
+            if case .past(let id) = place {
+                if talks.contains(where: { $0.id == id }) { brain.send("talk", ["id": id]) } else { place = .chat }
+            }
+        case "talk":
+            guard let id = e["id"] as? Int, place == .past(id) || resuming == id else { return }
+            turns = Turn.joined((e["turns"] as? [[String: Any]] ?? []).enumerated().map { i, t in
+                Turn(id: i, who: t["who"] as? String ?? "", text: t["text"] as? String ?? "")
+            })
+            if resuming == id { resuming = nil; carryOn(id) }
+        case "mail":
+            mailConnecting = false
+            mailProblem = e["problem"] as? String
+            mailAddress = e["address"] as? String ?? ""
+            if let password = e["password"] as? String {
+                Keychain.write(.gmail, password.isEmpty ? "" : mailAddress + "\n" + password)
+            }
+        case "job_done":
+            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        case "keys":
+            keyStatus = ["deepgram", "anthropic"].reduce(into: [:]) { $0[$1] = e[$1] as? String }
+            if keyStatus?.values.contains("rejected") == true {
+                if keyStatus?["deepgram"] == "rejected" { ring.refused(.deepgram) }
+                if keyStatus?["anthropic"] == "rejected" { ring.refused(.claude) }
+                endVoice()
+                (setup, introducing) = (.needsKeys, true)
+                openWindow()
+            }
+        case "error":
+            report(e["message"] as? String ?? "Something went wrong.")
+        default: break
+        }
+    }
+
+    @discardableResult private func add(_ kind: Moment.Kind) -> Int {
+        momentCount += 1
+        moments.append(Moment(id: momentCount, kind: kind))
+        return momentCount
+    }
+
+    private func remove(_ id: String) {
+        cards[id] = nil
+        pinned.remove(id)
+        tucked.remove(id)
+        floating.removeAll { $0 == id }
+        if floating.isEmpty && voice == nil { held = false; clearFloating(after: 0) }
+        moments.removeAll { $0.kind == .card(id) }
+    }
+
+    func newChat() {
+        if voice != nil { audio.hush() }
+        brain.send("new_talk")
+        clearChat()
+        place = .chat
+    }
+
+    private func clearChat() {
+        let kept = cards.filter { $0.value.waits }
+        cards = kept
+        moments = moments.filter { if case .card(let id) = $0.kind { kept[id] != nil } else { false } }
+        liveUser = nil
+        liveEevee = nil
+        currentTalk = nil
+        correcting = nil
+    }
+
+    func say(_ text: String) {
+        notice = text
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.notice == text { self?.notice = nil }
+        }
+    }
+
+    func report(_ text: String) {
+        problem = text
+        if overlaid { caption = text }
+        problemTimer?.cancel()
+        problemTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(9))
+            if !Task.isCancelled { self?.problem = nil }
+        }
+    }
+
+    func dismiss(_ card: Card) {
+        if case .job(let job) = card.content, job.status == .working {
+            brain.send("cancel_job", ["id": card.id])
+        }
+        if case .approval(let a) = card.content, a.status == .waiting { brain.send("reject", ["id": card.id]) }
+        remove(card.id)
+    }
+
+    func answer(_ card: Card, in mood: String) {
+        guard case .reply(var r) = card.content, r.writing == nil else { return }
+        (r.writing, r.problem) = (mood, "")
+        cards[card.id]?.content = .reply(r)
+        brain.send("reply_mood", ["id": card.id, "mood": mood])
+    }
+    func approve(_ id: String, _ fields: [String: String]) { brain.send("approve", ["id": id, "fields": fields]) }
+    func open(_ letter: Letter) {
+        if overlaid || !floating.isEmpty {
+            lettersToFloat.insert(letter.id)
+            brain.send("mail_open", ["id": letter.id])
+            return
+        }
+        place = .mail
+        if letters.isEmpty { loadMail() }
+        read(letter)
+    }
+
+    func connectMail(address: String, password: String) {
+        mailConnecting = true
+        mailProblem = nil
+        brain.send("mail_connect", ["address": address, "password": password])
+    }
+    func disconnectMail() { brain.send("mail_disconnect") }
+
+    func delete(_ talk: Talk) {
+        brain.send("delete_talk", ["id": talk.id])
+        if talk.id == currentTalk { newChat() }
+    }
+    func rename(_ talk: Talk, _ title: String) { brain.send("rename_talk", ["id": talk.id, "title": title]) }
+    func pin(_ talk: Talk) { brain.send("pin_talk", ["id": talk.id, "on": !talk.pinned]) }
+
+    func findTalks(_ query: String) {
+        talkQuery = String(query.prefix(200))
+        if query.isEmpty { foundTalks = [] } else { brain.send("find_talks", ["query": query]) }
+    }
+
+    func correct(_ text: String) {
+        composing = text
+        correcting = text
+    }
+
+    func learnWord(_ meant: String, heard: String) { brain.send("add_word", ["meant": meant, "heard": heard]) }
+    func forgetWord(_ word: Word) { brain.send("forget_word", ["id": word.id]) }
+    func deleteAllTalks() { brain.send("delete_talks") }
+
+    static let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Eevee/Files")
+    static let readable: Set<String> = ["pdf", "docx", "md", "txt", "rtf", "csv"]
+
+    func add(_ urls: [URL]) {
+        let fm = FileManager.default
+        var added = 0, refused: [String] = []
+        try? fm.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        for url in urls {
+            guard Self.readable.contains(url.pathExtension.lowercased()) else { refused.append(url.lastPathComponent); continue }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let target = Self.folder.appending(path: url.lastPathComponent)
+            do {
+                if fm.fileExists(atPath: target.path) {
+                    guard target.standardizedFileURL != url.standardizedFileURL else { continue }
+                    try fm.trashItem(at: target, resultingItemURL: nil)
+                }
+                try fm.copyItem(at: url, to: target)
+                added += 1
+            } catch { refused.append(url.lastPathComponent) }
+        }
+        if added > 0 { brain.send("files_changed") }
+        if !refused.isEmpty {
+            report("Eevee can’t read \(refused.formatted()). It reads PDF, Word, text, Markdown and CSV files.")
+        } else if added > 0 {
+            say(added == 1 ? "Added. Eevee can use this file now." : "Added \(added) files. Eevee can use them now.")
+        }
+    }
+
+    func forget(_ memory: Memory) { brain.send("forget", ["id": memory.id]) }
+    func forgetEverything() { brain.send("forget_everything") }
+    func play(_ song: Song) {
+        brain.send("play", ["uri": song.id])
+        if !pinned.contains("songs") { close("songs") }
+    }
+    func connectInstagram() {
+        instagram = .init(busy: true)
+        signingIn = InstagramSignIn { [weak self] session in
+            guard let self else { return }
+            signingIn = nil
+            if let session { brain.send("instagram_connect", ["session": session]) } else { instagram.busy = false }
+        }
+    }
+    func disconnectInstagram() { brain.send("instagram_disconnect") }
+    func connectWhatsApp() { whatsapp.asked = true; whatsapp.problem = ""; brain.send("whatsapp_connect") }
+    func disconnectWhatsApp() { brain.send("whatsapp_disconnect") }
+    func connectSpotify() { brain.send("spotify_connect") }
+    func disconnectSpotify() { brain.send("spotify_disconnect") }
+    func queue(_ song: Song) { brain.send("queue", ["uri": song.id]) }
+    func music(_ action: String, _ value: Double = 0) {
+        if action == "toggle", var t = track {
+            t.position = t.elapsed(at: .now)
+            t.asOf = .now
+            t.playing.toggle()
+            track = t
+        } else if action == "seek" { track?.position = value; track?.asOf = .now }
+        else if action == "volume" { track?.volume = value }
+        else if action == "shuffle" { track?.shuffling.toggle() }
+        else if action == "repeat" { track?.repeating.toggle() }
+        brain.send("music", ["action": action, "value": value])
+    }
+
+    func findMusic(_ query: String, kind: String) {
+        let query = String(query.prefix(200))
+        if !query.isEmpty { (musicQuery, musicKind, musicLoading) = (query, kind, true) }
+        brain.send("music_find", ["query": query, "kind": kind])
+    }
+
+    private func watchMusic() {
+        musicPoll?.cancel()
+        guard let track else { return }
+        let left = track.duration - track.elapsed(at: .now) + 0.8
+        let wait = track.playing ? min(6, max(1, left)) : 12
+        musicPoll = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            if !Task.isCancelled { self?.brain.send("music", ["action": "refresh"]) }
+        }
+    }
+
+    func loadMail(_ query: String = "") {
+        guard !mailAddress.isEmpty else { return }
+        mailLoading = true
+        listProblem = nil
+        mailQuery = String(query.prefix(300))
+        brain.send("mail_list", ["query": query])
+    }
+
+    func pointAt(_ l: Letter) {
+        letter = l
+        letterLoading = l.text.isEmpty
+        letterProblem = nil
+    }
+
+    func read(_ l: Letter) {
+        draft = nil
+        letter = l
+        letterLoading = l.text.isEmpty
+        letterProblem = nil
+        brain.send("mail_open", ["id": l.id])
+    }
+
+    func closeLetter() { letter = nil }
+
+    func send(_ d: Draft) {
+        draft?.sending = true
+        draft?.problem = nil
+        brain.send("mail_send", ["to": d.to, "subject": d.subject, "body": d.body, "reply_to": d.replyTo ?? ""])
+    }
+
+    func show(_ url: URL) {
+        found = nil
+        finding = false
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map { $0.isDirectory == true && $0.isPackage != true } ?? false
+        folder = isFolder ? url : url.deletingLastPathComponent()
+        chosen = isFolder ? nil : url
+        if !isFolder {
+            let all = ((try? FileItem.contents(of: folder)) ?? []).map { $0.url.path == url.path ? url : $0.url }
+            QuickLookPanel.shared.open(url, among: all) { [weak self] in self?.chosen = $0 }
+        }
+        place = .files
+    }
+
+    func find(_ query: String) {
+        fileQuery = String(query.prefix(200))
+        finding = !query.isEmpty
+        if query.isEmpty { found = nil } else if found == nil { found = [] }
+        if !query.isEmpty { brain.send("find", ["query": query]) }
+    }
+}
+
+final class Uplink: @unchecked Sendable {
+    private static let recentBytes = 16_000 * 2 * 2
+    private let lock = NSLock()
+    private var recent = Data()
+    private var socket: URLSessionWebSocketTask?
+
+    func push(_ buffer: AVAudioPCMBuffer) {
+        guard let samples = buffer.int16ChannelData?[0] else { return }
+        let data = Data(bytes: samples, count: Int(buffer.frameLength) * 2)
+        lock.lock()
+        defer { lock.unlock() }
+        if let socket {
+            socket.send(.data(data)) { _ in }
+        } else {
+            recent.append(data)
+            if recent.count > Self.recentBytes { recent = Data(recent.suffix(Self.recentBytes)) }
+        }
+    }
+
+    func open(_ socket: URLSessionWebSocketTask, includingRecent: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        if includingRecent {
+            for start in stride(from: 0, to: recent.count, by: 3200) {
+                socket.send(.data(recent.subdata(in: start..<min(start + 3200, recent.count)))) { _ in }
+            }
+        }
+        recent = Data()
+        self.socket = socket
+    }
+
+    func close() {
+        lock.withLock { socket = nil }
+    }
+
+    func forget() {
+        lock.withLock { recent = Data() }
+    }
+}

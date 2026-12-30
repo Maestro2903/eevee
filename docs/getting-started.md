@@ -1,0 +1,125 @@
+# Getting started
+
+## Install
+
+[Download the `.dmg`](https://github.com/Maestro2903/eevee/releases/latest), open it and drag Eevee into Applications. You need an Apple silicon Mac with macOS 26 or later. The first time, choose **Done** when macOS says it can't check the app, then **Open Anyway** in **System Settings > Privacy & Security**.
+
+To build it yourself you also need Xcode 26 or later:
+
+```bash
+git clone https://github.com/Maestro2903/eevee.git
+cd eevee
+./scripts/setup.sh
+```
+
+That checks what your Mac needs, offers to install [uv](https://docs.astral.sh/uv/) if it isn't there, builds Eevee, puts it in Applications and opens it. `./scripts/setup.sh --check` only says what's missing. The app runs the project's `brain` folder in place, so if you move the project, run it again.
+
+## Updating
+
+- **Downloaded:** quit Eevee, replace it in Applications with the [latest version](https://github.com/Maestro2903/eevee/releases/latest), and choose **Open Anyway** again. macOS may ask for its permissions again too.
+- **Built from source:** `git pull`, then `./scripts/setup.sh`.
+
+Your chats, memories, settings and keys are kept outside the app, so they stay. If you used Eevee when it was called Evie, they move across the first time you open it, and you can delete the old app.
+
+## Keys
+
+Eevee lists them the first time it opens, and in **Settings > Keys** after that. **Get a key** opens the right page. Copy the key and choose **Paste**. Eevee uses it once, for a tiny fraction of a cent, to see that it really works, and says what's wrong if it doesn't. If you paste a key in another's place, it goes where it belongs.
+
+| Key | Used for | Needed |
+| --- | --- | --- |
+| [Claude](https://platform.claude.com/settings/keys) | Thinking, web search and background jobs | Yes. Add credit under Billing, or it can't answer |
+| [Deepgram](https://console.deepgram.com) | Hearing and speaking | Yes. New accounts come with free credit |
+| Cloudflare token | Joining your iPhone to this Mac | Only for the [iPhone](iphone.md). Free |
+| Gmail app password, Spotify Client ID | Your email and music | Only if you want them |
+
+The first two are kept in your login keychain. You pay Anthropic and Deepgram directly. The demo (`./scripts/demo.sh`) needs no keys.
+
+## Permissions
+
+macOS asks for each of these when it's first needed. **Settings > This Mac** shows the ones that are on in green. Screen takes effect after Eevee reopens, and there's a button for that.
+
+| Permission | Why |
+| --- | --- |
+| Microphone, Speech Recognition | To hear its name on your Mac, then what you say |
+| Files and folders | To find and open what you ask for. Full Disk Access is optional |
+| Screen Recording | To look when you ask about your screen, and during a lesson. Reopen Eevee after allowing it |
+| Accessibility | Optional. To point at the exact button, and not just near it |
+| Calendars, Reminders | To show today and add to it |
+| Automation | To control Spotify, and other apps through commands you approve |
+
+## Gmail
+
+1. Turn on 2-Step Verification for your Google account.
+2. Create an [app password](https://myaccount.google.com/apppasswords).
+3. In Eevee, open **Mail** and enter your address and that password.
+
+## Spotify
+
+Playback uses the Spotify app on your Mac. Searching needs a free Spotify developer app of your own:
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8765/callback`.
+2. Copy its Client ID. There is no secret to copy. In Eevee, choose **Settings > Keys > Spotify > Paste**.
+3. Choose **Connect** beside it. Finish in the browser within five minutes.
+
+## Other computers
+
+Set up SSH key sign-in to the machine first. Then add its name and address under **Settings > This Mac**. You approve every command Eevee wants to run there.
+
+## Your iPhone
+
+Eevee also has an iPhone app that talks to your Mac from anywhere. [On your iPhone](iphone.md) explains how, with one token from a free Cloudflare account.
+
+## Teach it your style
+
+Drop files on Eevee's window, or put them in `~/Eevee/Files`. Two names are special:
+
+- `How I write.md`: how you write. Eevee follows it in every email and document.
+- `About me.md`: links and facts it can use, so drafts have no blanks.
+
+Both are sent to Claude when you talk. **Settings > Memory** lists the files Eevee knows and the facts it has remembered.
+
+## Talking to it
+
+- Say "Eevee" or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd>.
+- To shut your Mac and have it go on, for music, downloads or your iPhone, turn on **Awake with lid closed** in the menu bar, or in **Settings > This Mac**. The screen turns off. Don't put it in a bag like that, because it stays warm.
+- When another app uses the microphone, Eevee stops listening at once and is back when that's done. The shortcut still works meanwhile. To have it listen all the same, turn off **Settings > General > Leave the microphone to other apps**.
+- In its window, Eevee appears in the chat. Anywhere else it's in the notch, or floats over the screen on a display without one. It moves between them when you switch.
+- To have it float on every display, choose **Settings > General > Where Eevee lives > Floating**. The notch can also open on a click instead of when you point at it.
+- To hide the Dock icon or the menu bar icon, use **Settings > General**. One of the two always stays.
+- To connect WhatsApp, choose **Settings > Accounts > WhatsApp > Connect** and scan the code with your phone. It isn't an official client, so read the warning first.
+- To connect Instagram, choose **Settings > Accounts > Instagram > Connect**, read the same kind of warning, and sign in on Instagram's page. It finds people only among your 20 most recent chats, and can't read end-to-end encrypted ones.
+- To hear new WhatsApp messages as they come, use **Settings > Accounts > New messages**. Turn on **Ask how to answer** to reply on the spot in a mood. Swearing is a separate switch, **Explicit replies**.
+- To make replies sound like you, put a file called `How I text.md` among your files, with a few rules and things you've really written.
+- To have it click and type for you, ask it to do something in an app, such as "fill in this form in Safari", and choose **Allow**. It needs **Accessibility** in **Settings > This Mac**. Move the mouse, press Esc or say "stop" to stop it.
+- What it opened on screen goes away when an app opens. Pin a panel to keep it.
+- To have several agents work on something, ask for them: "compare these three with three agents". Their card shows what each is doing. Up to three jobs run at once.
+- To see what it costs, open **Settings > Spending** or ask "how much have I spent?".
+- Talk over it to interrupt. It carries on looking things up or writing, until you say "stop".
+- Open a past chat from the sidebar and type or talk to go on with it. Point at one for its menu: pin, rename or delete.
+- Say "open chat" to type instead.
+- Say "close that" or "clear the screen", or press Esc after clicking a panel.
+- Say goodbye, or stay quiet for 15 seconds, and it goes back to sleep.
+
+## Pointing, drawing and lessons
+
+- **"Where do I…?"** has Eevee point at it. **"Explain this"** has it draw. The marks go when you click after a few seconds, or when you say "clear the screen".
+- **"Teach me to…"** starts a lesson. Do the step, or press **Next**, and Eevee looks again and shows the one after. Press the cross or say "stop" to end it.
+- **To show Eevee something,** press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> or say "let me show you", circle it, then ask. Press Esc to cancel.
+
+Eevee reads the screen from a picture, so it can be a little off on very small buttons. Allowing Accessibility helps.
+
+## Shortcuts
+
+| Keys | What they do |
+| --- | --- |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd> | Talk or stop, from anywhere |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | Circle something to ask about, from anywhere |
+| <kbd>⌘</kbd><kbd>K</kbd> | Search chats and files, or jump to any page |
+| <kbd>⌘</kbd><kbd>N</kbd> | New chat |
+| <kbd>⌘</kbd><kbd>.</kbd> | Interrupt |
+| <kbd>⌘</kbd><kbd>1</kbd> to <kbd>4</kbd> | Home, Mail, Music, Files |
+| <kbd>⌃</kbd><kbd>⌘</kbd><kbd>S</kbd> | Show or hide the sidebar |
+| Arrow keys | Move through files, pictures and emails, with Quick Look open or not |
+| <kbd>Space</kbd> | Quick Look at the chosen file |
+
+The full list is in **Settings > Shortcuts**.

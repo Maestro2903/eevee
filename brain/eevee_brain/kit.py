@@ -1,0 +1,46 @@
+from dataclasses import dataclass, field
+
+from anthropic import AsyncAnthropic
+
+from .agent import Agent
+from .approvals import Approvals
+from .cloud import Cloud
+from .expect import Expect
+from .hands import Hands
+from .hub import Hub
+from .instagram import Instagram
+from .knowledge import Knowledge
+from .mail import Mail
+from .pocket import Pocket
+from .pointing import Lessons
+from .spending import Spending
+from .spotify import Spotify
+from .whatsapp import WhatsApp
+from .work import Work
+
+
+@dataclass
+class Kit:
+    hub: Hub
+    claude: AsyncAnthropic
+    model: str
+    strong: str
+    knowledge: Knowledge
+    agent: Agent
+    spotify: Spotify
+    mail: Mail
+    approvals: Approvals
+    lessons: Lessons
+    hands: Hands
+    whatsapp: WhatsApp
+    instagram: Instagram
+    work: Work
+    expect: Expect
+    spending: Spending
+    cloud: Cloud
+    pocket: Pocket
+    explicit: bool = False
+    opened: str = ""
+    said: str = ""
+    words: list[dict] = field(default_factory=list)
+    computers: dict[str, str] = field(default_factory=dict)
