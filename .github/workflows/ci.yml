@@ -14,7 +14,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: swift test
+      - run: swift build --build-tests
+        working-directory: app
+      - run: |
+          swift test --skip-build & tests=$!
+          (sleep 150; sample swiftpm-testing 2 -mayDie 2>/dev/null | head -150; pkill swiftpm-testing; kill $tests) & watch=$!
+          wait $tests; result=$?
+          kill $watch 2>/dev/null || true
+          exit $result
+        shell: bash {0}
         working-directory: app
 
   brain:
