@@ -1,8 +1,16 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Eevee
 
 @Suite @MainActor struct PlugTests {
+    @Test func everyPopularToolHasItsOwnLogo() {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/Logos")
+        for k in Plug.known { #expect(NSImage(contentsOf: folder.appending(path: k.plug.logo + ".svg"))?.isValid == true, "\(k.plug.name)") }
+        #expect(Set(Plug.known.map(\.plug.logo)).count == Plug.known.count)
+        #expect(Plug(name: "Notion", url: "https://notion.com.evil.example/mcp").logo.isEmpty && Plug(name: "Notion", url: "https://evilnotion.com").logo.isEmpty, "a name alone never earns a logo")
+    }
+
     @Test func readsWhatPeoplePaste() throws {
         let web = try Plug.read("https://mcp.notion.com/mcp")[0]
         #expect(web.name == "Notion" && web.url == "https://mcp.notion.com/mcp" && web.command == nil)

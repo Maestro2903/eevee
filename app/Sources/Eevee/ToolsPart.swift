@@ -29,7 +29,7 @@ struct ToolsPart: View {
             Group_(title: "Popular") {
                 ForEach(left) { k in
                     if k.id != left.first?.id { Rule(inset: 62) }
-                    Setting(title: k.plug.name, icon: "blocks") { Button("Add") { add([k.plug], k.note) }.buttonStyle(QuietButton()).accessibilityLabel("Add \(k.plug.name)") }
+                    Setting(title: k.plug.name, icon: "blocks", logo: k.plug.logo) { Button("Add") { add([k.plug], k.note) }.buttonStyle(QuietButton()).accessibilityLabel("Add \(k.plug.name)") }
                 }
             }
         }
@@ -63,7 +63,7 @@ struct ToolsPart: View {
 
     @ViewBuilder private func row(_ one: Plug) -> some View {
         let state = plugs.states[one.id], tools = plugs.tools[one.id] ?? []
-        Setting(title: one.name, detail: plugs.says(one), icon: "blocks", lit: state == .on && one.on) {
+        Setting(title: one.name, detail: plugs.says(one), icon: "blocks", logo: one.logo, lit: state == .on && one.on) {
             HStack(spacing: 10) {
                 if one.on, state == .sign_in || state == .failed && one.url != nil { Button(state == .sign_in ? "Sign in" : "Try again") { plugs.signIn(one) }.buttonStyle(QuietButton()) }
                 if one.on, state == .starting || state == .signing || state == nil { ProgressView().controlSize(.small) }
@@ -104,7 +104,7 @@ private struct BrowsePart: View {
                 Rule(inset: 62)
                 switch place.state {
                 case .on(let used):
-                    Setting(title: "Browserbase", detail: used.map { $0 == 1 ? "1 minute used" : "\($0) minutes used" } ?? "", icon: "key") { Button("Remove key") { Task { await place.remove() } }.buttonStyle(QuietButton()) }
+                    Setting(title: "Browserbase", detail: used.map { $0 == 1 ? "1 minute used" : "\($0) minutes used" } ?? "", logo: "browserbase") { Button("Remove key") { Task { await place.remove() } }.buttonStyle(QuietButton()) }
                     Rule(inset: 62)
                     Setting(title: "Stay signed in", detail: "Browserbase keeps your sign-ins until you turn this off.", icon: "lock_closed") { Toggle("Stay signed in", isOn: $place.stays).labelsHidden().toggleStyle(InkToggle()) }
                     if let why = place.trouble { Text(why).font(.ui(13)).foregroundStyle(.red).padding(.horizontal, 15).padding(.bottom, 12) }

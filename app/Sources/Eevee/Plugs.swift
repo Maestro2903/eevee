@@ -91,6 +91,15 @@ struct Plug: Codable, Equatable, Identifiable {
         return out
     }
 
+    private static let marks = ["notion.com": "notion", "todoist.net": "todoist", "todoist.com": "todoist", "linear.app": "linear", "atlassian.com": "atlassian", "miro.com": "miro", "swiggy.com": "swiggy",
+                                "github.com": "github", "githubcopilot.com": "github", "cloudflare.com": "cloudflare", "spotify.com": "spotify", "google.com": "google", "googleapis.com": "google", "browserbase.com": "browserbase"]
+
+    var logo: String {
+        if let command { return command == "uvx" && args == ["mcp-server-linkedin@latest"] ? "linkedin" : "" }
+        guard let host = url.flatMap(URL.init(string:))?.host()?.lowercased() else { return "" }
+        return Self.marks.first { host == $0.key || host.hasSuffix("." + $0.key) }?.value ?? ""
+    }
+
     static func safe(_ url: String) -> Bool {
         guard let u = URL(string: url), let host = u.host(), !host.isEmpty else { return false }
         return u.scheme == "https" || u.scheme == "http" && ["127.0.0.1", "localhost"].contains(host)

@@ -67,14 +67,17 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
 
     @Test func nothingIsLostWhenItDoesntWork() async throws {
         let k = PretendKeychain()
-        for (n, breaks) in [{ PretendVault.down = true }, { PretendVault.version = 3 }, { PretendVault.spoils = true }, { k.full = true }].enumerated() {
+        let ways: [() -> Void] = [{ PretendVault.down = true }, { PretendVault.version = 3 }, { PretendVault.spoils = true }, { k.full = true }]
+        for n in ways.indices {
             PretendVault.empty()
             (k.kept, k.full) = ([.anthropic: "made-up-claude", .gmail: "made-up-mail"], false)
-            breaks()
+            ways[n]()
             let v = made(k)
             await v.turnOn()
             #expect(!v.on && k.kept[.anthropic] == "made-up-claude" && k.kept[.gmail] == "made-up-mail", "\(n)")
-            #expect(n == 1 ? v.state == .old : { if case .failed = v.state { true } else { false } }(), "\(n) \(v.state)")
+            var failed = false
+            if case .failed = v.state { failed = true }
+            #expect(n == 1 ? v.state == .old : failed, "\(n) \(v.state)")
         }
         PretendVault.empty()
         PretendVault.version = 3
