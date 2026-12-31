@@ -1,7 +1,9 @@
 import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import time
@@ -11,6 +13,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx
 
 from .config import Config
+from .logins import Away, Logins
 
 PORT = 8765
 REDIRECT = f"http://127.0.0.1:{PORT}/callback"
@@ -44,15 +47,102 @@ class Spotify:
         self._config = config
         self._on_token = on_token
         self._refresh = config.spotify_token
+        self.shared: Logins | None = None
+        self._refused = ""
+        self.renewing = False
         self._access = ""
         self._expires = 0.0
         self._lock = asyncio.Lock()
+        self._at_work: set[asyncio.Task[str]] = set()
         self._sign_in: asyncio.Task | None = None
         self._http = httpx.AsyncClient(timeout=10)
 
     @property
     def connected(self) -> bool:
         return bool(self._refresh)
+
+    def took(self, tokens: str) -> str:
+        there = _read(tokens)
+        if there.get("refresh") and there["refresh"] != self._refresh:
+            self._refresh, self._access = there["refresh"], ""
+            return self._refresh
+        return ""
+
+    async def _pass(self) -> str:
+        async with self._lock:
+            if not self._refresh:
+                raise NotConnected
+            if not self._access or time.monotonic() > self._expires:
+                await self._renew()
+            return self._access
+
+    def _done(self, task: asyncio.Task[str]) -> None:
+        self._at_work.discard(task)
+        if not task.cancelled():
+            task.exception()
+
+    async def _renew(self) -> None:
+        if not (self.shared and self.shared.on):
+            try:
+                await self._token(grant_type="refresh_token", refresh_token=self._refresh)
+            except NotConnected:
+                await self.disconnect()
+                raise
+            return
+        try:
+            for _ in range(60):
+                had = await self.shared.get("spotify", "tokens", now=True)
+                there = _read(had)
+                self._refresh = there.get("refresh") or self._refresh
+                if there.get("access") and there["access"] != self._refused and there.get("until", 0) > time.time() + 60:
+                    self._access, self._expires = there["access"], time.monotonic() + min(there["until"] - time.time(), 3600) - 60
+                    return
+                if not self.shared.held("spotify", "tokens", had):
+                    mark = secrets.token_hex(8)
+                    held = json.dumps({"refresh": self._refresh, "busy": time.time() + 40, "by": mark})
+                    if await self.shared.swap("spotify", "tokens", had, held):
+                        break
+                await asyncio.sleep(0.6)
+            else:
+                raise SpotifyError("Spotify's sign-in is being renewed on your iPhone. Try again in a moment.")
+        except Away:
+            raise SpotifyError("Your Cloudflare couldn't be reached for Spotify's sign-in. Try again in a moment.") from None
+        lone, self.renewing = self.shared.lone, True
+        try:
+            used = self._refresh
+            await self._token(grant_type="refresh_token", refresh_token=used)
+        except NotConnected:
+            newest = _read(await self.shared.get("spotify", "tokens", now=True))
+            if not self._refresh:
+                raise
+            if newest.get("refresh") not in (None, used):
+                self._refresh, self._access = newest["refresh"], ""
+                raise SpotifyError("Spotify's sign-in was just renewed on your iPhone. Try again.") from None
+            if lone:
+                self.shared.undo("spotify", "tokens", had)
+                raise SpotifyError("Spotify's newest sign-in may be on your Cloudflare, which couldn't be reached. Try again later, or connect Spotify again in Settings.") from None
+            if "busy" in there:
+                with contextlib.suppress(Away):
+                    await self.shared.swap("spotify", "tokens", held, had)
+                raise SpotifyError("Spotify's newest sign-in is on your iPhone. Open Eevee there once, or connect Spotify again in Settings.") from None
+            await self.disconnect()
+            raise
+        except SpotifyError:
+            with contextlib.suppress(Away):
+                await self.shared.swap("spotify", "tokens", held, had if "busy" in there else json.dumps({"refresh": self._refresh}))
+            raise
+        finally:
+            self.renewing = False
+        with contextlib.suppress(Away):
+            if await self.shared.swap("spotify", "tokens", held, self.tokens):
+                return
+        if not self._refresh:
+            raise NotConnected
+        self.shared.have("spotify", {"spotify": ({"client": self._config.spotify_client_id}, {"tokens": self.tokens})}, ("spotify", "tokens"))
+
+    @property
+    def tokens(self) -> str:
+        return json.dumps({"refresh": self._refresh, **({"access": self._access, "until": time.time() + self._expires - time.monotonic() + 60} if self._access else {})})
 
     async def connect(self, open_url: Callable[[str], Awaitable[None]]) -> None:
         if self._sign_in:
@@ -145,9 +235,10 @@ class Spotify:
             raise SpotifyError("Spotify is having trouble. Try again in a moment.")
         if r.status_code != 200:
             if form["grant_type"] == "refresh_token":
-                await self.disconnect()
                 raise NotConnected
             raise SpotifyError("Spotify didn't accept the sign-in. Try connecting again.")
+        if form["grant_type"] == "refresh_token" and not self._refresh:
+            raise NotConnected
         data = r.json()
         self._access = data["access_token"]
         self._expires = time.monotonic() + data.get("expires_in", 3600) - 60
@@ -158,12 +249,10 @@ class Spotify:
 
     async def _call(self, method: str, path: str, body: dict | None = None, **params) -> dict:
         for attempt in range(2):
-            async with self._lock:
-                if not self._refresh:
-                    raise NotConnected
-                if not self._access or time.monotonic() > self._expires:
-                    await self._token(grant_type="refresh_token", refresh_token=self._refresh)
-                access = self._access
+            task = asyncio.create_task(self._pass())
+            self._at_work.add(task)
+            task.add_done_callback(self._done)
+            access = await asyncio.shield(task)
             try:
                 r = await self._http.request(
                     method, f"{self._config.spotify_api}{path}", params=params, json=body,
@@ -172,15 +261,17 @@ class Spotify:
             except httpx.HTTPError:
                 raise SpotifyError("Eevee can't reach Spotify right now.") from None
             if r.status_code == 401 and attempt == 0:
-                self._access = ""
+                self._refused, self._access = access, ""
                 continue
             break
         if r.status_code == 404 and "/player" in path:
             raise SpotifyError("Nothing is playing in Spotify yet, so there's no queue to add to.")
         if r.status_code in (401, 403) and "scope" in r.text.lower():
             raise NeedsAgain(ASK_AGAIN)
+        if r.status_code == 403 and "volume" in r.text.lower():
+            raise SpotifyError("That device doesn't let Spotify change its volume. Use its own buttons.")
         if r.status_code == 403:
-            raise SpotifyError("Spotify refused. This needs Spotify Premium.")
+            raise SpotifyError("Spotify refused. This needs Spotify Premium." if "premium" in r.text.lower() else "Spotify refused that.")
         if r.status_code == 429:
             raise SpotifyError("Spotify is asking Eevee to slow down. Try again in a minute.")
         if r.status_code >= 400:
@@ -264,6 +355,15 @@ class Spotify:
 
     async def queue(self, uri: str) -> None:
         await self._call("POST", "/v1/me/player/queue", uri=uri)
+
+
+def _read(tokens: str | None) -> dict:
+    try:
+        there = json.loads(tokens or "{}")
+    except ValueError:
+        return {}
+    good = isinstance(there, dict)
+    return {**{k: there[k] for k in ("refresh", "access") if isinstance(there.get(k), str)}, **{k: there[k] for k in ("until", "busy") if isinstance(there.get(k), (int, float))}} if good else {}
 
 
 def _plain(text: str) -> str:

@@ -1,12 +1,11 @@
 import Foundation
-import Observation
 
 @MainActor
 final class CloudBrowser {
     struct Trouble: LocalizedError { let words: String; var errorDescription: String? { words } }
     enum Decision: Equatable { case go, secure(String), no(String) }
 
-    static let home = URL(string: "https://api.browserbase.com")!
+    nonisolated static let home = URL(string: "https://api.browserbase.com")!
     private static let stays: TimeInterval = 1800
 
     private let key: String, base: URL
@@ -84,6 +83,11 @@ final class CloudBrowser {
     }
 
     func begin(context: String? = nil) async throws {
+        try await Task { try await open(context) }.value
+        if Task.isCancelled { await close(); throw CancellationError() }
+    }
+
+    private func open(_ context: String?) async throws {
         var settings: [String: Any] = ["viewport": ["width": 1280, "height": 800], "blockAds": true, "solveCaptchas": false, "recordSession": false, "logSession": false]
         if let context { settings["context"] = ["id": context, "persist": true] }
         guard let made = try await rest("POST", "v1/sessions", ["browserSettings": settings, "timeout": Int(Self.stays), "keepAlive": false, "region": Self.region()]) as? [String: Any],
@@ -127,7 +131,7 @@ final class CloudBrowser {
         (self.socket, self.id, page, world, live, latest, loading, address, frames, closing) = (nil, "", "", nil, nil, nil, false, "", [], [])
         drop(Trouble(words: "The browser was closed."))
         socket?.cancel(with: .normalClosure, reason: nil)
-        if !id.isEmpty { _ = try? await rest("POST", "v1/sessions/\(id)", ["status": "REQUEST_RELEASE"]) }
+        if !id.isEmpty { await Task { _ = try? await rest("POST", "v1/sessions/\(id)", ["status": "REQUEST_RELEASE"]) }.value }
     }
 
     private func drop(_ why: Error) {
@@ -284,69 +288,5 @@ final class CloudBrowser {
     func picture() async -> Data? {
         guard let shot = try? await call("Page.captureScreenshot", ["format": "jpeg", "quality": 60])["data"] as? String else { return nil }
         return Data(base64Encoded: shot)
-    }
-}
-
-@MainActor @Observable
-final class BrowsePlace {
-    enum State: Equatable { case none, checking, on(Int?), problem(String) }
-
-    private(set) var state = State.none
-    private(set) var trouble: String?
-    var cloud: Bool { didSet { store.set(cloud, forKey: "browsesInCloud"); onChange?() } }
-    @ObservationIgnored var onChange: (() -> Void)?
-    var spot: String { !cloud ? "mac" : key.isEmpty ? "cloud_without_key" : "cloud" }
-    var stays: Bool { didSet { store.set(stays, forKey: "browseStays"); if !stays { Task { await forget() } } } }
-    @ObservationIgnored private var key: String
-    @ObservationIgnored private let store: UserDefaults
-    @ObservationIgnored private let base: URL
-    @ObservationIgnored private let write: (String) -> Void
-    var hasKey: Bool { state != .none }
-
-    init(key: String, store: UserDefaults = .own, base: URL = CloudBrowser.home, write: @escaping (String) -> Void) {
-        (self.key, self.store, self.base, self.write) = (key, store, base, write)
-        (cloud, stays) = (store.bool(forKey: "browsesInCloud"), store.bool(forKey: "browseStays"))
-        if !key.isEmpty { state = .on(nil) }
-    }
-
-    func take(_ new: String) async {
-        let old = key
-        trouble = nil
-        state = .checking
-        do {
-            let used = try await CloudBrowser(key: new, base: base).minutes()
-            if new != old { store.removeObject(forKey: "browseContext"); write(new) }
-            key = new
-            state = .on(used)
-            onChange?()
-        } catch { state = .problem(error.localizedDescription) }
-    }
-
-    func look() async { if !key.isEmpty, let used = try? await CloudBrowser(key: key, base: base).minutes(), !key.isEmpty { state = .on(used) } }
-
-    func again(_ key: String) { self.key = key; state = key.isEmpty ? .none : .on(nil); onChange?() }
-
-    func remove() async {
-        guard await forget() else { return }
-        (key, state, cloud) = ("", .none, false)
-        write("")
-    }
-
-    @discardableResult private func forget() async -> Bool {
-        guard let old = store.string(forKey: "browseContext") else { return true }
-        do { try await CloudBrowser(key: key, base: base).forget(context: old); store.removeObject(forKey: "browseContext"); return true } catch { state = .on(nil); trouble = "Your sign-ins couldn’t be deleted at Browserbase. Try again when you’re online."; return false }
-    }
-
-    func hire() async throws -> CloudBrowser? {
-        guard cloud else { return nil }
-        guard !key.isEmpty else { throw CloudBrowser.Trouble(words: "Add your Browserbase key in Settings, Tools, or browse on this Mac.") }
-        let it = CloudBrowser(key: key, base: base)
-        var context: String?
-        if stays {
-            context = store.string(forKey: "browseContext")
-            if context == nil { context = try await it.newContext(); store.set(context, forKey: "browseContext") }
-        }
-        try await it.begin(context: context)
-        return it
     }
 }

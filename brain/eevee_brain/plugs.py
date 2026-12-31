@@ -19,6 +19,7 @@ from mcp.types import Implementation
 
 from .approvals import NOT_FROM_PHONE, ActionError, Approvals
 from .hub import Hub, whose
+from .logins import Logins
 from .redact import redact
 from .spending import paying_for
 
@@ -56,16 +57,25 @@ class Refused(Exception):
 
 
 class Secrets:
-    def __init__(self, hub: Hub, id_: str, kept: dict[str, str]):
-        self._hub, self._id, self.kept = hub, id_, dict(kept)
+    def __init__(self, hub: Hub, id_: str, kept: dict[str, str], shared: Logins | None = None):
+        self._hub, self._id, self.kept, self._shared = hub, id_, dict(kept), shared
+
+    def _apart(self, name: str) -> bool:
+        return bool(self._shared and self._shared.on and "/tokens/" in name)
 
     async def get(self, key: Any) -> str | None:
-        return self.kept.get(str(key))
+        name = str(key)
+        return await self._shared.get(f"plug-{self._id}", name) if self._apart(name) else self.kept.get(name)
 
     async def compare_and_set(self, key: Any, expected: str | None, value: str | None, ttl: int | None) -> bool:
         name = str(key)
-        if self.kept.get(name) != expected:
+        if self._apart(name):
+            if not await self._shared.swap(f"plug-{self._id}", name, expected, value):
+                return False
+        elif self.kept.get(name) != expected:
             return False
+        elif self._shared and "/tokens/" in name:
+            self._shared.also(f"plug-{self._id}", name, value)
         if value is None:
             self.kept.pop(name, None)
         else:
@@ -95,10 +105,10 @@ def path() -> str:
 
 
 class Plug:
-    def __init__(self, hub: Hub, spec: dict, changed: Any):
+    def __init__(self, hub: Hub, spec: dict, changed: Any, shared: Logins | None = None):
         self.spec, self._hub, self._changed = spec, hub, changed
         self.state, self.problem, self.tools = "starting", "", []
-        self._secrets = Secrets(hub, spec["id"], spec["secrets"])
+        self._secrets = Secrets(hub, spec["id"], spec["secrets"], shared if "url" in spec else None)
         self._limit: asyncio.Timeout | None = None
         self._client: Client | None = None
         self._asked = self._must_sign = False
@@ -251,6 +261,12 @@ class Plugs:
         self._hub, self._claude, self.model, self._approvals = hub, client, model, approvals
         self._all: dict[str, Plug] = {}
         self._changing = asyncio.Lock()
+        self.shared: Logins | None = None
+
+    async def took(self, id_: str, key: str, value: str) -> None:
+        if plug := self._all.get(id_):
+            plug._secrets.kept[key] = value
+        await self._hub.send("plug_secret", id=id_, key=key, value=value)
 
     async def tell(self) -> None:
         await self._hub.send("plugs", items=[{
@@ -261,6 +277,8 @@ class Plugs:
     async def have(self, items: list) -> None:
         async with self._changing:
             wanted = {s["id"]: s for s in (clean(i) for i in items if isinstance(i, dict)) if s and s["on"]}
+            if self.shared:
+                self.shared.have("plug", {f"plug-{i}": ({k: s[k] for k in ("name", "url", "token", "headers")}, {k: v for k, v in s["secrets"].items() if "/tokens/" in k}) for i, s in wanted.items() if str(s.get("url", "")).startswith("https://")})
             same = lambda a, b: all(a.get(k) == b.get(k) for k in ("name", "url", "token", "headers", "command", "args", "env"))
             for id_, plug in list(self._all.items()):
                 if id_ in wanted and same(plug.spec, wanted[id_]):
@@ -269,7 +287,7 @@ class Plugs:
                     await self._all.pop(id_).close()
             for id_, spec in wanted.items():
                 if id_ not in self._all:
-                    self._all[id_] = Plug(self._hub, spec, self.tell)
+                    self._all[id_] = Plug(self._hub, spec, self.tell, self.shared if str(spec.get("url", "")).startswith("https://") else None)
         await self.tell()
 
     async def sign_in(self, id_: str) -> None:
@@ -300,7 +318,7 @@ class Plugs:
         if "command" in plug.spec and (phone := whose()) and not self._approvals.may(phone, "shell"):
             raise ActionError(NOT_FROM_PHONE)
         by_name = {re.sub(r"[^\w-]", "_", t.name)[:64]: t for t in plug.tools}
-        tools = [{"name": n, "description": (t.description or t.name)[:1500], "input_schema": t.input_schema or {"type": "object", "properties": {}}} for n, t in by_name.items()]
+        tools = [{"name": n, "description": (t.description or t.name)[:1500], "input_schema": {k: v for k, v in (t.input_schema or {"type": "object", "properties": {}}).items() if k not in ("anyOf", "oneOf", "allOf")}} for n, t in by_name.items()]
         messages: list[dict] = [{"role": "user", "content": request}]
         did: list[str] = []
         model = self.model

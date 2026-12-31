@@ -15,7 +15,7 @@ The iPhone app is a second place to talk to the Eevee on your Mac. The work is d
 3. Install Eevee on your iPhone, in one of the two ways below.
 4. Scan the code with Eevee on the iPhone, or with the iPhone's Camera. That's all: the phone uses the keys on your Mac.
 
-The token may only change Workers and read the account's name. Eevee remembers it until it closes, so you can turn on cloud agents right after, and never saves it. You can delete it at Cloudflare afterwards.
+You're only asked once. The token may only change Workers and read the account's name. Eevee keeps it in your Mac's keychain, and uses it again when a new version of Eevee needs a newer relay, or when you turn on cloud agents. **Settings > iPhone > Cloudflare token > Forget** removes it from the Mac. To end it for good, delete it at Cloudflare too.
 
 ### From the .ipa
 
@@ -75,7 +75,7 @@ It's for looking. Nothing on the phone can change, move or delete a file. Hidden
 
 ## Watch it on the web
 
-While Eevee uses a website, its window is live in the chat, with each step and **Stop** under it. Tap it to see it large and zoom in. This needs **Terminal** turned on for the phone, because the pages can be ones you're signed in to. When a page needs you, such as to sign in, the card says so. If it browses with Browserbase, **Do it here** lets you do that part on the phone. Otherwise do it on the Mac.
+While Eevee uses a website, its window is live in the chat, with each step and **Stop** under it. Tap it to see it large and zoom in. This needs **Terminal** turned on for the phone, because the pages can be ones you're signed in to. When the phone browses by itself, [Accounts](#your-accounts) is enough. When a page needs you, such as to sign in, the card says so. If it browses with Browserbase, **Do it here** lets you do that part on the phone. Otherwise do it on the Mac.
 
 ## The iPhone's own apps
 
@@ -104,7 +104,7 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 
 - With [Google](getting-started.md#google) connected and turned on for this phone, it reads and searches your Gmail, sees your calendar, writes emails with files from this iPhone, and adds, changes and deletes events. Each goes on a card and waits for your yes. Without that, email waits for the Mac.
 - To have it on its own even while the Mac is awake, turn on **Settings > Only use this iPhone** on the phone.
-- It can't reach the Mac's files, apps or messages until the Mac is awake. Music it can only open in Spotify on the phone, so it asks first.
+- It can't reach the Mac's files, apps or messages until the Mac is awake. Music, websites and connected services work with [your accounts](#your-accounts). Without them it can only open a song in Spotify, so it asks first.
 - A chat goes on when the Mac falls asleep or wakes. Eevee knows what was said before, and it stays one chat, with the charts and tables it showed.
 - It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
 - A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
@@ -113,18 +113,35 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 - What it costs is on those companies' bills, but isn't counted in **Spending**.
 - When you change a key or an AI on the Mac, the phone gets it the next time it connects.
 
+### Your accounts
+
+Turn on **Settings > iPhone > Accounts** on the Mac, next to **Works without this Mac**. The phone can then use these by itself, with the sign-ins you made on the Mac:
+
+- **Spotify.** Play, pause, skip, queue and ask what's playing, without the app opening. iOS puts Spotify to sleep, so it has to have been opened once. Eevee asks before it opens it.
+- **Browserbase.** Eevee uses websites in a browser in the cloud. You watch it live in the chat, and take over when a page needs you to sign in.
+- **Notion, Todoist and other services** you connected by their address, under **Settings > Tools**. Those that run as a program on the Mac, such as LinkedIn, need the Mac.
+
+Before something is changed, sent or bought, it's on a card, and nothing happens without your yes. Press **Allow**, or say "go ahead". **Allow without asking**, which you can set for a tool on the Mac, doesn't count here.
+
+- The sign-ins are kept on your own Cloudflare account, locked on the Mac first. Some change every hour. Whichever device renews one saves it there, so you stay signed in on both.
+- You add, sign in to and remove accounts on the Mac.
+- WhatsApp and Instagram need the Mac.
+- It needs the newest relay. The Mac updates it with the token you gave it, or asks for one if it has none.
+- Turning it off shuts the phone out at once and changes the lock.
+- Leave Eevee open while it uses a website. iOS stops it soon after you leave.
+
 ### Your chats
 
 Turn on **Settings > iPhone > Chats** on the Mac. Your chats are then on the phone too while the Mac is off: open one, read it, and go on with it if the phone works on its own. What you add there is in the same chat on the Mac when it's back, and a chat deleted on one is deleted on both.
 
 - They're kept on your own Cloudflare account, locked on your device first. Cloudflare can't read them.
 - The words and what was shown go along. Cards with files on them stay on the Mac. If you or Eevee said a file's name, it's in the words.
-- It needs the newest relay. The Mac asks for a Cloudflare token once to update it.
+- It needs the newest relay. The Mac updates it with the token you gave it, or asks for one if it has none.
 - Turning it off for an iPhone shuts it out at once and changes the lock. After the last one, the copies on Cloudflare are deleted. The Mac fetches everything first and keeps it.
 
 ### Cloud agents
 
-You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Research in the cloud** on the Mac. Eevee needs a Cloudflare token for that again, unless you've pasted one since it opened.
+You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Research in the cloud** on the Mac. Eevee uses the token you gave it, or asks for one if it has none.
 
 It stores your Claude key as a secret on your Cloudflare account. To use another key only for this, with a monthly limit of its own, run `./scripts/cloud.sh --agents` from the project instead.
 

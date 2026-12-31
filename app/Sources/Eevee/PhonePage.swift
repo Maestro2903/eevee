@@ -5,7 +5,7 @@ struct Phones: Equatable {
     struct One: Equatable, Identifiable {
         let id, name: String
         let on: Bool
-        var shell = false, files = false, keys = false, google = false, chats = false, open = false
+        var shell = false, files = false, keys = false, google = false, chats = false, logins = false, open = false
     }
     var ready = false, connected = false, agents = false, problem = "", items: [One] = []
 
@@ -14,7 +14,7 @@ struct Phones: Equatable {
         agents = e["agents"] as? Bool ?? false
         items = (e["items"] as? [[String: Any]] ?? []).compactMap {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
-            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, chats: $0["chats"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
+            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, chats: $0["chats"] as? Bool ?? false, logins: $0["logins"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
         }
     }
 }
@@ -25,7 +25,9 @@ struct PhonePage<Group: View, Line: View>: View {
     let line: (_ icon: String, _ title: String, _ detail: String, _ lit: Bool, _ control: AnyView) -> Line
     @State private var removing: Phones.One?
     @State private var asking = false
+    @State private var adding = false
     @State private var relayIsOld: Bool?
+    @State private var wants = ""
 
     var body: some View {
         let phones = model.phones
@@ -41,11 +43,14 @@ struct PhonePage<Group: View, Line: View>: View {
                             line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
                             Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         }
-                        line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, AnyView(Toggle("Chats", isOn: .init(get: { phone.chats }, set: { on in
-                            if on, relayIsOld != false { Task { relayIsOld = await model.relayIsOld(); if relayIsOld == false { model.give(phone, "chats", true) } } } else { model.give(phone, "chats", on) }
-                        })).labelsHidden().toggleStyle(InkToggle())))
-                        if relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token once. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
+                        line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, needsNewest(phone, "chats", "Chats", phone.chats))
+                        if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        if !model.lentAccounts.isEmpty || phone.logins {
+                            line("plug_connected", "Accounts", model.lentAccounts.formatted(.list(type: .and)) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
+                            if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
+                            Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        }
                         line("folder", "Files", "To look at, not to change", phone.files, given(phone, "files", phone.files))
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         line("window_console", "Terminal", phone.open ? "Open now" : "", phone.shell, given(phone, "shell", phone.shell))
@@ -59,6 +64,7 @@ struct PhonePage<Group: View, Line: View>: View {
                 LidGroup(model: model) { title, note, content in group(title, note, content) }
             }
             if !phones.ready { setUp } else if model.phoneCode.isEmpty { add(phones); cloud(phones) } else { scan }
+            if phones.ready || model.ring.keepsToken { token }
         }
         .animation(.fluid, value: phones).animation(.fluid, value: model.phoneCode)
         .task {
@@ -66,19 +72,27 @@ struct PhonePage<Group: View, Line: View>: View {
             if UserDefaults.demo, ProcessInfo.processInfo.environment["EEVEE_DEMO_PAIR"] != nil { model.addPhone() }
             if UserDefaults.demo, ProcessInfo.processInfo.environment["EEVEE_DEMO_PHONE"] != nil {
                 try? await Task.sleep(for: .seconds(0.5))
-                model.phones = Phones(["ready": true, "connected": true, "items": [["id": "a", "name": "iPhone", "on": true, "files": true, "shell": true, "keys": true]]])
+                model.phones = Phones(["ready": true, "connected": true, "items": [["id": "a", "name": "iPhone", "on": true, "files": true, "shell": true, "keys": true, "logins": true]]])
             }
         }
         .onDisappear { model.dropCode() }
-        .onChange(of: model.ring.relay) { if model.ring.relay == .ready, relayIsOld == true { Task { for _ in 0..<20 { relayIsOld = await model.relayIsOld() ?? true; if relayIsOld == false { return }; try? await Task.sleep(for: .seconds(2)) } } } }
+        .onChange(of: model.ring.relay) { if model.ring.relay == .ready, relayIsOld == true { Task { for _ in 0..<20 { relayIsOld = await model.relayIsOld(for: wants) ?? true; if relayIsOld == false { return }; try? await Task.sleep(for: .seconds(2)) } } } }
         .confirmationDialog("Remove \(removing?.name ?? "this iPhone")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { phone in
             Button("Remove", role: .destructive) { model.removePhone(phone.id) }
         } message: { _ in Text("It can’t reach Eevee any more until you add it again.") }
     }
 
     private func note(_ phone: Phones.One) -> String {
-        [phone.keys ? "If you lose the iPhone, make new keys." : "",
+        [phone.keys || phone.logins ? "If you lose the iPhone, make new keys\(phone.logins ? " and sign in to your accounts again" : "")." : "",
          phone.shell ? "Terminal commands run without asking here." : ""].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    private func needsNewest(_ phone: Phones.One, _ what: String, _ name: String, _ on: Bool) -> AnyView {
+        AnyView(Toggle(name, isOn: .init(get: { on }, set: { new in
+            guard new else { model.give(phone, what, false); return }
+            wants = what
+            Task { relayIsOld = await model.relayIsOld(for: what); if relayIsOld == false { model.give(phone, what, true) } }
+        })).labelsHidden().toggleStyle(InkToggle()))
     }
 
     private func given(_ phone: Phones.One, _ what: String, _ on: Bool) -> AnyView {
@@ -98,6 +112,27 @@ struct PhonePage<Group: View, Line: View>: View {
                 Button("Add iPhone") { model.addPhone() }.buttonStyle(InkButton()).fixedSize()
             }
             .padding(18)))
+    }
+
+    private var token: some View {
+        let ring = model.ring
+        return group("Cloudflare token", "", AnyView(
+            VStack(alignment: .leading, spacing: 0) {
+                line("lock_closed", ring.keepsToken && !adding ? "Saved" : "Not saved", ring.keepsToken && !adding ? "In this Mac’s keychain. Eevee won’t ask again" : "Add it once, and Eevee won’t ask again", ring.keepsToken && !adding, AnyView(SwiftUI.Group {
+                    if ring.relay.busy || ring.agentsBusy { EmptyView() }
+                    else if ring.keepsToken, !adding { Button("Forget") { ring.forgetToken() }.buttonStyle(QuietButton()) }
+                    else { Button(adding ? "Cancel" : "Add") { adding.toggle() }.buttonStyle(QuietButton()) }
+                }))
+                if adding {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(Service.cloudflare.steps).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                        RelayRenewal(model: model, action: "Save")
+                    }
+                    .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18).transition(.opacity)
+                }
+            }
+            .animation(.fluid, value: adding).animation(.fluid, value: ring.relay)
+            .onChange(of: ring.relay) { if ring.relay == .ready { adding = false } }))
     }
 
     private func cloud(_ phones: Phones) -> some View {
@@ -136,21 +171,23 @@ struct PhonePage<Group: View, Line: View>: View {
 
 struct RelayRenewal: View {
     let model: EeveeModel
-    var why = ""
+    var why = "", action = "Update it"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !why.isEmpty { Text(why).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+            if !why.isEmpty, !model.ring.hasToken { Text(why).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
             switch model.ring.relay {
             case .setting(let now): HStack(spacing: 8) { ProgressView().controlSize(.small); Text(now.name).foregroundStyle(.secondary) }
             case .choosing(let all):
                 Text("Which account is it on?").foregroundStyle(.secondary)
                 ForEach(all) { one in Button(one.name) { model.ring.choose(one) }.buttonStyle(QuietButton()) }
             default:
-                KeyField(service: .cloudflare, get: "Get a token", action: "Update it") { model.ring.setUp($0) }
                 if case .failed(let why) = model.ring.relay { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                if model.ring.hasToken { Button("Try again") { Task { await model.ring.renew(evenIfAnothers: true) } }.buttonStyle(QuietButton()) }
+                if !model.ring.hasToken || model.ring.relay.failed { KeyField(service: .cloudflare, get: "Get a token", action: action) { model.ring.take($0, for: .cloudflare) } }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task { if model.ring.hasToken { switch model.ring.relay { case .idle, .ready: await model.ring.renew(); default: break } } }
     }
 }

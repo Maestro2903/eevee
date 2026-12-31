@@ -113,6 +113,7 @@ private struct MacPage: View {
                 allowed("google", "Google", "google")
                 allowed("folder", "Files", "files")
                 allowed("chat", "Chats without the Mac", "chats")
+                allowed("plug_connected", "Accounts without the Mac", "logins")
                 allowed("window_console", "Terminal", "shell")
             }
             RowCard(note: "Remove this iPhone in Eevee’s Settings on your Mac too.") {

@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum Keychain {
-    enum Key: String, CaseIterable { case deepgram, anthropic, spotify, gmail, phones, plugs, openrouter, chatgpt, openai, gemini, nvidia, groq, opencode, own, elevenlabs, google, browserbase, vault, chats }
+    enum Key: String, CaseIterable { case deepgram, anthropic, spotify, gmail, phones, plugs, openrouter, chatgpt, openai, gemini, nvidia, groq, opencode, own, elevenlabs, google, browserbase, vault, chats, logins, cloudflare }
     nonisolated(unsafe) static var vault: VaultValues?
 
     private static func query(_ key: Key, in service: String = "com.eevee.app") -> [CFString: Any] {

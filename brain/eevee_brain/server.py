@@ -36,6 +36,7 @@ from .carried import LOCK, MOST_TEXT, TALK, TURN, Chats
 from .knowledge import Knowledge
 from .learning import learn
 from .link import Link
+from .logins import Logins
 from .mail import Mail
 from .minds import AT, MINDS, PRICES, Switch, client
 from .older import EFFORTS, is_older
@@ -136,11 +137,31 @@ def create_app(config: Config) -> FastAPI:
             if config.vault_key and far.url:
                 await vault.allow(far.url, far.mac, link.passes("keys"))
             await match_chats()
+            match_logins()
 
     async def match_chats() -> None:
         if not chats:
             return
         await chats.match(link.passes("chats"))
+
+    def match_logins() -> None:
+        if logins:
+            logins.match(link.passes("logins"))
+
+    async def new_login_lock(lock: str) -> str:
+        reply = await hub.ask("login_lock_wanted", 10, lock=lock)
+        return str((reply or {}).get("lock", ""))
+
+    async def hand_login_lock(lock: str) -> None:
+        link.logins = lock
+        await link.hand_logins()
+
+    async def login_came(name: str, key: str, value: str) -> None:
+        if name == "spotify":
+            if token := spotify.took(value):
+                await hub.send("spotify", connected=True, token=token)
+        elif name.startswith("plug-"):
+            await plugs.took(name.removeprefix("plug-"), key, value)
 
     async def new_chat_lock() -> str:
         reply = await hub.ask("chat_lock_wanted", 10)
@@ -212,6 +233,8 @@ def create_app(config: Config) -> FastAPI:
 
     async def token_changed(token: str) -> None:
         await hub.send("spotify", connected=bool(token), token=token)
+        if logins and not (token and logins.on and spotify.renewing):
+            logins.have("spotify", {"spotify": ({"client": config.spotify_client_id}, {"tokens": spotify.tokens})} if token else {}, ("spotify", "tokens"))
 
     spotify = Spotify(config, token_changed)
 
@@ -278,6 +301,11 @@ def create_app(config: Config) -> FastAPI:
     mail = google or Mail(config.mail_address, config.mail_password)
     chats = Chats(far.url, far.mac, config.chat_lock, knowledge, lambda text: plain_links(text, kit.found), from_phone_card, chats_came, new_chat_lock, hand_chat_lock) if far.url and LOCK.fullmatch(config.chat_lock) else None
     link.chats = config.chat_lock if chats else ""
+    logins = Logins(far.url, far.mac, config.login_lock, knowledge, login_came, new_login_lock, hand_login_lock) if far.url and LOCK.fullmatch(config.login_lock) else None
+    link.logins = config.login_lock if logins else ""
+    spotify.shared = logins
+    if logins:
+        logins.have("spotify", {"spotify": ({"client": config.spotify_client_id}, {"tokens": spotify.tokens})} if spotify.connected else {})
     link.google = {"key": config.google_key, "address": config.google_address} if google else None
     approvals = Approvals(hub, approval_result)
     approvals.may = link.may
@@ -445,6 +473,8 @@ def create_app(config: Config) -> FastAPI:
         await link.close()
         if chats:
             await chats.close()
+        if logins:
+            await logins.close()
         await clouds.close()
         await news.close()
         await routines.close()
@@ -532,6 +562,7 @@ def create_app(config: Config) -> FastAPI:
 
     browser = kit.browser = Browser(hub, claude, config.agent_model, approvals, browsed, seek)
     plugs = kit.plugs = Plugs(hub, claude, config.model, approvals)
+    plugs.shared = logins
     skills = kit.skills = Skills(Path(config.folder), Path(config.data_dir))
     routines = kit.routines = Routines(hub, Path(config.data_dir), voiced, talking)
     routines.kit, routines.model, routines.hands = kit, config.model, lambda: RoutineHands(kit, build_tools)
@@ -767,6 +798,8 @@ def create_app(config: Config) -> FastAPI:
                 kit.explicit = message.get("explicit") is True
             case "browses":
                 browser.spot = str(message.get("spot", "mac"))
+                if logins and "key" in message:
+                    logins.have("browserbase", {"browserbase": ({"key": str(message["key"]), "context": str(message.get("context", ""))}, {})} if message["key"] else {})
             case "touch_up":
                 start(change_selected(*(str(message.get(k, "")) for k in ("id", "text", "way", "ask"))))
             case "reply_mood":
@@ -1033,6 +1066,7 @@ def create_app(config: Config) -> FastAPI:
         if config.vault_key and far.url:
             start(vault.allow(far.url, far.mac, link.passes("keys")))
         start(match_chats())
+        match_logins()
         start(whatsapp.begin())
         start(instagram.begin())
         try:

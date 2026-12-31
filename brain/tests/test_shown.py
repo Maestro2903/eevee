@@ -169,7 +169,7 @@ async def test_every_way_of_showing_reaches_the_chat(monkeypatch):
         await rig.control.send(json.dumps({"type": "talk", "id": rig.kit.knowledge.newest_talk()[0]}))
         again = await rig.until(lambda e: e["type"] == "talk")
         assert [c["kind"] for c in again["shown"]] == ["show", "show", "show", "widget"]
-        assert [again["turns"][c["after"] - 1]["text"] for c in again["shown"]] == ["Compare the two phones", "Show me a red panda", "Show me the trailer", "Make a tip calculator"]
+        assert [[t["text"] for t in again["turns"][:c["after"]] if t["who"] == "User"][-1] for c in again["shown"]] == ["Compare the two phones", "Show me a red panda", "Show me the trailer", "Make a tip calculator"]
 
 
 def test_what_the_phone_showed_by_itself_is_checked_again():

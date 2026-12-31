@@ -31,7 +31,7 @@ extension Keychain.Key {
         switch self {
         case .deepgram, .elevenlabs, .anthropic, .openrouter, .openai, .gemini, .nvidia, .groq, .opencode, .own: .ai
         case .spotify, .gmail, .plugs, .browserbase, .chatgpt, .google: .mac
-        case .phones, .vault, .chats: nil
+        case .phones, .vault, .chats, .logins, .cloudflare: nil
         }
     }
     static func inside(_ box: Box) -> [Self] { allCases.filter { $0.box == box } }

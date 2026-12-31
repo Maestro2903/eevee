@@ -251,14 +251,7 @@ final class Hands {
         return stopped ? ["stopped": true] : ["done": true]
     }
 
-    private static let serious = try! NSRegularExpression(
-        pattern: #"\b(send|submit|post|publish|share|buy|pay|purchase|order|checkout|check out|subscribe|book|reserve|confirm|delete|remove|erase|trash|bin|discard|empty|sign|transfer|donate|accept|agree|allow|install|uninstall|reset|log ?out|sign ?out|unsubscribe|block|report|call|dial|tweet|forward|withdraw|deposit|approve|authori[sz]e|merge|deploy|clear|don.?t save|replace|overwrite|quit)\b"#,
-        options: .caseInsensitive)
-
-    static func serious(_ label: String) -> Bool {
-        let words = label.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression).replacingOccurrences(of: "[_-]", with: " ", options: .regularExpression)
-        return serious.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)) != nil
-    }
+    static func serious(_ label: String) -> Bool { Browser.serious(label) }
 
     static func judge(click thing: Thing) -> Verdict {
         if thing.secret { return .no("That's a password field. Eevee never uses one.") }

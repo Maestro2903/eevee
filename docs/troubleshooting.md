@@ -38,6 +38,8 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **"Spotify is asleep on this iPhone."** iOS lets no app start Spotify in the background. Open Spotify once, and songs start from Eevee until iOS puts it to sleep again. Or choose **Music > Play on > On your Mac**.
 
+**The iPhone says an account needs signing in again.** Do that on the Mac: Spotify in **Settings > Keys**, services in **Settings > Tools**. The iPhone has it a few seconds later. If it says it can't open your accounts any more, open Eevee on the Mac once while the phone is connected.
+
 **Spotify sign-in fails.** It waits five minutes for you to finish in the browser, then you have to choose **Connect** again. Another app may also be using port 8765. The redirect URI must be exactly `http://127.0.0.1:8765/callback`.
 
 **It can't see my screen.** Allow Eevee under **System Settings > Privacy & Security > Screen Recording**, then reopen it.
@@ -82,7 +84,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **Google says Gmail or Calendar isn't turned on.** Choose **Turn them on** in **Settings > Accounts > Google**, and pick the project you made for Eevee at the top of Google's page. It can take a few minutes.
 
-**Eevee says your relay needs an update.** The relay on your Cloudflare is older than the app. Open **Settings > Accounts**, and under Google paste a Cloudflare token and choose **Update it**. Your iPhone and Google stay connected.
+**Eevee says your relay needs an update.** The relay on your Cloudflare is older than the app. Eevee updates it by itself with the Cloudflare token you gave it, when nothing is going on. If it has none, open **Settings > Accounts**, and under Google paste one and choose **Update it**. Your iPhone and Google stay connected.
 
 **Google shows `client_user_mismatch`.** You signed in with another Google account than the one that made the connection. Use the same one.
 

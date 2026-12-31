@@ -77,6 +77,7 @@ struct KeyField: View {
                 Button(action, action: send).buttonStyle(InkButton()).disabled(clean.isEmpty)
                 Button { NSWorkspace.shared.open(service.page) } label: { HStack(spacing: 5) { Text(get); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
             }
+            if service == .cloudflare { Text("You’re only asked once. It stays in this Mac’s keychain, and can change what runs on your Cloudflare.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
         }
         .animation(.fluid, value: clean.isEmpty)
     }
@@ -245,8 +246,10 @@ struct PhoneSetup: View {
                 case .idle, .ready:
                     if !model.phones.ready {
                         if ring.relay == .ready { HStack(spacing: 9) { ProgressView().controlSize(.small); Text("Getting the code").foregroundStyle(.secondary) } } else {
+                            if ring.hasToken { Button("Set it up") { ring.again(.cloudflare) }.buttonStyle(InkButton()) } else {
                             Text(Service.cloudflare.steps).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                             KeyField(service: .cloudflare, get: "Get a token", action: "Set it up") { ring.take($0, for: .cloudflare) }
+                            }
                         }
                     } else if !model.phoneCode.isEmpty { PairCode(code: model.phoneCode) { model.dropCode() } } else if connected == nil {
                         Button("Show the code") { model.addPhone() }.buttonStyle(InkButton())
@@ -261,7 +264,7 @@ struct PhoneSetup: View {
     private var detail: String {
         if connected != nil { return "Connected" }
         if model.phones.ready { return model.phoneCode.isEmpty ? "Open Eevee on your iPhone and scan the code." : "Scan this with Eevee on your iPhone, or with its Camera." }
-        return Service.cloudflare.about + " Cloudflare can’t read what you say, and the token is never saved."
+        return Service.cloudflare.about + " Cloudflare can’t read what you say."
     }
 
     private func steps(_ now: RelaySetup.Step) -> some View {
@@ -383,10 +386,7 @@ private struct VaultRow: View {
             case .old:
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Your Cloudflare needs an update first.").foregroundStyle(.secondary)
-                    if model.ring.relay.busy { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Updating").foregroundStyle(.secondary) } } else {
-                        KeyField(service: .cloudflare, get: "Get a token", action: "Update it") { model.ring.take($0, for: .cloudflare) }
-                    }
-                    if case .failed(let why) = model.ring.relay { Text(why).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                    RelayRenewal(model: model)
                 }
                 .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
             case .failed(let why):

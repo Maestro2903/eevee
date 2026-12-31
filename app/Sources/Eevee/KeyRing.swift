@@ -11,6 +11,7 @@ final class KeyRing {
     enum Relay: Equatable {
         case idle, setting(RelaySetup.Step), choosing([RelaySetup.Account]), ready, failed(String)
         var busy: Bool { if case .setting = self { true } else { false } }
+        var failed: Bool { if case .failed = self { true } else { false } }
     }
 
     private(set) var state: [Service: State] = [:]
@@ -20,13 +21,52 @@ final class KeyRing {
     private(set) var moved: String?
 
     @ObservationIgnored var onKey: ((Service, String) -> Void)?
-    @ObservationIgnored var onRelay: (() -> Void)?
-    @ObservationIgnored private var token: String?
+    @ObservationIgnored var onRelay: ((_ anew: Bool) -> Void)?
+    private var token: String?
     @ObservationIgnored private var waiting: [Service: String] = [:]
     @ObservationIgnored private var saved: [Service: State] = [:]
     var hasToken: Bool { token != nil }
+    private(set) var keepsToken = false
+    @ObservationIgnored private var untold = false
 
-    init(reads: Bool = true) { if reads { refresh() } }
+    typealias Safe = (read: () -> String, write: (String) -> Bool)
+    @ObservationIgnored private let safe: Safe
+    @ObservationIgnored private let make: (String) -> RelaySetup
+
+    init(reads: Bool = true, safe: Safe? = nil, make: @escaping (String) -> RelaySetup = { RelaySetup(token: $0) }) {
+        (self.safe, self.make) = (safe ?? (reads && !UserDefaults.demo ? ({ Keychain.here(.cloudflare) }, { Keychain.keep(.cloudflare, $0) }) : ({ "" }, { _ in true })), make)
+        let kept = self.safe.read()
+        token = kept.isEmpty ? nil : kept
+        keepsToken = !kept.isEmpty
+        if reads { refresh() }
+    }
+
+    func forgetToken() {
+        token = nil
+        _ = safe.write("")
+        keepsToken = false
+        if !relay.busy { relay = .idle }
+    }
+
+    private func keepToken(_ key: String) { if token == key { keepsToken = safe.write(key) } }
+
+    private func failed(_ error: Error, _ key: String) async {
+        guard let why = error as? RelaySetup.Failure, [.refused, .cantSee, .cantChange].contains(why), token == key else { return }
+        let kept = safe.read()
+        if key != kept { token = kept.isEmpty ? nil : kept } else if await make(key).isDead(), token == key { forgetToken() }
+    }
+
+    func renew(evenIfAnothers: Bool = false) async {
+        guard let token, !relay.busy else { return }
+        let before = relay
+        if !evenIfAnothers {
+            let mine = await make(token).isMine()
+            guard relay == before, self.token == token else { return }
+            if mine == false { relay = .failed("Another Mac set this relay up again. Updating it from here would cut that Mac off."); return }
+            if mine == nil { relay = .failed("Your relay couldn’t be reached. Check your connection, then try again."); return }
+        }
+        setUp(token)
+    }
 
     var mind = Service(rawValue: UserDefaults.own.string(forKey: "mind") ?? "").flatMap { $0.thinks ? $0 : nil } ?? .claude { didSet { UserDefaults.own.set(mind.rawValue, forKey: "mind"); if mind != oldValue { onChoice?() } } }
     var speech = Service(rawValue: UserDefaults.own.string(forKey: "speech") ?? "").flatMap { $0.speaks ? $0 : nil } ?? .deepgram { didSet { UserDefaults.own.set(speech.rawValue, forKey: "speech"); if speech != oldValue { onChoice?() } } }
@@ -227,12 +267,17 @@ final class KeyRing {
         token = key
         relay = .setting(.account)
         Task {
+            let its = make(key), before = RelaySetup.read(its.kept)
             do {
-                try await RelaySetup(token: key).run(on: account) { step in await MainActor.run { withAnimation(.fluid) { self.relay = .setting(step) } } }
+                try await its.run(on: account) { step in await MainActor.run { withAnimation(.fluid) { self.relay = .setting(step) } } }
+                keepToken(key)
                 relay = .ready
-                onRelay?()
+                let anew = untold || before != RelaySetup.read(its.kept)
+                untold = false
+                onRelay?(anew)
             } catch RelaySetup.Failure.several(let all) { relay = .choosing(all) } catch {
-                if error as? RelaySetup.Failure == .refused { token = nil }
+                untold = untold || before != RelaySetup.read(its.kept)
+                await failed(error, key)
                 relay = .failed(error.localizedDescription)
             }
         }
@@ -249,7 +294,7 @@ final class KeyRing {
         (agentsBusy, agentsProblem) = (true, nil)
         Task {
             defer { agentsBusy = false }
-            do { try await RelaySetup(token: token).agents(on ? claude : nil); onRelay?() } catch { self.token = nil; agentsProblem = error.localizedDescription }
+            do { try await make(token).agents(on ? claude : nil); keepToken(token); onRelay?(true) } catch { await failed(error, token); agentsProblem = error.localizedDescription }
         }
     }
 

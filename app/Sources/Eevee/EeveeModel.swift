@@ -608,7 +608,12 @@ final class EeveeModel {
     var newsInstagram = UserDefaults.own.bool(forKey: "newsInstagram") { didSet { UserDefaults.own.set(newsInstagram, forKey: "newsInstagram"); sendNews() } }
     var newsAsks = UserDefaults.own.bool(forKey: "newsAsks") { didSet { UserDefaults.own.set(newsAsks, forKey: "newsAsks"); sendNews() } }
     var explicit = UserDefaults.own.bool(forKey: "explicit") { didSet { UserDefaults.own.set(explicit, forKey: "explicit"); sendNews() } }
-    private func sendSpot() { brain.send("browses", ["spot": browsePlace.spot]) }
+    private func sendSpot() {
+        Task {
+            let lent = phones.items.contains(where: \.logins) ? await browsePlace.lent() : [:]
+            brain.send("browses", lent.merging(["spot": browsePlace.spot]) { $1 })
+        }
+    }
     private func sendNews() {
         brain.send("news", ["how": news.rawValue, "groups": newsGroups, "instagram": newsInstagram, "asks": newsAsks, "explicit": explicit])
     }
@@ -694,7 +699,7 @@ final class EeveeModel {
         Keychain.vault = vault.values
         vault.onMove = { [weak self] in self?.keysMoved() }
         ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
-        ring.onRelay = { [weak self] in self?.relayChanged() }
+        ring.onRelay = { [weak self] anew in guard let self else { return }; anew || !phones.ready ? relayChanged() : vault.relayUpdated() }
         google.onChange = { [weak self] in
             guard let self else { return }
             letters = []
@@ -731,7 +736,7 @@ final class EeveeModel {
             mailAddress = mail.address
             try await brain.start(keys: demo ? ["deepgram_key": "good", "anthropic_key": "good"] : keysForBrain(), spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
             setup = .ready
-            if !demo { Task { await vault.asWished() } }
+            if !demo { Task { await vault.asWished() }; keepRelayNew() }
             speaksWith = ring.speech
             (draftingRoutine, savingRoutine) = (false, false)
             checkKeys()
@@ -764,10 +769,29 @@ final class EeveeModel {
         Task { await launch() }
     }
 
-    func relayIsOld() async -> Bool? {
-        guard let there = await vault.version() else { report("Your Cloudflare couldn’t be reached. Check your connection."); return nil }
-        return there < 5
+    @ObservationIgnored private var renewing: Task<Void, Never>?
+
+    private func keepRelayNew() {
+        guard renewing == nil, vault.hasRelay, ring.hasToken else { return }
+        renewing = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                if !idle { try? await Task.sleep(for: .seconds(300)); continue }
+                guard ring.keepsToken, let there = await vault.version(), idle else { try? await Task.sleep(for: .seconds(1800)); continue }
+                if there >= RelaySetup.version { return }
+                await ring.renew()
+                try? await Task.sleep(for: .seconds(7200))
+            }
+        }
     }
+
+    func relayIsOld(for what: String) async -> Bool? {
+        guard let there = await vault.version() else { report("Your Cloudflare couldn’t be reached. Check your connection."); return nil }
+        return there < (what == "logins" ? 6 : 5)
+    }
+
+    static func loginLock() -> String { chatLock(read: { Keychain.here(.logins) }, write: { Keychain.keep(.logins, $0) }) }
+    static func keep(loginLock new: String, write: (String) -> Bool = { Keychain.keep(.logins, $0) }) -> String { Data(web: new)?.count == 32 && write(new) ? new : "" }
 
     static func chatLock(read: () -> String = { Keychain.here(.chats) }, write: (String) -> Bool = { Keychain.keep(.chats, $0) }) -> String {
         let kept = read()
@@ -780,7 +804,7 @@ final class EeveeModel {
         let mind = ring.mind, pick = ring.model(mind)
         return ["mind": mind.rawValue, "mind_key": mind == .claude ? "" : mind == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(mind.kept), "mind_url": mind == .own ? ring.own.address : "",
                 "effort": UserDefaults.standard.string(forKey: "effort") ?? "low", "mind_talk": pick, "accounts": ring.accounts, "work_mind": ring.work?.service.rawValue ?? "", "work_model": ring.work?.model ?? "", "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
-                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "vault_key": vault.lockForPhones, "chat_lock": Self.chatLock(), "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
+                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "vault_key": vault.lockForPhones, "chat_lock": Self.chatLock(), "login_lock": Self.loginLock(), "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
     }
 
     private func renewPlan() async {
@@ -1694,6 +1718,10 @@ final class EeveeModel {
     }
     func removePhone(_ id: String) { brain.send("phone_remove", ["id": id]) }
 
+    var lentAccounts: [String] {
+        (spotifyConnected ? ["Spotify"] : []) + (browsePlace.hasKey ? ["Browserbase"] : []) + plugs.all.filter { $0.on && $0.url?.hasPrefix("https://") == true }.map(\.name)
+    }
+
     func give(_ phone: Phones.One, _ what: String, _ on: Bool) {
         Task {
             if on {
@@ -1703,6 +1731,7 @@ final class EeveeModel {
                 case "keys": "copy your AI and voice keys to \(phone.name)"
                 case "google": "let \(phone.name) use your Gmail and calendar"
                 case "chats": "keep your chats locked on your Cloudflare, for \(phone.name) too"
+                case "logins": "let \(phone.name) use your accounts: \(lentAccounts.formatted(.list(type: .and)))"
                 default: "let \(phone.name) see the files on this Mac"
                 }
                 guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
@@ -2066,6 +2095,7 @@ final class EeveeModel {
             if let path = e["path"] as? String { if overlaid { browse(URL(filePath: path)) } else { opening(.files); if !UserDefaults.demo, !NSApp.isActive { openWindow(.files) }; show(URL(filePath: path)) } }
         case "show_here": brain.send("answer", comeUp(e).merging(["id": e["id"] ?? ""]) { $1 })
         case "music_quietly": StayPut.shared.keep("com.spotify.client")
+        case "login_lock_wanted": brain.send("answer", ["id": e["id"] ?? "", "lock": Self.keep(loginLock: e["lock"] as? String ?? "")])
         case "chat_lock_wanted": brain.send("answer", ["id": e["id"] ?? "", "lock": Self.chatLock(read: { "" })])
         case "found":
             guard e["query"] as? String == fileQuery, finding else { return }
@@ -2096,6 +2126,7 @@ final class EeveeModel {
             if let saved = e["saved"] as? String { Keychain.write(.phones, saved == "[]" ? "" : saved); phoneCode = "" }
             let before = phones
             phones = Phones(e)
+            if before.items.contains(where: \.logins) != phones.items.contains(where: \.logins) { sendSpot() }
             keepAwake()
             offerPhone()
             if let new = phones.items.first(where: { p in p.open && !before.items.contains { $0.id == p.id && $0.open } }) { say("\(new.name) opened a terminal on this Mac.") }

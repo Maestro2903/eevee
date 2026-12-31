@@ -69,8 +69,28 @@ struct CloudGoogle {
         return ["title": d["title"] as? String ?? "", "start": time("start"), "end": time("end"), "where": d["where"] as? String ?? "", "guests": (d["guests"] as? [String] ?? []).joined(separator: ", ")]
     }
 
-    static func isYes(_ text: String) -> Bool {
-        ["yes", "yes please", "yes send it", "send it", "yes add it", "add it", "go ahead", "yes go ahead", "do it", "yes do it", "okay send it", "ok send it", "change it", "yes change it", "delete it", "yes delete it", "delete them", "yes delete them"].contains(text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").joined(separator: " "))
+    static func isPlainYes(_ text: String) -> Bool { ["yes", "yes please", "yeah", "yep", "okay", "ok", "sure"].contains(plain(text)) }
+    private static func plain(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").joined(separator: " ") }
+
+    static func isYes(_ text: String, to verb: String) -> Bool {
+        let one = "(?: it| that| this| (?:the|that|this|my) (?:message|reply|email|mail|draft|one))?"
+        let words: [String] = switch verb {
+        case "send": ["send\(one)", "do it", "go ahead"]
+        case "event": ["add it", "add that", "add the event", "send\(one)", "do it", "go ahead"]
+        case "change_event": ["change it", "change that", "change the event", "move it", "save it", "do it", "go ahead"]
+        case "delete_event": ["delete\(one)", "delete (?:them|both|all of them|the events?|those|the duplicates)", "do it", "go ahead"]
+        case "tool": ["allow it", "allow", "do it", "go ahead", "send\(one)", "run it"]
+        case "message": ["send\(one)"]
+        case "unsend": ["(?:unsend|delete|remove)\(one)", "take (?:it|that) back", "do it", "go ahead"]
+        case "run": ["run it", "run that", "run the command", "do it", "go ahead"]
+        case "control": ["allow it", "allow", "do it", "go ahead"]
+        case "press": ["press it", "send\(one)", "do it", "go ahead"]
+        default: []
+        }
+        let said = plain(text)
+        if ["yes", "yes please"].contains(said) { return ["send", "message", "event", "change_event", "delete_event"].contains(verb) }
+        let all = "^(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) )*(?:\(words.joined(separator: "|")))(?: now| please| already| eevee| evie)*$"
+        return !words.isEmpty && said.range(of: all, options: .regularExpression) != nil
     }
     static func isNo(_ text: String) -> Bool {
         ["no", "no dont", "dont", "dont send it", "dont delete it", "dont change it", "keep it", "cancel", "cancel it", "no cancel it", "never mind", "stop"].contains(text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").joined(separator: " "))

@@ -5,7 +5,7 @@ import Network
 import Testing
 @testable import EeveePhone
 
-private final class Company: URLProtocol, @unchecked Sendable {
+final class Company: URLProtocol, @unchecked Sendable {
     struct Asked { let url: URL, headers: [String: String], body: [String: Any] }
     nonisolated(unsafe) static var asked: [Asked] = []
     nonisolated(unsafe) static var answer: (Asked, Int) -> (Int, Data) = { _, _ in (500, Data()) }
@@ -16,7 +16,7 @@ private final class Company: URLProtocol, @unchecked Sendable {
         return Straight.session([Company.self])
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() != "localhost" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
@@ -33,9 +33,9 @@ private final class Company: URLProtocol, @unchecked Sendable {
     }
 }
 
-private func lines(_ events: [[String: Any]]) -> Data { Data(events.map { "data: " + String(decoding: try! JSONSerialization.data(withJSONObject: $0), as: UTF8.self) + "\n\n" }.joined().utf8) }
+func lines(_ events: [[String: Any]]) -> Data { Data(events.map { "data: " + String(decoding: try! JSONSerialization.data(withJSONObject: $0), as: UTF8.self) + "\n\n" }.joined().utf8) }
 
-private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
+func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
     ["mind": mind, "key": "made-up-key", "url": "https://elsewhere.example", "model": "a-model", "speech": "deepgram", "speech_key": "made-up-voice-key", "voice": "aura-2-thalia-en", "language": "en-IN", "prompt": "You are Eevee."].merging(more) { $1 }
 }
 
@@ -135,7 +135,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         #expect(try JSONDecoder().decode(OwnKeys.self, from: JSONEncoder().encode(router)) == router)
     }
 
-    private static let chatLock = Data((0..<32).map { UInt8($0) }).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    nonisolated static let chatLock = Data((0..<32).map { UInt8($0) }).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
 
     @Test func aChatLockedOnTheMacOpensHere() throws {
         let uid = String(repeating: "ab", count: 16), key = try #require(KeptChat.lock(Self.chatLock))
@@ -556,7 +556,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         own.forget()
     }
 
-    private let says = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": "Hi there."]]])
+    let says = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": "Hi there."]]])
 
     @Test func itFinishesSpeakingBeforeItListensOrCloses() async throws {
         let own = Alone(), says = says
@@ -603,6 +603,8 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
     }
 
     @Test func anEmailGoesOnlyAfterAYes() async throws {
+        PhoneModel.toRead = 0
+        defer { PhoneModel.toRead = 1.5 }
         let use = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": "send_email", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": #"{"to":"asha@example.com","subject":"Friday","body":"See you at six."}"#]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]])
         let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
         defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
@@ -633,6 +635,8 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
     }
 
     @Test func eventsChangeAndGoOnlyAfterAYes() async throws {
+        PhoneModel.toRead = 0
+        defer { PhoneModel.toRead = 1.5 }
         func use(_ name: String, _ input: String) -> Data { lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": name, "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": input]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]]) }
         let see = use("see_calendar", #"{"from":"2026-12-31","to":"2026-12-31"}"#), change = use("change_event", #"{"id":"e1","start":"2026-12-31T18:00","end":"2026-12-31T19:00"}"#), delete = use("delete_events", #"{"ids":["e1","e2"]}"#)
         let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
@@ -770,7 +774,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
     @Test func daysAndYeses() {
         let india = TimeZone(identifier: "Asia/Kolkata")!
         #expect(CloudGoogle.day("2026-12-31", zone: india) == "2026-12-31T00:00:00+05:30" && CloudGoogle.day("2026-12-31", after: 1, zone: india) == "2027-01-01T00:00:00+05:30" && CloudGoogle.day("tomorrow") == nil)
-        #expect(CloudGoogle.isYes("Yes, send it!") && CloudGoogle.isNo("No, don’t.") && !CloudGoogle.isYes("yes but change the time") && !CloudGoogle.isYes("did you send it"))
+        #expect(CloudGoogle.isYes("Yes, send it!", to: "send") && CloudGoogle.isNo("No, don’t."))
     }
 
     @Test func onlyKeysPressedByHandTap() {

@@ -59,6 +59,7 @@ class Config:
     google_key: str = field(default="", repr=False)
     vault_key: str = field(default="", repr=False)
     chat_lock: str = field(default="", repr=False)
+    login_lock: str = field(default="", repr=False)
     google_address: str = ""
     spotify_client_id: str = field(default_factory=lambda: _spotify_client_id())
     phones: str = field(default="", repr=False)

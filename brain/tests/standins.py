@@ -652,6 +652,53 @@ def relay(key: str, mac: str) -> FastAPI:
         app.state.chats[id_] = {"seq": app.state.turn, "sealed": given["sealed"], **({"gone": True} if given.get("gone") else {})}
         return {"seq": app.state.turn}
 
+    app.state.logins, app.state.sharers, app.state.login_lock, app.state.away, app.state.login_turn = {}, [], "", False, 0
+
+    async def signed(request: Request) -> bool:
+        if app.state.away:
+            raise HTTPException(503)
+        is_mac = request.headers.get("authorization") == f"Bearer {mac}"
+        id_, _, sent = request.headers.get("x-eevee-phone", "").partition(".")
+        if not is_mac and (request.headers.get("authorization") != f"Bearer {key}" or {"id": id_, "pass": sent} not in app.state.sharers):
+            raise HTTPException(403)
+        return is_mac
+
+    @app.put("/logins/phones")
+    async def share(request: Request):
+        assert await signed(request)
+        if (await request.json()).get("was", app.state.login_turn) != app.state.login_turn:
+            return JSONResponse({"problem": "changed"}, 409)
+        if app.state.login_lock != request.headers["x-eevee-lock"]:
+            app.state.logins.clear()
+        app.state.sharers, app.state.login_lock = (await request.json())["phones"], request.headers["x-eevee-lock"]
+        return {"ok": True}
+
+    @app.get("/logins")
+    async def logins(request: Request):
+        await signed(request)
+        if request.headers["x-eevee-lock"] != app.state.login_lock:
+            raise HTTPException(423)
+        return {"items": [{"name": n, **row} for n, row in app.state.logins.items()], "turn": app.state.login_turn}
+
+    @app.api_route("/logins/{name}", methods=["GET", "PUT", "DELETE"])
+    async def login(request: Request, name: str):
+        is_mac, now = await signed(request), app.state.logins.get(name)
+        if request.headers["x-eevee-lock"] != app.state.login_lock:
+            raise HTTPException(423)
+        if request.method == "DELETE" and is_mac:
+            if now and "was" in request.query_params and int(request.query_params["was"]) != now["turn"]:
+                return JSONResponse({"problem": "changed"}, 409)
+            app.state.logins.pop(name, None)
+            return {"ok": True}
+        if request.method == "GET" or not is_mac and not now:
+            return {"name": name, **now} if now else JSONResponse({"problem": "gone"}, 404)
+        given = await request.json()
+        if (now["turn"] if now else 0) != given["was"]:
+            return JSONResponse({"problem": "changed"}, 409)
+        app.state.login_turn += 1
+        app.state.logins[name] = {"sealed": given["sealed"], "turn": app.state.login_turn}
+        return {"turn": app.state.login_turn}
+
     @app.delete("/chats")
     async def wipe(request: Request):
         mine(request)

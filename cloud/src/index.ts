@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { type Chats, chats } from "./chats";
 import { type Google, type GoogleEnv, google } from "./google";
 import { type Jobs, type JobsEnv, jobs } from "./jobs";
-import { type Keys, keys } from "./keys";
+import { type Keys, keys, logins } from "./keys";
 
 export { Chats } from "./chats";
 export { Google } from "./google";
@@ -28,18 +28,20 @@ type Who = { role: "mac" } | { role: "phone"; slot: number; since: number; answe
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 5 });
+    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 7 });
     const work = /^\/jobs(\/|$)/.test(url.pathname);
     const mail = /^\/google(\/|$)/.test(url.pathname);
     const held = /^\/keys(\/|$)/.test(url.pathname);
     const talk = /^\/chats(\/|$)/.test(url.pathname);
-    if (!work && !mail && !held && !talk && url.pathname !== "/link") return new Response("Not found", { status: 404 });
+    const accounts = /^\/logins(\/|$)/.test(url.pathname);
+    if (!work && !mail && !held && !talk && !accounts && url.pathname !== "/link") return new Response("Not found", { status: 404 });
     if (request.headers.has("Origin")) return new Response("Not allowed", { status: 401 });
     const mac = await allowed(request, env.MAC_KEY);
     if (!mac && !(await allowed(request, env.LINK_KEY))) return new Response("Not allowed", { status: 401 });
     if (work) return jobs(request, env.JOBS.get(env.JOBS.idFromName("home")), Boolean(env.ANTHROPIC_API_KEY), mac, same);
     if (mail) return google(request, env.GOOGLE.get(env.GOOGLE.idFromName("home")), mac, same);
     if (held) return keys(request, env.KEYS.get(env.KEYS.idFromName("home")), mac, same);
+    if (accounts) return logins(request, env.KEYS.get(env.KEYS.idFromName("home")), mac, same);
     if (talk) return chats(request, env.CHATS.get(env.CHATS.idFromName("home")), mac, same);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const role = url.searchParams.get("role");

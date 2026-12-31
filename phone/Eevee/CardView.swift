@@ -278,7 +278,7 @@ private struct WebCard: View {
                 Text(web.turn.isEmpty ? web.goal : web.turn).font(.ui(17, .semibold)).lineLimit(2)
                 BrowserSteps(web: web)
             }
-            if web.working, model.ready, !model.watchesWeb { Text("To watch it here, turn on Terminal for this iPhone on your Mac.").font(.ui(14)).foregroundStyle(.secondary) }
+            if web.working, model.ready, !model.watchesWeb, !id.hasPrefix("own-") { Text("To watch it here, turn on Terminal for this iPhone on your Mac.").font(.ui(14)).foregroundStyle(.secondary) }
             if web.working { BrowserButtons(model: model, web: web) }
         }
         .padding(16).animation(.fluid, value: web).animation(.fluid, value: picture == nil)
@@ -302,7 +302,7 @@ private struct BrowserButtons: View {
             if !web.turn.isEmpty, !web.place.isEmpty { Button { model.takeOver() } label: { Text("Do it here").frame(maxWidth: .infinity) }.buttonStyle(InkButton()) }
             Button { model.stopBrowsing() } label: { Text("Stop").frame(maxWidth: .infinity) }.buttonStyle(QuietButton()).accessibilityLabel("Stop browsing")
         }
-        .disabled(!model.ready)
+        .disabled(!model.ready && !model.ownBrowsing)
     }
 }
 

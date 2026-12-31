@@ -27,6 +27,8 @@ struct RelaySetup: Sendable {
     static let script = "eevee-link"
     private static let tags: [(tag: String, classes: [String])] = [("v1", ["Link"]), ("v2", ["Jobs"]), ("v3", ["Google"]), ("v4", ["Keys"]), ("v5", ["Chats"])]
 
+    static let version = 7
+
     let token: String
     var session = URLSession.shared
     var kept = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Eevee/cloud.json")
@@ -64,6 +66,22 @@ struct RelaySetup: Sendable {
         guard try await answers(relay) else { throw Failure.silent }
     }
 
+    func isMine() async -> Bool? {
+        guard let relay = Self.read(kept), let url = URL(string: relay.url + "/link?role=mac") else { return nil }
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        r.setValue("Bearer \(relay.mac)", forHTTPHeaderField: "Authorization")
+        switch ((try? await session.data(for: r))?.1 as? HTTPURLResponse)?.statusCode { case 426: return true; case 401: return false; default: return nil }
+    }
+
+    func isDead() async -> Bool {
+        guard let url = URL(string: "https://api.cloudflare.com/client/v4/" + (token.hasPrefix("cfat_") ? "accounts" : "user/tokens/verify")) else { return false }
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (data, _) = try? await session.data(for: r), let made = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let good = made["success"] as? Bool else { return false }
+        if good { return ["disabled", "expired"].contains((made["result"] as? [String: Any])?["status"] as? String ?? "") }
+        return (made["errors"] as? [[String: Any]] ?? []).contains { [1000, 6003, 6111, 9109].contains($0["code"] as? Int ?? 0) }
+    }
+
     func agents(_ key: String?, on chosen: Account? = nil) async throws {
         guard var relay = Self.read(kept) else { throw Failure.silent }
         let place = try await account(chosen), path = "accounts/\(place)/workers/scripts/\(Self.script)/secrets"
@@ -78,8 +96,14 @@ struct RelaySetup: Sendable {
         if let chosen { guard all.contains(where: { $0.id == chosen.id }) else { throw Failure.cantSee }; return chosen.id }
         guard let first = all.first else { throw Failure.cantSee }
         if all.count == 1 { return first.id }
-        for one in all { if let there = try? await scripts(one.id), there[Self.script] != nil { return one.id } }
-        throw Failure.several(all)
+        var with: [String] = []
+        for one in all { if let there = try? await scripts(one.id), there[Self.script] != nil { with.append(one.id) } }
+        if with.count > 1, let url = Self.read(kept)?.url, !url.isEmpty {
+            for one in with { if let name = try? await address(one), url == "https://\(Self.script).\(name).workers.dev" { return one } }
+            throw Failure.several(all.filter { with.contains($0.id) })
+        }
+        guard let one = with.first else { throw Failure.several(all) }
+        return one
     }
 
     private func scripts(_ account: String) async throws -> [String: String] {
@@ -145,6 +169,7 @@ struct RelaySetup: Sendable {
         do { (data, reply) = try await session.data(for: r) } catch is CancellationError { throw CancellationError() } catch { throw Failure.said("nothing. Check your connection, then try again.") }
         let status = (reply as? HTTPURLResponse)?.statusCode ?? 0, made = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         if made?["success"] as? Bool == true { return made?["result"] }
+        guard made?["success"] is Bool else { throw Failure.said("error \(status). Try again in a moment.") }
         let errors = (made?["errors"] as? [[String: Any]] ?? []).map { ($0["code"] as? Int ?? 0, $0["message"] as? String ?? "") }
         let codes = errors.map(\.0)
         if status == 401 || codes.contains(where: [6003, 6111, 9109, 1000, 1001].contains) { throw Failure.refused }

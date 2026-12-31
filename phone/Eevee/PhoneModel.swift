@@ -307,6 +307,7 @@ final class PhoneModel {
             if !$0.contains("keys") { self?.takeKeys(nil) }
             if !$0.contains("google") { self?.takeGoogle(nil) }
             if !$0.contains("chats") { self?.takeChats(nil) }
+            if !$0.contains("logins") { self?.takeLogins(nil) }
         }
         own.newTalk()
         kept.place = { [weak self] in if let self, let pairing, let chatLock { (pairing, chatLock) } else { nil } }
@@ -319,8 +320,14 @@ final class PhoneModel {
         own.onWords = { [weak self] in self?.told($0) }
         own.onSound = { [weak self] in if let self, !self.dictating { self.clear(); self.audio.play($0) } }
         joinGoogle()
+        joinLogins()
+        own.asks = { [weak self] in await self?.ask($0, $1) ?? nil }
+        own.hints = { [weak self] in self?.notice = "Say “go ahead”, or press Allow." }
+        own.isAsking = { [weak self] in self?.asking.isEmpty == false }
+        own.handsOver = { [weak self] in await self?.handOver($0) ?? false }
+        own.onMusic = { [weak self] in self?.told(["event": ["type": "now_playing", "track": $0]]) }
         own.propose = { [weak self] in self?.propose($0, $1, $2) }
-        own.settles = { [weak self] in self?.settle($0) ?? false }
+        own.settles = { [weak self] text in guard let self else { return false }; return settle(text) }
         own.hears = { [weak self] in self?.talking ?? false }
         own.speaks = { [weak self] in self.map { $0.talking || Prefs.shared.readsAloud } ?? false }
         own.allows = { [weak self] in await self?.allow($0) ?? false }
@@ -406,6 +413,7 @@ final class PhoneModel {
         takeKeys(nil)
         takeGoogle(nil)
         takeChats(nil)
+        takeLogins(nil)
         own.forget()
         (pairing, moments, cards, talks, here, given) = (nil, [], [:], [], nil, [])
         island.show(self)
@@ -427,6 +435,7 @@ final class PhoneModel {
         if ownKeys == nil, let kept = Keep.readKeys() { ownKeys = kept; if kept.vault == nil { own.use(kept) } }
         if chatLock == nil, pairing != nil { chatLock = Keep.readChatLock() }
         kept.wake()
+        if loginLock == nil, pairing != nil { loginLock = Keep.readLoginLock(); joinLogins() } else { bringLogins() }
         if googleKey == nil, let kept = Keep.readGoogle() { googleKey = kept; joinGoogle() }
         if leaving {
             leaving = false
@@ -547,13 +556,23 @@ final class PhoneModel {
     private func changed(_ now: Link.Status) {
         link = now
         watchCloud()
-        if now == .refused { takeKeys(nil); takeGoogle(nil); takeChats(nil) }
+        if now == .refused { takeKeys(nil); takeGoogle(nil); takeChats(nil); takeLogins(nil) }
         kept.soon(now == .on ? 6 : 0.5)
         if now == .on {
+            bringLogins()
             giveBack()
             tidy()
-            tellWhereMusicPlays()
-            music("refresh")
+            if let logins = own.logins, logins.owes {
+                Task { [weak self] in
+                    for _ in 0..<30 where logins.owes { try? await Task.sleep(for: .milliseconds(100)) }
+                    guard let self, self.link == .on else { return }
+                    self.tellWhereMusicPlays()
+                    self.music("refresh")
+                }
+            } else {
+                tellWhereMusicPlays()
+                music("refresh")
+            }
             listenForName()
             if eager { eager = false; talk() }
         } else { (draftingRoutine, savingRoutine) = (false, false); loading = []; sentBack = []; tidying?.cancel(); files.lost() }
@@ -900,6 +919,74 @@ final class PhoneModel {
         }]) }
     }
 
+    @ObservationIgnored private var loginLock = Keep.readLoginLock()
+
+    private func takeLogins(_ lock: String?) {
+        guard lock != loginLock else { return }
+        loginLock = lock.flatMap { Keep.writeLoginLock($0) ? $0 : nil }
+        own.logins?.end()
+        if lock == nil { Keep.writeLoginLock(nil); Keep.writeLoginMemory(nil); own.stopBrowsing() }
+        joinLogins()
+    }
+
+    private func joinLogins() {
+        own.logins = pairing.flatMap { pairing in loginLock.flatMap { CloudLogins(pairing: pairing, lock: $0) } }
+        bringLogins()
+    }
+
+    private func bringLogins() { if let logins = own.logins { Task { await logins.deliver() } } }
+
+    @ObservationIgnored private var asking: [String: CheckedContinuation<Bool?, Never>] = [:]
+    static var cardPatience = 110.0, toRead = 1.5
+
+    private func ask(_ verb: String, _ fields: [String: String]) async -> Bool? {
+        let id = "own-" + UUID().uuidString.lowercased()
+        let late = Task { [weak self] in
+            try await Task.sleep(for: .seconds(Self.cardPatience))
+            self?.answered(id, nil)
+        }
+        defer { late.cancel() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { c in
+                guard !Task.isCancelled else { c.resume(returning: nil); return }
+                asking[id] = c
+                proposed[id] = [:]
+                shownAt[id] = .now
+                put(id, verb, fields, "waiting")
+                Haptic.asks.play()
+            }
+        } onCancel: { Task { @MainActor [weak self] in self?.answered(id, nil) } }
+    }
+
+    private func answered(_ id: String, _ yes: Bool?) {
+        guard let c = asking.removeValue(forKey: id) else { return }
+        proposed[id] = nil
+        if yes == true, case .approval(let a)? = cards[id]?.content { put(id, a.verb, a.fields, "done") } else { remove(id) }
+        c.resume(returning: yes)
+    }
+
+    @ObservationIgnored private var handing: CheckedContinuation<Bool, Never>?
+
+    private func handOver(_ url: URL) async -> Bool {
+        guard LiveTurn.ours(url) else { return false }
+        let late = Task { [weak self] in try await Task.sleep(for: .seconds(900)); self?.handedBack(false) }
+        defer { late.cancel() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { c in
+                guard !Task.isCancelled else { c.resume(returning: false); return }
+                handing?.resume(returning: false)
+                handing = c
+                liveTurn = LiveTurn(id: "own", url: url)
+            }
+        } onCancel: { Task { @MainActor [weak self] in self?.handedBack(false) } }
+    }
+
+    private func handedBack(_ done: Bool) {
+        if liveTurn?.id == "own" { liveTurn = nil }
+        handing?.resume(returning: done)
+        handing = nil
+    }
+
     private func takeGoogle(_ key: GoogleKey?) {
         guard key != googleKey, Keep.writeGoogle(key) || key == nil else { return }
         googleKey = key
@@ -915,6 +1002,8 @@ final class PhoneModel {
     private func propose(_ verb: String, _ fields: [String: String], _ more: [String: Any]) {
         let id = "own-" + UUID().uuidString.lowercased()
         proposed[id] = more
+        shownAt = shownAt.filter { proposed[$0.key] != nil }
+        shownAt[id] = .now
         put(id, verb, fields, "waiting")
         Haptic.asks.play()
     }
@@ -923,14 +1012,26 @@ final class PhoneModel {
         if let card = Card(id: id, kind: "approval", data: ["verb": verb, "fields": fields, "status": status, "note": note]) { show(card) }
     }
 
-    private func settle(_ yes: Bool) -> Bool {
-        let mine = waiting.filter { $0.id.hasPrefix("own-") }
-        guard mine.count == 1, case .approval(let a) = mine[0].content else { return false }
-        if yes { carryOut(mine[0].id, a.verb, a.fields) } else { reject(mine[0]) }
+    @ObservationIgnored private var shownAt: [String: Date] = [:]
+
+    private func settle(_ text: String) -> Bool? {
+        let open = waiting.compactMap { card in if case .approval(let a) = card.content { (card: card, a: a, own: card.id.hasPrefix("own-")) } else { nil } }, mine = open.filter(\.own)
+        if CloudGoogle.isNo(text) {
+            guard mine.count == 1 else { return false }
+            reject(mine[0].card)
+            return true
+        }
+        let fits = open.filter { CloudGoogle.isYes(text, to: $0.a.verb) }
+        guard fits.contains(where: \.own) else { return false }
+        guard fits.count == 1 else { notice = "Press the button on the one you mean."; return nil }
+        let (card, a, _) = fits[0]
+        guard Date.now.timeIntervalSince(shownAt[card.id] ?? .distantPast) > Self.toRead else { notice = "Read the card first, then say it again."; return nil }
+        if asking[card.id] != nil { approve(card, a.fields) } else { carryOut(card.id, a.verb, a.fields) }
         return true
     }
 
     private func carryOut(_ id: String, _ verb: String, _ fields: [String: String]) {
+        if asking[id] != nil { answered(id, true); return }
         guard let google = own.google, let more = proposed.removeValue(forKey: id) else { return }
         put(id, verb, fields, "acting")
         Task {
@@ -1076,14 +1177,14 @@ final class PhoneModel {
         line.say(["voice": "open", "called": "written", "talk": shows].filter { !$0.value.isEmpty })
     }
 
-    func type(_ text: String) {
+    func type(_ text: String, tapped: Bool = false, own words: String? = nil) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, canType else { return }
         guard canTalk else { sendToCloud(text); return }
-        if byItself || alone, !hasWholeKeys { whenKeysAreHere { [weak self] in self?.type(text) }; return }
+        if byItself || alone, !hasWholeKeys { whenKeysAreHere { [weak self] in self?.type(text, tapped: tapped, own: words) }; return }
         audio.hush()
         Haptic.sent.play()
-        if byItself || alone { bringAlong(); own.type(text) } else { line.ask("text", ["text": text]) }
+        if byItself || alone { bringAlong(); own.type(text, tapped: tapped, own: words) } else { line.ask("text", ["text": text]) }
         if session == .none { answerTyped() }
     }
 
@@ -1132,7 +1233,7 @@ final class PhoneModel {
 
     func tap(_ text: String) {
         guard canTalk else { notice = "Your Mac has to be awake for that."; return }
-        if byItself || alone { type(text); return }
+        if byItself || alone { type(text, tapped: true); return }
         audio.hush()
         Haptic.sent.play()
         line.ask("text", ["text": text, "tapped": true])
@@ -1330,6 +1431,7 @@ final class PhoneModel {
             withAnimation(.fluid) { remove(card.id) }
             return
         }
+        if asking[card.id] != nil { answered(card.id, false); return }
         guard proposed.removeValue(forKey: card.id) != nil else { return }
         own.learned("They said no to the card.")
         remove(card.id)
@@ -1352,6 +1454,16 @@ final class PhoneModel {
         default: Haptic.picked.play()
         }
         if action != "refresh" { touched = .now }
+        if !ready, let logins = own.logins {
+            Task {
+                let spotify = OwnSpotify(logins: logins)
+                do {
+                    if action != "refresh" { try await spotify.steer(action, value); try? await Task.sleep(for: .milliseconds(400)) }
+                    if let now = try await spotify.now(), !ready { told(["event": ["type": "now_playing", "track": now]]) }
+                } catch { if action != "refresh" { notice = error.localizedDescription } }
+            }
+            return
+        }
         line.ask("music", ["action": action, "value": value])
     }
 
@@ -1394,7 +1506,7 @@ final class PhoneModel {
 
     func answer(_ letter: Letter, _ words: String) {
         self.letter = nil
-        type("Reply to the email from \(letter.from) called “\(letter.subject)”: \(words)")
+        type("Reply to the email from \(letter.from) called “\(letter.subject)”: \(words)", own: words)
     }
     func read(_ letter: Letter) { self.letter = letter }
     func fetchLetter(_ letter: Letter) {
@@ -1470,6 +1582,7 @@ final class PhoneModel {
             return
         }
         if let lock = words["chats"] as? String { if given.contains("chats") { takeChats(lock) }; return }
+        if let lock = words["logins"] as? String { if given.contains("logins") { takeLogins(lock) }; return }
         if let key = words["google"] as? [String: Any] { if given.contains("google") { takeGoogle(GoogleKey(key)) }; return }
         guard let e = words["event"] as? [String: Any] else { return }
         switch e["type"] as? String {
@@ -1623,9 +1736,11 @@ final class PhoneModel {
     private(set) var frames: [String: UIImage] = [:]
     func keep(_ picture: UIImage, for id: String) { if frames.count > 6, frames[id] == nil { frames = [:] }; frames[id] = picture }
     var browsing: Bool { cards.values.contains { if case .web(let w) = $0.content { w.working } else { false } } }
-    var watchesWeb: Bool { given.contains("shell") }
+    var ownBrowsing: Bool { own.browser != nil }
+    var watchesWeb: Bool { ownBrowsing || given.contains("shell") }
 
     func lookAtBrowser() async {
+        if let mine = own.browser { glimpse = mine.latest.flatMap(UIImage.init(data:)); return }
         guard watchesWeb, ready, !looking else { return }
         looking = true
         line.ask("browse_look")
@@ -1633,11 +1748,12 @@ final class PhoneModel {
         looking = false
     }
 
-    func stopBrowsing() { Haptic.ended.play(); line.ask("browse_stop") }
-    func takeOver() { line.ask("browse_take") }
+    func stopBrowsing() { Haptic.ended.play(); if ownBrowsing { own.stopBrowsing() } else { line.ask("browse_stop") } }
+    func takeOver() { if let live = own.browser?.live, handing != nil { liveTurn = LiveTurn(id: "own", url: live) } else { line.ask("browse_take") } }
 
     func finishTurn(_ turn: LiveTurn, done: Bool) {
         guard liveTurn?.id == turn.id else { return }
+        if turn.id == "own" { handedBack(done); return }
         liveTurn = nil
         reply(turn.id, ["done": done])
     }

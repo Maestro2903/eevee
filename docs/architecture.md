@@ -37,7 +37,7 @@ flowchart TB
     subgraph Flare["Your Cloudflare account"]
         Relay["Relay<br/>passes sealed messages"]
         Agents["Cloud agents<br/>off until you turn them on"]
-        Boxes[("Your keys and chats<br/>locked on your devices")]
+        Boxes[("Your keys, accounts and chats<br/>locked on your devices")]
     end
 
     subgraph Cloud["Other services"]
@@ -77,7 +77,9 @@ flowchart TB
     Link <--> Given
     Phone -->|"when the Mac<br/>can't be reached"| Agents
     App <-->|"locked keys"| Boxes
-    Brain <-->|"locked chats"| Boxes
+    Brain <-->|"locked chats<br/>and accounts"| Boxes
+    Phone -->|"with your accounts,<br/>while the Mac is off"| More
+    Phone -.-> Base
     Phone <-->|"what you allow it,<br/>also while the Mac is off"| Boxes
     Web -.->|"or there"| Base
     Server <-->|"jobs and results"| Agents
@@ -289,6 +291,40 @@ flowchart LR
 - **Never lost:** the Mac's copies are deleted only after the boxes were read back and compared. A new key waits in the keychain until it's saved.
 - **In turn:** each save says which version it changes. If that isn't the newest, the relay refuses, and the Mac fetches and joins them first.
 - **Who gets in:** the Mac to both boxes. A phone needs its pass and **Works without this Mac**, and only gets `ai`.
+
+## Accounts on both devices
+
+```mermaid
+sequenceDiagram
+    participant M as Mac (logins.py)
+    participant R as Relay (keys.ts)
+    participant P as iPhone (CloudLogins.swift)
+    participant S as Spotify, Notion and others
+    M->>P: the lock, over the sealed link, if this phone may
+    M->>R: one sealed row for each account
+    P->>R: this row says "being renewed by me", if it's still change 7
+    R-->>P: change 8
+    P->>S: the old refresh token
+    S-->>P: new tokens
+    P->>R: the row with the new tokens, if it's still change 8
+    M->>R: what's in the row now?
+    R-->>M: the new tokens
+```
+
+Many services give a new refresh token each time and refuse the old one. Two devices that both renewed would sign each other out. So the row is the one truth while a phone has **Accounts**:
+
+- **Hold it first.** A device writes a hold with an end time into the row before it uses the token. If the row changed, it fetches it again. If someone else holds it, it waits. For MCP services this is the lock of the Python library itself, in its own format, so both sides understand each other.
+- **No relay, no renewal.** If the hold can't be written, the token isn't used. One that still works goes on working: a relay that doesn't answer is left alone for a minute. When no phone has **Accounts** any more, the Mac renews by itself again.
+- **A hold ends.** Each device counts at most two minutes from when it first saw it, whatever end time is written there, so a wrong clock can't block the other one.
+- **Kept first, sent second.** What a renewal gave is written to the device's own keychain before it goes to the relay, with a mark of what it replaces. If the app stops or the relay is away in between, it's sent as soon as the relay answers, also while the Mac is awake, and the used-up one never comes back over it.
+- **Refused isn't signed out.** When a service refuses a token, the device first looks whether the other one renewed it, or began to and couldn't save it. Only otherwise is the account signed out.
+- **A number inside the seal only rises,** so the relay can't pass off an old row as the newest.
+- **The Mac decides what's there.** It adds and removes rows, and never removes one that is being renewed or that changed since it looked. A phone may only change the ones it finds. Programs that run on the Mac, and their keys, are never put there.
+- **Taking the right away** shuts the phone out first. Then the Mac waits for a renewal that is under way, fetches the newest, makes a new lock and gives it to the phones that stay. The relay takes the new lock only if nothing changed since the Mac read it, and empties itself in the same step.
+
+On the phone `OwnServices.swift` is a small MCP client with the same loop as `plugs.py`, `OwnSpotify.swift` speaks to Spotify's web API, and `Browser.swift` runs the loop of `browser.py`. `CloudBrowser.swift` and `BrowserRules.swift` are the same files on both, so a page is read and judged in the same way. `Alone.ask` puts what would change something on a card and waits. A spoken yes counts too, in words that fit the card (`CloudGoogle.isYes(_:to:)`, like `_YES` in `approvals.py`), once the card has been up long enough to read. A plain "yes" isn't enough for a service or a website, because it may answer something else, and a tapped choice never is. Face ID is asked for where the button would.
+
+The relay is updated with one Cloudflare token, which the Mac keeps in its keychain after it was pasted once. When a new version of the app brings a newer relay, the app puts it in place while nothing is going on, and only if the relay still accepts this Mac's own key, so an older Mac never takes it from a newer one. A token is forgotten only when Cloudflare itself says it's no longer valid, never because of an error on the way.
 
 ## Chats on both devices
 

@@ -80,6 +80,41 @@ import Testing
         #expect(!it.open && there.asked.last?.line == "POST /v1/sessions/made-up-session" && there.asked.last?.body["status"] as? String == "REQUEST_RELEASE", "it never leaves a browser running")
     }
 
+    @Test func stoppingWhileItOpensStillClosesIt() async throws {
+        let there = try await PretendBrowserbase(), it = CloudBrowser(key: "made-up-key", base: there.base)
+        defer { there.listener.cancel() }
+        there.socket = "ws://127.0.0.1:9/"
+        let opening = Task { try await it.begin() }
+        await Task.yield()
+        opening.cancel()
+        await #expect(throws: (any Error).self) { try await opening.value }
+        for _ in 0..<200 where there.asked.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(there.asked.contains { $0.line == "POST /v1/sessions" } && there.asked.contains { $0.line == "POST /v1/sessions/made-up-session" && $0.body["status"] as? String == "REQUEST_RELEASE" }, "\(there.asked.map(\.line))")
+    }
+
+    @Test func bothDevicesGetTheSameSignIns() async throws {
+        let there = try await PretendBrowserbase(), store = UserDefaults(suiteName: "eevee-both-\(UUID().uuidString)")!
+        defer { there.listener.cancel() }
+        let place = BrowsePlace(key: "made-up-key", store: store, base: there.base) { _ in }
+        place.stays = true
+        async let one = place.lent(), two = place.lent()
+        let both = await [one, two].map { $0["context"] as? String ?? "" }
+        #expect(both[0] == both[1] && !both[0].isEmpty && there.asked.count { $0.line == "POST /v1/contexts" } == 1)
+    }
+
+    @Test func whatAnIPhoneIsLentToBrowse() async throws {
+        let there = try await PretendBrowserbase(), store = UserDefaults(suiteName: "eevee-lent-\(UUID().uuidString)")!
+        defer { there.listener.cancel() }
+        let none = BrowsePlace(key: "", store: store, base: there.base) { _ in }
+        #expect(await none.lent() as? [String: String] == ["key": "", "context": ""])
+        let place = BrowsePlace(key: "made-up-key", store: store, base: there.base) { _ in }
+        #expect(await place.lent() as? [String: String] == ["key": "made-up-key", "context": ""] && there.asked.isEmpty, "sign-ins only stay if they chose so")
+        place.stays = true
+        let lent = await place.lent() as? [String: String]
+        #expect(lent?["context"] == "6B1F0E8A-4C0D-4F62-9C39-EE0EE0EE0EE1" && store.string(forKey: "browseContext") == lent?["context"], "both use the same one")
+        #expect(await place.lent() as? [String: String] == lent && there.asked.count == 1)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EEVEE_CHROMIUM"] != nil)) func aRealBrowserIsReadAndUsed() async throws {
         let there = try await PretendBrowserbase()
         defer { there.listener.cancel() }

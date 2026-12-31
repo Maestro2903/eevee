@@ -35,15 +35,18 @@ final class Pretend: URLProtocol, @unchecked Sendable {
 }
 
 private final class Cloudflare: @unchecked Sendable {
-    var accounts = ["a1": "Personal"], subdomain: String? = "made-up", scripts: [String: String] = [:], secrets: Set<String> = [], token = "cfut_" + String(repeating: "x", count: 40), mayWrite = true, waits = 2
+    var accounts = ["a1": "Personal"], subdomain: String? = "made-up", scripts: [String: String] = [:], secrets: Set<String> = [], token = "cfut_" + String(repeating: "x", count: 40), mayWrite = true, waits = 2, owner: String?, hiccup: (Int, Any)?
 
     func reply(_ r: Pretend.Asked) -> (Int, Any) {
         func ok(_ result: Any) -> (Int, Any) { (200, ["success": true, "errors": [], "result": result]) }
         func no(_ status: Int, _ code: Int, _ text: String) -> (Int, Any) { (status, ["success": false, "errors": [["code": code, "message": text]]]) }
+        if r.path.hasSuffix("workers.dev/link"), let owner, r.auth != "Bearer \(owner)" { return (401, [:]) }
         if r.path.hasSuffix("workers.dev/link") { waits -= 1; return (waits < 0 ? 426 : 404, [:]) }
         guard r.auth == "Bearer \(token)" else { return no(400, 6003, "Invalid request headers") }
         let path = r.path.replacingOccurrences(of: "api.cloudflare.com/client/v4/", with: "")
         if path == "accounts" { return ok(accounts.map { ["id": $0.key, "name": $0.value] }) }
+        if path == "user/tokens/verify" { return ok(["status": "active"]) }
+        if let hiccup { return hiccup }
         guard mayWrite else { return no(403, 10000, "Authentication error") }
         if path.hasSuffix("/workers/scripts") { return ok(path.contains("a1") ? scripts.map { ["id": $0.key, "migration_tag": $0.value] } : []) }
         if path.hasSuffix("/workers/subdomain") {
@@ -165,6 +168,94 @@ private final class Cloudflare: @unchecked Sendable {
         guard case .problem = ring.state[.claude] else { Issue.record("it was taken"); return }
         ring.keep(.claude)
         #expect(ring.state[.claude] == .works("…x7Qa") && ring.enough)
+    }
+
+    @Test @MainActor func aTokenIsPastedOnceAndKeptUntilCloudflareRefusesIt() async throws {
+        let there = Cloudflare(), kept = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "cloud.json")
+        var safe = "", away = false
+        func made() -> KeyRing {
+            KeyRing(reads: false, safe: ({ safe }, { safe = $0; return true })) { token in
+                var one = self.setup(there, token: token, file: kept).0
+                if away { one.session = Pretend.session { _ in (500, [:]) } }
+                return one
+            }
+        }
+        func settled(_ ring: KeyRing) async throws { for _ in 0..<500 where ring.relay.busy || ring.agentsBusy { try await Task.sleep(for: .milliseconds(10)) } }
+        let first = made()
+        #expect(!first.hasToken)
+        first.setUp(there.token)
+        try await settled(first)
+        #expect(first.relay == .ready && safe == there.token)
+
+        let next = made()
+        #expect(next.hasToken, "after a restart too")
+        away = true
+        next.again(.cloudflare)
+        try await settled(next)
+        guard case .failed = next.relay else { Issue.record("\(next.relay)"); return }
+        #expect(next.hasToken && safe == there.token, "Cloudflare being away says nothing about the token")
+        away = false
+        next.again(.cloudflare)
+        try await settled(next)
+        #expect(next.relay == .ready)
+
+        there.token = "cfut_" + String(repeating: "y", count: 40)
+        next.again(.cloudflare)
+        try await settled(next)
+        #expect(!next.hasToken && safe.isEmpty && next.relay == .failed(RelaySetup.Failure.refused.localizedDescription))
+        next.setUp(there.token)
+        try await settled(next)
+        next.forgetToken()
+        #expect(!next.hasToken && safe.isEmpty && !made().hasToken)
+    }
+
+    @Test @MainActor func aHiccupAtCloudflareNeverCostsTheToken() async throws {
+        let there = Cloudflare(), kept = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "cloud.json")
+        var safe = "", anew: [Bool] = []
+        let ring = KeyRing(reads: false, safe: ({ safe }, { safe = $0; return true })) { self.setup(there, token: $0, file: kept).0 }
+        ring.onRelay = { anew.append($0) }
+        func settled() async throws { for _ in 0..<500 where ring.relay.busy { try await Task.sleep(for: .milliseconds(10)) } }
+        ring.setUp("cfut_" + String(repeating: "z", count: 40))
+        try await settled()
+        #expect(!ring.hasToken, "a wrong one that was never saved isn’t kept")
+        there.waits = 1000
+        ring.setUp(there.token)
+        try await settled()
+        #expect(ring.relay == .failed(RelaySetup.Failure.silent.localizedDescription) && anew.isEmpty && !ring.keepsToken)
+        there.waits = 0
+        ring.again(.cloudflare)
+        try await settled()
+        #expect(ring.keepsToken && anew == [true], "the first time it answers is the first time anyone hears of it")
+        for bad: (Int, Any) in [(403, [:]), (401, [:]), (401, ["success": false, "errors": [["code": 10000, "message": "Authentication error"]]]), (403, ["success": false, "errors": [["code": 10000, "message": "Authentication error"]]])] {
+            there.hiccup = bad
+            await ring.renew()
+            try await settled()
+            guard case .failed = ring.relay else { Issue.record("\(ring.relay)"); return }
+            #expect(ring.keepsToken && safe == there.token, "\(bad)")
+        }
+        there.hiccup = nil
+        await ring.renew()
+        try await settled()
+        #expect(ring.relay == .ready && anew == [true, false], "the same relay, so no conversation has to end")
+
+        there.owner = "another Mac's key"
+        await ring.renew()
+        guard case .failed(let why) = ring.relay else { Issue.record("\(ring.relay)"); return }
+        #expect(why.contains("Another Mac") && ring.keepsToken && anew.count == 2)
+        there.owner = nil
+        ring.setUp("cfut_" + String(repeating: "z", count: 40))
+        try await settled()
+        #expect(ring.keepsToken && ring.hasToken && safe == there.token, "a wrong one pasted over it changes nothing")
+        await ring.renew()
+        try await settled()
+        #expect(ring.relay == .ready)
+        ring.forgetToken()
+        #expect(!ring.keepsToken && safe.isEmpty && ring.relay == .idle)
+    }
+
+    @Test func theAppKnowsWhichRelayItBrings() throws {
+        let code = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../cloud/relay.js"), encoding: .utf8)
+        #expect(code.contains(#/version:\s*(\d+)/#) && code.firstMatch(of: #/service:\s*"eevee-link",\s*version:\s*(\d+)/#)?.1 == "\(RelaySetup.version)")
     }
 
     @Test func knowsEveryCompanysKeys() {
