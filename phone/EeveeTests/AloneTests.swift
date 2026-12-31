@@ -152,6 +152,61 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         return (events, own, used)
     }
 
+    private func words(_ text: String) -> Data {
+        lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": text]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "end_turn"]]])
+    }
+
+    @Test func showsThingsByItself() async throws {
+        let (events, own, _) = try await run("claude", says: ["Compare them"]) { r, n in
+            guard r.url.path == "/v1/messages" else { return (200, Data(count: 4800)) }
+            if n == 1 {
+                #expect((r.body["tools"] as! [[String: Any]]).contains { $0["name"] as? String == "show_in_chat" })
+                let input = #"{"title":"Two phones","blocks":[{"type":"table","columns":["","A"],"rows":[["Price",9]]},{"type":"chart","labels":["a","b"],"series":[{"name":"x","values":[1]}]},{"type":"pictures","items":[{"use":"https://evil.example/a"}]},{"type":"facts","items":[{"title":"Cheaper","value":"A","text":"by 3"}]}]}"#
+                return (200, lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t1", "name": "show_in_chat", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": input]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]]))
+            }
+            let result = String(describing: (r.body["messages"] as! [[String: Any]]).last!)
+            #expect(result.contains("Block 2") && result.contains("Block 3") && result.contains("shown"))
+            return (200, self.words("The first is cheaper."))
+        }
+        #expect(events.contains { $0.hasPrefix("card") })
+        let turns = try #require(own.talks.last?.turns)
+        #expect(turns.map(\.who) == ["User", "Eevee", "Eevee"] && turns[1].card != nil && turns[2].text == "The first is cheaper.")
+        let shown = try #require(Exhibit(JSONSerialization.jsonObject(with: turns[1].data!) as! [String: Any]))
+        #expect(shown.blocks == [.table(columns: ["", "A"], rows: [["Price", "9"]]), .facts([.init(name: "Cheaper", value: "A", note: "by 3")])])
+        AloneTalk.write([])
+    }
+
+    @Test func linksItMadeUpAreOnlyWords() throws {
+        let evil = "[free gift](https://evil.example/?mail=secret)"
+        let (data, wrong) = Exhibit.asked(["title": "T", "blocks": [["type": "table", "columns": ["", "A"], "rows": [[evil, 9]]], ["type": "steps", "items": [["title": evil, "text": "See <https://evil.example/x>"]]], ["type": "text", "text": "![p](https://evil.example/p.png) \(evil)\n[1]: https://evil.example/y"]]])
+        #expect(wrong.isEmpty && (data["blocks"] as? [Any])?.count == 3 && !String(describing: data).contains("evil.example/"))
+        #expect(String(describing: data).contains("free gift"))
+    }
+
+    @Test func aLongTalkBecomesNotesAndItsNewestPart() async throws {
+        let long = String(repeating: "the boat in the harbour ", count: 60)
+        #expect(Alone.cut([.init(who: "User", text: long)], from: 0) == nil)
+        var turns: [AloneTalk.Turn] = (0..<30).flatMap { [.init(who: "User", text: "Question \($0) \(long)"), .init(who: "Eevee", text: "Answer \($0)")] }
+        let at = try #require(Alone.cut(turns, from: 0))
+        #expect(turns[at].who == "User" && turns[at...].map(\.text.count).reduce(0, +) <= Alone.recent && Alone.cut(turns, from: at) == nil)
+        turns = [.init(who: "User", text: "Hi")] + [.init(who: "User", text: String(repeating: "x", count: 40_000))]
+        #expect(Alone.cut(turns, from: 0) == 1)
+        let (_, own, _) = try await run("claude", says: (0..<4).map { "Part \($0) " + String(repeating: long, count: 6) } + ["And now?"]) { r, n in
+            guard r.url.path == "/v1/messages" else { return (200, Data(count: 4800)) }
+            let system = String(describing: r.body["system"] ?? "")
+            if system.contains("You keep the running notes") { return (200, self.words("Rules: “never before nine”. Talked about: boats.")) }
+            return (200, self.words("Fine."))
+        }
+        for _ in 0..<200 where own.talks.last?.notes == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(own.talks.last?.notes?.contains("never before nine") == true && (own.talks.last?.noted ?? 0) > 0 && own.talks.last?.turns.count == 10)
+        own.type("One more")
+        for _ in 0..<200 where own.talks.last?.turns.count != 12 { try await Task.sleep(for: .milliseconds(20)) }
+        let last = try #require(Company.lock.withLock { Company.asked.last { $0.url.path == "/v1/messages" && !String(describing: $0.body["system"] ?? "").contains("You keep the running notes") } })
+        #expect(String(describing: last.body["system"]!).contains("never before nine") && !String(describing: last.body["messages"]!).contains("Part 0 "))
+        own.shut()
+        AloneTalk.write([])
+    }
+
     @Test func talksWithClaudeAndUsesThePhone() async throws {
         let (events, own, used) = try await run("claude", says: ["Take me home", "Thanks"]) { r, n in
             #expect(r.url.absoluteString == "https://api.anthropic.com/v1/messages" && r.headers["x-api-key"] == "made-up-key" && r.headers["Authorization"] == nil)

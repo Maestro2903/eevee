@@ -24,7 +24,14 @@ Your chats, memories, settings and keys are kept outside the app, so they stay. 
 
 ## Keys
 
-Eevee asks for them the first time it opens, and they're in **Settings > Keys** after that. It needs two things: something to think with and something to speak with. Choose each from its list, and only that one's box shows.
+Eevee asks for them the first time it opens, and they're in **Settings > Keys** after that. It needs two things: something to think with and something to speak with. One of each is enough to start.
+
+In **Settings > Keys** you can add as many companies to think with as you like, and use them side by side:
+
+- **New chats** is the model a chat starts with. **Auto** talks with a quick one and uses a stronger one for longer work.
+- **Longer work** can be another model, from another company too: talk with a fast one, and have jobs done by a strong one.
+- To switch in a chat, press the model's name in the message box, or at the top on the iPhone. That holds for this chat. **Use for new chats too** makes it the default.
+- What the chat's AI can't do, such as searching the web or seeing pictures, goes to another one you've added that can. Using apps always goes to Claude.
 
 | Thinks with | How | Good to know |
 | --- | --- | --- |
@@ -34,7 +41,8 @@ Eevee asks for them the first time it opens, and they're in **Settings > Keys** 
 | [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey) | Paste a key | Paid by use. Gemini has a free tier |
 | [NVIDIA](https://build.nvidia.com/settings/api-keys) | Paste a key | Open models, free to try. Can't search the web |
 | [Groq](https://console.groq.com/keys) | Paste a key | Open models, very fast. Can't see pictures or your screen |
-| Your own address | Type it | Ollama, LM Studio, or anything that speaks OpenAI's format. Can't search the web. Plain `http` only on your Mac or your own network |
+| [OpenCode](https://opencode.ai/console) | Paste a key | GPT, Claude, Gemini and open models on one bill. Can't search the web. A key for their Go plan doesn't work here |
+| Your own address | Type it | Ollama, LM Studio, or anything that speaks OpenAI's format. Can't search the web. Plain `http` only on your Mac or your own network. In Ollama, set **Settings > Context length** to 32k or more: most Macs start at 4k, which is too little |
 
 | Speaks with | |
 | --- | --- |

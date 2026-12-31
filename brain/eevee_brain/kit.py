@@ -14,6 +14,7 @@ from .knowledge import Knowledge
 from .mail import Mail
 from .pocket import Pocket
 from .pointing import Lessons
+from .shown import Found
 from .spending import Spending
 from .spotify import Spotify
 from .whatsapp import WhatsApp
@@ -47,8 +48,14 @@ class Kit:
     explicit: bool = False
     aloud: bool = False
     opened: str = ""
+    finder: str = ""
+    eyes: str = ""
     said: str = ""
     outside: bool = False
     tainted: bool = False
     words: list[dict] = field(default_factory=list)
+    found: Found = field(default_factory=Found)
     computers: dict[str, str] = field(default_factory=dict)
+
+    def going(self) -> list[str]:
+        return [*(f"the background job “{title}”" for title in self.agent.titles()), *(f"a card for the user to approve ({what})" for what in self.approvals.kinds())]

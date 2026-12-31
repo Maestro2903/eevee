@@ -42,6 +42,8 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - Ask for a file or folder and it opens on the phone, with a card to open it again. Say "on my Mac" to have it opened there. Music you ask for on the phone plays in Spotify on the phone, which needs Spotify Premium. If Spotify is asleep, it opens for a moment first. Choose **On your Mac** in **Music** to hear it there instead. If you connected Spotify before 0.18, connect it again once in **Settings > Accounts** on the Mac.
 - Say "send it to my phone" to keep a copy. It's in the Files app under **On My iPhone > Eevee**, and a picture or video can be saved to Photos from its card. You can ask from the Mac too. If the phone is away, it's copied the next time Eevee is open there.
 - To show Eevee something, tap **+**: **Camera**, **Photos**, **Files on this iPhone** or **Your Mac's files**. Up to eight wait above the box until you send, so you can add a question or take one off. They go to the Mac, in `~/Eevee/From iPhone`. When the phone is on its own they go straight to your AI, and it reads pictures, PDFs and text.
+- What Eevee shows is in the chat here too: charts, tables, maps, pictures, videos and interactive cards. Tap a picture to see it large. Press a button under an answer to ask that next.
+- The model's name is at the top. Press it to switch, among the companies you added on the Mac. While the phone is on its own, it's the models of the one company it has a key for.
 - To write by speaking, press the microphone in the box. Your words appear as you say them. Press ✓ to change them first, or the arrow to send. This happens on the iPhone and needs iOS 26 or later. The button with sound waves starts a conversation instead.
 - To stop Eevee while it thinks, answers or works, press **Stop**. It's beside the microphone in the box, and beside Send while you type. While you talk, the row at the bottom has **Type**, **Mute**, **Stop** and **End**. What Eevee had already said stays in the chat. A background job has a Stop on its card, and above the box once the card has scrolled away.
 - Past chats are the same on both. **Clear all** in the sidebar deletes every chat, on both.
@@ -97,7 +99,7 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 - With [Google](getting-started.md#google) connected and turned on for this phone, it reads and searches your Gmail, sees your calendar, writes emails with files from this iPhone, and adds, changes and deletes events. Each goes on a card and waits for your yes. Without that, email waits for the Mac.
 - To have it on its own even while the Mac is awake, turn on **Settings > Only use this iPhone** on the phone.
 - It can't reach the Mac's files, apps or messages until the Mac is awake. Music it can only open in Spotify on the phone.
-- What you talked about is added to your chats when the Mac is back.
+- What you talked about is added to your chats when the Mac is back, with the charts and tables it showed.
 - It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
 - A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
 - What it costs is on those companies' bills, but isn't counted in **Spending**.

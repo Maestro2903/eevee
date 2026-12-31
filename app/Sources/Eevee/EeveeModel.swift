@@ -34,12 +34,16 @@ struct Turn: Identifiable, Equatable {
     let id: Int
     let who, text: String
 
-    static func joined(_ turns: [Turn]) -> [Turn] {
-        turns.reduce(into: []) { all, turn in
-            if turn.who == "User", let last = all.last, last.who == "User" {
-                all[all.count - 1] = Turn(id: last.id, who: "User", text: last.text + " " + turn.text)
-            } else { all.append(turn) }
+    static func woven(_ turns: [Turn], _ cards: [(id: String, after: Int)]) -> [Moment.Kind] {
+        var out: [Moment.Kind] = [], left = cards.sorted { $0.after < $1.after }[...]
+        func place(_ upTo: Int) { while let next = left.first, next.after <= upTo { out.append(.card(next.id)); left.removeFirst() } }
+        place(0)
+        for (i, turn) in turns.enumerated() {
+            if turn.who == "User", case .user(let before)? = out.last { out[out.count - 1] = .user(before + " " + turn.text) } else { out.append(turn.who == "User" ? .user(turn.text) : .eevee(turn.text)) }
+            place(i + 1)
         }
+        place(.max)
+        return out
     }
 }
 
@@ -172,6 +176,7 @@ struct Job: Equatable {
 struct Memory: Identifiable, Equatable {
     let id: Int
     let text: String
+    var talk: Int?
 }
 
 struct KnownFile: Identifiable, Equatable {
@@ -231,6 +236,8 @@ struct Card: Identifiable, Equatable {
         case agenda([Plan])
         case added(Plan)
         case github(title: String, about: String, [Repo])
+        case shown(Exhibit)
+        case widget(Interactive)
     }
     let id: String
     var content: Content
@@ -267,6 +274,8 @@ struct Card: Identifiable, Equatable {
         case .agenda: ("calendar_ltr", "Calendar")
         case .added(let p): p.kind == .event ? ("calendar_ltr", p.google ? "Added to Google Calendar" : "Added to Calendar") : ("alert", "Added to Reminders")
         case .github: ("github", "GitHub")
+        case .shown(let s): ("eye", s.title)
+        case .widget(let w): ("cursor", w.title)
         }
     }
 
@@ -326,6 +335,12 @@ struct Card: Identifiable, Equatable {
         case "github":
             let repos = (data["sources"] as? [[String: Any]] ?? []).compactMap(Repo.init)
             content = .github(title: data["title"] as? String ?? "", about: data["answer"] as? String ?? "", repos)
+        case "show":
+            guard let shown = Exhibit(data) else { return nil }
+            content = .shown(shown)
+        case "widget":
+            guard let widget = Interactive(data) else { return nil }
+            content = .widget(widget)
         case "connect_mail": content = .connectMail
         case "connect_spotify": content = .connectSpotify
         case "app":
@@ -490,10 +505,14 @@ final class EeveeModel {
     @ObservationIgnored private var offered: Set<String> = []
     var phoneCode = ""
     var place = Place.chat {
-        didSet { if case .past(let id) = place, place != oldValue { turns = []; brain.send("talk", ["id": id]) } }
+        didSet { if case .past(let id) = place, place != oldValue { pastMoments = []; brain.send("talk", ["id": id]) } }
     }
     private(set) var talks: [Talk] = []
-    private(set) var turns: [Turn] = []
+    private(set) var pastMoments: [Moment] = [] {
+        didSet { let now = Self.shown(in: moments + pastMoments); for id in Self.shown(in: oldValue).subtracting(now) where !floating.contains(id) { cards[id] = nil } }
+    }
+    private static func shown(in all: [Moment]) -> Set<String> { Set(all.compactMap { if case .card(let id) = $0.kind { id } else { nil } }) }
+    @ObservationIgnored private var joining: (Int, Int, Int)?
     private(set) var currentTalk: Int?
     private(set) var foundTalks: [(talk: Talk, text: String)] = []
     private(set) var vocabulary: [Word] = []
@@ -648,14 +667,14 @@ final class EeveeModel {
         }
         ring.onChoice = { [weak self] in self?.choiceChanged() }
         if !UserDefaults.demo {
-            planTimer = .scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in Task { @MainActor in if let self, self.ring.mind == .chatgpt { await self.renewPlan() } } }
+            planTimer = .scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in Task { @MainActor in if let self, self.ring.works(.chatgpt) { await self.renewPlan() } } }
         }
     }
 
     func launch(again: Bool = false) async {
         let demo = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1"
         guard demo || ring.enough else { setup = .needsKeys; introducing = true; return }
-        if !demo, ring.mind == .chatgpt { await renewPlan() }
+        if !demo, ring.works(.chatgpt) { await renewPlan() }
         if !again || setup != .ready { setup = .starting }
         do {
             let spotify = demo ? "refresh-0" : Keychain.read(.spotify)
@@ -665,6 +684,7 @@ final class EeveeModel {
             mailAddress = mail.address
             try await brain.start(keys: demo ? ["deepgram_key": "good", "anthropic_key": "good"] : keysForBrain(), spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
             setup = .ready
+            speaksWith = ring.speech
             (draftingRoutine, savingRoutine) = (false, false)
             checkKeys()
             askPhones()
@@ -681,10 +701,10 @@ final class EeveeModel {
         await startAudio()
     }
 
-    private func keysForBrain() -> [String: String] {
+    private func keysForBrain() -> [String: Any] {
         let mind = ring.mind, pick = ring.model(mind)
         return ["mind": mind.rawValue, "mind_key": mind == .claude ? "" : mind == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(mind.kept), "mind_url": mind == .own ? ring.own.address : "",
-                "mind_talk": pick, "mind_work": pick, "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
+                "mind_talk": pick, "accounts": ring.accounts, "work_mind": ring.work?.service.rawValue ?? "", "work_model": ring.work?.model ?? "", "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
                 "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
     }
 
@@ -693,23 +713,39 @@ final class EeveeModel {
         do {
             let new = try await plan.renewed()
             new.keep()
-            brain.send("mind_key", ["key": new.access])
+            brain.send("mind_key", ["key": new.access, "service": "chatgpt"])
         } catch SignInProblem.declined { ring.signedOut(.chatgpt) } catch {}
     }
 
     private func gotKey(_ service: Service, _ key: String) {
         guard !service.takesKey || Keychain.write(service.kept, key) else { report("The keychain didn’t take the key. Unlock it, then paste the key again."); return }
         keyStatus = nil
-        guard service == ring.mind || service == ring.speech, ring.enough else { return }
+        guard ring.enough else { return }
+        if service.thinks, setup == .ready, ring.speech == speaksWith { tellAccounts(); return }
+        guard service == ring.mind || service == ring.speech else { return }
         endVoice()
         Task { await launch() }
     }
 
+    private(set) var thinksWith = Chosen()
+    private(set) var used: Int?
+    @ObservationIgnored private var speaksWith: Service?
+
+    func think(_ company: String, _ id: String) { brain.send("choose_model", ["service": company, "model": id]) }
+
     private func choiceChanged() {
         keyStatus = nil
         guard ring.enough else { return }
-        endVoice()
-        Task { await launch(again: true) }
+        guard setup == .ready, ring.speech == speaksWith else { endVoice(); Task { await launch(again: true) }; return }
+        tellAccounts()
+    }
+
+    private func tellAccounts() {
+        Task {
+            if ring.works(.chatgpt) { await renewPlan() }
+            brain.send("minds", keysForBrain().filter { ["accounts", "mind", "mind_talk", "work_mind", "work_model"].contains($0.key) })
+            checkKeys()
+        }
     }
 
     private func relayChanged() {
@@ -958,7 +994,11 @@ final class EeveeModel {
         brain.send("interrupt")
     }
 
-    func type(_ text: String, overScreen: Bool = false) {
+    func tap(_ text: String) { type(text, overScreen: overlaid, tapped: true) }
+
+    func broke(_ id: String, _ error: String) { brain.send("widget_failed", ["id": id, "error": error]) }
+
+    func type(_ text: String, overScreen: Bool = false, tapped: Bool = false) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, setup == .ready else { return }
         audio.hush()
@@ -966,8 +1006,8 @@ final class EeveeModel {
             if case .past(let id) = place { carryOn(id) }
             place = .chat
         }
-        var message = ["text": text]
-        if let correcting { message["instead_of"] = correcting }
+        var message: [String: Any] = ["text": text]
+        if tapped { message["tapped"] = true } else if let correcting { message["instead_of"] = correcting }
         correcting = nil
         brain.send("text", message)
         if voice == nil {
@@ -986,10 +1026,10 @@ final class EeveeModel {
     private func carryOn(_ id: Int) {
         if voice != nil { audio.hush(); endVoice(); Task { await refreshListening() } }
         brain.send("continue_talk", ["id": id])
-        let said = turns
+        let said = pastMoments, theirs = cards.filter { Self.shown(in: said).contains($0.key) }
         clearChat()
-        for turn in said { add(turn.who == "User" ? .user(turn.text) : .eevee(turn.text)) }
-        for i in moments.indices { moments[i].old = true }
+        cards.merge(theirs) { $1 }
+        moments = said + moments
         page += 1
         currentTalk = id
         place = .chat
@@ -1005,6 +1045,14 @@ final class EeveeModel {
         guard let track else { return }
         cards["music"] = Card(id: "music", content: .music(track))
         float("music")
+    }
+
+    func written(_ moment: Moment) -> String? {
+        switch moment.kind {
+        case .user(let text): "You: " + text
+        case .eevee(let text): "Eevee: " + text
+        case .card(let id): if case .shown(let shown)? = cards[id]?.content { "\(shown.title)\n\(shown.plain)" } else { nil }
+        }
     }
 
     func open(_ talk: Talk) { place = talk.id == currentTalk && !moments.isEmpty ? .chat : .past(talk.id) }
@@ -1656,6 +1704,17 @@ final class EeveeModel {
         case "lesson_over": board.lessonOver()
         case "draw_mode": board.draw()
         case "put_away": putAway()
+        case "model_now": if let now = Chosen(e) { thinksWith = now }
+        case "room": used = e["used"] as? Int
+        case "prices": ring.prices = e["of"] as? [String: String] ?? [:]
+        case "models_wanted":
+            Task { await ring.stock(); brain.send("answer", ["id": e["id"] ?? "", "companies": ring.companies.map(\.said)]) }
+        case "default_wanted":
+            Task {
+                let (company, id) = (e["service"] as? String ?? "", e["model"] as? String ?? "")
+                await ring.stock()
+                if ring.has(company, id) { ring.choose(company, id) }
+            }
         case "close":
             let closed = e["which"] as? String == "all" ? clearScreen() : closeLatest()
             brain.send("answer", ["id": e["id"] ?? "", "closed": closed ?? ""])
@@ -1740,7 +1799,7 @@ final class EeveeModel {
         case "memories":
             memories = (e["items"] as? [[String: Any]] ?? []).compactMap {
                 guard let id = $0["id"] as? Int, let text = $0["text"] as? String else { return nil }
-                return Memory(id: id, text: text)
+                return Memory(id: id, text: text, talk: $0["talk"] as? Int)
             }
         case "files":
             files = (e["items"] as? [[String: Any]] ?? []).compactMap {
@@ -1756,11 +1815,22 @@ final class EeveeModel {
             if case .past(let id) = place {
                 if talks.contains(where: { $0.id == id }) { brain.send("talk", ["id": id]) } else { place = .chat }
             }
+        case "talk_now":
+            let id = e["id"] as? Int
+            guard id != currentTalk || moments.isEmpty || e["same"] as? Bool != true else { return }
+            guard let id else { if currentTalk != nil { clearChat(); page += 1 }; return }
+            joining = (id, e["turns"] as? Int ?? 0, momentCount)
+            brain.send("talk", ["id": id])
         case "talk":
-            guard let id = e["id"] as? Int, place == .past(id) || resuming == id else { return }
-            turns = Turn.joined((e["turns"] as? [[String: Any]] ?? []).enumerated().map { i, t in
-                Turn(id: i, who: t["who"] as? String ?? "", text: t["text"] as? String ?? "")
-            })
+            guard let id = e["id"] as? Int else { return }
+            if let (here, turns, mark) = joining, here == id {
+                joining = nil
+                let since = moments.filter { $0.id > mark || { if case .card(let c) = $0.kind { cards[c]?.waits == true } else { false } }($0) }
+                moments = past(e, turns) + since
+                (currentTalk, page) = (id, page + 1)
+            }
+            guard place == .past(id) || resuming == id else { return }
+            pastMoments = past(e)
             turnsOf = id
             if resuming == id { resuming = nil; carryOn(id) }
         case "mail":
@@ -1776,7 +1846,7 @@ final class EeveeModel {
             keyStatus = ["speech", "thinking"].reduce(into: [:]) { $0[$1] = e[$1] as? String }
             if keyStatus?.values.contains("rejected") == true {
                 if keyStatus?["speech"] == "rejected" { ring.refused(ring.speech) }
-                if keyStatus?["thinking"] == "rejected" { ring.refused(ring.mind) }
+                if keyStatus?["thinking"] == "rejected" { ring.refused(Service(rawValue: thinksWith.company) ?? ring.mind) }
                 endVoice()
                 (setup, introducing) = (.needsKeys, true)
                 openWindow()
@@ -1791,6 +1861,21 @@ final class EeveeModel {
         momentCount += 1
         moments.append(Moment(id: momentCount, kind: kind))
         return momentCount
+    }
+
+    private static let once: Set<String> = ["files", "songs", "music"]
+
+    private func past(_ e: [String: Any], _ most: Int = .max) -> [Moment] {
+        let turns = (e["turns"] as? [[String: Any]] ?? []).prefix(most).enumerated().map { i, t in Turn(id: i, who: t["who"] as? String ?? "", text: t["text"] as? String ?? "") }
+        var spots: [(id: String, after: Int)] = []
+        for one in e["shown"] as? [[String: Any]] ?? [] {
+            guard let name = one["id"] as? String, let kind = one["kind"] as? String, let after = one["after"] as? Int, after <= most else { continue }
+            let id = Self.once.contains(name) ? "\(name)-\(e["id"] as? Int ?? 0)" : name
+            guard let card = Card(id: id, kind: kind, data: one["data"] as? [String: Any] ?? [:]) else { continue }
+            cards[id] = card
+            spots.append((id, after))
+        }
+        return Turn.woven(turns, spots).map { momentCount += 1; return Moment(id: momentCount, kind: $0, old: true) }
     }
 
     private func remove(_ id: String) {
@@ -1810,6 +1895,7 @@ final class EeveeModel {
     }
 
     private func clearChat() {
+        used = nil
         let kept = cards.filter { $0.value.waits }
         cards = kept
         moments = moments.filter { if case .card(let id) = $0.kind { kept[id] != nil } else { false } }

@@ -19,15 +19,25 @@ struct CardView: View {
                 }
                 .buttonStyle(Press())
             case .handover(let group): HandoverCard(items: model.handover.all[group] ?? [], ready: model.ready)
+            case .shown(let shown): titled(shown.title, copy: shown.plain) { ShownView(shown: shown) }
+            case .widget(let card): titled(card.title) { InteractiveView(id: self.card.id, widget: card) }
             case .note(let icon, let text): HStack(spacing: 13) { badge(icon); Text(text).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading) }.padding(16)
             }
         }
         .background(Color.panel).clipShape(.rect(cornerRadius: 24, style: .continuous)).animation(.fluid, value: card)
+        .environment(\.showing, Showing(say: { model.tap($0) }, compose: { model.suggested = $0 }, openFile: { model.look(at: $0) }, thumb: { AnyView(MacPicture(model: model, path: $0)) }, broke: { model.broke($0, $1) }))
     }
 
-    static func styled(_ text: String) -> AttributedString {
-        let plain = text.replacingOccurrences(of: "(?m)^#{1,6} +(.+)$", with: "**$1**", options: .regularExpression)
-        return (try? AttributedString(markdown: plain, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    private func titled(_ title: String, copy: String? = nil, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text(title).font(.ui(17, .semibold)).lineLimit(2)
+                Spacer(minLength: 0)
+                if let copy { CopyMark(text: copy) }
+            }
+            .padding(.leading, 16).padding(.trailing, 8).padding(.top, 12)
+            content()
+        }
     }
 
     private func badge(_ icon: String) -> some View { Icon(icon, size: 20).frame(width: 40, height: 40).background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous)) }
@@ -96,7 +106,7 @@ struct CardView: View {
                 Button("Stop") { model.cancelJob(card) }.buttonStyle(QuietButton()).accessibilityLabel("Stop \(job.title)")
             } else {
                 if !job.summary.isEmpty { Text(job.summary).lineSpacing(4).textSelection(.enabled) }
-                if !job.body.isEmpty { DisclosureGroup("Read it all") { Text(Self.styled(job.body)).lineSpacing(4).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) } }
+                if !job.body.isEmpty { DisclosureGroup("Read it all") { Words(text: job.body).padding(.top, 10) } }
                 if job.cost >= 0.005 { Text("Cost \(job.cost, format: .currency(code: "USD"))").font(.ui(14)).foregroundStyle(.secondary) }
             }
         }
@@ -231,5 +241,20 @@ struct ApprovalCard: View {
         case ("done", _): "Done"
         default: "It didn’t work"
         }
+    }
+}
+
+private struct MacPicture: View {
+    let model: PhoneModel
+    let path: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.primary.opacity(0.06).overlay { if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon("image", size: 22).foregroundStyle(.tertiary) } }.clipped()
+            .task(id: "\(path) \(model.ready)") {
+                guard image == nil, model.ready, model.given.contains("files") else { return }
+                guard let file = try? await model.files.items("about", ["path": path]).compactMap(MacFile.init).first, let found = try? await model.files.picture(file, size: 900) else { return }
+                withAnimation(.easeOut(duration: 0.25)) { image = found }
+            }
     }
 }

@@ -350,3 +350,74 @@ final class ShareTouch: Touching {
         see("shared")
     }
 }
+
+final class ShownTouch: Touching {
+    private func ask(_ words: String) {
+        let box = app.textFields["Ask anything"].firstMatch.exists ? app.textFields["Ask anything"].firstMatch : app.textViews["Ask anything"].firstMatch
+        box.tap()
+        box.typeText(words)
+        press("Send")
+    }
+
+    func testThingsShownInTheChat() {
+        ask("Compare the two phones")
+        has("Which matters most?")
+        app.swipeDown(velocity: .fast)
+        has("Two phones")
+        for words in ["₹12,000", "187 g"] { XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: 4), words) }
+        see("shown")
+        app.swipeUp()
+        press("Battery")
+        has("You said: Battery")
+        see("chosen")
+    }
+
+    func testACardToPlayWith() {
+        ask("Make a tip calculator")
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 12) && web.staticTexts["₹440"].waitForExistence(timeout: 12))
+        app.swipeDown(velocity: .slow)
+        let slider = web.sliders.firstMatch
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5)).press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 1.05, dy: 0.5)))
+        XCTAssertTrue(web.staticTexts["₹520"].waitForExistence(timeout: 4))
+        see("card")
+        web.buttons.firstMatch.tap()
+        let box = app.textFields.matching(NSPredicate(format: "value CONTAINS %@", "Is ten percent")).firstMatch, tall = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Is ten percent")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 4) || tall.exists)
+        see("asked")
+    }
+
+    func testAnOldChatHasItsCards() {
+        openSidebar()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat number 2")).firstMatch.tap()
+        has("Which matters most?")
+        see("old chat")
+    }
+}
+
+final class ModelTouch: Touching {
+    func testSwitchingTheModelInTheChat() {
+        press("Model, Haiku 5.5")
+        has("1M context, $4 in, $20 out")
+        has("This chat uses 14K of 1M tokens")
+        see("models")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Claude Opus 5.6")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Model, Opus 5.6"].waitForExistence(timeout: 5))
+        press("Model, Opus 5.6")
+        press("Groq")
+        has("131K context")
+        let search = app.textFields["Find a model"]
+        search.tap()
+        search.typeText("sonnet")
+        has("Claude, 1M context, $2 in, $10 out")
+        see("found")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Claude Sonnet 5.6")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Model, Sonnet 5.6"].waitForExistence(timeout: 5))
+        press("Model, Sonnet 5.6")
+        press("Use for new chats too")
+        press("Model, Sonnet 5.6")
+        has("Claude Opus 5.6")
+        XCTAssertFalse(app.buttons["Use for new chats too"].waitForExistence(timeout: 1))
+        see("chosen model")
+    }
+}

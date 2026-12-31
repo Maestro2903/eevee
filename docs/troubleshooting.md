@@ -72,7 +72,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It doesn't tell me about a message.** It leaves out groups unless you include them, muted and archived chats, and anything older than two minutes. While your Mac is locked or you're talking to Eevee it waits. While another app uses the microphone it shows the message and says nothing.
 
-**It says the AI can't search the web, see pictures or use an app.** Not every AI can. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Keys > Thinks with**.
+**It says the AI can't search the web, see pictures or use an app.** Not every AI can. Add a second one that can, and Eevee uses it for that. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Keys > Thinks with**.
 
 **The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > iPhone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.
 
@@ -93,6 +93,8 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 **It closed or restarted by itself.** The log at `~/Library/Logs/Eevee.previous.log` ends with what asked it to quit.
 
 **It stops partway through something.** Talking doesn't stop it checking or writing, but it does stop an action like playing a song, in case you were cut short. Saying "stop", "cancel" or "never mind" ends all of it, and so does closing Eevee. While it's clicking in an app, moving the mouse, Esc or "stop" ends it, so leave the mouse alone.
+
+**With Ollama it's confused, or says it can't do things.** Ollama gives a model a context length of 4k on most Macs and drops the rest without saying so. Raise **Context length** in Ollama's settings to 32k or more, and choose a model that fits your memory at that size. **Settings > Keys** tells you when it's too small.
 
 **It can't unsend a message.** It takes back only messages you sent yourself. On WhatsApp they must be from the last two days, on Instagram among the chat's latest 15. The other person may already have read it, or seen it in a notification.
 

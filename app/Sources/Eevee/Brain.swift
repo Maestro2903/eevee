@@ -36,7 +36,7 @@ final class Brain {
     static let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(
         path: ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1" ? "Library/Logs/Eevee demo.log" : "Library/Logs/Eevee.log")
 
-    func start(keys: [String: String], spotify: String, mail: (address: String, password: String), learn: Bool, phones: String) async throws {
+    func start(keys: [String: Any], spotify: String, mail: (address: String, password: String), learn: Bool, phones: String) async throws {
         stop()
         let env = ProcessInfo.processInfo.environment
         let dir = (UserDefaults.demo ? env["EEVEE_BRAIN"] : nil) ?? Bundle.main.object(forInfoDictionaryKey: "EeveeBrain") as? String ?? Bundle.main.resourceURL!.appending(path: "brain").path

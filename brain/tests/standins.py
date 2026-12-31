@@ -34,6 +34,17 @@ def hum(text: str, rate: int) -> bytes:
     return array("h", (int(6000 * math.sin(i * 1130 / rate)) for i in range(int(rate * (0.3 + len(text) * 0.06))))).tobytes()
 
 
+TIPS = (
+    '<div class="row"><label>Bill <input id="b" type="number" value="1200"></label><label>Tip <output id="t"></output><input id="p" type="range" min="0" max="30" value="10"></label></div>'
+    '<p class="big" id="o"></p><script>const f=()=>{t.textContent=p.value+"%";o.textContent=(b.value*(1+p.value/100)).toLocaleString()};b.oninput=p.oninput=f;f()</script>')
+PHONES = [
+    {"type": "facts", "items": [{"title": "Cheaper", "value": "₹12,000", "text": "Phone B"}, {"title": "Longer battery", "value": "4 hours", "text": "Phone A"}]},
+    {"type": "table", "columns": ["", "Phone A", "Phone B"], "rows": [["Price", "₹62,000", "₹50,000"], ["Battery", "29 hours", "25 hours"], ["Weight", "171 g", "187 g"]]},
+    {"type": "chart", "kind": "bar", "unit": "hours", "labels": ["Video", "Music", "Calls"], "series": [{"name": "Phone A", "values": [29, 90, 24]}, {"name": "Phone B", "values": [25, 80, 22]}]},
+    {"type": "choices", "text": "Which matters most?", "items": [{"title": "Battery"}, {"title": "Price"}, {"title": "Camera"}]},
+]
+
+
 def create(script: list[str], good_key: str = "good", aloud: bool = False) -> FastAPI:
     app = FastAPI()
     app.state.heard = 0
@@ -45,6 +56,7 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
     app.state.routine = []
     app.state.served = []
     app.state.browsing = []
+    app.state.carded, app.state.noted, app.state.pictured = [], [], []
     app.state.browsed = []
     app.state.expected = []
     app.state.doubted = []
@@ -217,6 +229,23 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
 
         return StreamingResponse(events(), media_type="text/event-stream")
 
+    @app.get("/v1/images/")
+    async def pictured(q: str, page_size: int = 6):
+        app.state.pictured.append(q)
+        return {"results": [{"url": f"https://pictures.example/{n}.jpg", "thumbnail": "", "title": f"{q} {n}", "foreign_landing_url": f"https://pictures.example/{n}", "creator": "Asha"} for n in range(page_size)]
+                + [{"url": "http://192.168.1.9/cam.jpg", "title": "inside"}]}
+
+    @app.get("/w/api.php")
+    async def wiki(gsrsearch: str):
+        return {"query": {"pages": {"1": {"index": 1, "title": gsrsearch.capitalize(), "fullurl": "https://en.wikipedia.org/wiki/x", "thumbnail": {"source": "https://upload.wikimedia.org/x.jpg"}},
+                                    "2": {"index": 2, "title": "Something else", "thumbnail": {"source": "https://upload.wikimedia.org/y.jpg"}}}}}
+
+    @app.get("/oembed")
+    async def oembed(url: str):
+        if "aqz-KE-bpKQ" not in url:
+            return JSONResponse({}, 404)
+        return {"title": "Big Buck Bunny", "author_name": "Blender", "thumbnail_url": "x"}
+
     @app.post("/v1/messages")
     async def messages(request: Request):
         body = await request.json()
@@ -301,6 +330,12 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             if turns < len(script):
                 return reply(script[turns], "tool_use", stream, model)
             return reply([{"type": "text", "text": "The note is sent."}], "end_turn", stream, model)
+        if "You make one small interactive card" in json.dumps(body.get("system", "")):
+            app.state.carded.append(body)
+            return reply([{"type": "text", "text": "```html\n" + TIPS + "\n```"}], "end_turn", stream, model)
+        if "You keep the running notes" in json.dumps(body.get("system", "")):
+            app.state.noted.append(body)
+            return reply([{"type": "text", "text": "Rules: \"never before nine\"\nDone: compared two phones."}], "end_turn", stream, model)
         if model.startswith(("claude-opus", "claude-sonnet")):
             turns = sum(m["role"] == "assistant" for m in body["messages"])
             await asyncio.sleep(app.state.agent_delay)
@@ -354,8 +389,9 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
         if "image" in json.dumps(body["messages"])[:200000] and not body.get("tools"):
             return reply([{"type": "text", "text": "The error says disk full."}], "end_turn", stream, model)
         if any(str(t.get("type", "")).startswith("web_search") for t in body.get("tools", [])):
-            await asyncio.sleep(1.2)
-            results = [
+            films = any("youtube.com" in (t.get("allowed_domains") or []) for t in body["tools"])
+            await asyncio.sleep(0.1 if films else 1.2)
+            results = [("A film", "https://www.youtube.com/watch?v=aqz-KE-bpKQ"), ("The same", "https://youtu.be/aqz-KE-bpKQ"), ("A channel", "https://www.youtube.com/@someone"), ("Gone", "https://www.youtube.com/watch?v=xxxxxxxxxxx")] if films else [
                 ("Tokyo weather this week", "https://www.example.com/tokyo"),
                 ("Japan forecast and radar", "https://weather.example.org/japan"),
                 ("What to pack for Tokyo in winter", "https://travel.example.net/tokyo-winter"),
@@ -389,7 +425,15 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
         text = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last)
         low = text.lower()
         call = None
-        if "weather" in low:
+        if "compare the two phones" in low:
+            call = ("show_in_chat", {"title": "Two phones", "blocks": PHONES})
+        elif "show me a red panda" in low:
+            call = ("find_pictures", {"what": "red panda"})
+        elif "show me the trailer" in low:
+            call = ("find_videos", {"what": "Big Buck Bunny trailer", "many": 2})
+        elif "tip calculator" in low:
+            call = ("make_interactive", {"title": "Tip calculator", "what": "Bill, tip in percent and people. Shows what each pays."})
+        elif "weather" in low:
             call = ("web_search", {"query": "What is the weather in Tokyo today?"})
         elif "how much have i spent" in low:
             call = ("check_spending", {})

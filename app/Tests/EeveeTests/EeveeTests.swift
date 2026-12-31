@@ -323,9 +323,9 @@ import Testing
 
 @Test func aPausedSentenceIsOneBubble() {
     let said = [("User", "close the"), ("User", "folder."), ("Eevee", "Closed."), ("Eevee", "Anything else?"), ("User", "No.")]
-    let turns = Turn.joined(said.enumerated().map { Turn(id: $0, who: $1.0, text: $1.1) })
-    #expect(turns.map(\.text) == ["close the folder.", "Closed.", "Anything else?", "No."])
-    #expect(turns.map(\.id) == [0, 2, 3, 4])
+    let turns = said.enumerated().map { Turn(id: $0, who: $1.0, text: $1.1) }
+    #expect(Turn.woven(turns, []) == [.user("close the folder."), .eevee("Closed."), .eevee("Anything else?"), .user("No.")])
+    #expect(Turn.woven(turns, [("late", 9), ("a", 0), ("b", 2), ("c", 3)]) == [.card("a"), .user("close the folder."), .card("b"), .eevee("Closed."), .card("c"), .eevee("Anything else?"), .user("No."), .card("late")])
 }
 
 @Test func todayHoldsOnlyToday() {

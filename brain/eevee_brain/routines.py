@@ -477,13 +477,13 @@ class Routines:
     async def _think(self, r: dict, so_far: dict[str, Any]) -> tuple[str, str]:
         hands = self.hands()
         if not so_far:
-            so_far.update(messages=await self._ask(r), step=0)
+            so_far.update(messages=await self._ask(r), step=0, model=self.model)
         messages: list[dict] = so_far["messages"]
         while so_far["step"] < STEPS:
             step = so_far["step"]
             if step == STEPS - 1:
                 messages[-1]["content"] = [*messages[-1]["content"], {"type": "text", "text": "No more tools. Give your last message now."}]
-            reply = await self.kit.claude.messages.create(model=self.model, max_tokens=8000, system=_SYSTEM, messages=messages, tools=hands.tools, output_config={"effort": "low"}, cache_control={"type": "ephemeral"})
+            reply = await self.kit.claude.messages.create(model=so_far.get("model") or self.model, max_tokens=8000, system=_SYSTEM, messages=messages, tools=hands.tools, output_config={"effort": "low"}, cache_control={"type": "ephemeral"})
             text = "".join(b.text for b in reply.content if b.type == "text").strip()
             calls = [b for b in reply.content if b.type == "tool_use"]
             if reply.stop_reason == "refusal":

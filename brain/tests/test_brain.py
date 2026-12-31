@@ -71,7 +71,7 @@ class Rig:
         (Path(self._dir.name) / "data").mkdir()
         (Path(self._dir.name) / "data" / "models").symlink_to(MODELS)
         brain = create_app(self.config)
-        self.kit = brain.state.kit
+        self.kit, self.brain = brain.state.kit, brain
         s2, self.port, t2 = await serve(brain)
         self._servers, self._tasks = [s2, s1], [t2, t1]
         self.control = await self.connect("control")
@@ -241,7 +241,10 @@ async def test_second_conversation_remembers_the_first():
         end = time.monotonic() + 8
         while len(rig.fake.state.requests) < 2 and time.monotonic() < end:
             await asyncio.sleep(0.05)
-        assert "User: " + HELLO in json.dumps(rig.fake.state.requests[-1]["system"])
+        said = [m["role"] for m in rig.fake.state.requests[-1]["messages"] if HELLO in json.dumps(m["content"])]
+        assert said == ["user", "user"] and HELLO not in json.dumps(rig.fake.state.requests[-1]["system"])
+        first, last = (r["system"][0]["text"].split("\n\nFiles the user has")[0].split("\n\nNames they")[0].split("\n\nWhat you remember")[0] for r in (rig.fake.state.requests[0], rig.fake.state.requests[-1]))
+        assert first == last and "It is " in rig.fake.state.requests[0]["messages"][0]["content"][0]["text"][:6]
 
 
 async def test_bad_key_is_explained():
@@ -624,7 +627,7 @@ def test_history_is_kept_searched_and_deleted(tmp_path, monkeypatch):
     assert [t["title"] for t in k.talks()] == ["Tell me about trains", "What's a good name for a parrot?"]
     assert "Eevee: How about Mango?" in k.search_talks("parrot name")[0]["said"]
     now = time.time()
-    monkeypatch.setattr(time, "time", lambda: now + 3600)
+    monkeypatch.setattr(time, "time", lambda: now + 26 * 3600)
     memory.begin()
     assert memory.recent() == []
     called = k.new_talk("Eevee?")
@@ -2199,7 +2202,7 @@ async def test_a_past_chat_carries_on():
         await rig.open_voice()
         await rig.sent("What was its name?")
         last = rig.fake.state.requests[-1]
-        assert "My parrot is called Mango" in json.dumps(last["system"]) and "trains" not in json.dumps(last)
+        assert "My parrot is called Mango" in json.dumps(last["messages"]) and "trains" not in json.dumps(last)
         await rig.quiet()
         await send(type="talk", id=1)
         turns = (await rig.until(lambda e: e["type"] == "talk"))["turns"]
@@ -2225,7 +2228,7 @@ async def test_a_chat_is_never_begun_with_the_last_ones_memory(monkeypatch):
         await send(type="text", text="What was its name?")
         await rig.sent("What was its name?")
         last = rig.fake.state.requests[-1]
-        assert "My parrot is called Mango" in json.dumps(last["system"]) and "trains" not in json.dumps(last)
+        assert "My parrot is called Mango" in json.dumps(last["messages"]) and "trains" not in json.dumps(last)
 
 
 async def test_a_doubtful_wake_is_checked_against_what_was_said():

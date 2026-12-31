@@ -113,6 +113,9 @@ class Agent:
         self._saver_context = None
         self._opening = asyncio.Lock()
 
+    def choose(self, model: str, best: str, helper: str, thinks: str) -> None:
+        self._model, self._best, self._helper, self._thinks = model, best, helper, thinks
+
     async def _gather(self, state: State) -> dict:
         memories = await self._k.run(self._k.memories)
         passages = await self._k.run(self._k.search, state["task"], 4)
@@ -277,6 +280,10 @@ class Agent:
             return json.loads(self._file.read_text())
         except (OSError, ValueError):
             return {}
+
+    def titles(self) -> list[str]:
+        jobs = self._load() if self._jobs else {}
+        return [str(jobs[id_].get("title", "")) for id_ in self._jobs if id_ in jobs]
 
     def _note(self, id_: str, job: dict | None) -> None:
         jobs = self._load()

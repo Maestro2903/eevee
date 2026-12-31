@@ -90,18 +90,30 @@ struct KeyField: View {
 
 struct Minds: View {
     let ring: KeyRing
-    var more = false
 
     var body: some View {
-        if more { VStack(spacing: 0) { thinking; Line(); speaking } } else { VStack(spacing: 12) { KeyPanel { thinking }; KeyPanel { speaking } } }
+        VStack(spacing: 12) { KeyPanel { thinking }; KeyPanel { speaking } }
     }
+
+    static func models(_ ring: KeyRing) -> some View {
+        VStack(spacing: 0) {
+            ModelRow(ring: ring, title: "New chats", now: Chosen(ring.mind, ring.model(ring.mind))) { ring.choose($0, $1) }
+            Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 15)
+            ModelRow(ring: ring, title: "Longer work", now: ring.work.map { Chosen($0.service, $0.model) }, none: "The same company as new chats") { ring.setWork($0, $1) }
+        }
+    }
+
+    static func companies(_ ring: KeyRing) -> some View {
+        VStack(spacing: 0) { ForEach(Service.minds) { service in if service != Service.minds.first { Line() }; KeyRow(ring: ring, service: service, folds: true) } }
+    }
+
+    static func voices(_ ring: KeyRing) -> some View { Minds(ring: ring).speaking }
 
     private var thinking: some View {
         VStack(spacing: 0) {
             Choose(title: "Thinks with", all: Service.minds, chosen: ring.mind) { ring.mind = $0 }
             Line()
             KeyRow(ring: ring, service: ring.mind).id(ring.mind)
-            if more, ring.works(ring.mind) { Line(); ModelRow(ring: ring, service: ring.mind).id(ring.mind) }
         }
         .animation(.fluid, value: ring.mind)
     }
@@ -119,8 +131,10 @@ struct Minds: View {
 struct KeyRow: View {
     let ring: KeyRing
     let service: Service
+    var folds = false
     @State private var changing = false
     @State private var pasting = false
+    @State private var adding = false
 
     private func told(_ hint: String) -> String {
         switch service {
@@ -132,6 +146,7 @@ struct KeyRow: View {
 
     private var state: KeyRing.State { ring.state[service] ?? .none }
     private var works: Bool { if case .works = state { !changing } else { false } }
+    private var folded: Bool { folds && !adding && state == .none }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -143,6 +158,7 @@ struct KeyRow: View {
                 }
                 Spacer(minLength: 8)
                 if works { Works().frame(height: 34); Button("Change") { changing = true }.buttonStyle(QuietButton()) }
+                else if folded { Button("Add") { adding = true }.buttonStyle(QuietButton()).accessibilityLabel("Add \(service.name)") }
                 else if state == .checking {
                     HStack(spacing: 9) {
                         ProgressView().controlSize(.small); Text(service.signsIn ? "Waiting for your browser" : "Checking").foregroundStyle(.secondary)
@@ -150,7 +166,11 @@ struct KeyRow: View {
                     }.frame(height: 34).transition(.opacity)
                 }
             }
-            if !works, state != .checking {
+            if works, service == .own, let size = ring.tooSmall {
+                Text("Ollama gives this model room for \(size.formatted()) tokens. Eevee needs \(OwnAI.needs.formatted()), or it forgets what it can do. Raise **Context length** in Ollama’s settings.")
+                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.leading, 47).transition(.opacity)
+            }
+            if !works, state != .checking, !folded {
                 VStack(alignment: .leading, spacing: 12) {
                     if case .problem(let why, let billing) = state {
                         Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -173,8 +193,8 @@ struct KeyRow: View {
                 .padding(.leading, 47).transition(.opacity)
             }
         }
-        .padding(15).onDisappear { ring.keep(service) }.onChange(of: state) { if case .works = state { changing = false } }
-        .animation(.fluid, value: changing).accessibilityElement(children: .contain)
+        .padding(15).onAppear { if service == .own { ring.measure(loading: false) } }.onDisappear { ring.keep(service) }.onChange(of: state) { if case .works = state { (changing, adding) = (false, false) } }
+        .animation(.fluid, value: changing).animation(.fluid, value: adding).animation(.fluid, value: ring.tooSmall).accessibilityElement(children: .contain)
     }
 }
 
@@ -293,7 +313,9 @@ struct KeysPart<Group: View>: View {
     @State private var wrong = false
 
     var body: some View {
-        group("Thinking and speaking", "Kept in this Mac’s keychain.", AnyView(Minds(ring: model.ring, more: true)))
+        if model.ring.works(model.ring.mind) { group("Models", "", AnyView(Minds.models(model.ring))) }
+        group("Thinks with", "Add as many as you like. Kept in this Mac’s keychain.", AnyView(Minds.companies(model.ring)))
+        group("Voice", "", AnyView(Minds.voices(model.ring)))
         group("For your iPhone", "", AnyView(PhoneSetup(model: model)))
         group("If you want them", "", AnyView(VStack(spacing: 0) {
             row("gmail", "Gmail", model.mailAddress.isEmpty ? "An app password from your Google account." : model.mailAddress, lit: !model.mailAddress.isEmpty) {

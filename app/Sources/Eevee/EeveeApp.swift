@@ -180,6 +180,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             model.place = places[place] ?? .chat
             window.orderBack(nil)
             model.searching = env["EEVEE_DEMO_SEARCH"] == "1"
+            if env["EEVEE_DEMO_MODELS"] != nil {
+                model.ring.pretend([Company(id: "claude", name: "Claude", models: [Model(id: "claude-opus-5-6", name: "Claude Opus 5.6", about: "$4 in, $20 out", room: 1_000_000), Model(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", about: "$2 in, $10 out", room: 1_000_000), Model(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", about: "$0.1 in, $0.5 out", room: 1_000_000)]),
+                                    Company(id: "openrouter", name: "OpenRouter", models: [Model(id: "moonshotai/kimi-k3.2-flash", name: "MoonshotAI: Kimi K3.2 Flash", about: "$0.3 in, $1.2 out", room: 1_048_576)]), Company(id: "groq", name: "Groq", models: [Model(id: "openai/gpt-oss-120b", name: "openai/gpt-oss-120b", room: 131_072)])])
+            }
             if let lines = env["EEVEE_DEMO_TYPE"] {
                 Task { for line in lines.split(separator: "|") { model.type(String(line)); try? await Task.sleep(for: .seconds(5)) } }
             }

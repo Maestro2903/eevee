@@ -449,6 +449,10 @@ class Link:
         phone.begin()
         await self.report()
 
+    async def keys_again(self) -> None:
+        for phone in [p for p in self._here.values() if p.sure]:
+            await self._hand_keys(phone)
+
     async def _hand_keys(self, phone: Phone) -> None:
         if self._keys and self.may(phone.id, "keys"):
             await phone.say(keys=await self._keys())

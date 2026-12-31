@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Eevee
 
@@ -285,6 +286,25 @@ private final class Cloudflare: @unchecked Sendable {
         let page = Service.cloudflare.page.absoluteString
         #expect(page.contains("workers_scripts") && page.contains("account_settings") && page.contains("accountId=") && !page.contains("\""))
     }
+
+    @Test func noticesWhenOllamaGivesAModelTooLittleRoom() async {
+        let mine = OwnAI(address: "http://localhost:11434/v1", model: "made-up")
+        nonisolated(unsafe) var loaded = false
+        let small = Pretend.session { r in
+            switch r.path {
+            case "localhost/api/ps": return (200, ["models": loaded ? [["name": "other:latest", "context_length": 9], ["name": "made-up:latest", "context_length": 4096]] : []])
+            case "localhost/api/version": return (200, ["version": "0.30.0"])
+            case "localhost/api/generate": loaded = String(decoding: r.body, as: UTF8.self).contains("made-up"); return (200, ["done": true])
+            default: return (404, [:])
+            }
+        }
+        #expect(await mine.room(loading: false, session: small) == nil && !loaded)
+        #expect(await mine.room(loading: true, session: small) == 4096 && loaded)
+        #expect(await mine.room(loading: false, session: small) == 4096)
+        let other = Pretend.session { _ in (404, [:]) }
+        #expect(await mine.room(loading: true, session: other) == nil && Pretend.asked.allSatisfy { $0.method == "GET" })
+        #expect(await OwnAI(address: "https://ai.example.com/openai", model: "x").room(loading: true, session: other) == nil)
+    }
 }
 
 private actor Seen { private(set) var all: [RelaySetup.Step] = []; func add(_ s: RelaySetup.Step) { all.append(s) } }
@@ -292,4 +312,50 @@ private actor Seen { private(set) var all: [RelaySetup.Step] = []; func add(_ s:
 @Test func onlyKeysThatWorkAwayFromHomeAreOffered() {
     #expect(Service.claude.travels("") && Service.openrouter.travels("") && !Service.chatgpt.travels(""))
     #expect(Service.own.travels("https://ai.example.com/v1") && !Service.own.travels("http://127.0.0.1:11434/v1"))
+}
+
+@Test func modelsSayTheirNameRoomAndPrice() throws {
+    for (id, name) in ["claude-haiku-5-5": "Haiku 5.5", "anthropic/claude-opus-5.6": "Opus 5.6", "claude-opus-4-5-20251101": "Opus 4.5", "gpt-6.2-sol": "GPT-6.2 Sol", "openai/gpt-oss-120b": "GPT OSS 120B",
+                       "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite", "llama3.3:latest": "Llama3.3", "claude-sonnet-5": "Sonnet 5", "": ""] { #expect(Model.short(id) == name) }
+    #expect(Model.size(1_000_000) == "1M" && Model.size(1_048_576) == "1M" && Model.size(131_072) == "131K" && Model.size(14_200) == "14K" && Model.size(900) == "900")
+    let claude = Model.read(Data(#"{"data":[{"id":"claude-opus-5-6","display_name":"Claude Opus 5.6","max_input_tokens":1000000},{"id":"old","max_input_tokens":0}]}"#.utf8), .claude)
+    #expect(claude.map(\.room) == [1_000_000, nil])
+    #expect(Model.read(Data(#"{"data":[{"id":"openai/gpt-oss-120b","context_window":131072},{"id":"whisper-large"},{"id":"gpt-image-3"}]}"#.utf8), .groq).map(\.room) == [131_072])
+    let one = Company(id: "claude", name: "Claude", models: claude)
+    #expect(Company(one.said) == one)
+}
+
+@MainActor @Test func onlyModelsThatAreThereCanBeChosen() {
+    let ring = KeyRing(reads: false)
+    ring.pretend([Company(id: "groq", name: "Groq", models: [Model(id: "a", name: "A")])])
+    #expect(ring.companies.map(\.id) == ["groq"] && ring.has("groq", "a") && ring.has("groq", "") && !ring.has("groq", "b") && !ring.has("openai", "a") && !ring.has("nothing", "a"))
+}
+
+@Test func anOpenCodeKeyIsntTakenForOpenAIs() {
+    let key = "sk-" + String(repeating: "aB3", count: 16)
+    #expect(Service.mistake(key, for: .opencode) == nil && Service.mistake(key, for: .openai) == nil && Service.mistake(key, for: .groq) != nil)
+    let zen = Model.read(Data(#"{"data":[{"id":"claude-haiku-5-5","name":"Claude Haiku 5.5","limit":{"context":1000000},"cost":{"text":{"input":{"price":0.1},"output":{"price":0.5}}}},{"id":"gpt-image-2.5"}]}"#.utf8), .opencode)
+    #expect(zen == [Model(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", about: "$0.1 in, $0.5 out", room: 1_000_000)])
+}
+
+@Test func knowsWhatNewChatsStartWith() throws {
+    let auto = try #require(Chosen(["service": "claude", "model": "claude-haiku-5-5", "auto": true, "default": ["service": "claude", "model": ""]]))
+    let other = try #require(Chosen(["service": "openai", "model": "gpt-6.2-sol", "auto": false, "default": ["service": "claude", "model": ""]]))
+    #expect(auto.isFirst && !other.isFirst && Chosen(["service": "x"]) == nil)
+}
+
+@MainActor @Test func theListOfModelsFitsNarrowAndWide() throws {
+    let all = [Company(id: "claude", name: "Claude", models: [Model(id: "claude-opus-5-6", name: "Claude Opus 5.6", about: "$4 in, $20 out", room: 1_000_000), Model(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", about: "$0.1 in, $0.5 out", room: 1_000_000)]),
+               Company(id: "chatgpt", name: "ChatGPT plan", models: [Model(id: "gpt-6.2-sol", name: "GPT-6.2 Sol")]), Company(id: "opencode", name: "OpenCode", models: [])]
+    var now = Chosen()
+    (now.company, now.model, now.auto, now.firstCompany) = ("claude", "claude-opus-5-6", false, "claude")
+    for width in [300.0, 420] {
+        let host = NSHostingView(rootView: ModelBook(companies: all, now: now, used: 240_000, pick: { _, _ in }, makeFirst: { _, _ in }, add: {}).frame(width: width, height: 440).background(Color.page))
+        host.frame = CGRect(x: 0, y: 0, width: width, height: 440)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.width <= width + 1)
+        guard let folder = ProcessInfo.processInfo.environment["EEVEE_DRAW"], let shot = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+        host.cacheDisplay(in: host.bounds, to: shot)
+        try shot.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "models-\(Int(width)).png"))
+    }
 }

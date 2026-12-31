@@ -123,6 +123,7 @@ struct Composer: View {
     let talk: () -> Void
     @Environment(\.column) private var column
     @State private var choosing = false
+    @State private var switching = ProcessInfo.processInfo.environment["EEVEE_DEMO_MODELS"] == "open"
     @FocusState private var focused: Bool
 
     private var awake: Bool { model.phase != .asleep }
@@ -147,6 +148,7 @@ struct Composer: View {
                     .textFieldStyle(.plain).font(.ui(16)).lineLimit(1...8)
                     .focused($focused).onSubmit(send)
                     .accessibilityLabel("Message Eevee")
+                if !model.thinksWith.model.isEmpty { modelButton }
                 if !model.composing.isEmpty {
                     round("arrow_up", "Send", send)
                 } else if awake {
@@ -177,6 +179,18 @@ struct Composer: View {
                 }
                 .font(.ui(13))
             }
+        }
+    }
+
+    private var modelButton: some View {
+        Button { switching = true } label: {
+            HStack(spacing: 5) { Text(Model.short(model.thinksWith.model)).lineLimit(1); Icon("chevron_down", size: 12) }
+                .font(.ui(13)).foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 32).contentShape(.capsule)
+        }
+        .buttonStyle(Press()).fixedSize().help("Change the model").accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
+        .popover(isPresented: $switching, arrowEdge: .top) {
+            ModelBook(companies: model.ring.companies, now: model.thinksWith, used: model.used, pick: { model.think($0, $1); switching = false }, makeFirst: { model.ring.choose($0, $1); switching = false }, add: { switching = false; model.settingsPart = .keys; model.openWindow(.settings) })
+                .frame(width: 360, height: 440).task { await model.ring.stock() }
         }
     }
 

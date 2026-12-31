@@ -4,6 +4,7 @@ struct CardView: View {
     let model: EeveeModel
     let card: Card
     var floating = false
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -12,6 +13,10 @@ struct CardView: View {
         }
         .background { if !floating { Color.panel.opacity(0.75) } }
         .clipShape(.rect(cornerRadius: floating ? 0 : 20, style: .continuous))
+        .onHover { hovering = $0 }
+        .environment(\.showing, Showing(
+            say: { model.tap($0) }, compose: { model.composing = $0; if floating { model.openWindow(.chat) } }, openFile: { model.reveal(URL(filePath: $0)) },
+            thumb: { AnyView(Thumb(url: URL(filePath: $0), points: 420)) }, broke: { model.broke($0, $1) }))
     }
 
     private var titled: Bool {
@@ -21,12 +26,15 @@ struct CardView: View {
         }
     }
 
+    private var named: Bool { switch card.content { case .shown, .widget: false; default: true } }
+
     private var title: some View {
         HStack(spacing: 9) {
-            Icon(card.heading.icon, size: 16)
+            if named { Icon(card.heading.icon, size: 16) }
             Text(card.heading.title).fontWeight(.medium)
             Text(detail).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
+            if case .shown(let s) = card.content, hovering { CopyMark(text: s.plain).padding(.vertical, -8) }
         }
         .font(.ui(13.5)).padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 4)
         .accessibilityElement(children: .combine)
@@ -94,6 +102,8 @@ struct CardView: View {
                 }
             }
             .padding(16)
+        case .shown(let shown): ShownView(shown: shown)
+        case .widget(let widget): InteractiveView(id: card.id, widget: widget)
         case .connectSpotify: ConnectCard(title: "Connect Spotify to find music", action: "Connect Spotify") { model.connectSpotify() }
         }
     }
@@ -465,7 +475,7 @@ private struct JobCard: View {
                     FileRow(url: url, title: url.lastPathComponent) { open(url) }.padding(.horizontal, -10)
                 }
                 if !job.body.isEmpty {
-                    if expanded { Markdown(text: job.body) }
+                    if expanded { Words(text: job.body) }
                     Button(expanded ? "Hide details" : "Show details") { withAnimation(.snappy(duration: 0.2)) { expanded.toggle() } }
                         .buttonStyle(.plain).foregroundStyle(Color.ink)
                 }
@@ -500,33 +510,6 @@ private struct HelperRow: View {
         }
         .padding(.horizontal, 12).frame(height: 38)
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct Markdown: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(text.split(separator: "\n").enumerated()), id: \.offset) { _, raw in
-                let line = raw.trimmingCharacters(in: .whitespaces)
-                if line.hasPrefix("#") {
-                    Text(inline(line.drop { $0 == "#" || $0 == " " })).fontWeight(.semibold).padding(.top, 6)
-                } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
-                    HStack(alignment: .firstTextBaseline, spacing: 9) {
-                        Text("•").foregroundStyle(.secondary)
-                        Text(inline(line.dropFirst(2)))
-                    }
-                } else { Text(inline(line[...])) }
-            }
-        }
-        .lineSpacing(3).textSelection(.enabled)
-        .environment(\.openURL, OpenURLAction { ["http", "https"].contains($0.scheme) ? .systemAction : .discarded })
-    }
-
-    private func inline(_ s: Substring) -> AttributedString {
-        (try? AttributedString(markdown: String(s), options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(String(s))
     }
 }
 

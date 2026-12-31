@@ -31,6 +31,16 @@ final class KeyRing {
     var mind = Service(rawValue: UserDefaults.own.string(forKey: "mind") ?? "").flatMap { $0.thinks ? $0 : nil } ?? .claude { didSet { UserDefaults.own.set(mind.rawValue, forKey: "mind"); if mind != oldValue { onChoice?() } } }
     var speech = Service(rawValue: UserDefaults.own.string(forKey: "speech") ?? "").flatMap { $0.speaks ? $0 : nil } ?? .deepgram { didSet { UserDefaults.own.set(speech.rawValue, forKey: "speech"); if speech != oldValue { onChoice?() } } }
     var own = OwnAI.read()
+    private(set) var room: Int?
+    @ObservationIgnored private var measuring: Task<Void, Never>?
+    var tooSmall: Int? { room.flatMap { $0 < OwnAI.needs ? $0 : nil } }
+
+    func measure(loading: Bool) {
+        measuring?.cancel()
+        let asked = own
+        guard asked.ready else { room = nil; return }
+        measuring = Task { let found = await asked.room(loading: loading); if !Task.isCancelled, asked == own { room = found } }
+    }
     private(set) var picks: [Service: String] = Service.minds.reduce(into: [:]) { $0[$1] = UserDefaults.own.string(forKey: "model." + $1.rawValue) }
     @ObservationIgnored var onChoice: (() -> Void)?
     @ObservationIgnored private var signing: Task<Void, Never>?
@@ -54,9 +64,39 @@ final class KeyRing {
     func use(_ model: String, for service: Service) {
         picks[service] = model.isEmpty ? nil : model
         UserDefaults.own.set(picks[service], forKey: "model." + service.rawValue)
-        if service == .own { own.model = model; own.keep(); refresh() }
+        if service == .own { own.model = model; own.keep(); refresh(); measure(loading: true) }
         if service == mind { onChoice?() }
     }
+
+    private(set) var shelf: [Service: Company] = [:]
+    @ObservationIgnored private var stocked: [Service: Date] = [:]
+    @ObservationIgnored var prices: [String: String] = [:]
+    var companies: [Company] { Service.minds.filter(works).map { shelf[$0] ?? Company(id: $0.rawValue, name: $0.name) } }
+
+    func stock() async {
+        await withTaskGroup(of: Void.self) { group in
+            for service in Service.minds.filter(works) where shelf[service]?.failed != false || stocked[service, default: .distantPast] < .now.addingTimeInterval(-900) {
+                group.addTask { @MainActor in
+                    let found = try? await self.models(service)
+                    if found == nil, self.shelf[service]?.models != nil { return }
+                    self.shelf[service] = Company(id: service.rawValue, name: service.name, models: found?.map { m in Model(id: m.id, name: m.name, about: m.about.isEmpty ? self.prices[m.id] ?? "" : m.about, room: service == .own && m.id == self.own.model ? self.room : m.room) }, failed: found == nil)
+                    self.stocked[service] = .now
+                }
+            }
+        }
+    }
+
+    func choose(_ company: String, _ id: String) {
+        guard let service = Service(rawValue: company), service.thinks, works(service), !id.isEmpty || service != .own else { return }
+        if service == .own { own.model = id; own.keep(); measure(loading: true) }
+        picks[service] = id.isEmpty ? nil : id
+        UserDefaults.own.set(picks[service], forKey: "model." + service.rawValue)
+        if mind == service { onChoice?() } else { mind = service }
+    }
+
+    func has(_ company: String, _ id: String) -> Bool { id.isEmpty || Service(rawValue: company).flatMap { shelf[$0]?.models }?.contains { $0.id == id } == true }
+
+    func pretend(_ all: [Company]) { for c in all { if let s = Service(rawValue: c.id) { (shelf[s], stocked[s], state[s]) = (c, .distantFuture, .works("")) } } }
 
     func models(_ service: Service) async throws -> [Model] {
         try await Model.list(service, key: service == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(service.kept), address: own.address)
@@ -79,6 +119,7 @@ final class KeyRing {
                     if let there = try? await Model.list(.chatgpt, key: plan.access), let first = there.first, !there.contains(where: { $0.id == Service.chatgpt.usual }) { use(first.id, for: .chatgpt) }
                     saved[service] = .works(plan.email)
                     state[service] = saved[service]
+                    settle(service)
                     onKey?(service, "")
                 }
                 NSApp.activate()
@@ -96,7 +137,10 @@ final class KeyRing {
         if service == .own { own = OwnAI(); own.keep(); picks[.own] = nil }
         (saved[service], waiting[service]) = (nil, nil)
         state[service] = State.none
-        if service == mind || service == speech { onChoice?() }
+        shelf[service] = nil
+        if work?.service == service { work = nil; UserDefaults.own.removeObject(forKey: "workMind") }
+        if service == mind, let next = Service.minds.first(where: works) { quietly { mind = next } }
+        onChoice?()
     }
 
     func setOwn(_ address: String, key: String) {
@@ -112,7 +156,9 @@ final class KeyRing {
                 picks[.own] = own.model
                 saved[.own] = .works(own.address)
                 state[.own] = saved[.own]
+                settle(.own)
                 onKey?(.own, key)
+                measure(loading: true)
             } catch { state[.own] = .problem("Nothing answered at \(url.host() ?? "that address"). Is it running, and does the address end in /v1?", billing: false) }
         }
     }
@@ -125,11 +171,12 @@ final class KeyRing {
     var enough: Bool { works(mind) && works(speech) }
 
     func take(_ key: String, for meant: Service) {
-        if let wrong = Service.mistake(key, for: Service.whose(key) ?? meant) { if meant == .cloudflare { relay = .failed(wrong) } else { state[meant] = .problem(wrong, billing: false) }; return }
-        let service = Service.whose(key) ?? meant
+        let whose = meant == .opencode && Service.whose(key) == .openai ? meant : Service.whose(key) ?? meant
+        if let wrong = Service.mistake(key, for: whose) { if meant == .cloudflare { relay = .failed(wrong) } else { state[meant] = .problem(wrong, billing: false) }; return }
+        let service = whose
         if service != meant {
             say("That was your \(service.name) key, so it went there.")
-            if meant.thinks, service.thinks { mind = service } else if meant.speaks, service.speaks { speech = service }
+            if meant.thinks, service.thinks { if !works(mind) { quietly { mind = service } } } else if meant.speaks, service.speaks { speech = service }
         }
         if service == .cloudflare { setUp(key); return }
         waiting[service] = key
@@ -148,8 +195,27 @@ final class KeyRing {
             waiting[service] = nil
             saved[service] = .works(Service.hint(key))
             state[service] = saved[service]
+            settle(service)
             onKey?(service, key)
         }
+    }
+
+    private func quietly(_ change: () -> Void) { let then = onChoice; onChoice = nil; change(); onChoice = then }
+    private func settle(_ new: Service) { if new.thinks, !works(mind) { quietly { mind = new } } }
+
+    private(set) var work: (service: Service, model: String)? = UserDefaults.own.string(forKey: "workMind").flatMap(Service.init).map { ($0, UserDefaults.own.string(forKey: "workModel") ?? "") }
+
+    func setWork(_ company: String, _ id: String) {
+        work = Service(rawValue: company).flatMap { works($0) ? ($0, id) : nil }
+        UserDefaults.own.set(work?.service.rawValue, forKey: "workMind")
+        UserDefaults.own.set(work?.model, forKey: "workModel")
+        onChoice?()
+    }
+
+    var accounts: [String: [String: String]] {
+        Dictionary(uniqueKeysWithValues: Service.minds.filter(works).map { s in
+            (s.rawValue, ["key": s == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(s.kept), "url": s == .own ? own.address : ""])
+        })
     }
 
     func refused(_ service: Service) { saved[service] = nil; state[service] = .problem(KeyCheck.words(.refused, service)!, billing: false) }

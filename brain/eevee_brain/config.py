@@ -46,6 +46,9 @@ class Config:
     mind_url: str = ""
     mind_talk: str = ""
     mind_work: str = ""
+    accounts: dict = field(default_factory=dict, repr=False)
+    work_mind: str = ""
+    work_model: str = ""
     speech: str = "deepgram"
     eleven_key: str = field(default="", repr=False)
     eleven_voice: str = "EXAVITQu4vr4xnSDxMaL"
@@ -108,6 +111,19 @@ class Config:
             self.model = talk
             self.agent_model = self.mind_work or mind.work or talk
             self.best_model = self.mind_work or mind.best or talk
+
+
+    @property
+    def having(self) -> dict[str, tuple[str, str]]:
+        given = {i: (str(a.get("key") or ""), str(a.get("url") or "")) for i, a in self.accounts.items() if i in MINDS and isinstance(a, dict)}
+        if (own := given.get("own")) and not safe_address(own[1]):
+            del given["own"]
+        if not given:
+            return {self.mind: (self.anthropic_key if self.mind == "claude" else self.mind_key, self.mind_url)}
+        return {i: (key, url if i == "own" else "") for i, (key, url) in given.items()}
+
+    def account(self, company: str) -> tuple[str, str]:
+        return self.having.get(company, ("", ""))
 
 
 def safe_address(url: str) -> bool:

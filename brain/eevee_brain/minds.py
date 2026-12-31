@@ -3,6 +3,7 @@ import re
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -39,6 +40,7 @@ MINDS = {m.id: m for m in (
     Mind("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1", "chat", "nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b",
          "nvidia/nemotron-3-ultra-550b-a55b", finds=False),
     Mind("groq", "Groq", "https://api.groq.com/openai/v1", "chat", "openai/gpt-oss-120b", "openai/gpt-oss-120b", "openai/gpt-oss-120b", sees=False),
+    Mind("opencode", "OpenCode", "https://opencode.ai/inference/openai/v1", "chat", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", finds=False),
     Mind("own", "Your own address", "", "chat", "", "", "", finds=False),
 )}
 PRICES = {
@@ -46,6 +48,7 @@ PRICES = {
     "gpt-6-luna": (0.10, 0.01, 0.50), "gpt-6.1-terra": (1, 0.05, 5), "gpt-6.2-sol": (2, 0.10, 10), "gpt-6.3-astra": (8, 0.40, 40),
     "gemini-3.5-flash-lite": (0.30, 0.03, 2.50), "gemini-helium": (1.50, 0.075, 7.50), "gemini-4-neon": (3, 0.15, 15),
 }
+AT = "::"
 FREE = ("nvidia", "chatgpt", "own")
 NO_SEARCH = "This AI can't search the web. Say so in a few words, and answer from what you know if you can."
 _WEB = {"type": "function", "function": {
@@ -531,15 +534,51 @@ class Translator(httpx2.AsyncBaseTransport):
         return said["choices"][0]["message"].get("content") or "", []
 
 
-def client(config: Any, spending: Any, work: str | None = None) -> AsyncAnthropic:
-    mind = MINDS[config.mind]
+def client(config: Any, spending: Any, work: str | None = None, company: str = "") -> AsyncAnthropic:
+    mind = MINDS[company or config.mind]
+    key, url = config.account(mind.id)
     if mind.id == CLAUDE:
-        given = {"api_key": config.anthropic_key, "base_url": config.anthropic_url}
+        given = {"api_key": key or "none", "base_url": config.anthropic_url}
         return AsyncAnthropic(**given) if work else spending.counted(**given)
-    through = Translator(mind, config.mind_key, lambda *what: spending.minded(*what, work), config.mind_test_url or config.mind_url)
+    through = Translator(mind, key, lambda *what: spending.minded(*what, work), config.mind_test_url or url)
     made = AsyncAnthropic(api_key="not-used", base_url="https://mind.invalid", http_client=httpx2.AsyncClient(transport=through, timeout=300))
     made.translator = through
     return made
+
+
+class _Way:
+    def __init__(self, switch: "Switch", path: tuple[str, ...]):
+        self._switch, self._path = switch, path
+
+    def _to(self, model: str) -> tuple[Any, str]:
+        company, _, name = model.rpartition(AT)
+        end: Any = self._switch.at(company or self._switch.now)
+        for part in self._path:
+            end = getattr(end, part)
+        return end, name
+
+    def create(self, *, model: str, **more: Any) -> Any:
+        end, name = self._to(model)
+        return end.create(model=name, **more)
+
+    def stream(self, *, model: str, **more: Any) -> Any:
+        end, name = self._to(model)
+        return end.stream(model=name, **more)
+
+
+class Switch:
+    def __init__(self, make: Callable[[str], AsyncAnthropic], now: str):
+        self._make, self.now = make, now
+        self._clients: dict[str, tuple[Any, AsyncAnthropic]] = {}
+        self.keys: Callable[[str], Any] = lambda company: None
+        self.messages = _Way(self, ("messages",))
+        self.beta = SimpleNamespace(messages=_Way(self, ("beta", "messages")))
+
+    def at(self, company: str) -> AsyncAnthropic:
+        key = self.keys(company)
+        if company not in self._clients or self._clients[company][0] != key:
+            self._clients[company] = key, self._make(company)
+        return self._clients[company][1]
 
 
 class _Lines(httpx2.AsyncByteStream):

@@ -92,7 +92,7 @@ def may_open(address: str, known: set[str], said: str = "") -> bool:
 
 class Browser:
     def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals, told: Callable[[str, str], Awaitable[None]]):
-        self._hub, self._client, self._model, self._approvals, self._told = hub, client, model, approvals, told
+        self._hub, self._client, self.model, self._approvals, self._told = hub, client, model, approvals, told
         self._task: asyncio.Task | None = None
         self._changing = asyncio.Lock()
         self._typed: dict[tuple[int, str], str] = {}
@@ -161,10 +161,11 @@ class Browser:
 
     async def _loop(self, goal: str) -> str:
         messages: list[dict] = [{"role": "user", "content": goal}]
+        model = self.model
         for _ in range(MOST_TURNS):
             with paying_for("Browsing"):
                 reply = await self._client.messages.create(
-                    model=self._model, max_tokens=4096, tools=TOOLS, messages=messages, output_config={"effort": "low"}, cache_control={"type": "ephemeral"},
+                    model=model, max_tokens=4096, tools=TOOLS, messages=messages, output_config={"effort": "low"}, cache_control={"type": "ephemeral"},
                     system=[{"type": "text", "text": _RULES.format(goal=goal), "cache_control": {"type": "ephemeral"}}])
             if reply.stop_reason == "refusal":
                 raise Halt("It isn't something Eevee should do.")

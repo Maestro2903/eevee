@@ -129,7 +129,7 @@ private struct RoutineCard: View {
                                     }
                                     .font(.ui(12.5)).foregroundStyle(.secondary)
                                     Text(run.line).foregroundStyle(run.how == .failed ? AnyShapeStyle(.red) : run.how == .done ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                    if i == 0, !run.body.isEmpty { Markdown(text: run.body).padding(.top, 5) }
+                                    if i == 0, !run.body.isEmpty { Words(text: run.body).padding(.top, 5) }
                                 }
                             }
                         }

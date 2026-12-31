@@ -94,6 +94,7 @@ struct Card: Identifiable, Equatable {
         case place(MacFile)
         case handover(UUID)
         case note(icon: String, String)
+        case shown(Exhibit), widget(Interactive)
     }
     let id: String
     let content: Content
@@ -119,6 +120,12 @@ struct Card: Identifiable, Equatable {
         case "letter":
             guard let letter = Letter(data) else { return nil }
             content = .letter(letter)
+        case "show":
+            guard let shown = Exhibit(data) else { return nil }
+            content = .shown(shown)
+        case "widget":
+            guard let card = Interactive(data) else { return nil }
+            content = .widget(card)
         case "search":
             let failed = text("status") == "failed"
             content = .list(icon: "globe", title: text("query"), text: failed ? "The search didn’t work. Ask again in a moment." : text("answer"), busy: text("status") == "loading" || text("status").isEmpty,
@@ -806,7 +813,10 @@ final class PhoneModel {
 
     private func giveBack() {
         guard ready, !byItself else { return }
-        for talk in own.handBack() where sentBack.insert(talk.id).inserted { line.ask("alone", ["id": talk.id, "turns": talk.turns.map { ["who": $0.who, "text": $0.text] }]) }
+        for talk in own.handBack() where sentBack.insert(talk.id).inserted { line.ask("alone", ["id": talk.id, "turns": talk.turns.map { turn -> [String: Any] in
+            guard let id = turn.card, let data = turn.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) }) else { return ["who": turn.who, "text": turn.text] }
+            return ["who": turn.who, "text": "", "card": id, "data": data]
+        }]) }
     }
 
     private func takeGoogle(_ key: GoogleKey?) {
@@ -933,6 +943,49 @@ final class PhoneModel {
         }
     }
 
+    var suggested: String?
+    private(set) var chosen = Chosen()
+    private(set) var used: Int?
+    private(set) var companies = ((UserDefaults.standard.data(forKey: "companies").flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [[String: Any]] ?? []).compactMap(Company.init)
+    @ObservationIgnored private var laterModel: (String, String)?
+
+    var shelves: [Company] {
+        guard alone else { return companies }
+        guard let ownKeys else { return [] }
+        return [companies.first { $0.id == ownKeys.mind } ?? Company(id: ownKeys.mind, name: ownKeys.thinks, models: [Model(id: ownKeys.model, name: Model.short(ownKeys.model))])]
+    }
+
+    var thinksWith: Chosen {
+        guard alone, let ownKeys else { return chosen }
+        var now = Chosen()
+        (now.company, now.model, now.auto) = (ownKeys.mind, ownKeys.model, false)
+        return now
+    }
+
+    func lookUpModels() { if ready, !alone { line.ask("models") } }
+
+    func makeDefault(_ company: String, _ id: String) { Haptic.picked.play(); line.ask("default_model", ["service": company, "model": id]) }
+
+    func choose(_ company: String, _ id: String) {
+        Haptic.picked.play()
+        guard alone else { line.ask("choose_model", ["service": company, "model": id]); return }
+        guard var keys = ownKeys, keys.mind == company, !id.isEmpty else { return }
+        keys.model = id
+        takeKeys(keys)
+        if ready { line.ask("choose_model", ["service": company, "model": id]) } else { laterModel = (company, id) }
+    }
+
+    func tap(_ text: String) {
+        guard canTalk else { notice = "Your Mac has to be awake for that."; return }
+        if byItself || alone { type(text); return }
+        audio.hush()
+        Haptic.sent.play()
+        line.ask("text", ["text": text, "tapped": true])
+        if session == .none { if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }; open() }
+    }
+
+    func broke(_ id: String, _ error: String) { if !byItself, !alone { line.ask("widget_failed", ["id": id, "error": error]) } }
+
     func type(_ text: String, with items: [Attached]) {
         guard canTalk, !items.isEmpty else { type(text); return }
         let pictures = items.compactMap(\.picture), files = items.compactMap { if case .file(let url) = $0.kind { url } else { nil } }
@@ -984,10 +1037,33 @@ final class PhoneModel {
         stop()
         cleared.formUnion(cards.filter { $0.key.hasPrefix("cloud-") && !$0.value.unfinished }.keys)
         moments = standing
+        used = nil
         (here, hereOwn, turning) = (nil, nil, false)
         page += 1
         own.newTalk()
         line.ask("new_talk")
+    }
+
+    @ObservationIgnored private var joining: (Int, Int, Set<UUID>)?
+    private static let once: Set<String> = ["files", "songs", "music"]
+
+    private func past(_ e: [String: Any], _ most: Int = .max) -> [Moment] {
+        var out: [Moment] = []
+        var left = (e["shown"] as? [[String: Any]] ?? []).compactMap { one -> (Int, String)? in
+            guard let name = one["id"] as? String, let after = one["after"] as? Int, after <= most else { return nil }
+            let id = Self.once.contains(name) ? "\(name)-\(e["id"] as? Int ?? 0)" : name
+            guard let card = Card(id: id, kind: one["kind"] as? String ?? "", data: one["data"] as? [String: Any] ?? [:]) else { return nil }
+            cards[id] = card
+            return (after, id)
+        }[...]
+        func place(_ upTo: Int) { while let next = left.first, next.0 <= upTo { out.append(Moment(old: true, kind: .card(next.1))); left.removeFirst() } }
+        place(0)
+        for (i, turn) in (e["turns"] as? [[String: Any]] ?? []).prefix(most).enumerated() {
+            if let text = turn["text"] as? String { out.append(Moment(old: true, kind: turn["who"] as? String == "User" ? .user(text) : .eevee(text))) }
+            place(i + 1)
+        }
+        place(.max)
+        return out
     }
 
     private var standing: [Moment] {
@@ -1016,7 +1092,10 @@ final class PhoneModel {
     func open(own id: String) {
         stop()
         guard let turns = own.goBack(to: id) else { return }
-        moments = turns.map { Moment(old: true, kind: $0.who == "User" ? .user($0.text) : .eevee($0.text)) } + standing
+        moments = turns.map { turn in
+            if let id = turn.card, let data = turn.data.flatMap({ (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }), let card = Card(id: id, kind: "show", data: data) { cards[id] = card; return Moment(old: true, kind: .card(id)) }
+            return Moment(old: true, kind: turn.who == "User" ? .user(turn.text) : .eevee(turn.text))
+        } + standing
         (here, hereOwn, turning) = (nil, id, false)
         page += 1
     }
@@ -1191,6 +1270,7 @@ final class PhoneModel {
         }
         if let keys = words["keys"] as? [String: Any] {
             if let why = keys["why"] as? String { takeKeys(nil); whyNoKeys = why } else if given.contains("keys"), let mine = OwnKeys(keys) { whyNoKeys = nil; takeKeys(mine) }
+            if let (company, id) = laterModel { laterModel = nil; line.ask("choose_model", ["service": company, "model": id]) }
             return
         }
         if let key = words["google"] as? [String: Any] { if given.contains("google") { takeGoogle(GoogleKey(key)) }; return }
@@ -1269,14 +1349,36 @@ final class PhoneModel {
         case "use_phone":
             guard let id = e["id"] as? String else { return }
             Task { reply(id, await PhoneApps.does(e)) }
+        case "model_now": if let now = Chosen(e) { chosen = now }
+        case "room": used = e["used"] as? Int
+        case "models":
+            let all = (e["companies"] as? [[String: Any]] ?? []).compactMap(Company.init)
+            guard !all.isEmpty else { return }
+            companies = all
+            UserDefaults.standard.set(try? JSONSerialization.data(withJSONObject: all.map(\.said)), forKey: "companies")
+        case "talk_now":
+            let id = e["id"] as? Int
+            guard id != here || moments.isEmpty || e["same"] as? Bool != true else { return }
+            guard let id else {
+                let given = Array(moments.reversed().prefix { if case .photo = $0.kind { true } else { false } }.reversed())
+                if here != nil || moments.contains(where: \.old) { moments = standing + given; page += 1 }
+                here = nil
+                return
+            }
+            joining = (id, e["turns"] as? Int ?? 0, Set(moments.map(\.id)))
+            line.ask("talk", ["id": id])
         case "talk":
+            if let (id, turns, known) = joining, e["id"] as? Int == id {
+                joining = nil
+                let kept = standing, since = moments.filter { m in !known.contains(m.id) && !kept.contains { $0.id == m.id } }
+                moments = past(e, turns) + kept + since
+                (here, hereOwn, turning, page) = (id, nil, false, page + 1)
+                return
+            }
             guard (e["id"] as? Int ?? here) == here else { return }
             turning = false
             page += 1
-            moments = (e["turns"] as? [[String: Any]] ?? []).compactMap {
-                guard let text = $0["text"] as? String else { return nil }
-                return Moment(old: true, kind: $0["who"] as? String == "User" ? .user(text) : .eevee(text))
-            } + standing
+            moments = past(e) + standing
         case "mail_letter":
             guard let full = (e["letter"] as? [String: Any]).flatMap(Letter.init) else {
                 if let id = e["id"] as? String { unread[id] = e["problem"] as? String ?? "That email couldn’t be opened." }

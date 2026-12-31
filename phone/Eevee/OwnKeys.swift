@@ -2,14 +2,15 @@ import Foundation
 import Security
 
 struct OwnKeys: Codable, Equatable {
-    let mind, key, url, model, speech, speechKey, voice, language, prompt: String
+    let mind, key, url, speech, speechKey, voice, language, prompt: String
+    var model: String
     let answers: Bool?, callsYou: String?
 
     static let places = [
         "claude": "https://api.anthropic.com", "openrouter": "https://openrouter.ai/api/v1", "openai": "https://api.openai.com/v1", "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "nvidia": "https://integrate.api.nvidia.com/v1", "groq": "https://api.groq.com/openai/v1",
+        "nvidia": "https://integrate.api.nvidia.com/v1", "groq": "https://api.groq.com/openai/v1", "opencode": "https://opencode.ai/inference/openai/v1",
     ]
-    static let names = ["claude": "Claude", "openrouter": "OpenRouter", "openai": "OpenAI", "gemini": "Gemini", "nvidia": "NVIDIA", "groq": "Groq", "own": "your own AI", "deepgram": "Deepgram", "elevenlabs": "ElevenLabs"]
+    static let names = ["claude": "Claude", "openrouter": "OpenRouter", "openai": "OpenAI", "gemini": "Gemini", "nvidia": "NVIDIA", "groq": "Groq", "opencode": "OpenCode", "own": "your own AI", "deepgram": "Deepgram", "elevenlabs": "ElevenLabs"]
 
     init?(_ d: [String: Any]) {
         func text(_ key: String) -> String { d[key] as? String ?? "" }

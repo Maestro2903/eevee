@@ -33,7 +33,7 @@ def test_the_words():
 
 
 def test_what_it_is_told():
-    aloud, silent = system_prompt([], [], answers=True, calls_you="boss"), system_prompt([], [], answers=False, calls_you="boss")
+    aloud, silent = system_prompt([], answers=True, calls_you="boss"), system_prompt([], answers=False, calls_you="boss")
     assert "say so in two to five words" in aloud and "It's open, boss." in aloud and "without a word: no" not in aloud
     assert "without a word" in silent and "It's open, boss." not in silent and "{doing}" not in aloud + silent
     assert "two to five words" in alone_prompt("", [], True, "boss") and "two to five words" not in alone_prompt("", [])

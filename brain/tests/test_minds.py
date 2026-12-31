@@ -202,6 +202,76 @@ async def test_a_conversation_with_another_ai_and_elevenlabs(tmp_path):
         await task
 
 
+def told(rig, kind):
+    return [e for e in rig.events if e["type"] == kind]
+
+
+async def test_several_companies_at_once_and_a_model_for_each_chat(tmp_path):
+    fake = companies([HELLO])
+    server, port, task = await serve(fake)
+
+    async def tell(rig, **what):
+        await rig.control.send(json.dumps(what))
+
+    async def type_(rig, text):
+        n = len(told(rig, "eevee_done"))
+        await tell(rig, type="text", text=text)
+        await rig.until(lambda _: len(told(rig, "eevee_done")) > n, 20)
+
+    both = {"claude": {"key": "good"}, "openrouter": {"key": "good"}}
+    try:
+        async with Rig([HELLO], mind_test_url=f"http://127.0.0.1:{port}", accounts=both) as rig:
+            kit, now = rig.kit, lambda: (told(rig, "model_now")[-1]["service"], told(rig, "model_now")[-1]["model"], told(rig, "model_now")[-1]["auto"])
+            await rig.until(lambda _: told(rig, "model_now"), 10)
+            assert now() == ("claude", "claude-haiku-5-5", True)
+            await rig.open_voice()
+            await type_(rig, "Remember the lighthouse")
+            await rig.until(lambda _: told(rig, "room"), 5)
+            assert told(rig, "room")[-1]["used"] > 0
+            before, session = len(rig.fake.state.requests), rig.brain.state.current["session"]
+            await tell(rig, type="choose_model", service="openrouter", model="made-up/big-one")
+            await rig.until(lambda _: now()[0] == "openrouter", 10)
+            assert now() == ("openrouter", "made-up/big-one", False)
+            await type_(rig, "And the boat")
+            assert rig.brain.state.current["session"] is session and len(rig.fake.state.requests) == before
+            asked = json.dumps(fake.state.asked[-1])
+            assert "Remember the lighthouse" in asked and "And the boat" in asked and "made-up/big-one" in asked
+            assert (kit.model, kit.strong) == ("openrouter::anthropic/claude-haiku-5.5", "claude::claude-sonnet-5-6"), "side work stays quick, and longer work stays with the default"
+            await kit.claude.messages.create(model=kit.strong, max_tokens=10, messages=[{"role": "user", "content": "The job goes on"}])
+            assert "The job goes on" in json.dumps(rig.fake.state.requests[-1], default=str) and rig.fake.state.requests[-1]["model"] == "claude-sonnet-5-6"
+            first = kit.knowledge.newest_talk()[0]
+            await tell(rig, type="new_talk")
+            await rig.until(lambda _: now()[0] == "claude", 10)
+            await tell(rig, type="continue_talk", id=first)
+            await rig.until(lambda _: now() == ("openrouter", "made-up/big-one", False), 10)
+            for wrong in ({"service": "openai", "model": "x"}, {"service": "claude", "model": "a::b"}, {"service": "claude", "model": "a b"}):
+                await tell(rig, type="choose_model", **wrong)
+            await tell(rig, type="minds", accounts=both, mind="openrouter", mind_talk="", work_mind="claude", work_model="claude-opus-5-6")
+            await rig.until(lambda _: told(rig, "model_now")[-1]["default"]["service"] == "openrouter", 10)
+            assert now() == ("openrouter", "made-up/big-one", False) and kit.strong == "claude::claude-opus-5-6"
+            await tell(rig, type="minds", accounts={"claude": {"key": "good"}}, mind="openrouter", mind_talk="", work_mind="openrouter", work_model="x")
+            await rig.until(lambda _: now()[0] == "claude", 10)
+            assert kit.strong == "claude::claude-sonnet-5-6"
+            await tell(rig, type="default_model", service="claude", model="claude-opus-5-6")
+            await rig.until(lambda _: told(rig, "default_wanted"), 5)
+            assert told(rig, "default_wanted")[-1]["model"] == "claude-opus-5-6"
+    finally:
+        server.should_exit = server.force_exit = True
+        await task
+
+
+async def test_what_one_ai_cant_do_another_does(tmp_path):
+    async with Rig([HELLO], accounts={"groq": {"key": "g"}, "nvidia": {"key": "n"}, "claude": {"key": "good"}}, mind="groq") as rig:
+        kit = rig.kit
+        assert (kit.model, kit.eyes, kit.finder) == ("groq::openai/gpt-oss-120b", "nvidia::nvidia/nemotron-3.5-super-vl-120b-a12b", "groq::openai/gpt-oss-120b")
+        assert kit.hands._able and kit.hands._model == "claude::claude-sonnet-5-6"
+        await rig.control.send(json.dumps({"type": "choose_model", "service": "nvidia", "model": ""}))
+        await rig.until(lambda _: kit.model.startswith("nvidia::"), 10)
+        assert kit.finder == "groq::openai/gpt-oss-120b"
+    async with Rig([HELLO], accounts={"groq": {"key": "g"}}, mind="groq") as rig:
+        assert not rig.kit.hands._able and rig.kit.eyes == rig.kit.model
+
+
 async def test_a_new_key_is_used_at_once(tmp_path):
     fake = companies()
     server, port, task = await serve(fake)

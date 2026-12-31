@@ -7,6 +7,22 @@ enum Demo {
     static let on = ProcessInfo.processInfo.environment["EEVEE_DEMO"] != nil
     private(set) static var asked: [String] = []
     private static var track: [String: Any] = ["title": "Midnight City", "artist": "M83", "album": "Hurry Up", "playing": true, "position": 60.0, "duration": 243.0, "volume": 60.0, "artwork": cover()]
+    static let shown: [String: Any] = ["title": "Two phones", "blocks": [
+        ["type": "facts", "items": [["name": "Cheaper", "value": "₹12,000", "note": "Phone B"], ["name": "Longer battery", "value": "4 hours", "note": "Phone A"]]],
+        ["type": "table", "columns": ["", "Phone A", "Phone B"], "rows": [["Price", "₹62,000", "₹50,000"], ["Battery", "29 hours", "25 hours"], ["Weight", "171 g", "187 g"]]],
+        ["type": "chart", "kind": "line", "unit": "%", "labels": ["8 AM", "11 AM", "2 PM", "5 PM", "8 PM", "11 PM"], "series": [["name": "Phone A", "values": [100, 88, 74, 61, 45, 33]], ["name": "Phone B", "values": [100, 83, 65, 49, 30, 14]]]],
+        ["type": "choices", "text": "Which matters most?", "items": [["title": "Battery"], ["title": "Price"], ["title": "Camera"]]],
+    ]]
+    private static var first: [String: Any] = ["service": "claude", "model": ""]
+    static let companies: [[String: Any]] = [
+        ["id": "claude", "name": "Claude", "models": [["id": "claude-opus-5-6", "name": "Claude Opus 5.6", "about": "$4 in, $20 out", "room": 1_000_000], ["id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "about": "$2 in, $10 out", "room": 1_000_000], ["id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "about": "$0.1 in, $0.5 out", "room": 1_000_000]]],
+        ["id": "groq", "name": "Groq", "models": [["id": "openai/gpt-oss-120b", "name": "openai/gpt-oss-120b", "about": "", "room": 131_072]]],
+    ]
+    static let tips = """
+    <div style="display:grid;gap:14px"><label>Bill<br><input id="b" type="number" value="1200"></label><label>Tip <b id="t"></b><input id="p" type="range" min="0" max="30" value="10"></label><label>People<br><input id="n" type="number" value="3" min="1"></label>
+    <div><small>Each pays</small><div id="o" style="font-size:32px;font-weight:600"></div></div><button class="main" onclick="eevee.ask('Is ten percent normal in India?')">What’s normal here?</button></div>
+    <script>const f=()=>{t.textContent=p.value+"%";const v=b.value*(1+p.value/100)/Math.max(1,n.value);o.textContent="₹"+(isFinite(v)?v:0).toLocaleString(undefined,{maximumFractionDigits:2})};for(const i of [b,p,n])i.oninput=f;f()</script>
+    """
     private static let names = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "names" ? ["What should I cook tonight", "Plan a weekend in Pondicherry", "Compare three laptops", "How far away is the moon?", "Practise for the interview", "Songs for a long drive", "A letter to the landlord", "Rain this week"] : []
     private static var talks: [[String: Any]] = (1...14).map { ["id": $0, "title": names.isEmpty ? "Chat number \($0)" : names[($0 - 1) % names.count], "last": "Answer \($0)", "started": Date.now.timeIntervalSince1970 - Double($0) * 40_000, "pinned": $0 == 2] }
 
@@ -26,6 +42,8 @@ enum Demo {
         if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "away" { Task { try? await Task.sleep(for: .seconds(ProcessInfo.processInfo.environment["EEVEE_LEAVES"].flatMap(Double.init) ?? 2)); model.pretendMacLeft() } }
         model.told(["event": ["type": "talks", "items": talks]])
         model.told(["event": ["type": "now_playing", "track": track]])
+        model.told(["event": ["type": "model_now", "service": "claude", "model": "claude-haiku-5-5", "auto": true]])
+        model.told(["event": ["type": "room", "used": 14_200]])
         if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "song" {
             model.told(["event": ["type": "user_text", "text": "Play Midnight City", "final": true]])
             model.told(["event": ["type": "eevee_text", "text": "Playing it on your iPhone."]])
@@ -61,6 +79,7 @@ enum Demo {
     static var routines: [[String: Any]] = []
     static func answer(_ type: String, _ more: [String: Any], _ model: PhoneModel) {
         asked.append(type)
+        func inTurn(_ all: [String: Any]...) { Task { try? await Task.sleep(for: .milliseconds(180)); for e in all { model.told(["event": e]) } } }
         func tell(_ e: [String: Any]) { Task { try? await Task.sleep(for: .milliseconds(180)); model.told(["event": e]) } }
         switch type {
         case "routines", "routine_save", "routine_turn", "routine_remove", "routine_run":
@@ -71,9 +90,20 @@ enum Demo {
             tell(["type": "routines", "items": routines, "saved": more["n"] ?? ""])
         case "routine_draft": tell(["type": "routine_drafted", "routine": ["name": "Week summary", "what": "Sum up my week.", "when": ["kind": "days", "days": [4], "at": "17:00"]]])
         case "routine_talk": tell(["type": "routine_talk", "talk": 1])
+        case "models": tell(["type": "models", "companies": Self.companies])
+        case "choose_model":
+            let id = more["model"] as? String ?? ""
+            tell(["type": "model_now", "service": more["service"] ?? "", "model": id.isEmpty ? "claude-haiku-5-5" : id, "auto": id.isEmpty, "default": first])
+        case "default_model": first = more; tell(["type": "model_now", "service": more["service"] ?? "", "model": more["model"] ?? "", "auto": false, "default": more])
+        case "talk" where more["id"] as? Int == 2:
+            tell(["type": "talk", "id": 2, "turns": [["who": "User", "text": "Compare the two phones"], ["who": "Eevee", "text": "The second is cheaper."]], "shown": [["id": "old-1", "after": 1, "kind": "show", "data": Self.shown]]])
         case "talk":
             let id = more["id"] as? Int ?? 0
             tell(["type": "talk", "id": id, "turns": (1...16).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
+        case "text" where (more["text"] as? String ?? "").contains("ompare"):
+            inTurn(["type": "user_text", "text": more["text"] ?? "", "final": true], ["type": "card", "id": "shown", "kind": "show", "data": Self.shown], ["type": "eevee_text", "text": "The second is cheaper. The first lasts four hours longer."])
+        case "text" where (more["text"] as? String ?? "").contains("calculator"):
+            inTurn(["type": "user_text", "text": more["text"] ?? "", "final": true], ["type": "card", "id": "widget", "kind": "widget", "data": ["title": "Tip calculator", "status": "done", "html": Self.tips]], ["type": "eevee_text", "text": "Move the tip, and it works out the rest."])
         case "text" where (more["text"] as? String ?? "").contains("long"):
             model.told(["voice": "open"])
             tell(["type": "user_text", "text": more["text"] ?? "", "final": true]); tell(["type": "state", "state": "thinking"])

@@ -15,7 +15,7 @@ from . import minds
 
 PRICED = "2026-12-30"
 DAYS = 30
-_CLAUDE = {
+CLAUDE_PRICES = {
     "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),
     "claude-sonnet-5-6": (2, 2.50, 0.10, 10),
     "claude-sonnet-5-5": (2, 2.50, 0.10, 10),
@@ -42,7 +42,7 @@ _LISTED = {
     "hearing": "$0.0061 a minute, by Deepgram", "speaking": "$0.03 per 1,000 characters, by Deepgram",
     "hearing-eleven": "$0.27 an hour, by ElevenLabs", "speaking-eleven": "$0.04 per 1,000 characters, by ElevenLabs",
 }
-WORK = ("Talking", "Web search", "Background jobs", "Routines", "Tools", "Helpers", "Cloud agents", "Your screen", "Selected text", "Messages", "Using apps", "Browsing", "Remembering", "Other")
+WORK = ("Talking", "Web search", "Background jobs", "Routines", "Tools", "Helpers", "Cloud agents", "Your screen", "Selected text", "Messages", "Using apps", "Browsing", "Interactive cards", "Remembering", "Other")
 
 _doing: ContextVar[tuple[str, list[float] | None]] = ContextVar("doing", default=("Other", None))
 
@@ -57,7 +57,7 @@ def paying_for(what: str, tally: list[float] | None = None) -> Iterator[None]:
 
 
 def price(model: str, new: int, kept: int, again: int, written: int) -> float | None:
-    rates = _CLAUDE.get(model) or next((r for name, r in _CLAUDE.items() if model.startswith(name + "-20")), None)
+    rates = CLAUDE_PRICES.get(model) or next((r for name, r in CLAUDE_PRICES.items() if model.startswith(name + "-20")), None)
     if rates is None:
         return None
     times = 5 if model.startswith("claude-haiku-5-5") and new + kept + again > LONG else 1

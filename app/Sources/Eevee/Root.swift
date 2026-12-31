@@ -510,7 +510,7 @@ private struct PastView: View {
                 IconButton(talk.pinned ? "pin_off" : "pin", talk.pinned ? "Unpin this chat" : "Pin this chat") { model.pin(talk) }
                 IconButton("copy", "Copy the whole chat") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(model.turns.map { "\($0.who == "User" ? "You" : "Eevee"): \($0.text)" }.joined(separator: "\n\n"), forType: .string)
+                    NSPasteboard.general.setString(model.pastMoments.compactMap { model.written($0) }.joined(separator: "\n\n"), forType: .string)
                     model.say("Copied.")
                 }
                 IconButton("delete", "Delete this chat") { model.deleting = talk }
@@ -520,10 +520,14 @@ private struct PastView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(talk.started, format: .dateTime.weekday(.wide).day().month(.wide).hour().minute())
                         .font(.ui(13)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                    ForEach(model.turns) { turn in
-                        if turn.who == "User" { UserBubble(text: turn.text) } else { EeveeText(text: turn.text, old: true) }
+                    ForEach(model.pastMoments) { moment in
+                        switch moment.kind {
+                        case .user(let text): UserBubble(text: text)
+                        case .eevee(let text): EeveeText(text: text, old: true)
+                        case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
+                        }
                     }
-                    if !model.turns.isEmpty {
+                    if !model.pastMoments.isEmpty {
                         Button { model.talkOn(talk.id) } label: {
                             Orb(phase: .asleep, audio: model.audio, shape: model.bodyShape, tint: model.bodyColor, resting: true, saving: true)
                                 .frame(width: 30, height: 30).contentShape(.circle)

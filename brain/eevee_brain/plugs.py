@@ -248,7 +248,7 @@ def reads(tool: Any) -> bool:
 
 class Plugs:
     def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals):
-        self._hub, self._claude, self._model, self._approvals = hub, client, model, approvals
+        self._hub, self._claude, self.model, self._approvals = hub, client, model, approvals
         self._all: dict[str, Plug] = {}
         self._changing = asyncio.Lock()
 
@@ -303,11 +303,12 @@ class Plugs:
         tools = [{"name": n, "description": (t.description or t.name)[:1500], "input_schema": t.input_schema or {"type": "object", "properties": {}}} for n, t in by_name.items()]
         messages: list[dict] = [{"role": "user", "content": request}]
         did: list[str] = []
+        model = self.model
         for _ in range(STEPS):
             try:
                 with paying_for("Tools"):
                     reply = await self._claude.messages.create(
-                        model=self._model, max_tokens=6000, system=_SYSTEM.format(name=plug.name), tools=tools, messages=messages,
+                        model=model, max_tokens=6000, system=_SYSTEM.format(name=plug.name), tools=tools, messages=messages,
                         output_config={"effort": "low"}, cache_control={"type": "ephemeral"})
             except APIError as e:
                 logger.warning(f"using a connected service failed: {type(e).__name__}")

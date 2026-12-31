@@ -1,12 +1,12 @@
 import Foundation
 
 enum Service: String, CaseIterable, Identifiable {
-    case claude, openrouter, chatgpt, openai, gemini, nvidia, groq, own
+    case claude, openrouter, chatgpt, openai, gemini, nvidia, groq, opencode, own
     case deepgram, elevenlabs
     case cloudflare
     var id: String { rawValue }
 
-    static let minds: [Service] = [.claude, .openrouter, .chatgpt, .openai, .gemini, .nvidia, .groq, .own]
+    static let minds: [Service] = [.claude, .openrouter, .chatgpt, .openai, .gemini, .nvidia, .groq, .opencode, .own]
     static let speakers: [Service] = [.deepgram, .elevenlabs]
     var thinks: Bool { Self.minds.contains(self) }
     var speaks: Bool { Self.speakers.contains(self) }
@@ -24,6 +24,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .gemini: "Gemini"
         case .nvidia: "NVIDIA"
         case .groq: "Groq"
+        case .opencode: "OpenCode"
         case .own: "Your own address"
         case .deepgram: "Deepgram"
         case .elevenlabs: "ElevenLabs"
@@ -41,6 +42,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .gemini: "Google’s models. There’s a free tier with limits."
         case .nvidia: "Open models, free to try. It can’t search the web."
         case .groq: "Open models, very fast. It can’t see pictures or your screen."
+        case .opencode: "GPT, Claude, Gemini and open models on one bill, paid by use. It can’t search the web."
         case .own: "Ollama, LM Studio, or any service that speaks OpenAI’s format. It can’t search the web."
         case .deepgram: "Hears you, and gives Eevee its voice."
         case .elevenlabs: "Hears you, and speaks in any voice from your ElevenLabs account."
@@ -57,6 +59,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .gemini: "Sign in with Google, choose Create API key, and copy it."
         case .nvidia: "Sign up, choose Generate API Key, and copy it."
         case .groq: "Sign up, choose Create API Key, and copy it."
+        case .opencode: "Sign in, add credit under Billing, then create an API key and copy it."
         case .own: "Start the server first, then put its address here. For Ollama that’s http://localhost:11434/v1."
         case .deepgram: "Sign up, choose Create a New API Key, and copy it. New accounts come with free credit."
         case .elevenlabs: "Sign up, choose Create Key, and copy it. Allow Text to Speech, Speech to Text and reading Voices."
@@ -73,6 +76,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .gemini: URL(string: "https://aistudio.google.com/apikey")!
         case .nvidia: URL(string: "https://build.nvidia.com/settings/api-keys")!
         case .groq: URL(string: "https://console.groq.com/keys")!
+        case .opencode: URL(string: "https://opencode.ai/console")!
         case .own: URL(string: "https://docs.ollama.com/api/openai-compatibility")!
         case .deepgram: URL(string: "https://console.deepgram.com/project/default/keys")!
         case .elevenlabs: URL(string: "https://elevenlabs.io/app/settings/api-keys")!
@@ -87,6 +91,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .openai: URL(string: "https://platform.openai.com/settings/organization/billing")
         case .gemini: URL(string: "https://aistudio.google.com/billing")
         case .groq: URL(string: "https://console.groq.com/settings/billing")
+        case .opencode: URL(string: "https://opencode.ai/console")
         case .deepgram: URL(string: "https://console.deepgram.com/project/default/billing")
         case .elevenlabs: URL(string: "https://elevenlabs.io/app/subscription")
         case .nvidia, .own, .cloudflare: nil
@@ -101,6 +106,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .gemini: "https://generativelanguage.googleapis.com/v1beta/openai"
         case .nvidia: "https://integrate.api.nvidia.com/v1"
         case .groq: "https://api.groq.com/openai/v1"
+        case .opencode: "https://opencode.ai/inference/openai/v1"
         default: ""
         }
     }
@@ -113,6 +119,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .gemini: "gemini-3.5-flash-lite"
         case .nvidia: "nvidia/nemotron-3.5-super-vl-120b-a12b"
         case .groq: "openai/gpt-oss-120b"
+        case .opencode: "claude-haiku-5-5"
         default: ""
         }
     }
@@ -143,7 +150,7 @@ enum Service: String, CaseIterable, Identifiable {
         if key.hasPrefix("sk-ant-admin") { return "That’s an admin key, which can’t talk to Claude. Make an ordinary one." }
         if key.hasPrefix("sk-ant-oat") { return "That’s from a Claude Pro or Max plan. Anthropic doesn’t let other apps use those, so make an API key with the button." }
         if key.contains(where: \.isWhitespace) || key.count < 20 || key.count > 400 { return "That doesn’t look like a key. Copy the whole of it, and nothing else." }
-        if let whose = whose(key), whose != service { return "That’s a \(whose.name) key, and this needs a \(service.name) one." }
+        if let whose = whose(key), whose != service, !(service == .opencode && whose == .openai) { return "That’s a \(whose.name) key, and this needs a \(service.name) one." }
         if service == .claude, whose(key) != .claude { return "That isn’t a Claude key. Those begin with sk-ant-." }
         return nil
     }
@@ -175,7 +182,7 @@ struct KeyCheck: Sendable {
             r = URLRequest(url: URL(string: "https://api.deepgram.com/v1/speak?model=aura-2-thalia-en&encoding=linear16&sample_rate=8000")!)
             r.setValue("Token \(key)", forHTTPHeaderField: "Authorization")
             r.httpBody = try? JSONSerialization.data(withJSONObject: ["text": "Hi"])
-        case .openrouter, .gemini, .nvidia, .groq:
+        case .openrouter, .gemini, .nvidia, .groq, .opencode:
             r = URLRequest(url: URL(string: service.address + "/chat/completions")!)
             r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             r.httpBody = try? JSONSerialization.data(withJSONObject: ["model": service.usual, "max_tokens": 16, "messages": [["role": "user", "content": "Hi"]]] as [String: Any])

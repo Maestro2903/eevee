@@ -108,7 +108,7 @@ private struct RoutineDetail: View {
                             }
                             .font(.ui(13)).foregroundStyle(.secondary)
                             Text(run.line).foregroundStyle(run.how == .failed ? AnyShapeStyle(.red) : run.how == .done ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)).lineSpacing(3)
-                            if run == routine.runs.first, !run.body.isEmpty { Text(CardView.styled(run.body)).font(.ui(15)).lineSpacing(4).tint(Color.marker).padding(.top, 6) }
+                            if run == routine.runs.first, !run.body.isEmpty { Words(text: run.body).font(.ui(15)).tint(Color.marker).padding(.top, 6) }
                         }
                         .textSelection(.enabled).padding(.vertical, 4).rowSpace()
                     }

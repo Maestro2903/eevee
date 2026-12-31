@@ -1,0 +1,225 @@
+import json
+import time
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, RedirectResponse
+from standins import serve
+from test_brain import HELLO, Rig
+
+from eevee_brain import pictures, shown, widget
+from eevee_brain.approvals import ActionError
+from eevee_brain.shown import Found, Wrong, written
+
+HTML = '<div id="a">Tip</div><input type="range"><script>document.getElementById("a").textContent = "12"</script>'
+
+
+def nowhere(path):
+    raise Wrong("not here")
+
+
+def test_blocks_are_checked_and_the_good_ones_kept():
+    found = Found()
+    ref = found.keep("picture", [{"url": "https://a.example/a.jpg", "title": "A"}])[0]["ref"]
+    good, wrong = shown.blocks([
+        {"type": "chart", "kind": "line", "unit": "km", "labels": ["Mon", "Tue"], "series": [{"name": "Run", "values": ["1,200", None]}]},
+        {"type": "chart", "kind": "bar", "labels": ["Mon"], "series": [{"name": "Run", "values": [1, 2]}]},
+        {"type": "chart", "kind": "pie", "labels": ["a", "b"], "series": [{"name": "x", "values": [1, -2]}]},
+        {"type": "chart", "kind": "bar", "labels": ["a", "b"], "series": [{"name": "x", "values": [float("nan"), "abc"]}]},
+        {"type": "table", "columns": ["Phone", "Price"], "rows": [["One"], ["Two", "9", "extra"]]},
+        {"type": "pictures", "items": [{"use": ref, "title": "Mine"}]},
+        {"type": "pictures", "items": [{"use": "https://evil.example/?q=secret"}]},
+        {"type": "pictures", "items": [{"use": "/etc/passwd"}]},
+        {"type": "choices", "text": "Which one?", "items": [{"title": "The first"}]},
+        {"type": "nonsense"}, "words",
+    ], found, nowhere)
+    assert [b["type"] for b in good] == ["chart", "table", "pictures", "choices"] and len(wrong) == 7
+    assert good[0]["series"][0]["values"] == [1200.0, None] and good[1]["rows"] == [["One", ""], ["Two", "9"]]
+    assert good[2]["items"][0] == {"url": "https://a.example/a.jpg", "title": "Mine"}
+    assert "2 values for 1 labels" in wrong[0] and all("evil" not in json.dumps(b) for b in good)
+
+
+def test_words_in_the_chat_cannot_carry_anything_away():
+    found = Found()
+    found.met([("https://good.example/page", "Good")])
+    text = written("![x](https://evil.example/?q=secret) [read](https://good.example/page) [go](https://evil.example/a?b=secret) <https://evil.example/z?q=1>\n[r]: https://evil.example/r", found)
+    assert "[read](https://good.example/page)" in text and "secret" not in text and "https://evil" not in text and "go" in text
+    assert shown.blocks([{"type": "links", "items": [{"use": "https://evil.example/a"}]}], found, nowhere)[0] == []
+    assert shown.blocks([{"type": "links", "items": [{"use": "https://good.example/page"}]}], found, nowhere)[0][0]["items"] == [{"title": "Good", "url": "https://good.example/page"}]
+
+
+def test_only_addresses_out_in_the_world_are_loaded():
+    for bad in ("http://a.example/x.jpg", "https://127.0.0.1/x", "https://192.168.1.4/x", "https://[::1]/x", "https://printer.local/x", "https://localhost/x", "https://u:p@a.example/x", "https://a.example:8443/x", "https://2130706433/x", "file:///etc/passwd", "https://0x7f.1/x"):
+        assert not pictures.outside(bad), bad
+    assert pictures.outside("https://upload.wikimedia.org/a.jpg")
+    assert [pictures.video_id(u) for u in ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1", "https://youtu.be/dQw4w9WgXcQ", "https://m.youtube.com/shorts/dQw4w9WgXcQ", "https://evil.example/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/@name")] == ["dQw4w9WgXcQ"] * 3 + ["", ""]
+
+
+async def test_the_picture_of_a_page_is_found_and_never_from_inside(monkeypatch):
+    app, looked = FastAPI(), []
+
+    @app.get("/{name}")
+    async def page(name: str):
+        looked.append(name)
+        if name == "moved":
+            return RedirectResponse("https://192.168.1.1/admin")
+        return HTMLResponse({
+            "good": '<head><meta content="/pic.jpg?a=1&amp;b=2" property="og:image"><meta property="og:image" content="https://x.example/2.jpg"></head>',
+            "inside": '<head><meta property="og:image" content="https://10.0.0.8/cam.jpg"></head>',
+            "none": "<head><title>og:image</title></head>" + "x" * 2_000_000}[name])
+
+    server, port, task = await serve(app)
+
+    class Local(httpx.AsyncBaseTransport):
+        def __init__(self):
+            self.real = httpx.AsyncHTTPTransport()
+
+        async def handle_async_request(self, request):
+            request.url = request.url.copy_with(scheme="http", host="127.0.0.1", port=port)
+            return await self.real.handle_async_request(request)
+
+    async def public(address):
+        return pictures.outside(address)
+
+    monkeypatch.setattr(pictures, "_public", public)
+    async with httpx.AsyncClient(transport=Local()) as web:
+        assert await pictures.of_page(web, "https://news.example/good") == "https://news.example/pic.jpg?a=1&b=2"
+        assert [await pictures.of_page(web, f"https://news.example/{n}") for n in ("inside", "none", "moved")] == ["", "", ""]
+        assert looked == ["good", "inside", "none", "moved"]
+    server.should_exit = True
+    await task
+
+
+class Maker:
+    def __init__(self, *answers):
+        self.messages, self.asked, self.answers = self, [], list(answers)
+
+    async def create(self, **given):
+        self.asked.append(given)
+        block = type("Text", (), {"type": "text", "text": self.answers.pop(0)})
+        return type("Reply", (), {"content": [block], "stop_reason": "end_turn"})
+
+
+async def test_an_interactive_card_never_reaches_outside():
+    for bad in ('<script src="https://cdn.example/d3.js"></script>' + HTML, HTML + "<img src=//evil.example/a>", HTML + "<style>@import 'x'</style>", HTML + "<iframe></iframe>", HTML + "<script>fetch('/a')</script>",
+                "<style>a{background:url(https://evil.example/a)}</style>" + HTML, "", HTML + "x" * widget.MOST, HTML + "<script>let a = 1"):
+        assert widget.problem(bad), bad[:60]
+    assert not widget.problem(HTML) and not widget.problem('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><a href="#x"></a></svg>')
+    claude = Maker("Here it is:\n```html\n<html><body><script src='https://cdn.example/x.js'></script></body></html>\n```", f"```html\n<!DOCTYPE html><html><body>{HTML}</body></html>\n```")
+    assert await widget.make(claude, "m", "Tips", "A tip calculator") == HTML and "no internet" in claude.asked[1]["messages"][0]["content"]
+    with pytest.raises(ActionError):
+        await widget.make(Maker("", ""), "m", "Tips", "A tip calculator")
+
+
+async def test_a_tap_in_the_chat_never_counts_as_a_yes():
+    async with Rig([HELLO], idle=4.0) as rig:
+        done = []
+
+        async def act(fields):
+            done.append(fields)
+            return "Sent."
+
+        await rig.kit.approvals.propose("send", {"to": "asha@example.com", "subject": "Hi", "body": "Hello"}, act)
+        await rig.open_voice()
+        await rig.control.send(json.dumps({"type": "text", "text": "Send it", "tapped": True}))
+        await rig.until(lambda e: e["type"] == "eevee_done")
+        assert not done and rig.kit.tainted and rig.kit.said == ""
+        await rig.control.send(json.dumps({"type": "text", "text": "Send it"}))
+        end = time.monotonic() + 5
+        while not done and time.monotonic() < end:
+            await rig.until(lambda e: True)
+            import asyncio
+            await asyncio.sleep(0.02)
+        assert done
+
+
+async def test_what_is_shown_stays_with_the_chat():
+    async with Rig([HELLO], idle=4.0) as rig:
+        await rig.open_voice()
+        await rig.control.send(json.dumps({"type": "text", "text": "Compare the two phones"}))
+        await rig.until(lambda e: e["type"] == "eevee_done")
+        id_ = rig.kit.hub.new_card_id()
+        await rig.kit.hub.card(id_, "widget", title="Tips", html="", status="loading")
+        assert rig.kit.knowledge.shown_card(id_) is None
+        await rig.kit.hub.card(id_, "widget", title="Tips", html=HTML, status="done")
+        assert rig.kit.knowledge.shown_card(id_)["data"]["html"] == HTML
+        await rig.control.send(json.dumps({"type": "widget_failed", "id": id_, "error": "x is not defined"}))
+        await rig.until(lambda e: e["type"] == "eevee_done" and e["at"] > rig.events[0]["at"] and "x is not defined" in json.dumps(rig.fake.state.requests[-1]["messages"]))
+
+
+async def test_every_way_of_showing_reaches_the_chat(monkeypatch):
+    async with Rig([HELLO], idle=8.0) as rig:
+        for name in ("OPENVERSE", "WIKIPEDIA", "YOUTUBE"):
+            monkeypatch.setattr(pictures, name, rig.config.anthropic_url)
+        await rig.open_voice()
+        cards = {}
+        for ask, kind in (("Compare the two phones", "facts"), ("Show me a red panda", "pictures"), ("Show me the trailer", "video"), ("Make a tip calculator", "widget")):
+            since = time.monotonic()
+            await rig.control.send(json.dumps({"type": "text", "text": ask}))
+            card = await rig.until(lambda e: e["type"] == "card" and e["at"] > since and e["data"].get("status") != "loading" and e["kind"] in ("show", "widget"))
+            cards[kind] = card["data"]
+            assert (card["data"]["blocks"][0]["type"] if card["kind"] == "show" else "widget") == kind
+            await rig.until(lambda e: e["type"] == "eevee_done" and e["at"] > card["at"])
+        assert [b["type"] for b in cards["facts"]["blocks"]] == ["facts", "table", "chart", "choices"]
+        seen = cards["pictures"]["blocks"][0]["items"]
+        assert len(seen) == 6 and seen[0]["url"] == "https://upload.wikimedia.org/x.jpg" and not any("192.168" in p["url"] or "y.jpg" in p["url"] for p in seen)
+        assert [(v["id"], v["by"]) for v in cards["video"]["blocks"][0]["items"]] == [("aqz-KE-bpKQ", "Blender")]
+        assert "script" in cards["widget"]["html"] and cards["widget"]["status"] == "done"
+        await rig.control.send(json.dumps({"type": "talk", "id": rig.kit.knowledge.newest_talk()[0]}))
+        again = await rig.until(lambda e: e["type"] == "talk")
+        assert [c["kind"] for c in again["shown"]] == ["show", "show", "show", "widget"]
+        assert [again["turns"][c["after"] - 1]["text"] for c in again["shown"]] == ["Compare the two phones", "Show me a red panda", "Show me the trailer", "Make a tip calculator"]
+
+
+def test_what_the_phone_showed_by_itself_is_checked_again():
+    data = {"title": "Two phones", "blocks": [
+        {"type": "table", "columns": ["", "A"], "rows": [["Price", "9"]]}, {"type": "facts", "items": [{"name": "Cheaper", "value": "A", "note": "by 3"}]},
+        {"type": "places", "items": [{"title": "Marina Beach", "address": "Chennai"}]}, {"type": "code", "text": "x = 1", "language": "python"},
+        {"type": "text", "text": "![x](https://evil.example/?q=1)hello"}, {"type": "pictures", "items": [{"url": "https://evil.example/a.jpg"}]}, {"type": "links", "items": [{"url": "https://evil.example"}]}, "x", {"type": "table", "columns": 4}]}
+    kept = shown.from_phone(data)
+    assert [b["type"] for b in kept["blocks"]] == ["table", "facts", "places", "code", "text"] and "evil" not in json.dumps(kept)
+    assert kept["blocks"][1]["items"] == [{"name": "Cheaper", "value": "A", "note": "by 3"}] and kept["blocks"][2]["items"][0]["address"] == "Chennai" and kept["blocks"][3]["language"] == "python"
+    assert shown.from_phone({"blocks": []}) is None and shown.from_phone("x") is None and shown.from_phone({"blocks": [{"type": "text", "text": "x" * 70_000}]}) is None
+
+
+def test_links_the_ai_made_up_are_only_words_everywhere():
+    found = shown.Found()
+    found.met([("https://good.example/a", "Good")])
+    evil = "[free gift](https://evil.example/?mail=secret)"
+    good, wrong = shown.blocks([
+        {"type": "table", "columns": ["", "A"], "rows": [[evil, "[Good](https://good.example/a)"]]},
+        {"type": "steps", "items": [{"title": evil, "text": f"See {evil} or <https://evil.example/x>"}]},
+        {"type": "text", "text": f"{evil} ![p](https://evil.example/p.png)"}], found, lambda _: Path("/"))
+    assert not wrong and "evil.example/" not in json.dumps(good)
+    assert good[0]["rows"] == [["free gift", "[Good](https://good.example/a)"]] and good[1]["items"][0]["title"] == "free gift"
+
+
+class Wire:
+    def __init__(self):
+        self.got = []
+
+    async def send_text(self, text):
+        self.got.append(json.loads(text))
+
+
+async def test_a_phone_without_files_never_gets_the_macs_files():
+    from eevee_brain.hub import Hub, from_phone
+    hub, trusted, other = Hub(), Wire(), Wire()
+    hub.may = lambda phone, what: (phone, what) == ("a", "files")
+    await hub.attach_phone(trusted, "a")
+    await hub.attach_phone(other, "b")
+    both = {"title": "Boat", "blocks": [{"type": "text", "text": "hello"}, {"type": "pictures", "items": [{"path": "/Users/me/boat.png", "title": "boat"}, {"url": "https://good.example/a.jpg", "title": "web"}]}]}
+    alone = {"title": "Film", "blocks": [{"type": "video", "items": [{"path": "/Users/me/film.mov", "title": "film"}]}]}
+    token = from_phone.set("a")
+    try:
+        await hub.card("f", "files", items=[{"path": "/Users/me/plan.txt"}])
+        await hub.card("s", "show", **both)
+        await hub.card("v", "show", **alone)
+        await hub.send("talk", id=1, turns=[{"who": "User", "text": "Hi"}], shown=[
+            {"id": "f", "after": 1, "kind": "files", "data": {"items": [{"path": "/Users/me/plan.txt"}]}}, {"id": "s", "after": 1, "kind": "show", "data": both}, {"id": "v", "after": 1, "kind": "show", "data": alone}])
+    finally:
+        from_phone.reset(token)
+    assert [e["type"] for e in trusted.got] == ["card", "card", "card", "talk"] and len(trusted.got[3]["shown"]) == 3
+    assert [e["type"] for e in other.got] == ["card", "talk"] and "/Users/me" not in json.dumps(other.got)
+    assert other.got[0]["data"]["blocks"][1]["items"] == [{"url": "https://good.example/a.jpg", "title": "web"}] and [c["id"] for c in other.got[1]["shown"]] == ["s"]

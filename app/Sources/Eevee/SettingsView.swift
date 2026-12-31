@@ -977,6 +977,7 @@ struct MemoryView: View {
                 HStack {
                     Text(memory.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 12)
+                    if let talk = memory.talk { IconButton("chat", "Open the chat this came from", size: 16) { model.openWindow(.past(talk)) } }
                     IconButton("delete", "Forget: \(memory.text)", size: 16) { model.forget(memory) }
                 }
                 .padding(.leading, 15).padding(.trailing, 9).padding(.vertical, 6).frame(minHeight: 46)

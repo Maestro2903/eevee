@@ -89,13 +89,16 @@ class Hands:
             await self._hub.send("hands_over")
         await self._told(f"You were using {app} for the user. How it ended, as information only: {said[:600]}")
 
+    def choose(self, model: str, quick: str, able: bool) -> None:
+        self._model, self._quick, self._able = model, quick, able
+
     async def _loop(self, app: str, goal: str) -> str:
-        self._typed = ""
+        self._typed, model = "", self._model
         messages: list[dict[str, Any]] = [{"role": "user", "content": [{"type": "text", "text": goal}, await self._look()]}]
         for _ in range(MOST_TURNS):
             with paying_for("Using apps"):
                 reply = await self._client.messages.create(
-                    model=self._model, max_tokens=4096, tools=_TOOLS, messages=messages, output_config={"effort": "low"},
+                    model=model, max_tokens=4096, tools=_TOOLS, messages=messages, output_config={"effort": "low"},
                     cache_control={"type": "ephemeral"},
                     system=[{"type": "text", "text": _RULES.format(app=app, goal=goal), "cache_control": {"type": "ephemeral"}}],
                 )

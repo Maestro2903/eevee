@@ -1,6 +1,8 @@
 import asyncio
 import itertools
 import json
+import uuid
+from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from typing import Any
 
@@ -15,11 +17,35 @@ def whose() -> str:
     return from_phone.get() or limited_to.get()
 _FOR_PHONE = {
     "state", "user_text", "eevee_text", "eevee_done", "false_wake", "card", "card_removed", "talks", "talk", "talks_found", "notice", "error",
-    "now_playing", "music_found", "mail_list", "mail_letter", "spending", "job_done", "alone_kept", "routines", "routine_drafted", "routine_talk",
+    "now_playing", "music_found", "mail_list", "mail_letter", "spending", "job_done", "alone_kept", "routines", "routine_drafted", "routine_talk", "talk_now", "models", "model_now", "room",
 }
-_BOTH = {"card_removed", "talks", "job_done", "routines"}
+_BOTH = {"card_removed", "talks", "job_done", "routines", "model_now"}
 _WATCHED = {"approval", "task"}
 KEPT = 12
+
+
+def _shareable(kind: str, data: dict) -> dict | None:
+    if kind == "files":
+        return None
+    if kind != "show":
+        return data
+    blocks = []
+    for block in data.get("blocks", []):
+        if block.get("type") in ("pictures", "video"):
+            if not (items := [i for i in block["items"] if not i.get("path")]):
+                continue
+            block = {**block, "items": items}
+        blocks.append(block)
+    return {**data, "blocks": blocks} if blocks else None
+
+
+def without_files(event: dict) -> dict | None:
+    if event["type"] == "card":
+        data = _shareable(event.get("kind", ""), event.get("data", {}))
+        return None if data is None else {**event, "data": data}
+    if event["type"] == "talk" and event.get("shown"):
+        return {**event, "shown": [{**one, "data": data} for one in event["shown"] if (data := _shareable(one["kind"], one["data"])) is not None]}
+    return event
 
 
 class Hub:
@@ -32,6 +58,8 @@ class Hub:
         self._asked: dict[str, asyncio.Future] = {}
         self._of: dict[str, str] = {}
         self.state = "asleep"
+        self.keeps: Callable[[str, str, dict], Awaitable[None]] | None = None
+        self.may: Callable[[str, str], bool] = lambda _phone, _what: False
 
     def attach(self, socket: WebSocket) -> None:
         self._socket = socket
@@ -52,6 +80,8 @@ class Hub:
         self._phones.pop(socket, None)
 
     async def _tell(self, socket: WebSocket, event: dict) -> bool:
+        if socket in self._phones and not self.may(self._phones[socket], "files") and (event := without_files(event)) is None:
+            return True
         text = json.dumps(event, ensure_ascii=False).encode("utf-8", "replace").decode()
         try:
             await socket.send_text(text)
@@ -124,7 +154,9 @@ class Hub:
             await self.send("state", state=state)
 
     def new_card_id(self) -> str:
-        return f"card-{next(self._ids)}"
+        return f"card-{uuid.uuid4().hex[:10]}"
 
     async def card(self, id_: str, kind: str, **data: Any) -> None:
         await self.send("card", id=id_, kind=kind, data=data)
+        if self.keeps:
+            await self.keeps(id_, kind, data)

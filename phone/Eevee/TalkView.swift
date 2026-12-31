@@ -8,6 +8,7 @@ struct TalkView: View {
     @State private var text = ""
     @State private var atEnd = true
     @State private var jump = 0
+    @State private var switching = false
     @FocusState private var writing: Bool
     private let prefs = Prefs.shared
 
@@ -42,11 +43,29 @@ struct TalkView: View {
                     Text(model.status.title).font(.ui(14, .medium)).contentTransition(.opacity)
                 }
                 .padding(.horizontal, 14).frame(height: 36).floating(.capsule).transition(.scale(scale: 0.9).combined(with: .opacity))
-            } else if let title { Text(title).font(.ui(16, .medium)).lineLimit(1).transition(.opacity) }
+                if model.alone, !model.thinksWith.model.isEmpty { modelButton }
+            } else {
+                VStack(spacing: 0) {
+                    if let title { Text(title).font(.ui(16, .medium)).lineLimit(1).transition(.opacity) }
+                    if !model.thinksWith.model.isEmpty { modelButton }
+                }
+            }
             Spacer(minLength: 0)
             RoundButton("compose", "New chat") { writing = false; Haptic.picked.play(); model.newTalk() }.opacity(empty ? 0 : 1).disabled(empty)
         }
         .padding(.horizontal, 16).padding(.vertical, 6).background { fade(.top) }.animation(.fluid, value: model.link).animation(.fluid, value: title)
+    }
+
+    private var modelButton: some View {
+        Button { writing = false; switching = true } label: {
+            HStack(spacing: 4) { Text(Model.short(model.thinksWith.model)).lineLimit(1); Icon("chevron_down", size: 12) }
+                .font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 12).frame(minHeight: title == nil ? 44 : 24).contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
+        .sheet(isPresented: $switching) {
+            ModelBook(companies: model.shelves, now: model.thinksWith, used: model.used, offersAuto: !model.alone, pick: { model.choose($0, $1); switching = false }, makeFirst: model.alone ? nil : { model.makeDefault($0, $1); switching = false })
+                .padding(.top, 14).background(Color.page).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).task { model.lookUpModels() }
+        }
     }
 
     private var title: String? { empty ? nil : model.talks.first { $0.id == model.here }?.title }
@@ -123,6 +142,7 @@ struct TalkView: View {
             if !atEnd { RoundButton("arrow_down", "Go to the latest") { jump += 1 }.padding(.bottom, 10).transition(.scale(scale: 0.7).combined(with: .opacity)) }
         }
         .animation(.quick, value: atEnd)
+        .onChange(of: model.suggested) { if let words = model.suggested { (text, writing, model.suggested) = (words, true, nil) } }
     }
 
     private struct Seen: Equatable { let moments: [Moment]; let cards: [String: Card]; let thinking: Bool }

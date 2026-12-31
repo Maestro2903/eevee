@@ -126,7 +126,7 @@ async def show(hub: Hub, client: AsyncAnthropic, model: str, question: str, how:
 class Lessons:
 
     def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, say: Callable[[str], Awaitable[None]]):
-        self._hub, self._client, self._model, self._say = hub, client, model, say
+        self._hub, self._client, self.model, self._say = hub, client, model, say
         self._task: asyncio.Task | None = None
         self._moved = asyncio.Event()
 
@@ -150,11 +150,12 @@ class Lessons:
 
     async def _teach(self, goal: str) -> None:
         done: list[str] = []
+        model = self.model
         try:
             for _ in range(MOST_STEPS):
                 so_far = "\n".join(f"{i}. {s}" for i, s in enumerate(done, 1)) or "none"
                 shot = await take(self._hub)
-                step = await _ask(self._client, self._model, shot, (
+                step = await _ask(self._client, model, shot, (
                     f"You are teaching the user to do this themselves: {goal}\n\nSteps given so far:\n{so_far}\n\n"
                     "Give only the very next step, for the screen as it is now, in one short spoken sentence of at most twenty words. "
                     "Mark the one thing to click or type into, with kind point. If the last step doesn't look done, put it another way. "

@@ -461,7 +461,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
         a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
         return await a.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
 
     func windowWillClose(_ notification: Notification) {
         (turn, opened) = ("", false)

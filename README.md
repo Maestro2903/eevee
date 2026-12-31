@@ -41,6 +41,9 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 | "Read my last text from Dad" | Opens Messages, once you allow it |
 | "What's on my calendar tomorrow?" | Shows your day |
 | "Set a ten minute timer" | Sets it |
+| "Compare these two phones" | Puts a table, a chart and the facts that matter in the chat, and says which it would take |
+| "Show me a red panda", "Show me the trailer" | Pictures and videos in the chat. Tap one to see it large or play it |
+| "Make me a tip calculator" | Builds a small thing you can play with, right in the chat |
 | "Research three laptops and write it up" | Works in the background and leaves you a document |
 | "Compare them with three agents" | Sends out up to four helpers at once, each on its own part, and puts their reports together |
 | "Send the trip photos to my phone" | Finds them and copies them to your iPhone |
@@ -55,9 +58,10 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 | "Check my home server" | Proposes an SSH command and runs it when you agree |
 
 - **It asks before anything that matters.** Emails and commands wait on a card for your approval. The model has no tool that can approve them.
-- **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac.
+- **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac. A fact that changes is corrected, not kept twice, and **Settings > Memory** shows the chat each one came from.
+- **One conversation, all day.** It carries on from the morning, or after a restart, without starting over. When it gets long, Eevee keeps notes of what you decided and what's still open. A new chat starts the next morning, or when you ask for one.
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
-- **You choose what it thinks with.** Claude, or OpenRouter, OpenAI, Gemini, NVIDIA, Groq, your ChatGPT plan, or Ollama on your own Mac. It speaks with Deepgram or ElevenLabs.
+- **You choose what it thinks with, and can use several at once.** Claude, OpenRouter, OpenAI, Gemini, NVIDIA, Groq, OpenCode, your ChatGPT plan, or Ollama on your own Mac. Switch models in the middle of a chat, from the box on the Mac or the top of the iPhone. The list shows each one's context, price where it's known, and how full the chat is. It speaks with Deepgram or ElevenLabs.
 - **It shows what it costs.** Every call is counted on your Mac, and a finished job tells you its price.
 - **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
@@ -83,6 +87,10 @@ Eevee points and draws right on top of the app you're using, and your clicks go 
 <img src="docs/draw.webp" width="100%" alt="Eevee's marks over a made-up drawing app: a box round the tools, a circle round the layers, a number, an arrow and an underline" />
 
 ### In its own window
+
+Eevee can show as well as tell: pictures, videos, charts, tables, maps, steps, code, buttons for what you may want next, and small interactive things it makes on the spot. They stay in the chat, on the Mac and the iPhone.
+
+<img src="docs/shown.webp" width="100%" alt="On the Mac, two phones compared with key facts, a table, a bar chart and three buttons. On the iPhone, a tip calculator with a slider" />
 
 Open the window and Eevee moves into the chat. It comes forward while you talk and sits beside its reply while you type. Switch to another app in the middle of a sentence and it comes along.
 

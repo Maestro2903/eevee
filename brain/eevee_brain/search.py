@@ -14,7 +14,7 @@ _PROMPT = (
 )
 
 
-async def web_search(client: AsyncAnthropic, model: str, query: str) -> dict:
+async def web_search(client: AsyncAnthropic, model: str, query: str, only: list[str] | None = None, most: int = 6) -> dict:
     messages = [{"role": "user", "content": _PROMPT + query}]
     extra = {}
     sources: dict[str, dict] = {}
@@ -25,7 +25,7 @@ async def web_search(client: AsyncAnthropic, model: str, query: str) -> dict:
                 model=model,
                 max_tokens=4096,
                 output_config={"effort": "low"},
-                tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 3}],
+                tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 3, **({"allowed_domains": only} if only else {})}],
                 messages=messages,
                 **extra,
             )
@@ -48,4 +48,4 @@ async def web_search(client: AsyncAnthropic, model: str, query: str) -> dict:
         messages.append({"role": "assistant", "content": response.content})
         if getattr(response, "container", None):
             extra = {"container": response.container.id}
-    return {"answer": answer or "I couldn't find a clear answer.", "sources": list(sources.values())[:6]}
+    return {"answer": answer or "I couldn't find a clear answer.", "sources": list(sources.values())[:most]}

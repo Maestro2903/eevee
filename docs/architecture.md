@@ -243,6 +243,7 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 - **What a company wants kept**, such as Gemini's thought signatures or OpenAI's encrypted reasoning, is remembered by tool call and sent back with it.
 - **Web search** is Claude's own tool. For the others the translator offers a `web_search` function, runs that company's search when it's called, and gives back the answer with its sources.
 - **A model that can't follow a schema** is asked in words after its first refusal. A picture never goes to a model that can't see.
+- **Several companies at once.** `Switch` holds a client for each. A model's name carries its company (`claude::claude-sonnet-5-6`), so a job that began with one stays there when you switch the chat. Nothing restarts.
 - **What only Claude does** says so: using an app, and cloud agents.
 
 `voices.py` does the same for hearing and speaking, on Pipecat's own Deepgram and ElevenLabs services.
@@ -263,6 +264,7 @@ With **Works without this Mac** on, `link.py` hands the phone the chosen keys, m
 - `Thinker.swift` speaks the three formats. `Speech.swift` listens over a WebSocket, decides when a turn is over, and has each sentence spoken as soon as it's written.
 - `OwnKeys.swift` keeps the keys (`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`). The companies' addresses are built in, so nothing the phone is told can send a key elsewhere, and redirects aren't followed.
 - The phone keeps the keys only as long as each connection says it may.
+- It has `show_in_chat` too, without pictures, videos and links. The Mac checks those cards again when it takes the conversation over.
 
 ## Google
 
@@ -327,7 +329,12 @@ Eevee's own name is a special case. Recognisers hardly know "Eevee", but they kn
 | Background jobs, clicking in an app, a second try at a message | Claude Sonnet 5.6 |
 | A job you ask to be done with the most care | Claude Opus 5.6 |
 
-These are for Claude. `minds.py` has the pair for each other company, and a model chosen in Settings takes the place of all of them. Most of what you say goes to the cheapest one.
+These are for Claude. `minds.py` has the three for each other company. `settle_models` in `server.py` decides who does what:
+
+- **Talking** is the model picked in this chat, kept with the chat, or else the default for new chats.
+- **Small work beside it**, such as searching and noting facts, goes to the quick model of the same company. A chat on a costly model doesn't make everything costly.
+- **Longer work** has a setting of its own, and otherwise belongs to the default company.
+- **What the chat's AI can't do** goes to another company that has a key and can.
 
 ## Window or overlay
 
@@ -412,9 +419,53 @@ cd brain && uv run python evals/persona.py --before v0.9.0
 
 `spending.py` prices each call as it's made and adds it to `spending.db`: the day, the kind of work, the model, how much and what it costs. `Counted` is the Claude client everything shares, so a new tool is counted without doing anything. `paying_for` says what kind of work it is. Talking is counted from what the voice library reports. The prices are in that one file.
 
+## One long conversation
+
+`thread.py` decides which chat you're in and what the AI gets of it. A chat goes on all day, through sleep and restarts. A new one starts after four in the morning if you've been away for half an hour, or when you ask.
+
+```mermaid
+flowchart LR
+    Turns[("Every turn, card<br/>and thing done")] --> Notes["Notes on the older part"]
+    Turns --> Recent["The newest part,<br/>word for word"]
+    Notes --> Ask["What the AI gets"]
+    Recent --> Ask
+    Facts["What it knows of you"] --> Ask
+```
+
+- **Notes are made in a quiet moment,** before the chat is too long, so nobody waits for them. They have fixed headings: rules you gave in your own words, what's still open, decided, done, and details copied exactly.
+- **The newest part stays word for word,** about 2,000 words. Notes come from the notes before them and the turns since, and the turns themselves are never deleted. `recall` still finds them.
+- **What was done is kept too,** with keys taken out. For emails, messages and files that is the question and names, never what was in them.
+- If the AI says a request is too long, it's shortened once and tried again, and only if that made it smaller.
+- After the night, the new chat gets the notes of the last one. After **New chat** it doesn't.
+- The prompt at the front never changes during a chat, so the AI's cache pays for most of it. The time and new facts come as messages at the end.
+
+The iPhone by itself does the same in `Alone.swift`, with less room.
+
+This is put together from what others publish: [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/concepts/compaction.md) (headings, and doing it in the background), [Codex](https://github.com/openai/codex/blob/main/codex-rs/core/src/compact.rs) (your own messages kept as they were), [OpenCode](https://github.com/anomalyco/opencode) (the newest part beside the summary), [Hermes](https://github.com/NousResearch/hermes-agent) (limits on what is remembered) and [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (one retry, only if smaller).
+
 ## Memory and files
 
 `brain/eevee_brain/knowledge.py` keeps one SQLite database in `~/Library/Application Support/Eevee`. Search combines SQLite full-text search with embeddings from a model that runs on your Mac.
+
+`learning.py` notes facts after a chat, and every 12 turns in a long one. It gets the facts already known, so it can correct one instead of adding a second that says otherwise. Each fact keeps the chat it came from. It only looks at what you said, never at what Eevee read.
+
+## Showing things
+
+What Eevee says stays short and speakable. What has a shape goes in the chat, through four tools:
+
+| Tool | What it shows |
+| --- | --- |
+| `show_in_chat` | Up to a few blocks from a fixed list: text, table, chart, facts, steps, places, pictures, video, choices, code, links |
+| `find_pictures`, `find_videos` | What a search found |
+| `make_interactive` | A small page of its own, for what the list can't do |
+
+`shown.py` checks each block and says what was wrong with one it leaves out, so the AI can mend it. The apps draw the blocks themselves, in `Shown.swift`, with Swift Charts and MapKit. A list of native parts is safer and looks at home, as in [A2UI](https://github.com/a2ui-project/a2ui).
+
+`make_interactive` has a stronger model write the page (`widget.py`). It runs in `Interactive.swift` in a web view that can reach nothing: no network in its content policy, a second list of blocked addresses in WebKit, no storage, and a new made-up host each time. It can tell its height, report an error, and put a question in the message box. If it breaks when it opens, Eevee gets the error and mends it, once. At most four run at a time. The others start again when you scroll to them.
+
+Cards are kept with their chat and come back when it's opened. `hub.py` leaves the Mac's files out of what a phone without **Files** gets.
+
+A picture or link has to come from a search. `Found` in `shown.py` gives each one a short name, and the AI can only use those names. That stops the [known trick](https://simonwillison.net/tags/markdown-exfiltration/) where a hostile page has the AI show a picture whose address carries your words away.
 
 ## Approvals
 
@@ -446,6 +497,9 @@ The app, in `app/Sources/Eevee`:
 | `Root.swift` | The window's frame and sidebar |
 | `ChatPage.swift`, `HomePage.swift`, `MailPage.swift`, `MusicPage.swift`, `FilesPage.swift`, `SettingsView.swift`, `Spending.swift` | The window's pages. Memory and Spending are in Settings |
 | `Cards.swift` | What Eevee can show in a chat or over the screen |
+| `Models.swift` | The list of models, in a chat and in Settings. Shared with the iPhone |
+| `Shown.swift` | The blocks: text, tables, charts, pictures, maps and the rest |
+| `Interactive.swift` | The sealed page for an interactive card, and the YouTube player |
 | `Palette.swift` | Search, from <kbd>⌘</kbd><kbd>K</kbd> |
 | `MenuPanel.swift`, `MenuBarIcon.swift` | The menu bar |
 | `Photos.swift` | The photo strip, Quick Look and arrow keys |
@@ -490,7 +544,9 @@ The brain, in `brain/eevee_brain`:
 | `approvals.py` | What waits for a yes |
 | `agent.py`, `helpers.py` | Background jobs, and the helpers they send out |
 | `spending.py` | What everything costs |
-| `knowledge.py`, `learning.py` | Chats, memory and files, and noting facts after a chat |
+| `knowledge.py`, `learning.py` | Chats, memory and files, and noting facts from a chat |
+| `thread.py` | Which chat you're in, and what the AI gets of it |
+| `shown.py`, `pictures.py`, `widget.py` | Checking what's shown in the chat, finding pictures and videos, and writing an interactive card |
 | `pointing.py` | Finding things on the screen, and lessons |
 | `browser.py` | Working through websites |
 | `plugs.py`, `skills.py` | Connected services, and ways of doing things |
@@ -511,7 +567,7 @@ The brain, in `brain/eevee_brain`:
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
 
-The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the chat's motion and the spending figures are shared with the Mac app.
+The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the chat's motion, what's shown in the chat and the spending figures are shared with the Mac app.
 
 | File | What's there |
 | --- | --- |

@@ -1,6 +1,7 @@
 import asyncio
 import re
 import time
+from collections.abc import Awaitable, Callable
 
 from fastapi import WebSocket
 from loguru import logger
@@ -19,6 +20,7 @@ from pipecat.frames.frames import (
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     LLMMessagesAppendFrame,
+    LLMRunFrame,
     LLMTextFrame,
     OutputAudioRawFrame,
     TranscriptionFrame,
@@ -57,7 +59,6 @@ from .config import Config
 from .hands import STOP
 from .hub import Hub
 from .kit import Kit
-from .knowledge import Knowledge
 from .minds import MINDS, client
 from .persona import system_prompt
 from .tools import build_tools
@@ -65,16 +66,15 @@ from .voices import SPEECH, ears, mouth
 from .answers import Answers
 from .echo import OwnVoice
 from .routines import offered
+from .thread import Memory
 from .work import STOP as LEAVE_IT
 
 MIC_RATE = 16000
 SPEAKER_RATE = 24000
 ON_THE_MAC = {"teach", "lesson", "let_user_draw", "close_panels", "open_eevee"}
 IN_THE_HAND = {"use_iphone"}
-MEMORY_SECS = 30 * 60
-MEMORY_TURNS = 12
-JOIN_SECS = 6
-REOPENED_TURNS = 60
+CROWDED = 90_000
+_TOO_LONG = re.compile(r"prompt is too long|context[ _](?:length|window|limit)|maximum context|too many (?:input )?tokens|input is too long|request_too_large|request too large", re.IGNORECASE)
 
 
 class PCMSerializer(FrameSerializer):
@@ -189,45 +189,6 @@ class Patience(FrameProcessor):
         await super().cleanup()
 
 
-class Memory:
-
-    def __init__(self, knowledge: Knowledge):
-        self._k = knowledge
-        self._talk: int | None = None
-        self._last = 0.0
-        self._turns = MEMORY_TURNS
-        self._who = ""
-
-    def begin(self, fresh: bool = False) -> None:
-        if fresh or time.time() - self._last > MEMORY_SECS or (self._talk and not self._k.has_talk(self._talk)):
-            self._talk, self._turns = None, MEMORY_TURNS
-        self._who = ""
-
-    def carry_on(self, talk: int) -> bool:
-        if not self._k.has_talk(talk):
-            return False
-        self._talk, self._last, self._turns = talk, time.time(), REOPENED_TURNS
-        return True
-
-    @property
-    def talk(self) -> int | None:
-        return self._talk
-
-    def add(self, who: str, text: str | None) -> None:
-        text = (text or "").strip()
-        if not text:
-            return
-        same = who == "User" == self._who and time.time() - self._last < JOIN_SECS
-        if self._talk is None:
-            self._talk = self._k.new_talk(text)
-        self._k.add_turn(self._talk, who, text, join=same)
-        self._last, self._who = time.time(), who
-
-    def recent(self) -> list[tuple[str, str]]:
-        turns = self._k.talk(self._talk)[-self._turns:] if self._talk else []
-        return [(t["who"], t["text"]) for t in turns]
-
-
 def explain_error(error: str, thinks: str = "Claude", speaks: str = "Deepgram") -> str:
     low = error.lower()
     if "401" in low or "403" in low or "authentication" in low or "invalid_auth" in low:
@@ -300,12 +261,15 @@ class WindowObserver(BaseObserver):
         elif isinstance(frame, FunctionCallResultFrame):
             s.touch()
             s.answers.ended(frame.function_name, frame.result)
+            s.memory.did(frame.function_name, frame.arguments if isinstance(frame.arguments, dict) else None, frame.result)
             quiet = frame.properties is not None and frame.properties.run_llm is False
             await s.hub.set_state(s.resting if quiet and not s.bot_speaking else "thinking")
         elif isinstance(frame, ErrorFrame) and "no audio" in str(frame.error):
             pass
         elif isinstance(frame, ErrorFrame):
             logger.warning(f"pipeline error: {frame.error}")
+            if await s.shorten(str(frame.error)):
+                return
             await s.hub.send("error", message=s.explain(str(frame.error)))
             if not s.bot_speaking:
                 await s.hub.set_state("listening")
@@ -337,10 +301,12 @@ class VoiceSession:
         unsure: bool = False,
         called: bool = False,
         phone: bool = False,
+        settled: Callable[["VoiceSession"], Awaitable[None]] | None = None,
     ):
         hub: Hub = kit.hub
         self.kit = kit
-        kit.outside = kit.tainted = False
+        kit.outside, kit.tainted = False, memory.outside
+        self._settled, self._shortened, self._answering, self._typed_over = settled, False, False, False
         self.config, self.hub, self.memory = config, hub, memory
         self.said: list[str] = []
         self.typed = False
@@ -377,16 +343,17 @@ class VoiceSession:
         stt = self.ears = ears(config, kit.words, self.expected())
         stt.just_called = lambda: called and not self.said and not self.pieces
         tts = mouth(config)
-        self._claude = client(config, kit.spending, "Talking")
-        llm = AnthropicLLMService(
+        self._claude, self._before = client(config, kit.spending, "Talking"), []
+        self._minds = {config.model: config.mind}
+        llm = self.llm = AnthropicLLMService(
             api_key=config.anthropic_key or "not-used",
             client=self._claude,
             settings=AnthropicLLMService.Settings(
                 model=config.model,
-                system_instruction=system_prompt(memory.recent(), kit.knowledge.memories(), config.name, kit.knowledge.style(),
+                system_instruction=system_prompt(kit.knowledge.memories(), config.name, kit.knowledge.style(),
                                                [f["name"] for f in kit.knowledge.list_files()],
                                                [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit)),
-                max_tokens=2048,
+                max_tokens=8192,
                 enable_prompt_caching=True,
                 effort="low",
                 extra={
@@ -395,7 +362,8 @@ class VoiceSession:
                 },
             ),
         )
-        context = LLMContext(
+        context = self.context = LLMContext(
+            messages=memory.opening(),
             tools=[t for t in build_tools(kit, self.end_after_reply) if t.__name__ not in (ON_THE_MAC if phone else IN_THE_HAND) and (t.__name__ != "use_service" or kit.plugs.ready()) and (t.__name__ != "use_skill" or kit.skills.ready())]
         )
         user, assistant = LLMContextAggregatorPair(
@@ -433,10 +401,19 @@ class VoiceSession:
                 await hub.send("user_text", text=message.content, final=True)
                 await hub.set_state("thinking")
 
+        @assistant.event_handler("on_assistant_turn_started")
+        async def _(_agg):
+            self._answering = True
+
         @assistant.event_handler("on_assistant_turn_stopped")
         async def _(_agg, message):
-            memory.add("Eevee", message.content)
+            (memory.cut_off if message.interrupted and self._typed_over else lambda text: memory.add("Eevee", text))(message.content)
+            self._shortened = self._answering = self._typed_over = False
             await hub.send("eevee_done", text=message.content, interrupted=message.interrupted)
+            if self._settled:
+                task = asyncio.create_task(self._settled(self))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
 
         self.worker = PipelineWorker(
             Pipeline([transport.input(), stt, NotItself(self), user, Patience(self), llm, tts, self.output, assistant]),
@@ -474,14 +451,49 @@ class VoiceSession:
         spending = self.kit.spending
         for used in frame.data:
             if isinstance(used, LLMUsageMetricsData):
-                if self.config.mind != "claude":
-                    continue
                 v = used.value
+                room = v.prompt_tokens + (v.cache_creation_input_tokens or 0) + (v.cache_read_input_tokens or 0)
+                if room:
+                    task = asyncio.create_task(self.hub.send("room", used=room + v.completion_tokens))
+                    self._tasks.add(task)
+                    task.add_done_callback(self._tasks.discard)
+                if self._minds.get(used.model or "", self.config.mind) != "claude":
+                    continue
                 spending.tokens(used.model or self.kit.model, v.prompt_tokens, v.cache_creation_input_tokens or 0, v.cache_read_input_tokens or 0, v.completion_tokens, "Talking")
             elif isinstance(used, STTUsageMetricsData):
                 spending.heard(used.value.audio_seconds, self.config.speech)
             elif isinstance(used, TTSUsageMetricsData):
                 spending.said(used.value, by=self.config.speech)
+
+    @property
+    def crowded(self) -> bool:
+        return sum(len(str(m)) for m in self.context.messages) > CROWDED
+
+    def make_room(self, always: bool = False) -> bool:
+        last = (self.context.messages or [None])[-1]
+        if not (always or self.crowded) or not self.free or self.stopping or self.kit.work.going or not isinstance(last, dict) or last.get("role") != "assistant":
+            return False
+        self.context.set_messages(self.memory.opening(going=self.kit.going()))
+        logger.info("a long conversation was shortened to its notes and newest part")
+        return True
+
+    async def shorten(self, error: str) -> bool:
+        if self._shortened or not _TOO_LONG.search(error):
+            return False
+        self._shortened = True
+        shorter = self.memory.opening(8_000, self.kit.going())
+        if sum(len(str(m)) for m in shorter) >= sum(len(str(m)) for m in self.context.messages):
+            return False
+        self.context.set_messages(shorter)
+        await self.worker.queue_frames([LLMRunFrame()])
+        return True
+
+    def switch(self) -> None:
+        self._before.append(self._claude)
+        self._claude = self.llm._client = client(self.config, self.kit.spending, "Talking")
+        self._minds[self.config.model] = self.config.mind
+        self.llm._settings.model = self.config.model
+        self.make_room(always=True)
 
     def new_key(self, key: str) -> None:
         if translator := getattr(self._claude, "translator", None):
@@ -550,14 +562,18 @@ class VoiceSession:
         else:
             await self.hub.set_state(self.resting)
 
-    async def say_typed(self, text: str) -> None:
+    async def say_typed(self, text: str, tapped: bool = False) -> None:
         self.touch()
         self.typed, self._ending, self.unsure = True, False, False
         self.kit.aloud = False
         self.answers.turn()
+        self._typed_over = self._answering
         self.memory.add("User", text)
         self.said.append(text)
-        self.hear(text)
+        if tapped:
+            self.kit.said, self.kit.outside, self.kit.tainted = "", True, True
+        else:
+            self.hear(text)
         await self.hub.send("user_text", text=text, final=True)
         await self.hub.set_state("thinking")
         still = [{"role": "developer", "content": note}] if (note := self.kit.work.still()) else []
@@ -642,4 +658,5 @@ class VoiceSession:
         finally:
             watcher.cancel()
             self.answers.close()
-            await self._claude.close()
+            for one in (self._claude, *self._before):
+                await one.close()

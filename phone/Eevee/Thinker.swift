@@ -21,10 +21,11 @@ struct Thinker {
 
     let keys: OwnKeys
     var more = ""
+    var instead: String?
     var session = Straight.session()
     private static let floor = 4096
 
-    private var prompt: String { more.isEmpty ? keys.prompt : keys.prompt + "\n\n" + more }
+    private var prompt: String { if let instead { return instead }; return more.isEmpty ? keys.prompt : keys.prompt + "\n\n" + more }
     var searches: Bool { ["claude", "openrouter", "openai", "groq", "gemini"].contains(keys.mind) }
 
     func stream(_ talk: [Said], tools: [Tool], box: String? = nil, onText: (String) -> Void) async throws -> (turn: Turn, box: String?) {

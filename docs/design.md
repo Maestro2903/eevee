@@ -41,6 +41,8 @@ Never put `marker` on a large area, and never put `ink` on `marker`.
 | Text that isn't right | A line under the box it is about |
 | Something that can't be undone | A dialog. The title asks the question, the text says what is lost, and the button names the action |
 | Sending, deleting or running for the user | An approval card in the chat, with everything it is about to do |
+| Numbers, a comparison, steps or places in an answer | A block in the chat (`Shown.swift`). Up to five series in a chart, six parts in a pie |
+| What no block can show | An interactive card. It uses the same colours and type, without a frame of its own |
 | A task of its own | A sheet on the iPhone, a page on the Mac |
 
 A dialog never opens by itself to report something, and never has only **OK**.

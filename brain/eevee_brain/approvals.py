@@ -116,6 +116,9 @@ class Approvals:
         if item := self._pending.get(id_):
             self._edit(item, edits)
 
+    def kinds(self) -> list[str]:
+        return [p.verb.replace("_", " ") for p in self._pending.values()]
+
     def newest(self, verb: str) -> Pending | None:
         return next((p for p in reversed(self._pending.values()) if p.verb == verb), None)
 

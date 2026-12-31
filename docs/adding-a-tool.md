@@ -36,6 +36,8 @@ Every tool works from the iPhone too, unless you say otherwise in `voice.py`: pu
 
 ## Show something
 
+If a table, chart, list or map will do, there's nothing to add: Eevee has `show_in_chat`. For a card of its own:
+
 Send a card with `hub.card(...)`, and draw it in `app/Sources/Eevee/Cards.swift` and, for the iPhone, `phone/Eevee/CardView.swift`. Look at how `web_search` does it.
 
 ## Ask first
