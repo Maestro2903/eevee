@@ -111,7 +111,7 @@ Open **Routines** in the sidebar, on the Mac or the iPhone, and describe one: "E
 - LinkedIn is a project by other people that runs on your Mac and needs [uv](https://docs.astral.sh/uv). LinkedIn may restrict accounts that use tools like it.
 - For any other, paste its address, its command, or the settings its page tells you to copy.
 
-A tool that only reads runs at once. The others ask each time, unless you choose **Allowed** beside one.
+A tool that only reads runs at once. The others ask each time, unless you choose **Allowed** beside one. If the service changes that tool later, Eevee asks again.
 
 ## Skills
 

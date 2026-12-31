@@ -7,6 +7,8 @@ enum Main {
             exit(CGPreflightScreenCaptureAccess() ? 0 : 1)
         } else if CommandLine.arguments.contains(LidGuard.argument) {
             LidGuard.run()
+        } else if CommandLine.arguments.contains(Films.argument) {
+            Films.run()
         } else if CommandLine.arguments.contains("--import-keys") {
             let saved = Keychain.write(.deepgram, readLine() ?? "") && Keychain.write(.anthropic, readLine() ?? "")
             print(saved ? "Keys saved in the keychain." : "The keychain refused the keys.")

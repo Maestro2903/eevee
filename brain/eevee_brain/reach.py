@@ -14,11 +14,14 @@ from typing import Any
 
 from . import computer
 from .approvals import ActionError
+from .films import Films
+from .pace import Pace
 
 PIECE = 48 * 1024
 MOST_READ = 2 * 1024 * 1024
 MOST_SHOWN = 2000
 AT_ONCE = 4
+RANKS = 4
 MOST_TAKEN = 1_000_000_000
 FILMS = {".mp4", ".mov", ".m4v"}
 SOUNDS = {".mp3", ".m4a", ".wav", ".aac", ".aiff", ".aif", ".flac"}
@@ -143,28 +146,42 @@ def take(inbox: Path, words: dict[str, Any]) -> dict[str, Any]:
 
 
 _small: OrderedDict[str, bytes] = OrderedDict()
+_ROOM = 60_000_000
 
 
-def little(path: Path, size: int) -> bytes:
-    info = path.stat()
-    key = hashlib.sha256(f"{path}|{info.st_mtime_ns}|{info.st_size}|{size}".encode()).hexdigest()
+async def little(path: Path, size: int, heic: bool = False, films: Films | None = None) -> bytes:
+    info = await asyncio.to_thread(path.stat)
+    key = hashlib.sha256(f"{path}|{info.st_mtime_ns}|{info.st_size}|{size}|{heic}".encode()).hexdigest()
     if key not in _small:
-        made = drawn(path, size)
-        if size > 600:
-            return made
-        _small[key] = made
-        while len(_small) > 400:
+        made = None
+        if films and films.here and kind(path) in ("picture", "film"):
+            with contextlib.suppress(ActionError):
+                made = await films.ask("picture", str(path), size=size, heic=heic)
+        _small[key] = made or await asyncio.to_thread(drawn, path, size)
+        while len(_small) > 1 and sum(len(v) for v in _small.values()) > _ROOM:
             _small.popitem(last=False)
-    _small.move_to_end(key)
+    if key in _small:
+        _small.move_to_end(key)
     return _small[key]
+
+
+def _rank(words: dict[str, Any]) -> int:
+    rank = words.get("rank")
+    return rank if isinstance(rank, int) and not isinstance(rank, bool) and 0 <= rank < RANKS else 1
 
 
 class Reader:
 
-    def __init__(self, say: Callable[..., Awaitable[None]], send: Callable[[bytes], Awaitable[None]], inbox: Path | None = None):
-        self._say, self._send, self._inbox = say, send, inbox
+    def __init__(self, say: Callable[..., Awaitable[None]], send: Callable[[bytes], Awaitable[None]], inbox: Path | None = None, films: Films | None = None):
+        self._say, self._inbox, self._films = say, inbox, films or Films([])
         self._asked: dict[int, asyncio.Task] = {}
-        self._room = asyncio.Semaphore(AT_ONCE)
+        self._pace = Pace(send, PIECE)
+        self._ranks: dict[int, int] = {}
+        self._rooms = {rank: asyncio.Semaphore(AT_ONCE) for rank in range(RANKS)}
+
+    def got(self, total: Any) -> None:
+        if isinstance(total, int) and not isinstance(total, bool):
+            self._pace.got(total)
 
     def ask(self, words: dict[str, Any]) -> None:
         n = words.get("n")
@@ -173,16 +190,21 @@ class Reader:
         if words.get("file") == "stop":
             if task := self._asked.get(n):
                 task.cancel()
+        elif words.get("file") == "rank":
+            if n in self._asked:
+                self._ranks[n] = _rank(words)
+                self._pace.rank(n, self._ranks[n])
         elif n not in self._asked and len(self._asked) < 300:
             self._asked[n] = asyncio.create_task(self._answer(n, words))
-            self._asked[n].add_done_callback(lambda _: self._asked.pop(n, None))
+            self._ranks[n] = _rank(words)
+            self._asked[n].add_done_callback(lambda _: (self._asked.pop(n, None), self._ranks.pop(n, None)))
 
     async def _answer(self, n: int, words: dict[str, Any]) -> None:
         def number(name: str, otherwise: int) -> int:
             return v if isinstance(v := words.get(name), int) and not isinstance(v, bool) else otherwise
 
         try:
-            async with self._room:
+            async with self._rooms[_rank(words)]:
                 data, more = b"", {}
                 match words.get("file"):
                     case "places":
@@ -198,7 +220,17 @@ class Reader:
                         more = {"items": [d for f in found if (d := await asyncio.to_thread(describe, Path(f["path"])))]}
                     case "picture":
                         path = await asyncio.to_thread(place, str(words.get("path", "")))
-                        data = await asyncio.to_thread(little, path, max(64, min(number("size", 320), 3000)))
+                        data = await little(path, max(64, min(number("size", 320), 3000)), words.get("heic") is True, self._films)
+                        data = data[max(0, number("skip", 0)):]
+                    case "film":
+                        path = await asyncio.to_thread(place, str(words.get("path", "")))
+                        more = {"film": await self._films.ask("about", str(path))}
+                    case "piece":
+                        path = await asyncio.to_thread(place, str(words.get("path", "")))
+                        data = await self._films.ask("piece", str(path), tier=str(words.get("tier", ""))[:4], n=number("part", 0), near=number("near", 0))
+                        data = data[max(0, number("skip", 0)):]
+                    case "leave":
+                        await self._films.leave(str(await asyncio.to_thread(place, str(words.get("path", "")))))
                     case "part":
                         path = await asyncio.to_thread(place, str(words.get("path", "")))
                         data, size = await asyncio.to_thread(part, path, number("start", 0), number("count", MOST_READ))
@@ -207,9 +239,8 @@ class Reader:
                         more = await asyncio.to_thread(take, self._inbox, words)
                     case _:
                         raise ActionError("Eevee on your Mac doesn't know how to do that yet.")
-                for i in range(0, len(data), PIECE):
-                    await self._send(n.to_bytes(4) + data[i : i + PIECE])
-            await self._say(file=n, **more)
+            await self._pace.give(n, self._ranks.get(n, _rank(words)), data)
+            await self._say(file=n, rate=int(self._pace.rate), **more)
         except ActionError as e:
             await self._say(file=n, problem=str(e))
         except PermissionError:
@@ -222,3 +253,4 @@ class Reader:
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await self._pace.close()

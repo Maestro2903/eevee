@@ -28,20 +28,25 @@ final class Brain {
         try? FileHandle(fileDescriptor: file, closeOnDealloc: true).write(contentsOf: Data("\(Date.now.formatted(.iso8601)) | app | \(line)\n".utf8))
     }
 
+    static func surroundings(_ env: [String: String]) -> [String: String] {
+        let kept = env.filter { ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "SHELL", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING"].contains($0.key) || $0.key.hasPrefix("LC_") || env["EEVEE_DEMO"] == "1" && $0.key.hasPrefix("EEVEE_") }
+        return kept.merging(["PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""]) { $1 }
+    }
+
     static let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(
         path: ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1" ? "Library/Logs/Eevee demo.log" : "Library/Logs/Eevee.log")
 
     func start(keys: [String: String], spotify: String, mail: (address: String, password: String), learn: Bool, phones: String) async throws {
         stop()
         let env = ProcessInfo.processInfo.environment
-        let dir = env["EEVEE_BRAIN"] ?? Bundle.main.object(forInfoDictionaryKey: "EeveeBrain") as? String ?? Bundle.main.resourceURL!.appending(path: "brain").path
+        let dir = (UserDefaults.demo ? env["EEVEE_BRAIN"] : nil) ?? Bundle.main.object(forInfoDictionaryKey: "EeveeBrain") as? String ?? Bundle.main.resourceURL!.appending(path: "brain").path
         guard let python = [dir + "/python/bin/python3", dir + "/.venv/bin/python"].first(where: FileManager.default.isExecutableFile) else { throw Failure.notInstalled }
 
         let p = Process(), stdin = Pipe(), stdout = Pipe()
         p.executableURL = URL(filePath: python)
         p.arguments = env["EEVEE_DEMO"] == "1" ? ["tests/demo_brain.py"] : ["-m", "eevee_brain"]
         p.currentDirectoryURL = URL(filePath: dir)
-        p.environment = env.merging(["PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"]) { $1 }
+        p.environment = Self.surroundings(env)
         p.standardInput = stdin
         p.standardOutput = stdout
         let earlier = Self.logURL.deletingPathExtension().appendingPathExtension("previous.log")

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Eevee
 
 @Suite(.serialized) @MainActor struct BrowserTests {
@@ -10,15 +11,141 @@ import Testing
         #expect(Browser.search("a & b").absoluteString == "https://duckduckgo.com/?q=a%20%26%20b")
     }
 
-    @Test func asksBeforeAnythingIsSentOrBought() {
-        func t(_ kind: String, _ label: String, type: String = "", method: String = "", form: Bool = false, search: Bool = false, secret: Bool = false) -> Browser.Thing { .init(kind: kind, label: label, type: type, method: method, form: form, search: search, secret: secret) }
-        #expect(Browser.judge(click: t("link", "Prices")) == .go && Browser.judge(click: t("button", "Next page")) == .go && Browser.judge(click: t("button", "Search", type: "submit", method: "get", form: true, search: true)) == .go)
-        #expect(Browser.judge(click: t("button", "Buy now")) == .ask("Buy now") && Browser.judge(click: t("link", "Delete account")) == .ask("Delete account"))
-        #expect(Browser.judge(click: t("button", "Continue", type: "submit", method: "post", form: true)) == .ask("Continue") && Browser.judge(click: t("button", "")) == .ask("a button without a name"))
-        if case .no = Browser.judge(click: t("button", "Log in", type: "submit", method: "post", form: true, secret: true)) {} else { Issue.record("a password form was sent") }
-        #expect(Browser.judge(fill: t("box", "Search", form: true, search: true), enter: true) == .go && Browser.judge(fill: t("box", "Message"), enter: false) == .go)
-        if case .ask = Browser.judge(fill: t("box", "Message"), enter: true) {} else { Issue.record("Return sent a message") }
-        for bad in [t("box", "Password", secret: true), t("link", "x"), t("gone", "")] { if case .no = Browser.judge(fill: bad, enter: false) {} else { Issue.record("filled \(bad)") } }
+    @Test func knowsWhatIsInsideAHome() async {
+        for bad in ["http://localhost.:3000", "http://printer.local./", "https://router.lan.", "https://fritz.box", "https://a.routerlogin.net", "https://nas.localdomain", "https://127.0.0.1.nip.io", "https://localtest.me", "https://1.2.3", "https://100.100.1.1"] { #expect(!Browser.openable(URL(string: bad)!), "\(bad)") }
+        for ok in ["https://notlocal.com", "https://homes.com", "https://lan.example.com", "https://10.example.com"] { #expect(Browser.openable(URL(string: ok)!), "\(ok)") }
+        #expect(Browser.inside([192, 168, 0, 1]) && Browser.inside([100, 64, 0, 1]) && !Browser.inside([1, 1, 1, 1]) && Browser.inside([1, 2]))
+        var six = [UInt8](repeating: 0, count: 16); six[15] = 1
+        #expect(Browser.inside(six))
+        six = [UInt8](repeating: 0, count: 10) + [0xff, 0xff, 10, 0, 0, 1]
+        #expect(Browser.inside(six) && Browser.inside([0xfd] + [UInt8](repeating: 1, count: 15)) && !Browser.inside([0x26, 0x06] + [UInt8](repeating: 1, count: 14)))
+        #expect(await Browser.leadsInside("localhost"))
+        let list = try? JSONSerialization.jsonObject(with: Data(Browser.rules.utf8)) as? [[String: Any]]
+        #expect((list?.count ?? 0) > 40)
+        #expect(await withCheckedContinuation { c in WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "test", encodedContentRuleList: Browser.rules) { made, e in c.resume(returning: made != nil && e == nil) } })
+        let patterns = (list ?? []).compactMap { ($0["trigger"] as? [String: Any])?["url-filter"] as? String }
+        func blocks(_ url: String) -> Bool { patterns.contains { url.range(of: $0, options: .regularExpression) != nil } }
+        for bad in ["http://192.168.1.1/x", "https://10.0.0.1:8443/", "http://127.0.0.1/", "http://172.20.0.1/", "http://[::1]/", "http://router/", "http://nas.local/", "http://nas.local./", "http://100.100.100.1/", "http://fritz.box/"] { #expect(blocks(bad), "\(bad)") }
+        for ok in ["https://example.com/192.168.1.1/", "https://10.example.com/", "https://172.217.0.1/", "https://local.example.com/", "https://1.1.1.1/"] { #expect(!blocks(ok), "\(ok)") }
+    }
+
+    private func load(_ html: String) async -> Browser {
+        let it = Browser()
+        it.lay(html + "<p>ready</p>")
+        for _ in 0..<160 {
+            if ((await it.act(["do": "read"], checks: false)["page"] as? [String: Any])?["text"] as? String ?? "").contains("ready") { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return it
+    }
+
+    @Test func asksBeforeAPageSendsOrBuys() async {
+        let sent = "onsubmit=\"document.title='SENT';return false\""
+        let asks: [(String, [String: Any])] = [
+            ("<form \(sent)><input placeholder='Write a comment'></form>", ["do": "fill", "n": 0, "text": "hi", "enter": true]),
+            ("<form \(sent)><button>Reply</button></form>", ["do": "click", "n": 0]),
+            ("<form \(sent)><button>Carry on</button></form>", ["do": "click", "n": 0]),
+            ("<form method=get \(sent)><button formmethod=post formaction=/order>Continue</button></form>", ["do": "click", "n": 0]),
+            ("<form method=post \(sent)><button role=tab>Continue now</button></form>", ["do": "click", "n": 0]),
+            ("<form method=post \(sent)><a href='#' onclick=\"this.closest('form').requestSubmit()\">Go on</a></form>", ["do": "click", "n": 0]),
+            ("<form method=post \(sent)><input aria-label='Message about your research'></form>", ["do": "fill", "n": 0, "text": "hi", "enter": true]),
+            ("<form method=post \(sent)><input type=search name=q></form>", ["do": "fill", "n": 0, "text": "hi", "enter": true]),
+            ("<button aria-label='See details' onclick=\"document.title='SENT'\">Buy now for $499</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">\(String(repeating: "Lovely lamp for your desk. ", count: 8)) Buy now</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">Jetzt kaufen</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">Comprar ahora</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">Zxqv brmpf</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\"><img alt='Place bid'></button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">Deactivate account</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">Yes, continue</button>", ["do": "click", "n": 0]),
+            ("<a href='/checkout/pay'>Continue</a>", ["do": "click", "n": 0]),
+            ("<a href='/account/delete?confirm=1'>Yes</a>", ["do": "click", "n": 0]),
+            ("<a href='/x'>Place bid</a>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\">Follow</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='SENT'\"></button>", ["do": "click", "n": 0]),
+        ]
+        for (html, what) in asks {
+            let r = await (await load(html)).act(what, checks: false)
+            #expect(r["confirm"] != nil, "went through: \(html.prefix(150)) \(r)")
+        }
+
+        for (html, asks) in [("<a href='/order/confirm?id=1'>Buy now and pay with your saved card today please</a>", true), ("<a href='/x/delete'>Everything about your account and all of its data here</a>", true), ("<a href='/news/apple-to-buy-beats'>Apple says it will buy a company that makes headphones</a>", false),
+                             ("<a href='/p'>Publications</a>", false), ("<a href='/p'>Exclusive offers</a>", false), ("<a href='/p'>Reservations</a>", false), ("<a href='/p'>Taxpayer information</a>", false), ("<a href='/p'>Delete account</a>", true), ("<a href='/account/close'>Please click here to delete your account for ever</a>", true), ("<a href='/p'>Jetzt kaufen</a>", true), ("<a href='#'>Reply</a>", true), ("<a href='javascript:void 0'>Post comment</a>", true), ("<a href='#history'>3.1 Etymology</a>", false)] {
+            let it = await load(html)
+            let r = await it.act(["do": "click", "n": 0], checks: false)
+            #expect((r["confirm"] != nil) == asks, "\(html) \(r)")
+        }
+        #expect(await (await load("<form><input type=password><button type=button onclick=\"this.form.requestSubmit()\">Continue</button></form>")).act(["do": "click", "n": 1], checks: false)["problem"] != nil)
+        let chat = await load("<div role=textbox contenteditable aria-label=Message onkeydown=\"if (event.key == 'Enter') document.title = 'SENT'\"></div>")
+        #expect(await chat.act(["do": "fill", "n": 0, "text": "hi", "enter": true], checks: false)["confirm"] != nil)
+        #expect((await chat.act(["do": "fill", "n": 0, "text": "hi", "enter": true, "was": "Return in “Message”"], checks: false)["page"] as? [String: Any])?["title"] as? String == "SENT")
+        let grows = await load("<input placeholder=Name><button onclick=\"document.body.prepend(Object.assign(document.createElement('input'), { placeholder: 'New' }))\">Show more</button>")
+        _ = await grows.act(["do": "read"], checks: false)
+        let page = (await grows.act(["do": "click", "n": 1], checks: false)["page"] as? [String: Any])?["text"] as? String ?? ""
+        #expect(page.contains("[0 box: Name]") && page.contains("[2 box: New]"), "\(page)")
+        let label = await (await load("<button aria-label='See details'>Buy now for $499</button>")).act(["do": "click", "n": 0], checks: false)["confirm"] as? String
+        #expect(label == "Buy now for $499")
+        let goes: [(String, [String: Any])] = [
+            ("<form action=/s onsubmit=\"document.title='ok';return false\"><input name=q><button>Go</button></form>", ["do": "fill", "n": 0, "text": "lamp", "enter": true]),
+            ("<form role=search onsubmit=\"document.title='ok';return false\"><input name=x><button>Search</button></form>", ["do": "click", "n": 1]),
+            ("<button onclick=\"document.title='ok'\">Show more</button>", ["do": "click", "n": 0]),
+            ("<div role=search><form action=/search onsubmit=\"document.title='ok';return false\"><textarea name=q role=combobox aria-label=Search></textarea><button>Google Search</button></form></div>", ["do": "fill", "n": 0, "text": "lamp", "enter": true]),
+            ("<div role=search><form action=/search onsubmit=\"document.title='ok';return false\"><textarea name=q role=combobox aria-label=Search></textarea><button>Google Search</button></form></div>", ["do": "click", "n": 1]),
+            ("<form onsubmit=\"document.title='ok';return false\"><label>Search <span id=c>0/50</span><input name=q oninput=\"c.textContent='4/50'\"></label></form>", ["do": "fill", "n": 0, "text": "lamp", "enter": true]),
+            ("<button onclick=\"document.title='ok'\">Mumbai</button>", ["do": "click", "n": 0]),
+            ("<button aria-label='Friday, January 15, 2027' onclick=\"document.title='ok'\">15</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='ok'\">Close</button>", ["do": "click", "n": 0]),
+            ("<button onclick=\"document.title='ok'\">2</button>", ["do": "click", "n": 0]),
+        ]
+        for (html, what) in goes {
+            let r = await (await load(html)).act(what, checks: false)
+            #expect((r["page"] as? [String: Any])?["title"] as? String == "ok", "\(html.prefix(120)) \(r)")
+        }
+    }
+
+    @Test func leavesPasswordsCodesAndCardsToTheUser() async {
+        for box in ["<input type=password>", "<input placeholder='6-digit code'>", "<label>Card no.<input></label>", "<label>Kartennummer<input></label>", "<label>Kennwort<input></label>", "<label>Expiry date<input></label>", "<label>Expiry month<input></label>", "<label>PIN<input></label>", "<label>Card PIN code<input></label>", "<label>Bank PIN code<input></label>", "<input autocomplete='billing CC-number'>",
+                    "<input autocomplete='section-a cc-number'>", "<input inputmode=numeric maxlength=6 aria-label='Enter it'>", "<input name=otpValue>", "<input id=cardNumber>"] {
+            let r = await (await load(box)).act(["do": "fill", "n": 0, "text": "1"], checks: false)
+            #expect((r["problem"] as? String ?? "").contains("Only the user"), "\(box) \(r)")
+        }
+        for box in ["<label>Promo code<input></label>", "<label>Postal code<input></label>", "<label>PIN code<input></label>", "<input placeholder='Enter pincode' inputmode=numeric maxlength=6>", "<input aria-label=ZIP inputmode=numeric maxlength=5>", "<input aria-label=Day inputmode=numeric maxlength=2>", "<input aria-label=Guests inputmode=numeric maxlength=2>", "<input type=search aria-label='Search code, repositories, users'>", "<input placeholder='City'>", "<input inputmode=numeric maxlength=3 aria-label=Quantity>"] {
+            #expect(await (await load(box)).act(["do": "fill", "n": 0, "text": "1"], checks: false)["page"] != nil, "\(box)")
+        }
+        let form = await load("<form method=post><input placeholder=Email><input type=password value=made-up-secret></form>")
+        #expect(await form.act(["do": "fill", "n": 0, "text": "a@example.com"], checks: false)["page"] != nil)
+        #expect((await form.act(["do": "fill", "n": 0, "text": "a@example.com", "enter": true], checks: false)["problem"] as? String ?? "").contains("only the user"))
+        let shown = await (await load("<label>Enter the code we sent you<input value=482913></label>")).act(["do": "read"], checks: false)["page"] as? [String: Any]
+        let words = shown?["text"] as? String ?? ""
+        #expect(words.contains("secret box") && !words.contains("482913"))
+    }
+
+    @Test func doesNothingWhenThePageChangesUnderneath() async {
+        let it = await load("<button id=b onclick=\"document.title='SENT'\">Buy now</button><script>setTimeout(() => { b.textContent = 'Buy now, twice' }, 1500)</script>")
+        #expect(await it.act(["do": "click", "n": 0], checks: false)["confirm"] as? String == "Buy now")
+        try? await Task.sleep(for: .seconds(2))
+        #expect(await it.act(["do": "click", "n": 0, "was": "Buy now"], checks: false)["confirm"] as? String == "Buy now, twice")
+        let same = await load("<form id=f method=post action=/a onsubmit=\"document.title='SENT';return false\"><button>Book it</button></form><script>setTimeout(() => { f.action = '/other' }, 1500)</script>")
+        #expect(await same.act(["do": "click", "n": 0], checks: false)["confirm"] as? String == "Book it")
+        try? await Task.sleep(for: .seconds(2))
+        #expect(await same.act(["do": "click", "n": 0, "was": "Book it"], checks: false)["confirm"] as? String == "Book it")
+        #expect((await same.act(["do": "click", "n": 0, "was": "Book it"], checks: false)["page"] as? [String: Any])?["title"] as? String == "SENT")
+    }
+
+    @Test func readsWhatIsInsideBigThingsToPress() async {
+        let words = String(repeating: "A long and lovely story about this lamp. ", count: 6)
+        let r = await (await load("<div onclick='x()'>\(words)<b>Price 499</b><button>Details</button></div>")).act(["do": "read"], checks: false)["page"] as? [String: Any]
+        let text = r?["text"] as? String ?? ""
+        #expect(text.contains("Price 499") && text.contains("button: Details"))
+    }
+
+    @Test func showsOnlyAnAddressThatIsReallyOpen() async throws {
+        let it = Browser()
+        it.lay("<p>ready</p>")
+        for _ in 0..<100 { if it.title == "" , !it.loading { break }; try await Task.sleep(for: .milliseconds(30)) }
+        let before = it.address
+        it.go("https://192.0.2.1/accounts.google.com/signin")
+        for _ in 0..<20 { #expect(it.address == before && !it.address.contains("google")); try await Task.sleep(for: .milliseconds(60)) }
     }
 
     @Test func readsAndUsesARealPage() async throws {

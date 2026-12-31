@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from loguru import logger
 
-from .hub import Hub, from_phone
+from .hub import Hub, from_phone, whose
 from .redact import redact
 
 _LEAD = r"(?:(?:yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) )*"
@@ -63,7 +63,7 @@ class Approvals:
 
     async def propose(self, verb: str, fields: dict, act: Callable[[dict], Awaitable[str | None]], refused: Callable[[], None] | None = None, about: str = "",
                       needs: str = "") -> str:
-        if self._shut(needs):
+        if needs and (phone := whose()) and not self.may(phone, needs):
             raise ActionError(NOT_FROM_PHONE)
         for old in [p for p in self._pending.values() if about and p.about == about]:
             await self.reject(old.id)

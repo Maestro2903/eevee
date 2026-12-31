@@ -68,7 +68,7 @@ enum Demo {
             if let id = more["id"] as? String, let i = routines.firstIndex(where: { $0["id"] as? String == id }) {
                 if type == "routine_remove" { routines.remove(at: i) } else if type == "routine_turn" { routines[i]["on"] = more["on"] } else if type == "routine_run" { routines[i]["runs"] = [["at": Date.now.timeIntervalSince1970, "how": "done", "line": "You have tea with Asha at four, and Ravi is waiting for the notes.", "body": "**Today**\n- 4:00 PM, Tea with Asha\n- 6:30 PM, Gym"]] }
             }
-            tell(["type": "routines", "items": routines])
+            tell(["type": "routines", "items": routines, "saved": more["n"] ?? ""])
         case "routine_draft": tell(["type": "routine_drafted", "routine": ["name": "Week summary", "what": "Sum up my week.", "when": ["kind": "days", "days": [4], "at": "17:00"]]])
         case "routine_talk": tell(["type": "routine_talk", "talk": 1])
         case "talk":

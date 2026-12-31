@@ -59,6 +59,12 @@ struct Routine: Identifiable, Equatable {
     private static var calendar: DateFormatter { let f = DateFormatter(); (f.locale, f.dateFormat) = (Locale(identifier: "en_US_POSIX"), "yyyy-MM-dd"); return f }
     private static func date(_ text: String) -> Date? { calendar.date(from: text) }
 
+    func same(as other: Routine) -> Bool {
+        let a = sent, b = other.sent
+        func words(_ d: [String: Any]) -> String { (d["what"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        return words(a) == words(b) && NSDictionary(dictionary: a["when"] as? [String: Any] ?? [:]).isEqual(to: b["when"] as? [String: Any] ?? [:]) && aloud == other.aloud
+    }
+
     var sent: [String: Any] {
         let c = Calendar.current.dateComponents([.hour, .minute], from: time), at = String(format: "%02d:%02d", c.hour ?? 8, c.minute ?? 0)
         let when: [String: Any] = switch kind {

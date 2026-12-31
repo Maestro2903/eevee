@@ -558,7 +558,14 @@ def relay(key: str, mac: str) -> FastAPI:
                 if state.mac:
                     await state.mac.send_json({"phone": slot, "on": True})
             while True:
-                data = await socket.receive_bytes()
+                message = await socket.receive()
+                if message["type"] == "websocket.disconnect":
+                    raise WebSocketDisconnect(message.get("code", 1000))
+                if message.get("text") is not None:
+                    if message["text"] == "ping":
+                        await socket.send_text("pong")
+                    continue
+                data = message["bytes"]
                 state.passed.append(data)
                 there, sent = (state.mac, bytes([slot]) + data) if slot is not None else (state.phones.get(data[0]), data[1:])
                 if there:

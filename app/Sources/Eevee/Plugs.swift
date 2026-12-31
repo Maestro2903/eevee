@@ -10,15 +10,22 @@ struct Plug: Codable, Equatable, Identifiable {
     var command: String?
     var args: [String] = []
     var env: [String: String] = [:]
+    var headers: [String: String]?
     var on = true
     var allowed: [String] = []
     var secrets: [String: String] = [:]
 
     var runs: String? { command.map { ([$0] + args).joined(separator: " ") } }
+    var sets: [String] {
+        env.sorted { $0.key < $1.key }.map { name, value in
+            let hides = name.range(of: #"KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|COOKIE"#, options: [.regularExpression, .caseInsensitive]) != nil && value.range(of: #"^(~|/(Users|usr|opt|etc|var|tmp|bin|Library|Applications|private))/|^https?://[^@?]*$"#, options: .regularExpression) == nil
+            return "\(name)=\(hides ? "(hidden)" : value.replacing(#/:\/\/[^\/@\s]+@/#, with: "://(hidden)@"))"
+        }
+    }
 
     var sent: [String: Any] {
         var d: [String: Any] = ["id": id, "name": name, "on": on, "allowed": allowed, "secrets": secrets]
-        if let url { d["url"] = url; d["token"] = token ?? "" } else { d["command"] = command ?? ""; d["args"] = args; d["env"] = env }
+        if let url { d["url"] = url; d["token"] = token ?? ""; d["headers"] = headers ?? [:] } else { d["command"] = command ?? ""; d["args"] = args; d["env"] = env }
         return d
     }
 
@@ -38,7 +45,7 @@ struct Plug: Codable, Equatable, Identifiable {
             for key in all.keys.sorted() {
                 guard let s = all[key] as? [String: Any] else { continue }
                 let called = named.isEmpty || all.count > 1 ? tidy(key) : named
-                if let one = from(s, called: called) { found.append(one) }
+                if let one = try from(s, called: called) { found.append(one) }
             }
             guard !found.isEmpty else { throw .settings }
             return found
@@ -54,14 +61,34 @@ struct Plug: Codable, Equatable, Identifiable {
         return [Plug(name: named.isEmpty ? tidy(last) : named, command: command, args: Array(words.dropFirst()), env: env)]
     }
 
-    private static func from(_ s: [String: Any], called: String) -> Plug? {
+    private static func from(_ s: [String: Any], called: String) throws(Unclear) -> Plug? {
         if let url = (s["url"] ?? s["serverUrl"]) as? String, safe(url) {
-            var token: String?
-            for (key, value) in s["headers"] as? [String: String] ?? [:] where key.lowercased() == "authorization" { token = value.hasPrefix("Bearer ") ? String(value.dropFirst(7)) : value }
-            return Plug(name: called.isEmpty ? place(url) : called, url: url, token: token)
+            var token: String?, rest: [String: String] = [:]
+            for (key, value) in try texts(s["headers"]) { if key.lowercased() == "authorization", value.lowercased().hasPrefix("bearer ") { token = String(value.dropFirst(7)) } else { rest[key] = value } }
+            return Plug(name: called.isEmpty ? place(url) : called, url: url, token: token, headers: rest.isEmpty ? nil : rest)
         }
         guard let command = s["command"] as? String, !command.isEmpty else { return nil }
-        return Plug(name: called.isEmpty ? tidy(command) : called, command: command, args: s["args"] as? [String] ?? [], env: s["env"] as? [String: String] ?? [:])
+        return Plug(name: called.isEmpty ? tidy(command) : called, command: command, args: try list(s["args"]), env: try texts(s["env"]))
+    }
+
+    private static func text(_ value: Any) throws(Unclear) -> String {
+        if let s = value as? String { return s }
+        guard let n = value as? NSNumber else { throw .settings }
+        return CFGetTypeID(n) == CFBooleanGetTypeID() ? n.boolValue ? "true" : "false" : n.stringValue
+    }
+    private static func list(_ value: Any?) throws(Unclear) -> [String] {
+        guard let value, !(value is NSNull) else { return [] }
+        guard let all = value as? [Any] else { throw .settings }
+        var out: [String] = []
+        for one in all { out.append(try text(one)) }
+        return out
+    }
+    private static func texts(_ value: Any?) throws(Unclear) -> [String: String] {
+        guard let value, !(value is NSNull) else { return [:] }
+        guard let all = value as? [String: Any] else { throw .settings }
+        var out: [String: String] = [:]
+        for (key, one) in all { out[key] = try text(one) }
+        return out
     }
 
     static func safe(_ url: String) -> Bool {
@@ -103,7 +130,7 @@ struct Plug: Codable, Equatable, Identifiable {
 
 @MainActor @Observable
 final class Plugs {
-    struct Tool: Identifiable, Equatable { let name, title, about: String, reads: Bool; var id: String { name } }
+    struct Tool: Identifiable, Equatable { let name, title, about: String, reads: Bool; var mark = ""; var id: String { name } }
     enum State: String { case starting, signing, sign_in, on, failed }
 
     private(set) var all: [Plug]
@@ -130,7 +157,7 @@ final class Plugs {
             all.append(one)
         }
         save(); tell()
-        for one in new where one.url != nil && (one.token ?? "").isEmpty { signIn(one) }
+        for one in new where one.url != nil && (one.token ?? "").isEmpty && !(one.headers ?? [:]).keys.contains(where: { $0.range(of: "auth|key|token", options: [.regularExpression, .caseInsensitive]) != nil }) { signIn(one) }
     }
 
     func remove(_ one: Plug) {
@@ -140,7 +167,7 @@ final class Plugs {
     }
 
     func turn(_ one: Plug, _ on: Bool) { change(one) { $0.on = on } }
-    func allow(_ one: Plug, _ tool: Tool, _ on: Bool) { change(one) { $0.allowed.removeAll { $0 == tool.name }; if on { $0.allowed.append(tool.name) } } }
+    func allow(_ one: Plug, _ tool: Tool, _ on: Bool) { change(one) { $0.allowed.removeAll { $0 == tool.mark }; if on, !tool.mark.isEmpty { $0.allowed.append(tool.mark) } } }
     func signIn(_ one: Plug) { send("plug_sign_in", ["id": one.id]) }
 
     private func change(_ one: Plug, _ how: (inout Plug) -> Void) {
@@ -155,8 +182,12 @@ final class Plugs {
             guard let id = one["id"] as? String, all.contains(where: { $0.id == id && $0.on }) else { continue }
             states[id] = (one["state"] as? String).flatMap(State.init)
             problems[id] = (one["problem"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let new = (one["tools"] as? [[String: Any]] ?? []).compactMap { t in (t["name"] as? String).map { Tool(name: $0, title: t["title"] as? String ?? $0, about: t["about"] as? String ?? "", reads: t["reads"] as? Bool ?? false) } }
+            let new = (one["tools"] as? [[String: Any]] ?? []).compactMap { t in (t["name"] as? String).map { Tool(name: $0, title: t["title"] as? String ?? $0, about: t["about"] as? String ?? "", reads: t["reads"] as? Bool ?? false, mark: t["mark"] as? String ?? "") } }
             if !new.isEmpty { tools[id] = new }
+            if let i = all.firstIndex(where: { $0.id == id }), new.contains(where: { all[i].allowed.contains($0.name) && !$0.mark.isEmpty }) {
+                all[i].allowed = all[i].allowed.compactMap { was in new.contains { $0.mark == was } ? was : new.first { $0.name == was }?.mark }
+                save(); tell()
+            }
         }
     }
 

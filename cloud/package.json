@@ -16,5 +16,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "^8.23.4"
+    }
   }
 }

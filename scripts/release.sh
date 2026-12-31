@@ -38,10 +38,10 @@ find "$brain" -type f \( -name '*.so' -o -name '*.dylib' -o -path '*/bin/python3
 keys="$HOME/Library/Application Support/Eevee Release"
 if [[ -f $keys/release.keychain-db ]]; then
   security unlock-keychain -p "$(cat "$keys/password")" "$keys/release.keychain-db"
-  codesign --force --entitlements app/Resources/Eevee.entitlements --sign "Eevee Release" --keychain "$keys/release.keychain-db" "$app"
+  codesign --force --options runtime --entitlements app/Resources/Eevee.entitlements --sign "Eevee Release" --keychain "$keys/release.keychain-db" "$app"
 else
   echo "Not signed with a fixed name, so copies made from this can't update themselves. Run scripts/release-key.sh once."
-  codesign --force --entitlements app/Resources/Eevee.entitlements --sign - "$app"
+  codesign --force --options runtime --entitlements app/Resources/Eevee.entitlements --sign - "$app"
 fi
 codesign --verify --deep --strict "$app"
 mine=$(security find-identity -v -p codesigning 2>/dev/null | sed -nE 's/.*"(Apple [^"]*)".*/\1/p' | sort -u)

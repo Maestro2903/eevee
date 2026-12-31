@@ -48,5 +48,7 @@ class Kit:
     aloud: bool = False
     opened: str = ""
     said: str = ""
+    outside: bool = False
+    tainted: bool = False
     words: list[dict] = field(default_factory=list)
     computers: dict[str, str] = field(default_factory=dict)

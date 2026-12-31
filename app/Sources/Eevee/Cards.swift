@@ -684,7 +684,7 @@ struct ApprovalCard: View {
         case (.done, _) where unsend: "Message unsent"
         case (.waiting, false) where approval.verb == "control": "Let Eevee use \(approval.fields["app"] ?? "this app")?"
         case (.waiting, false) where approval.verb == "press": "Press \(approval.fields["label"] ?? "this") in \(approval.fields["app"] ?? "the app")?"
-        case (.waiting, false) where approval.verb == "tool": "Let Eevee do this in \(approval.fields["app"] ?? "this service")?"
+        case (.waiting, false) where approval.verb == "tool": approval.fields["app"] == "Eevee" ? "Do this?" : "Let Eevee do this in \(approval.fields["app"] ?? "this service")?"
         case (.waiting, false): "Run this on \(approval.fields["on"] ?? "your Mac")?"
         case (.acting, true): "Sending"
         case (.acting, false): "Running"

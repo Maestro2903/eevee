@@ -18,6 +18,8 @@ def test_the_common_format_is_read():
     assert parse("---\nname: tidy-notes\ndescription: >\n  Tidies notes.\n  Use it for notes.\nlicense: MIT\n---\n# Tidy\nDo it.") == ("tidy-notes", "Tidies notes. Use it for notes.", "# Tidy\nDo it.")
     assert parse('---\nname: "A: b"\ndescription: \'x\'\n---\nHow')[:2] == ("A: b", "x")
     assert parse("Just do it") == ("", "", "Just do it")
+    odd = 'When I say "weekly report" or C:\\x'
+    assert parse(written("A", parse(written("A", odd, "x"))[1], "x"))[1] == odd
     assert parse(written("A “b”: c", "When: x", "1. Do")) == ("A “b”: c", "When: x", "1. Do")
 
 
@@ -25,7 +27,13 @@ def test_skills_are_kept_changed_and_turned_off(skills, monkeypatch, tmp_path):
     assert skills.all() == []
     made = skills.save("Weekly report", "For the Friday report.", "1. Look at the calendar.")
     assert skills.read("weekly report")["how"].startswith("1. Look") and skills.ready() == [("Weekly report", "For the Friday report.")]
-    assert skills.save("weekly report", "New.", "2. Do it.")["id"] == made["id"] and len(skills.all()) == 1
+    with pytest.raises(ActionError):
+        skills.save("weekly report", "New.", "2. Do it.")
+    home = tmp_path / "home"
+    (home / ".Trash").mkdir(parents=True)
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+    assert skills.save("weekly report", "New.", "2. Do it.", replace=True)["id"] == made["id"] and len(skills.all()) == 1
+    assert "1. Look" in (home / ".Trash" / made["id"] / "SKILL.md").read_text()
     (skills.folder / made["id"] / "example.txt").write_text("x")
     assert skills.read("weekly")["its_files"][0].endswith("example.txt")
     skills.turn(made["id"], False)

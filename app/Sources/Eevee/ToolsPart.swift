@@ -51,7 +51,7 @@ struct ToolsPart: View {
         .onChange(of: pasted) { problem = nil }
         .confirmationDialog(asking.map { "Run \($0.plugs.map(\.name).formatted(.list(type: .and))) on this Mac?" } ?? "", isPresented: .init(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { a in
             Button("Run and connect") { finish(a.plugs) }
-        } message: { a in Text(a.plugs.compactMap(\.runs).joined(separator: "\n") + "\n\nIt can do anything you can do on this Mac. Go on only if you trust it." + (a.note.isEmpty ? "" : "\n\n" + a.note)) }
+        } message: { a in Text(a.plugs.filter { $0.command != nil }.map { ([$0.runs ?? ""] + $0.sets).joined(separator: "\n") }.joined(separator: "\n\n") + "\n\nIt can do anything you can do on this Mac. Go on only if you trust it." + (a.note.isEmpty ? "" : "\n\n" + a.note)) }
         .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { one in
             Button("Remove", role: .destructive) { plugs.remove(one) }
         } message: { _ in Text("Eevee forgets its sign-in too.") }
@@ -72,7 +72,7 @@ struct ToolsPart: View {
         }
         if opened == one.id {
             VStack(alignment: .leading, spacing: 12) {
-                Text(one.runs ?? one.url ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(3)
+                Text(([one.runs ?? one.url ?? ""] + one.sets).joined(separator: "\n")).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(8)
                 ForEach(tools) { t in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -81,7 +81,7 @@ struct ToolsPart: View {
                         }
                         Spacer(minLength: 8)
                         if t.reads { Text("Only reads").font(.ui(12.5)).foregroundStyle(.secondary).padding(.trailing, 4) } else {
-                            Choice(t.title, .init(get: { one.allowed.contains(t.name) }, set: { plugs.allow(one, t, $0) }), [(false, "Asks first"), (true, "Allowed")])
+                            Choice(t.title, .init(get: { one.allowed.contains(t.mark) }, set: { plugs.allow(one, t, $0) }), [(false, "Asks first"), (true, "Allowed")])
                         }
                     }
                 }

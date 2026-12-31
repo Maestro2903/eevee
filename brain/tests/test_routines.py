@@ -148,6 +148,7 @@ async def test_a_quiet_one_and_one_that_fails(monkeypatch, tmp_path):
             assert time.monotonic() < end
             await asyncio.sleep(0.02)
         assert quiet["runs"][0]["how"] == "quiet" and bad["runs"][0]["how"] == "failed"
+        await rig.until(lambda e: e["type"] == "card")
         cards = [e["data"] for e in rig.events if e["type"] == "card"]
         assert [c["title"] for c in cards] == ["Bad"] and cards[0]["status"] == "failed"
 

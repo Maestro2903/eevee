@@ -155,7 +155,7 @@ class Hands:
         if not reply.get("done"):
             return str(reply.get("problem") or "That didn't work."), True
         if name == "type":
-            self._typed = str(what.get("text", ""))
+            self._typed = f"{self._typed}\n{what.get('text', '')}".strip()
         return "Done.", False
 
     async def _do(self, name: str, what: dict, sure: str | None = None) -> dict:
@@ -172,11 +172,12 @@ class Hands:
             if not answer.done():
                 answer.set_result(False)
 
-        self._asking = await self._approvals.propose("press", {"label": label[:120], "app": app, "text": self._typed[:1500]}, yes, refused=no)
+        self._asking = await self._approvals.propose("press", {"label": label[:120], "app": app, "text": self._typed if len(self._typed) <= 6000 else f"… ({len(self._typed) - 6000:,} characters before this)\n{self._typed[-6000:]}"}, yes, refused=no, needs="shell")
         ok = await answer
         self._asking = None
         if not ok:
             raise Halt(f"The user said no to {label}, so it stopped there.")
+        self._typed = ""
 
     async def _second_look(self, image: str) -> str:
         unknown = "this, which Eevee can't make out"

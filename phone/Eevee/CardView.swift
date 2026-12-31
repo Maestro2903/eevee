@@ -163,8 +163,8 @@ struct ApprovalCard: View {
                 Text("It asks again before anything is sent, bought or deleted.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2)
             case "tool":
                 Text(approval.fields["action"] ?? "").font(.ui(16, .medium))
-                if let details = approval.fields["details"], !details.isEmpty { shown(details) }
-            case "press": if let typed = approval.fields["text"], !typed.isEmpty { shown(typed) }
+                if let details = approval.fields["details"], !details.isEmpty { shown(details, lines: nil) }
+            case "press": if let typed = approval.fields["text"], !typed.isEmpty { shown(typed, lines: nil) }
             default:
                 Text(approval.fields["what"] ?? "").lineSpacing(3)
                 field("Command", "command", lines: 1...10, code: true)
@@ -193,8 +193,8 @@ struct ApprovalCard: View {
         return DatePicker(name, selection: .init { clock.date(from: String(text.prefix(16))) ?? .now } set: { fields[key] = clock.string(from: $0) }, displayedComponents: whole ? [.date] : [.date, .hourAndMinute]).disabled(!open)
     }
 
-    private func shown(_ text: String) -> some View {
-        Text(text).lineSpacing(3).textSelection(.enabled).lineLimit(14).frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Color.page, in: .rect(cornerRadius: 14, style: .continuous))
+    private func shown(_ text: String, lines: Int? = 14) -> some View {
+        Text(text).lineSpacing(3).textSelection(.enabled).lineLimit(lines).frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Color.page, in: .rect(cornerRadius: 14, style: .continuous))
     }
 
     private func field(_ name: String, _ key: String, lines: ClosedRange<Int> = 1...2, code: Bool = false) -> some View {
@@ -220,7 +220,7 @@ struct ApprovalCard: View {
         case ("waiting", "unsend"): "Unsend this on \(on ?? "WhatsApp")?"
         case ("waiting", "control"): "Let Eevee use \(app ?? "this app") on your Mac?"
         case ("waiting", "press"): "Press \(approval.fields["label"] ?? "this") in \(app ?? "the app")?"
-        case ("waiting", "tool"): "Let Eevee do this in \(app ?? "this service")?"
+        case ("waiting", "tool"): app == "Eevee" ? "Do this?" : "Let Eevee do this in \(app ?? "this service")?"
         case ("waiting", _): "Run this on \(on ?? "your Mac")?"
         case ("acting", "send"), ("acting", "message"): "Sending"
         case ("acting", _): "Working"

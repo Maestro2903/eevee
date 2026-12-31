@@ -217,6 +217,8 @@ struct Gallery: View {
     @State private var shared: Shared?
     @State private var fetching = false
     @State private var problem = ""
+    @State private var ahead: Ahead?
+    @State private var silent = false
     @Environment(\.dismiss) private var dismiss
 
     private struct Shared: Identifiable { let id = UUID(); let url: URL }
@@ -225,7 +227,7 @@ struct Gallery: View {
         let here = items.first { $0.id == at }
         TabView(selection: $at) {
             ForEach(items) { f in
-                SwiftUI.Group { if f.kind == .picture { Photo(model: model, file: f) } else { Playing(model: model, file: f, here: at == f.id) } }.tag(f.id).ignoresSafeArea()
+                SwiftUI.Group { if f.kind == .picture { Photo(model: model, file: f, here: at == f.id) } else { Playing(model: model, file: f, here: at == f.id) } }.tag(f.id).ignoresSafeArea()
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never)).ignoresSafeArea().background(.black)
@@ -241,6 +243,13 @@ struct Gallery: View {
             }
         }
         .statusBarHidden(bare).preferredColorScheme(.dark)
+        .onChange(of: at, initial: true) {
+            if !silent, let here = items.first(where: { $0.id == at }), here.kind != .picture { silent = true; model.quiet(true) }
+            let ahead = ahead ?? Ahead(files: model.files)
+            self.ahead = ahead
+            ahead.look(at: at, in: items)
+        }
+        .onDisappear { ahead?.stop(); if silent { silent = false; model.quiet(false) } }
         .sheet(item: $shared) { Sharing(url: $0.url).presentationDetents([.medium, .large]) }
         .onChange(of: problem) { if !problem.isEmpty { model.notice = problem; problem = ""; Haptic.failed.play() } }
         .overlay(alignment: .top) { NoticeView(model: model) }
@@ -269,22 +278,33 @@ private struct Sharing: UIViewControllerRepresentable {
 private struct Photo: View {
     let model: PhoneModel
     let file: MacFile
+    let here: Bool
+    @State private var close = false
     @State private var image: UIImage?
     @State private var problem = ""
     var body: some View {
         ZStack {
-            if let image { Zoom(image: image) } else if problem.isEmpty { ProgressView().tint(.white) } else { Text(problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) }
+            if let image { Zoom(image: image) { if !close { close = true } } } else if problem.isEmpty { ProgressView().tint(.white) } else { Text(problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
-            if image == nil { image = try? await model.files.picture(file, size: 360) }
-            do { image = try await model.files.picture(file, size: 2400) } catch { if image == nil, !(error is CancellationError) { problem = error.localizedDescription } }
+            let files = model.files
+            if let known = files.known(file, size: files.sharp) ?? files.known(file, size: 360) ?? files.known(file, size: 160) { show(known) }
+            if image == nil, let small = try? await files.picture(file, size: 360, rank: 0) { show(small) }
+            if files.isSlow, files.known(file, size: files.sharp) == nil, let some = try? await files.picture(file, size: 1000, rank: here ? 0 : 2) { show(some) }
         }
+        .task(id: here) {
+            do { show(try await model.files.picture(file, size: model.files.sharp, rank: here ? 0 : 2)) } catch { if image == nil, !(error is CancellationError) { problem = error.localizedDescription } }
+        }
+        .task(id: close) { if close, let finer = try? await model.files.picture(file, size: 3000, rank: 0) { show(finer) } }
     }
+
+    private func show(_ new: UIImage) { if new.size.width * new.scale >= (image.map { $0.size.width * $0.scale } ?? 0) { image = new } }
 }
 
 private struct Zoom: UIViewRepresentable {
     let image: UIImage
+    let closer: () -> Void
 
     func makeUIView(context: Context) -> UIScrollView {
         let scroll = UIScrollView(), picture = context.coordinator.picture
@@ -298,10 +318,12 @@ private struct Zoom: UIViewRepresentable {
     }
 
     func updateUIView(_ scroll: UIScrollView, context: Context) { context.coordinator.picture.image = image }
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(closer) }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
-        let picture = UIImageView()
+        let picture = UIImageView(), closer: () -> Void
+        init(_ closer: @escaping () -> Void) { self.closer = closer }
+        func scrollViewDidEndZooming(_ scroll: UIScrollView, with view: UIView?, atScale scale: CGFloat) { if scale > 1.2 { closer() } }
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
         @objc func twice(_ tap: UITapGestureRecognizer) {
             guard let scroll = tap.view as? UIScrollView else { return }
@@ -316,26 +338,19 @@ private struct Playing: View {
     let model: PhoneModel
     let file: MacFile
     let here: Bool
-    @State private var streamed: Streamed?
+    @State private var film: Film?
+    @State private var poster: UIImage?
     var body: some View {
-        ZStack { if let streamed { VideoPlayer(player: streamed.player) } else { ProgressView().tint(.white) } }
+        FilmScreen(player: film?.player, poster: poster)
+            .overlay { if let film, !film.problem.isEmpty { Text(film.problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) } }
             .onChange(of: here, initial: true) {
-                if here, streamed == nil {
-                    model.quiet(true)
-                    let s = Streamed(file, from: model.files)
-                    streamed = s
-                    s.player.play()
-                } else if !here { end() }
+                if here, film == nil { film = Film(file, from: model.files) } else if !here { end() }
             }
+            .task { if file.kind == .film { poster = model.files.known(file, size: 360) ?? model.files.known(file, size: 160); if let clear = try? await model.files.picture(file, size: 360) { poster = clear } } }
             .onDisappear { end() }
     }
 
-    private func end() {
-        guard let old = streamed else { return }
-        old.stop()
-        streamed = nil
-        model.quiet(false)
-    }
+    private func end() { film?.stop(); film = nil }
 }
 
 struct Shown: View {

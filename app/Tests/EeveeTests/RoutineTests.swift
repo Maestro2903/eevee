@@ -29,4 +29,9 @@ import Testing
         one.on = false
         #expect(one.coming(from: now) == "Paused")
     }
+
+    @Test func tellsAChangedOneFromTheSameOne() {
+        let one = Routine(name: "A", what: "Tell me", at: 8), later = Routine(name: "A", what: "Tell me", at: 9)
+        #expect(one.same(as: Routine(name: "B", what: " Tell me\n", at: 8)) && !one.same(as: later))
+    }
 }

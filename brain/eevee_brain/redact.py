@@ -29,7 +29,19 @@ def _random(text: str) -> bool:
     return -sum(c / n * math.log2(c / n) for c in Counter(text).values()) >= 3.2
 
 
+_AN_ID = re.compile(r"[A-Z][A-Z0-9_]{1,12}-\d{1,8}")
+_PAGES = {"nextpagetoken", "pagetoken", "prevpagetoken", "previouspagetoken", "nexttoken", "synctoken", "nextsynctoken", "continuationtoken", "cursortoken"}
+_IDS = {"key", "issuekey", "projectkey", "parentkey", "epickey"}
+
+
+def _left_out(m: re.Match) -> str:
+    bare = re.split(r"[\"'\s:=]", m["name"], maxsplit=1)[0]
+    name = "" if bare.isupper() or m["value"].startswith("EAA") else re.sub(r"[^a-z]", "", bare.lower())
+    plain = name in _PAGES or name in _IDS and _AN_ID.fullmatch(m["value"])
+    return m["name"] + GONE if _random(m["value"]) and not plain else m[0]
+
+
 def redact(text: str) -> str:
     text = _KEYS.sub(GONE, text)
     text = _IN_ADDRESS.sub(lambda m: m["name"] + GONE, text)
-    return _NAMED.sub(lambda m: m["name"] + GONE if _random(m["value"]) else m[0], text)
+    return _NAMED.sub(_left_out, text)

@@ -160,11 +160,11 @@ struct RoutineEditor: View {
             .navigationTitle(routine.id.isEmpty ? "New routine" : "Change routine").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Save") { sent = true; model.save(routine: routine) }.fontWeight(.semibold).disabled(!routine.ready || !model.ready) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Save") { sent = true; model.save(routine: routine) }.fontWeight(.semibold).disabled(!routine.ready || !model.ready || model.savingRoutine) }
             }
         }
         .font(.ui(16)).foregroundStyle(Color.ink, Color.quiet).tint(Color.ink).presentationBackground(Color.page).presentationCornerRadius(34)
-        .onChange(of: model.routines) { if sent, model.routineProblem == nil { dismiss() } }
+        .onChange(of: model.savedRoutines) { if sent { dismiss() } }
         .onAppear { model.routineProblem = nil }
     }
 }

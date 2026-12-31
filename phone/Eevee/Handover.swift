@@ -49,7 +49,7 @@ final class Handover {
         let out = try FileHandle(forWritingTo: part)
         var at: Int64 = 0
         while true {
-            let (data, size) = try await again { try await self.files.part(file.path, from: at, count: 2 * MacFiles.piece) }
+            let (data, size) = try await again { try await self.files.part(file.path, from: at, count: 2 * MacFiles.piece, rank: 3) }
             try out.write(contentsOf: data)
             at += Int64(data.count)
             progress(size > 0 ? Double(at) / Double(size) : 1)

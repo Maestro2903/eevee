@@ -186,12 +186,12 @@ class Agent:
         }
 
     def _addresses(self, card: str, state: State) -> set[str]:
-        found = helpers.addresses(state["task"])
+        found = helpers.addresses(state["task"]) | helpers.hosts(state["task"])
         for message in state["messages"]:
             for block in message["content"] if isinstance(message["content"], list) else []:
                 if block.get("type") == "web_search_tool_result" and isinstance(block.get("content"), list):
                     found |= helpers.addresses(" ".join(str(r.get("url", "")) for r in block["content"] if isinstance(r, dict)))
-        return found.union(*(helpers.addresses(r) for r in self._load().get(card, {}).get("web_reports", {}).values()))
+        return found.union(*(helpers.addresses(r) | helpers.hosts(r) for r in self._load().get(card, {}).get("web_reports", {}).values()))
 
     @staticmethod
     async def _refused(why: str) -> tuple[str, bool, None]:

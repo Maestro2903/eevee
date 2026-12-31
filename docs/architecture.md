@@ -171,7 +171,32 @@ Eevee does visible things on the Mac without a word. Someone on their phone can'
 These don't go through `/control`, because they aren't Eevee's to use. `link.py` handles them itself, and only for a phone that was given them in the Mac's Settings:
 
 - **The terminal** (`shell.py`) is a login shell in a terminal of its own, with none of Eevee's keys in its surroundings. The phone says how much it has drawn, and a program that prints without end waits for it. The last 256 KB are sent again when the phone comes back.
-- **Files** (`reach.py`) are asked for by number: a folder, a small picture, or a part of a file. `AVPlayer` on the phone asks for the parts of a film it needs, so nothing is sent ahead. Links are followed before a place is checked.
+- **Files** (`reach.py`) are asked for by number: a folder, a small picture, a piece of a film, or a part of a file. Links are followed before a place is checked.
+
+### Films on a weak connection
+
+```mermaid
+flowchart LR
+    File["A film on the Mac"] --> Films["Films.swift<br/>pieces of 3.2 s,<br/>up to six qualities"]
+    Films --> Brain["films.py, reach.py<br/>checks the place"]
+    Brain --> Pace["pace.py<br/>most urgent first,<br/>no more than fits"]
+    Pace -- "encrypted, through the relay" --> Shared["MacFiles.swift<br/>one download for all<br/>who want the same"]
+    Shared --> Server["Films.swift on the iPhone<br/>a server for its own player"]
+    Server --> Player["AVPlayer<br/>chooses the quality"]
+    Shared -. "a receipt for what came" .-> Pace
+```
+
+It works as Plex and Jellyfin do. The brain starts the app's own program with `--films`. That reads the film and makes the pieces the phone asks for, with the Mac's video chip: HEVC, or H.264 where there is none, as in a virtual machine. It keeps three pieces ahead and stops when nobody asks for three minutes. HDR becomes SDR, and slow motion plays at up to 60 frames.
+
+`pace.py` is a small version of Google's BBR. The phone says how much has arrived, which gives the speed and the delay of the line. No more is sent than the line holds, so when you swipe on, nothing old is in the way. What's on the screen goes first, then small pictures, then what comes next, then copies.
+
+Apple's player can only change quality by itself when it fetches the pieces over HTTP. So the phone has a small server for its own player. It listens on 127.0.0.1 only, and only answers addresses with a secret made at each start. Three things were learned by trying:
+
+- The player starts at the lowest quality as soon as its picture is on screen, unless `preferredMaximumResolution` is set before it loads.
+- It never uses qualities whose sound has fewer channels than the others.
+- It fills its store with poor quality and stays there, so the store is kept short until the right quality is reached.
+
+The first quality is the best one whose first piece arrives in about a second, judged by the last speed measured on Wi-Fi or on mobile data. A Mac with an older Eevee still plays the old way.
 
 ### Sending files both ways
 
@@ -320,15 +345,15 @@ A lesson is a loop in the brain: look, give one step, wait for a click or **Next
 
 ## Its own browser
 
-`Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
+`Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first, and again at the moment it clicks, so a page can't swap a button in between. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
 
 ## Connected services
 
-`plugs.py` speaks MCP with the official SDK. The conversation sees one tool, `use_service`. A second, smaller conversation with only that service's tools does the work, so a hundred tools don't slow down every answer, and what one service returns can't reach another. The specs and sign-ins are in the Mac's keychain.
+`plugs.py` speaks MCP with the official SDK. The conversation sees one tool, `use_service`. A second, smaller conversation with only that service's tools does the work, so a hundred tools don't slow down every answer, and what one service returns can't reach another. An allowed tool is remembered by a fingerprint of its whole description, so a changed one asks again. The specs and sign-ins are in the Mac's keychain.
 
 ## Routines and skills
 
-`routines.py` saves the next time before it runs one, so a crash can't repeat it. Each run uses a short list of Eevee's own tools, and shows its cards nowhere except for what needs a yes. `skills.py` reads `SKILL.md` files. Only their names are in each conversation, and the steps are read when one is used. A skill is text, so it can't give Eevee a tool or a permission.
+`routines.py` saves the next time before it runs one, so a crash can't repeat it. A routine made or started on a phone has only that phone's rights. Each run uses a short list of Eevee's own tools, and shows its cards nowhere except for what needs a yes. `skills.py` reads `SKILL.md` files. Only their names are in each conversation, and the steps are read when one is used. A skill is text, so it can't give Eevee a tool or a permission.
 
 ## Messages
 
@@ -437,6 +462,7 @@ The app, in `app/Sources/Eevee`:
 | `Keychain.swift`, `Own.swift` | Keys, and settings |
 | `Quiet.swift` | Whether this is a moment to speak up |
 | `InstagramSignIn.swift` | Instagram's own sign-in page |
+| `Films.swift` | Makes a film's pieces for the iPhone, in a process of its own |
 | `Hands.swift` | Clicks and types in one approved app, and checks each action first |
 | `ChatMotion.swift` | How a conversation moves: sending, words arriving, and following the end |
 | `SpendingFigures.swift` | Adding up what was spent |
@@ -453,6 +479,7 @@ The brain, in `brain/eevee_brain`:
 | `server.py`, `hub.py` | The two WebSockets, and events to the app |
 | `link.py` | The iPhone's way in, its encryption, and what each phone was given |
 | `shell.py` | The terminal on the iPhone: a login shell that outlives a lost connection |
+| `films.py`, `pace.py` | Films for the iPhone: asking for the pieces, and sending no more than the line holds |
 | `reach.py` | This Mac's files on the iPhone, to look at, and the folder where files from it go |
 | `pocket.py` | Showing a file on the iPhone and copying one to it, now or when it's back |
 | `cloud.py` | Starting jobs in the cloud, and bringing their results home |
@@ -500,7 +527,8 @@ The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the
 | `Island.swift`, `Shared/TalkActivity.swift`, `Island/` | The Dynamic Island, the Lock Screen and the Control Centre button. `Island/` is an extension of its own |
 | `Island/TodayWidget.swift`, `Shared/Today.swift` | The Home Screen widget |
 | `Share/`, `Shared/Common.swift` | **Share > Eevee** in other apps, and the part of the keychain that the app, the widget and the share sheet have in common |
-| `FilesPage.swift`, `MacFiles.swift` | The Mac's files, and playing a film while it comes |
+| `FilesPage.swift`, `MacFiles.swift` | The Mac's files, and one download for all who want the same |
+| `Films.swift` | Playing a film while it comes, and getting the next one ready |
 | `TerminalPage.swift` | The terminal and its row of keys. The screen itself is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) |
 | `Handover.swift` | Files on their way to or from the Mac |
 | `PhoneApps.swift` | Opening other apps, and getting a call or message ready |

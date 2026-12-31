@@ -33,9 +33,11 @@ final class Hands {
         let b = bundle.lowercased()
         let whole = ["com.apple.systempreferences", "com.apple.terminal", "com.apple.keychainaccess", "com.apple.passwords", "com.apple.scripteditor2", "com.apple.automator",
                      "com.apple.activitymonitor", "com.apple.diskutility", "com.apple.migrateassistant", "com.eevee.app"]
-        let part = ["1password", "agilebits", "bitwarden", "lastpass", "dashlane", "keepass", "enpass", "protonpass", "authy", "authenticator", "iterm", "warp", "ghostty", "alacritty", "wezterm", "kitty", "hyper", "terminal"]
+        let part = ["1password", "agilebits", "bitwarden", "lastpass", "dashlane", "keepass", "enpass", "protonpass", "proton.pass", "nordpass", "strongbox", "callpod", "keepersecurity", "outercorner.secrets", "roboform", "siber", "passwordmanager", "authy", "authenticator", "iterm", "warp", "ghostty", "alacritty", "wezterm", "kitty", "hyper", "terminal"]
         return whole.contains(b) || part.contains { b.contains($0) }
     }
+
+    static func vault(_ name: String) -> Bool { name.range(of: #"password|passwort|nordpass|proton pass|bitwarden|lastpass|dashlane|strongbox|enpass|keepass|roboform"#, options: [.regularExpression, .caseInsensitive]) != nil }
 
     struct Refused: LocalizedError { let errorDescription: String? }
 
@@ -43,7 +45,7 @@ final class Hands {
         end()
         guard let path = Self.path(name) else { throw Refused(errorDescription: "There's no app called \(name).") }
         let id = Bundle(path: path)?.bundleIdentifier ?? ""
-        guard !id.isEmpty, !Self.blocked(id) else { throw Refused(errorDescription: "Eevee doesn't use \(name). It stays out of password apps, System Settings and Terminal.") }
+        guard !id.isEmpty, !Self.blocked(id), !Self.vault(name) else { throw Refused(errorDescription: "Eevee doesn't use \(name). It stays out of password apps, System Settings and Terminal.") }
         if UserDefaults.demo { app = .current; return name }
         guard Exactly.allowed else {
             Exactly.ask()
@@ -284,10 +286,21 @@ final class Hands {
             return .ask("Return, which may send or submit it")
         case kVK_Delete, kVK_ForwardDelete: return command ? .ask("Delete") : thing.writes || thing.role == "AXWebArea" ? .go : .ask("Delete")
         case kVK_Space: return thing.writes || !serious(thing.label) && !serious(thing.id) ? .go : .ask("“\((thing.label.isEmpty ? thing.id : thing.label).prefix(60))”")
-        case kVK_ANSI_Q: return command ? .ask("Quit") : .go
-        default: return .go
+        case kVK_ANSI_Q where command: return .ask("Quit")
+        case kVK_Tab, kVK_Escape, kVK_UpArrow, kVK_DownArrow, kVK_LeftArrow, kVK_RightArrow, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown: return .go
+        default:
+            guard command || control else { return .go }
+            let shift = flags.contains(.maskShift), option = flags.contains(.maskAlternate)
+            if command != control, !option, (command ? shift ? again : plain : shift ? [] : inText).contains(code) { return .go }
+            return .ask("a shortcut, \(control ? "⌃" : "")\(option ? "⌥" : "")\(shift ? "⇧" : "")\(command ? "⌘" : "")\(letter(code))")
         }
     }
+
+    private static let plain: Set<Int> = [kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_F, kVK_ANSI_G, kVK_ANSI_I, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Z,
+                                           kVK_ANSI_Equal, kVK_ANSI_Minus, kVK_ANSI_LeftBracket, kVK_ANSI_RightBracket, kVK_ANSI_Comma, kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
+    private static let again: Set<Int> = [kVK_ANSI_Z, kVK_ANSI_G, kVK_ANSI_Equal, kVK_ANSI_LeftBracket, kVK_ANSI_RightBracket]
+    private static let inText: Set<Int> = [kVK_ANSI_A, kVK_ANSI_E, kVK_ANSI_K]
+    private static func letter(_ code: Int) -> String { names.filter { $0.value == code }.map(\.key).min { ($0.count, $0) < ($1.count, $1) }?.uppercased() ?? "key \(code)" }
 
     private static let names: [String: Int] = {
         var k: [String: Int] = [

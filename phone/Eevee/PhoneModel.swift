@@ -184,6 +184,8 @@ final class PhoneModel {
     var routineProblem: String?
     var drafted: Routine?
     private(set) var draftingRoutine = false
+    private(set) var savingRoutine = false
+    private(set) var savedRoutines = 0
     private(set) var talking = false
     private(set) var muted = false
     private(set) var dictating = false
@@ -224,7 +226,7 @@ final class PhoneModel {
     @ObservationIgnored private var clouded: Task<Void, Never>?
     @ObservationIgnored private var cleared: Set<String> = []
     private(set) var given: Set<String> = []
-    @ObservationIgnored private(set) lazy var files = MacFiles(line: line)
+    @ObservationIgnored lazy var files = MacFiles(line: line)
     @ObservationIgnored private(set) lazy var shell = ShellLine(line: line)
     @ObservationIgnored private(set) lazy var handover = Handover(files: files, line: line)
     var showing: MacFile?
@@ -505,7 +507,7 @@ final class PhoneModel {
             music("refresh")
             listenForName()
             if eager { eager = false; talk() }
-        } else { loading = []; sentBack = []; tidying?.cancel(); files.lost() }
+        } else { (draftingRoutine, savingRoutine) = (false, false); loading = []; sentBack = []; tidying?.cancel(); files.lost() }
         if byItself, session != .none { return }
         if now != .on { closing = 0 }
         if now != .on, now != .connecting || session != .none { finished() }
@@ -1036,9 +1038,16 @@ final class PhoneModel {
 
     func approve(_ card: Card, _ fields: [String: String]) {
         guard case .approval(let a) = card.content else { return }
-        if card.id.hasPrefix("own-") { if a.status == "waiting" { Haptic.sent.play(); carryOut(card.id, a.verb, fields) }; return }
-        guard ready else { return }
+        let mine = card.id.hasPrefix("own-")
+        guard mine ? a.status == "waiting" : ready else { return }
+        if mine, !Prefs.shared.check.covers(a.verb) { Haptic.sent.play(); carryOut(card.id, a.verb, fields); return }
         Task {
+            if mine {
+                guard await Owner.confirm("Approve this"), proposed[card.id] != nil else { return }
+                Haptic.sent.play()
+                carryOut(card.id, a.verb, fields)
+                return
+            }
             if Prefs.shared.check.covers(a.verb) {
                 guard await Owner.confirm("Approve this on your Mac"), ready, cards[card.id]?.waits == true else { return }
             }
@@ -1132,11 +1141,22 @@ final class PhoneModel {
     }
     func leavePages() { home += 1 }
 
-    func draft(routine words: String) { (draftingRoutine, routineProblem) = (true, nil); line.ask("routine_draft", ["text": words]) }
+    @ObservationIgnored private var drafts = 0
+    func draft(routine words: String) {
+        (draftingRoutine, routineProblem) = (true, nil)
+        drafts += 1
+        line.ask("routine_draft", ["text": words, "n": drafts])
+        let mine = drafts
+        Task { try? await Task.sleep(for: .seconds(60)); if draftingRoutine, drafts == mine { (draftingRoutine, routineProblem) = (false, "That took too long. Try again.") } }
+    }
     func saw(routine: Routine) { line.ask("routine_seen", ["id": routine.id]) }
     func talk(about routine: Routine, _ run: Routine.Run) { line.ask("routine_talk", ["id": routine.id, "at": run.at.timeIntervalSince1970]) }
     func askRoutines() { if ready { line.ask("routines") } }
-    func save(routine: Routine) { line.ask("routine_save", ["routine": routine.sent]) }
+    @ObservationIgnored private var saving: (n: String, routine: Routine)?
+    func save(routine: Routine) {
+        (savingRoutine, routineProblem, saving) = (true, nil, (UUID().uuidString, routine))
+        line.ask("routine_save", ["routine": routine.sent, "n": saving?.n ?? ""])
+    }
     func turn(routine: Routine, _ on: Bool) { line.ask("routine_turn", ["id": routine.id, "on": on]) }
     func remove(routine: Routine) { line.ask("routine_remove", ["id": routine.id]) }
     func run(routine: Routine) { line.ask("routine_run", ["id": routine.id]) }
@@ -1219,12 +1239,16 @@ final class PhoneModel {
             problems[.mail] = e["problem"] as? String
             letters = (e["items"] as? [[String: Any]] ?? []).compactMap(Letter.init)
         case "routine_drafted":
+            guard e["n"] as? Int ?? drafts == drafts, draftingRoutine else { return }
             draftingRoutine = false
             if let made = (e["routine"] as? [String: Any]).flatMap(Routine.init) { drafted = made } else { routineProblem = e["problem"] as? String }
         case "routine_talk": if let id = e["talk"] as? Int, let talk = talks.first(where: { $0.id == id }) { open(talk); leavePages() }
         case "routines":
-            routineProblem = e["problem"] as? String
             routines = (e["items"] as? [[String: Any]] ?? []).compactMap(Routine.init)
+            if let n = e["unsaved"] as? String, n != saving?.n { return }
+            routineProblem = e["problem"] as? String
+            if savingRoutine, let saving, routineProblem == nil, e["saved"] as? String == saving.n || e["saved"] == nil && routines.contains(where: { $0.same(as: saving.routine) }) { savedRoutines += 1; savingRoutine = false }
+            if routineProblem != nil { savingRoutine = false }
         case "spending":
             loading.remove(.spending)
             spending = Spending(e)

@@ -15,7 +15,7 @@ final class Prefs {
     enum Check: Int, CaseIterable {
         case never, commands, always
         var name: String { ["Never", "For commands", "Always"][rawValue] }
-        func covers(_ verb: String) -> Bool { self == .always || self == .commands && ["run", "control", "press"].contains(verb) }
+        func covers(_ verb: String) -> Bool { self == .always || self == .commands && ["run", "control", "press", "tool"].contains(verb) }
     }
 
     enum Wake: Int, CaseIterable {

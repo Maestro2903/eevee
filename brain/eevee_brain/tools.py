@@ -1,8 +1,10 @@
 import asyncio
+import functools
 import re
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from loguru import logger
 from pipecat.adapters.llm.schemas.direct_function import tool_options
@@ -12,11 +14,12 @@ from pipecat.services.llm_service import FunctionCallParams
 from . import chats, computer, github, mail, music, pointing, replies, search
 from .agent import JobError
 from .approvals import ActionError
-from .hub import Hub, from_phone
+from .hub import Hub, from_phone, whose
 from .kit import Kit
 from .knowledge import is_secret
-from .routines import ordered, said
-from .skills import taught
+from .routines import clean as clean_routine
+from .routines import clearly, ordered, said
+from .skills import plainly, taught
 from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
@@ -24,6 +27,10 @@ from .spotify import NotConnected, SpotifyError
 MUSIC_CARD = "music"
 SONGS_CARD = "songs"
 QUIET = FunctionCallResultProperties(run_llm=False)
+
+
+_DROP = re.compile(r"\b(?:forget|remove|delete|erase|drop|clear|wrong|not true|no longer|any ?more|don'?t remember)\b", re.IGNORECASE)
+_KEEP = re.compile(r"\b(?:remember|don'?t forget|note (?:that|down|it)|keep in mind|from now on|for next time|always|never|actually|call me|my|mine|i(?:'?m| am| was)|i (?:like|love|hate|prefer|want|live|work|have|study|use|need))\b", re.IGNORECASE)
 
 
 def quiet(aloud: bool = False) -> FunctionCallResultProperties | None:
@@ -179,10 +186,10 @@ def build_tools(kit: Kit, end_conversation) -> list:
         now = item.fields | {"attached": [Path(p).name for p in item.fields["attached"].splitlines()]}
         await params.result_callback({"changed": list(new), "draft": now, "sent": False})
 
-    @tool_options(timeout_secs=40)
     def no_files() -> bool:
-        return bool(phone := from_phone.get()) and not kit.pocket.may(phone, "files")
+        return bool(phone := whose()) and not kit.pocket.may(phone, "files")
 
+    @tool_options(timeout_secs=40)
     async def find_on_mac(params: FunctionCallParams, query: str, kind: Literal["any", "folder", "file"] = "any"):
         """Find files and folders anywhere on this Mac, by name or by what they contain. With kind "folder", a clear match opens at once: use it whenever they say unlock, open, launch, pull up or show me something that could be one of their folders or projects.
 
@@ -576,6 +583,20 @@ def build_tools(kit: Kit, end_conversation) -> list:
         found = await knowledge.run(knowledge.search_talks, query)
         await params.result_callback({"past": found} if found else {"error": "Nothing about that in past conversations."})
 
+    async def surely(action: str, details: str, act: Callable[[], Awaitable[dict]], clear: bool) -> dict:
+        if clear:
+            return await act()
+
+        async def yes(_: dict) -> str:
+            await act()
+            return "Done."
+
+        shown = re.sub(r"\s*\n\s*\n\s*", "\n\n", details).strip()
+        if len(shown) > 12_000:
+            raise ActionError("That's too long to show on a card first. The user can add it in Settings.")
+        await kit.approvals.propose("tool", {"app": "Eevee", "action": action, "details": shown}, yes, about=f"eevee {action} {hash(details)}")
+        return {"waiting_for_approval": True, "note": "It's on a card, because you've just read something other people wrote or they didn't clearly ask for it. Ask in a few words whether to go on. They can say \"allow it\"."}
+
     async def memories_changed() -> None:
         await hub.send("memories", items=await knowledge.run(knowledge.memories))
 
@@ -591,11 +612,17 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 {"error": "Passwords, keys and card numbers are never kept in memory."}
             )
             return
-        if replaces and fact.strip():
-            await knowledge.run(knowledge.forget, replaces)
-        saved = await knowledge.run(knowledge.remember, fact)
-        await memories_changed()
-        await params.result_callback({"remembered": True} if saved else {"note": "Already remembered."})
+
+        gone = next((m for m in await knowledge.run(knowledge.memories) if m["id"] == replaces), None) if replaces else None
+
+        async def keep() -> dict:
+            if replaces and fact.strip():
+                await knowledge.run(knowledge.forget, replaces)
+            saved = await knowledge.run(knowledge.remember, fact)
+            await memories_changed()
+            return {"remembered": True} if saved else {"note": "Already remembered."}
+
+        await params.result_callback(await surely("Remember this", fact + (f"\nInstead of: {gone['text']}" if gone else ""), keep, not kit.outside and (not kit.tainted or bool(_KEEP.search(kit.said)))))
 
     async def learn_word(params: FunctionCallParams, meant: str, heard: str = ""):
         """Learn how a name or unusual word is spelled, when the user says you misheard it or spells it out: "no, Meera, not Mira".
@@ -617,9 +644,17 @@ def build_tools(kit: Kit, end_conversation) -> list:
         Args:
             memory_id: Its id from the list of what you remember.
         """
-        gone = await knowledge.run(knowledge.forget, memory_id)
-        await memories_changed()
-        await params.result_callback({"forgotten": True} if gone else {"error": "No fact has that id."})
+        old = next((m for m in await knowledge.run(knowledge.memories) if m["id"] == memory_id), None)
+        if not old:
+            await params.result_callback({"error": "No fact has that id."})
+            return
+
+        async def drop() -> dict:
+            await knowledge.run(knowledge.forget, memory_id)
+            await memories_changed()
+            return {"forgotten": True}
+
+        await params.result_callback(await surely("Forget this", old["text"], drop, not kit.outside and (not kit.tainted or bool(_DROP.search(kit.said)))))
 
     @tool_options(timeout_secs=60)
     async def search_my_files(params: FunctionCallParams, query: str):
@@ -984,7 +1019,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     async def routine(
         params: FunctionCallParams, action: Literal["list", "add", "change", "pause", "resume", "run_now", "remove"], name: str = "", what: str = "", at: str = "",
-        days: list[int] | None = None, date: str = "", day_of_month: int = 0, every_hours: int = 0, aloud: bool = True,
+        days: list[int] | None = None, date: str = "", day_of_month: int = 0, every_hours: int = 0, aloud: bool | None = None,
     ):
         """The user's routines: things you do for them by yourself at set times, such as "every weekday at 8, tell me my calendar and new email". Add, change or remove one only when the user has just asked for that themselves. Ask for the time if they didn't give one. They see and change routines on the Routines page too.
 
@@ -997,7 +1032,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             date: For something that happens once, the day as YYYY-MM-DD.
             day_of_month: For once a month, which day, 1 to 31. 0 if not.
             every_hours: To repeat through the day, how many hours apart. 0 if not.
-            aloud: Whether to say the result out loud. False if they only want to read it.
+            aloud: Whether to say the result out loud: false if they only want to read it, true if they want to hear it. Leave it out when they said neither.
         """
         r = kit.routines
         try:
@@ -1019,8 +1054,24 @@ def build_tools(kit: Kit, end_conversation) -> list:
                     when = {"kind": "days", "days": days or list(range(7)), "at": at or when.get("at")}
                 elif at:
                     when["at"] = at
-                made = await r.save({**({"id": old["id"], "on": old["on"]} if old else {}), "name": old.get("name", name), "what": what or old.get("what", ""), "when": when, "aloud": aloud})
-                await params.result_callback({"saved": made["name"], "when": said(made["when"])})
+                given = {**({"id": old["id"], "on": old["on"]} if old else {}), "name": old.get("name", name), "what": what or old.get("what", ""), "when": when, "aloud": old.get("aloud", True) if aloud is None else aloud}
+                plan = clean_routine(given)
+                by = from_phone.get()
+
+                async def save() -> dict:
+                    made = await r.save(given, by=by)
+                    return {"saved": made["name"], "when": said(made["when"]), **({} if made["on"] else {"note": "It's still paused."})}
+
+                await params.result_callback(await surely(f"{'Change' if old else 'Add'} the routine “{plan['name']}”", f"{said(plan['when'])}\n{plan['what']}", save, not kit.outside and clearly(kit.said)))
+            elif kit.outside:
+                one = r.find(name)
+                id_ = one["id"]
+
+                async def go() -> dict:
+                    await (r.remove(id_) if action == "remove" else r.run_now(id_) if action == "run_now" else r.turn(id_, action == "resume"))
+                    return {"done": action}
+
+                await params.result_callback(await surely(f"{action.replace('_', ' ').capitalize()}: {one['name']}", "", go, False))
             elif action == "remove":
                 await params.result_callback({"removed": await r.remove(name)})
             elif action == "run_now":
@@ -1068,9 +1119,13 @@ def build_tools(kit: Kit, end_conversation) -> list:
             await params.result_callback({"error": "Only the user can teach a skill. Ask them first."})
             return
         try:
-            made = await knowledge.run(kit.skills.save, name, when, how)
-            await hub.send("skills", items=await knowledge.run(kit.skills.all))
-            await params.result_callback({"learned": made["name"], "note": "From the next conversation on."})
+            async def learn() -> dict:
+                made = await knowledge.run(lambda: kit.skills.save(name, when, how, replace=True))
+                await hub.send("skills", items=await knowledge.run(kit.skills.all))
+                return {"learned": made["name"], "note": "From the next conversation on."}
+
+            old = await knowledge.run(kit.skills.named, name)
+            await params.result_callback(await surely(f"{'Replace' if old else 'Learn'} the skill “{' '.join(name.split())[:60]}”", f"{when}\n\n{how}", learn, not old and not kit.outside and (not kit.tainted or plainly(kit.said))))
         except ActionError as e:
             await params.result_callback({"error": str(e)})
 
@@ -1082,17 +1137,28 @@ def build_tools(kit: Kit, end_conversation) -> list:
         await hub.send("put_away")
         await params.result_callback({"note": "Say a very short goodbye."})
 
+    def from_others(tool: Callable) -> Callable:
+        @functools.wraps(tool)
+        async def run(params: FunctionCallParams, **given: Any) -> None:
+            kit.outside = kit.tainted = True
+            try:
+                await tool(params, **given)
+            finally:
+                kit.outside = True
+        return run
+
+    others = {check_email, read_email, web_search, check_whatsapp, check_instagram, look_at, look_at_github, see_screen, search_my_files, recall_conversations, see_calendar, use_service}
     looking = [
         web_search, check_mac, check_spending, check_email, read_email, find_on_mac, see_screen, check_whatsapp, check_instagram, look_at, search_my_files,
-        recall_conversations, see_calendar, look_at_github,
+        recall_conversations, see_calendar, look_at_github, use_service,
     ]
     writing = [draft_email, change_draft, send_whatsapp, send_instagram, unsend_message]
     acting = [send_to_iphone, use_iphone, 
         start_job, teach, lesson, use_app, browse, let_user_draw, open_on_mac, do_on_mac, open_app, close_app,
         remember, learn_word, forget, play_music, control_music, open_eevee, do_on_computer, timer, add_event, change_event, delete_events,
-        add_reminder, set_volume, copy_text, close_panels, routine, use_service, use_skill, learn_skill, go_to_sleep,
+        add_reminder, set_volume, copy_text, close_panels, routine, use_skill, learn_skill, go_to_sleep,
     ]
-    return [*map(kit.work.kept, looking), *(kit.work.kept(tool, newest=True) for tool in writing), *acting]
+    return [*(kit.work.kept(from_others(t) if t in others else t) for t in looking), *(kit.work.kept(tool, newest=True) for tool in writing), *acting]
 
 
 WHATSAPP_TAKES_BACK = 60 * 3600

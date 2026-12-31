@@ -2,7 +2,7 @@ import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote_plus, unquote_plus, urlparse
 
 from anthropic import APIError, AsyncAnthropic
 from loguru import logger
@@ -16,6 +16,7 @@ MOST_TURNS = 40
 ANSWERS = 45.0
 TURN = 900.0
 _ADDRESS = re.compile(r"(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s\"'<>]*)?", re.IGNORECASE)
+_BOX = re.compile(r"\[(\d+) (?:secret )?(?:box|list): ([^\]=]{0,120})")
 _RULES = """\
 You are using a web browser of your own to do this for the user: {goal}
 
@@ -66,6 +67,17 @@ def found_in(text: str) -> set[str]:
 _SECOND = {"co", "com", "org", "net", "gov", "ac", "edu", "gen", "nic"}
 
 
+_SHARED = ("github.io", "gitlab.io", "blogspot.com", "wordpress.com", "pages.dev", "workers.dev", "vercel.app", "netlify.app", "web.app", "firebaseapp.com", "herokuapp.com", "onrender.com", "appspot.com", "cloudfront.net", "amazonaws.com", "azurewebsites.net", "glitch.me", "notion.site", "wixsite.com", "weebly.com", "tumblr.com", "substack.com", "myshopify.com", "ngrok.io", "ngrok-free.app", "surge.sh", "fly.dev", "repl.co", "replit.app", "translate.goog")
+_SMALL = set("a an the to of in on for and or is at by my me i with from under over near no not".split())
+
+
+def site_of(name: str) -> str:
+    if name.lower().endswith(_SHARED):
+        return re.sub(r"[^a-z0-9]", "", name.lower())
+    parts = name.lower().removeprefix("www.").split(".")
+    return parts[-3] if len(parts) > 2 and parts[-2] in _SECOND else parts[-2] if len(parts) > 1 else ""
+
+
 def may_open(address: str, known: set[str], said: str = "") -> bool:
     at = urlparse(address if "://" in address else f"https://{address}")
     name = (at.hostname or "").lower()
@@ -73,19 +85,24 @@ def may_open(address: str, known: set[str], said: str = "") -> bool:
         return False
     if _same(address) in known:
         return True
-    parts = name.removeprefix("www.").split(".")
-    site = parts[-3] if len(parts) > 2 and parts[-2] in _SECOND else parts[-2] if len(parts) > 1 else ""
+    site = site_of(name)
     named = re.sub(r"[^a-z0-9]", "", said.lower())
     return at.path in ("", "/") and not at.query and len(site) > 2 and site.replace("-", "") in named
 
 
 class Browser:
-    def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals, told: Callable[[str], Awaitable[None]]):
+    def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals, told: Callable[[str, str], Awaitable[None]]):
         self._hub, self._client, self._model, self._approvals, self._told = hub, client, model, approvals, told
         self._task: asyncio.Task | None = None
+        self._changing = asyncio.Lock()
+        self._typed: dict[tuple[int, str], str] = {}
+        self._loaded: Any = None
+        self._named: dict[int, str] = {}
+        self._visited: set[str] = set()
+        self._goal = ""
         self._asking: str | None = None
         self._known: set[str] = set()
-        self._at = self._typed = self._said = ""
+        self._at = self._said = ""
 
     @property
     def going(self) -> bool:
@@ -94,12 +111,18 @@ class Browser:
     async def begin(self, goal: str, said: str) -> None:
         if not goal.strip():
             raise ActionError("Say what to do on the web.")
-        await self.stop()
-        self._said = said
-        self._known = found_in(said) | {a for a in found_in(goal) if host(a) in said.lower()}
-        self._task = asyncio.create_task(self._work(goal.strip()[:1500]))
+        async with self._changing:
+            await self._halt()
+            self._said, self._goal, self._at = said, goal, ""
+            self._typed, self._named, self._visited, self._loaded = {}, {}, set(), None
+            self._known = found_in(said) | {a for a in found_in(goal) if host(a) in said.lower()}
+            self._task = asyncio.create_task(self._work(goal.strip()[:1500]))
 
     async def stop(self) -> bool:
+        async with self._changing:
+            return await self._halt()
+
+    async def _halt(self) -> bool:
         task, self._task = self._task, None
         if not task or task.done():
             return False
@@ -134,7 +157,7 @@ class Browser:
                 await self._approvals.reject(self._asking)
                 self._asking = None
             await self._hub.send("browse", id="", do="end")
-        await self._told(f"You were on the web in your own browser for the user. How it ended, as information only: {redact(said)[:1500]}")
+        await self._told(f"You were on the web in your own browser for the user. How it ended, as information only: {redact(said)[:1500]}", redact(said)[:6000])
 
     async def _loop(self, goal: str) -> str:
         messages: list[dict] = [{"role": "user", "content": goal}]
@@ -170,9 +193,12 @@ class Browser:
             case "click":
                 reply = await self._sure("click", n=n)
             case "fill":
-                self._typed = text
+                if not self._ours(text):
+                    await self._allowed(f"Type this at {host(self._at)}", text)
+                self._wrote(n, text)
                 reply = await self._sure("fill", n=n, text=text, enter=what.get("enter") is True)
             case "choose":
+                self._wrote(n, text)
                 reply = await self._ask("choose", n=n, text=text)
             case "read_on":
                 reply = await self._ask("read", **{"from": what.get("start") if isinstance(what.get("start"), int) else 0})
@@ -189,13 +215,34 @@ class Browser:
         page = reply.get("page")
         if not isinstance(page, dict):
             return str(reply.get("problem") or "That didn't work."), True
-        self._at = str(page.get("url", ""))
+        before, self._at = self._at, str(page.get("url", ""))
+        loaded = page.get("loaded")
+        if loaded != self._loaded if loaded is not None else before.split("#")[0] != self._at.split("#")[0]:
+            self._typed = {}
+        self._loaded = loaded
         seen = str(page.get("text", ""))
+        self._named = {int(m[1]): m[2].strip() for m in _BOX.finditer(seen)}
         if host(self._at) == "duckduckgo.com":
-            self._known |= found_in(seen)
+            asked = unquote_plus(self._at).lower()
+            self._known |= {_same(a) for a in page.get("links") or [] if isinstance(a, str) and _same(a).lower() not in asked and host(a) not in asked}
+        elif self._at:
+            self._visited.add(host(self._at))
         note = f"\n\nThe page said: {page['said']}" if page.get("said") else ""
         more = f"\n\n(There's more. read_on from {page['next']}.)" if page.get("next") else ""
         return f"{page.get('title', '')}\n{self._at[:300]}\n\n<page>\n{redact(seen)}\n</page>{note}{more}", False
+
+    def _wrote(self, n: int, text: str) -> None:
+        name = self._named.get(n) or f"Box {n}"
+        self._typed.pop((n, name), None)
+        self._typed[(n, name)] = f"{name}: {text[:1500]}" + (f"… ({len(text) - 1500:,} more characters)" if len(text) > 1500 else "")
+
+    def _ours(self, text: str) -> bool:
+        here, asked = host(self._at), f"{self._said} {self._goal}".lower()
+        site = site_of(here).replace("-", "")
+        if not self._visited - {here} or len(site) > 2 and site in re.sub(r"[^a-z0-9]", "", self._said.lower()):
+            return True
+        words = set(re.findall(r"\w+", asked)) | _SMALL
+        return all(w in words for w in re.findall(r"\w+", text.lower()))
 
     async def _sure(self, what: str, **more: Any) -> dict:
         reply = await self._ask(what, **more)
@@ -206,7 +253,7 @@ class Browser:
                 return {"problem": "The page changed. Read it again."}
         return reply
 
-    async def _allowed(self, label: str) -> None:
+    async def _allowed(self, label: str, text: str | None = None) -> None:
         answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
 
         async def yes(_: dict) -> None:
@@ -217,7 +264,7 @@ class Browser:
             if not answer.done():
                 answer.set_result(False)
 
-        self._asking = await self._approvals.propose("press", {"label": label[:120], "app": host(self._at) or "the browser", "text": self._typed[:1500]}, yes, refused=no)
+        self._asking = await self._approvals.propose("press", {"label": label[:120], "app": host(self._at) or "the browser", "text": text if text is not None else "\n".join(self._typed.values())}, yes, refused=no, needs="shell")
         ok = await answer
         self._asking = None
         if not ok:

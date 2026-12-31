@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from loguru import logger
 
+from .films import Films
 from .reach import Reader
 from .shell import Shell
 
@@ -66,7 +67,7 @@ def public(key: X25519PrivateKey) -> bytes:
 class Phone:
 
     def __init__(self, id_: str, seal: Seal, send: Callable[[bytes], Awaitable[None]], open_: Callable[[str, str, dict], Any],
-                 shell: Callable[["Phone", dict | bytes], Awaitable[None]], may: Callable[[str], bool], inbox: Path | None = None):
+                 shell: Callable[["Phone", dict | bytes], Awaitable[None]], may: Callable[[str], bool], inbox: Path | None = None, films: Films | None = None):
         self.id, self._seal, self._send, self._open, self._shell, self._may = id_, seal, send, open_, shell, may
         self.sure = False
         self._turn = asyncio.Lock()
@@ -76,7 +77,7 @@ class Phone:
         self._joined = asyncio.Event()
         self._to_voice: Any = None
         self._over = asyncio.Event()
-        self.files = Reader(self.say, lambda piece: self.tell(FILE, piece), inbox)
+        self.files = Reader(self.say, lambda piece: self.tell(FILE, piece), inbox, films)
 
     @property
     def begun(self) -> bool:
@@ -149,7 +150,9 @@ class Phone:
                 self._over.set()
                 if self._to_voice:
                     self._closing = asyncio.create_task(self._to_voice.close())
-        if "file" in words and (words["file"] == "put" or self._may("files")):
+        if "got" in words:
+            self.files.got(words["got"])
+        elif "file" in words and (words["file"] == "put" or self._may("files")):
             self.files.ask(words)
         if "shell" in words:
             await self._shell(self, words)
@@ -174,6 +177,7 @@ class Link:
         self.url = url.rstrip("/") if _URL.fullmatch(url.rstrip("/")) else ""
         self._access, self._mac_key, self._token, self._changed, self._named = access, own, token, changed, named
         self._inbox = inbox
+        self._films = Films()
 
         async def nobody() -> None: ...
 
@@ -318,6 +322,7 @@ class Link:
             self._running.cancel()
             await asyncio.gather(self._running, return_exceptions=True)
             self._running = None
+        await self._films.close()
 
     async def sleeps(self) -> None:
         self._awake.clear()
@@ -423,7 +428,7 @@ class Link:
         await self._drop(slot, quiet=True)
         mine = X25519PrivateKey.generate()
         seal = Seal(mine, theirs, key, theirs, public(mine), is_phone=False)
-        self._here[slot] = Phone(id_.hex(), seal, lambda sealed: self._pass(slot, sealed), self._own, self._use_shell, lambda what: self.may(id_.hex(), what), self._inbox)
+        self._here[slot] = Phone(id_.hex(), seal, lambda sealed: self._pass(slot, sealed), self._own, self._use_shell, lambda what: self.may(id_.hex(), what), self._inbox, self._films)
         await self._pass(slot, bytes([REPLY]) + public(mine) + prove(key, b"mac", theirs, public(mine)))
 
     async def _welcome(self, slot: int, phone: Phone, inside: bytes) -> None:

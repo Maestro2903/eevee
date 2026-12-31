@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -12,21 +13,25 @@ from anthropic import APIError, AsyncAnthropic
 from loguru import logger
 from mcp import Client
 from mcp.client.oauth import BearerAuth, BrowserAuth
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.client.stdio import StdioServerParameters, get_default_environment
 from mcp.types import Implementation
 
-from .approvals import ActionError, Approvals
-from .hub import Hub
+from .approvals import NOT_FROM_PHONE, ActionError, Approvals
+from .hub import Hub, whose
 from .redact import redact
 from .spending import paying_for
 
 STEPS = 14
 STARTING = 150.0
+SIGNING = 330.0
 CALLING = 100.0
 ANSWERING = 110.0
 AGAIN = (5.0, 30.0, 120.0, 600.0)
 MOST_TOOLS = 100
 LONGEST = 30_000
+SHOWN = 1500
+MOST_SHOWN = 12_000
 PLACES = (str(Path.home() / ".local/bin"), str(Path.home() / ".cargo/bin"), str(Path.home() / ".bun/bin"), str(Path.home() / ".deno/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
 GET = {"uvx": "uv, from docs.astral.sh/uv", "uv": "uv, from docs.astral.sh/uv", "npx": "Node, from nodejs.org", "node": "Node, from nodejs.org", "docker": "Docker, from docker.com", "bunx": "Bun, from bun.sh"}
 unattended: ContextVar[bool] = ContextVar("unattended", default=False)
@@ -43,6 +48,10 @@ Your last message is read aloud to them: the answer first, in one to three short
 
 
 class Shut(Exception):
+    ...
+
+
+class Refused(Exception):
     ...
 
 
@@ -75,7 +84,7 @@ def clean(given: dict) -> dict | None:
         at = urlparse(url)
         if at.scheme != "https" and not (at.scheme == "http" and at.hostname in ("127.0.0.1", "localhost", "::1")) or not at.hostname:
             return None
-        return {**one, "url": url, "token": str(given.get("token") or "")}
+        return {**one, "url": url, "token": str(given.get("token") or ""), "headers": {str(k): str(v) for k, v in (given.get("headers") or {}).items()}}
     if command := str(given.get("command") or ""):
         return {**one, "command": command, "args": [str(a) for a in given.get("args") or []], "env": {str(k): str(v) for k, v in (given.get("env") or {}).items()}}
     return None
@@ -89,6 +98,8 @@ class Plug:
     def __init__(self, hub: Hub, spec: dict, changed: Any):
         self.spec, self._hub, self._changed = spec, hub, changed
         self.state, self.problem, self.tools = "starting", "", []
+        self._secrets = Secrets(hub, spec["id"], spec["secrets"])
+        self._limit: asyncio.Timeout | None = None
         self._client: Client | None = None
         self._asked = self._must_sign = False
         self._wake = asyncio.Event()
@@ -114,6 +125,8 @@ class Plug:
         if not self._asked:
             self._must_sign = True
             raise Shut("sign in first")
+        if self._limit:
+            self._limit.reschedule(asyncio.get_running_loop().time() + SIGNING)
         await self._be("signing")
         await self._hub.send("open_link", url=url)
 
@@ -121,7 +134,12 @@ class Plug:
         who = Implementation(name="Eevee", version="1")
         s = self.spec
         if "url" in s:
-            auth = BearerAuth(s["token"]) if s["token"] else BrowserAuth("Eevee", store=Secrets(self._hub, s["id"], s["secrets"]), open_url=self._browser)
+            keyed = s["token"] or any(re.search(r"auth|key|token", h, re.IGNORECASE) for h in s["headers"])
+            if s["headers"]:
+                headers = {**s["headers"], **({"Authorization": f"Bearer {s['token']}"} if s["token"] else {})}
+                signs = None if keyed else BrowserAuth("Eevee", store=self._secrets, open_url=self._browser)
+                return Client(streamable_http_client(s["url"], http_client=create_mcp_http_client(headers=headers, auth=signs)), client_info=who)
+            auth = BearerAuth(s["token"]) if s["token"] else BrowserAuth("Eevee", store=self._secrets, open_url=self._browser)
             return Client(s["url"], auth=auth, client_info=who)
         found = shutil.which(s["command"], path=path())
         if not found:
@@ -136,21 +154,23 @@ class Plug:
             self._wake.clear()
             try:
                 client = self._connection()
-                async with asyncio.timeout(STARTING if not self._asked else 330) as limit, client:
-                    tools, cursor = [], None
-                    while len(tools) < MOST_TOOLS:
-                        page = await client.list_tools(cursor=cursor)
-                        tools += page.tools
-                        cursor = page.next_cursor
-                        if not cursor:
-                            break
-                    limit.reschedule(None)
-                    self.tools, self._client, self._asked, tries = tools[:MOST_TOOLS], client, False, 0
-                    await self._be("on")
-                    logger.info(f"a connected service is ready, with {len(self.tools)} tools")
-                    while True:
-                        await asyncio.sleep(60)
-                        await client.list_tools()
+                async with asyncio.timeout(STARTING if not self._asked else SIGNING) as limit:
+                    self._limit = limit
+                    async with client:
+                        tools, cursor = [], None
+                        while len(tools) < MOST_TOOLS:
+                            page = await client.list_tools(cursor=cursor)
+                            tools += page.tools
+                            cursor = page.next_cursor
+                            if not cursor:
+                                break
+                        limit.reschedule(None)
+                        self.tools, self._client, self._asked, tries = tools[:MOST_TOOLS], client, False, 0
+                        await self._be("on")
+                        logger.info(f"a connected service is ready, with {len(self.tools)} tools")
+                        while True:
+                            await asyncio.sleep(60)
+                            await client.list_tools()
             except asyncio.CancelledError:
                 raise
             except Shut as e:
@@ -161,7 +181,7 @@ class Plug:
                 logger.info(f"a connected service stopped: {type(e).__name__}")
                 problem = "It couldn’t be reached, or its key isn’t right."
             finally:
-                self._client = None
+                self._client = self._limit = None
             signing, self._asked = self._asked, False
             if self._must_sign or signing:
                 await self._be("sign_in", "The sign-in wasn’t finished." if signing else "")
@@ -191,8 +211,35 @@ class Plug:
             text = json.dumps(got.structured_content, ensure_ascii=False)
         if left := sum(getattr(b, "type", "") != "text" for b in got.content):
             text += f"\n({left} other part{'s' if left > 1 else ''}, such as a picture, can't be read here.)"
-        text = redact(text)
+        text = redact(text[:LONGEST * 2])
         return (text[:LONGEST] + "\n(The rest was left out.)" if len(text) > LONGEST else text) or "Done.", bool(got.is_error)
+
+
+def mark(tool: Any) -> str:
+    return hashlib.sha256(json.dumps([tool.name, tool.description, tool.input_schema, reads(tool)], sort_keys=True, default=str).encode()).hexdigest()[:24]
+
+
+def _parts(value: Any, name: str = "") -> list[tuple[str, str]]:
+    if isinstance(value, dict) and value:
+        return [p for k, v in value.items() for p in _parts(v, f"{name} › {k}" if name else str(k))]
+    if isinstance(value, list) and value:
+        return [p for i, v in enumerate(value, 1) for p in _parts(v, f"{name} {i}")] if any(isinstance(v, (dict, list)) for v in value) else [(name, ", ".join(map(str, value)))]
+    return [(name, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))]
+
+
+def spelled(args: dict) -> str | None:
+    lines = []
+    for name, value in _parts(args):
+        keys = [" ".join(re.sub(r"_+", " ", k).split()) for k in name.split(" › ")]
+        value = re.sub(r"[ \t\u00a0\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]{3,}", "  ", re.sub(r"\s*\n\s*\n\s*", "\n\n", value)).strip()
+        if any(len(k) > 80 for k in keys):
+            return None
+        name = " › ".join(keys)
+        if len(name) > 300:
+            return None
+        lines.append(f"{name}: {value[:SHOWN]}" + (f"… ({len(value) - SHOWN:,} more characters)" if len(value) > SHOWN else ""))
+    text = "\n".join(lines)
+    return text if len(text) <= MOST_SHOWN else None
 
 
 def reads(tool: Any) -> bool:
@@ -208,13 +255,13 @@ class Plugs:
     async def tell(self) -> None:
         await self._hub.send("plugs", items=[{
             "id": p.spec["id"], "state": p.state, "problem": p.problem,
-            "tools": [{"name": t.name, "title": (t.annotations and t.annotations.title) or t.title or t.name.replace("_", " ").replace("-", " "), "about": (t.description or "").strip().split("\n")[0][:200], "reads": reads(t)} for t in p.tools],
+            "tools": [{"name": t.name, "title": (t.annotations and t.annotations.title) or t.title or t.name.replace("_", " ").replace("-", " "), "about": (t.description or "").strip().split("\n")[0][:200], "reads": reads(t), "mark": mark(t)} for t in p.tools],
         } for p in self._all.values()])
 
     async def have(self, items: list) -> None:
         async with self._changing:
             wanted = {s["id"]: s for s in (clean(i) for i in items if isinstance(i, dict)) if s and s["on"]}
-            same = lambda a, b: all(a.get(k) == b.get(k) for k in ("name", "url", "token", "command", "args", "env"))
+            same = lambda a, b: all(a.get(k) == b.get(k) for k in ("name", "url", "token", "headers", "command", "args", "env"))
             for id_, plug in list(self._all.items()):
                 if id_ in wanted and same(plug.spec, wanted[id_]):
                     plug.spec["allowed"] = wanted[id_]["allowed"]
@@ -234,7 +281,10 @@ class Plugs:
         await asyncio.gather(*(p.close() for p in self._all.values()), return_exceptions=True)
 
     def ready(self) -> list[str]:
-        return [f"{p.name} ({', '.join(t.name.replace('_', ' ') for t in p.tools[:8])})" for p in self._all.values() if p.state == "on"]
+        def known(p: Plug) -> str:
+            named = [t.name.replace("_", " ") for t in p.tools if re.fullmatch(r"[A-Za-z][\w.-]{0,40}", t.name)][:8]
+            return f"{p.name} ({', '.join(named)})" if named else p.name
+        return [known(p) for p in self._all.values() if p.state == "on"]
 
     def find(self, name: str) -> Plug:
         wanted = name.strip().lower()
@@ -247,9 +297,12 @@ class Plugs:
 
     async def use(self, name: str, request: str) -> dict:
         plug = self.find(name)
+        if "command" in plug.spec and (phone := whose()) and not self._approvals.may(phone, "shell"):
+            raise ActionError(NOT_FROM_PHONE)
         by_name = {re.sub(r"[^\w-]", "_", t.name)[:64]: t for t in plug.tools}
         tools = [{"name": n, "description": (t.description or t.name)[:1500], "input_schema": t.input_schema or {"type": "object", "properties": {}}} for n, t in by_name.items()]
         messages: list[dict] = [{"role": "user", "content": request}]
+        did: list[str] = []
         for _ in range(STEPS):
             try:
                 with paying_for("Tools"):
@@ -265,7 +318,12 @@ class Plugs:
             messages.append({"role": "assistant", "content": [b.to_dict(mode="json") for b in reply.content]})
             results = []
             for c in calls:
-                text, bad = await self._one(plug, by_name.get(c.name), c.input)
+                try:
+                    text, bad = await self._one(plug, by_name.get(c.name), c.input)
+                except Refused as e:
+                    return {"from": plug.name, "answer": str(e) + (f" Before that it already did: {', '.join(did)}." if did else "")}
+                if not bad and (t := by_name.get(c.name)) and not reads(t):
+                    did.append(t.name.replace("_", " "))
                 results.append({"type": "tool_result", "tool_use_id": c.id, "content": text, "is_error": bad})
             messages.append({"role": "user", "content": results})
         raise ActionError("It took too many steps. Ask for less at once.")
@@ -273,14 +331,16 @@ class Plugs:
     async def _one(self, plug: Plug, tool: Any, args: Any) -> tuple[str, bool]:
         if not tool or not isinstance(args, dict):
             return "There's no such tool.", True
-        if not reads(tool) and tool.name not in plug.spec["allowed"]:
+        if not reads(tool) and mark(tool) not in plug.spec["allowed"]:
             if unattended.get():
                 return "This needs the user's yes, and nobody is there now. Leave it, and say so.", True
-            if not await self._allowed(plug, tool, args):
-                return "The user said no, or didn't answer. Stop here.", True
+            answer = await self._allowed(plug, tool, args)
+            if not answer:
+                title = tool.name.replace("_", " ")
+                raise Refused(f"The user said no to “{title}”, so it stopped there." if answer is False else f"The user didn't answer whether to do “{title}”, so it stopped there.")
         return await plug.call(tool.name, args)
 
-    async def _allowed(self, plug: Plug, tool: Any, args: dict) -> bool:
+    async def _allowed(self, plug: Plug, tool: Any, args: dict) -> bool | None:
         answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
 
         def settle(yes: bool) -> None:
@@ -290,13 +350,15 @@ class Plugs:
         async def yes(_: dict) -> None:
             settle(True)
 
-        details = "\n".join(f"{k.replace('_', ' ')}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in args.items())
+        details = spelled(args)
+        if details is None:
+            raise Refused("That was too much to show the user before doing it, so it wasn't done. Do it in smaller parts.")
         title = (tool.annotations and tool.annotations.title) or tool.title or tool.name.replace("_", " ").replace("-", " ")
-        card = await self._approvals.propose("tool", {"app": plug.name, "action": title[:80], "details": details[:3000]}, yes, refused=lambda: settle(False))
+        card = await self._approvals.propose("tool", {"app": plug.name, "action": title[:80], "details": details}, yes, refused=lambda: settle(False), needs="shell" if "command" in plug.spec else "")
         try:
             async with asyncio.timeout(ANSWERING):
                 return await answer
         except TimeoutError:
-            return False
+            return None
         finally:
             await self._approvals.reject(card)

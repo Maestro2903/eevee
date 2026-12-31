@@ -63,11 +63,11 @@ Eevee talks with you in one place at a time. Talk or type on the phone and the c
 Turn on **Settings > iPhone > Files** on the Mac. It asks for Touch ID or your password. **Files** then shows in the phone's sidebar.
 
 - Go through your folders, iCloud Drive and external disks, or search the whole Mac.
-- A folder of photos opens as photos. Swipe for the next one, and pinch to look closer. The Mac sends them at the size of the phone's screen, so a large one comes quickly.
-- Films (MP4, MOV) and music play while they come. Only the part you're watching is fetched, so you can skip ahead in a long one.
+- A folder of photos opens as photos. Swipe for the next one, which is already on its way, and pinch to look closer. The Mac sends them at the size of the phone's screen, and larger when you pinch.
+- Films (MP4, MOV) and music play while they come. The Mac makes them smaller to fit your connection, from 240p on a very weak one up to 1080p, and changes the quality while you watch. If the connection drops, it goes on where it stopped. Skip ahead as you like: only what you're about to watch is fetched.
 - Anything else, such as a PDF or a spreadsheet, opens in Quick Look. Share a file to pass it to another app, up to 500 MB, or ask Eevee to copy it to the phone.
 
-It's for looking. Nothing on the phone can change, move or delete a file. Hidden folders, Library and the [places Eevee never reads](privacy.md) stay closed. A film uses as much mobile data as its size.
+It's for looking. Nothing on the phone can change, move or delete a file. Hidden folders, Library and the [places Eevee never reads](privacy.md) stay closed. An hour of film uses about 80 MB at the lowest quality, 400 MB at 480p and 1.9 GB at 1080p. On mobile data it never goes above that, and Low Data Mode keeps it under 480p.
 
 ## The iPhone's own apps
 
@@ -119,7 +119,7 @@ Limits: two jobs at a time, six waiting, and 20 a day. **Turn off** takes the ke
 
 ## What it costs
 
-The relay fits in Cloudflare's free plan, which allows 100,000 requests a day. While you talk, 20 messages count as one, so an hour of talking is under 10,000. A film counts for far less than you'd think, because what the Mac sends to the phone isn't counted. If the limit is reached, the relay stops until the next day, and nothing is charged. Claude and Deepgram cost the same as on the Mac. What cloud agents used is added to **Settings > Spending** when their results are collected.
+The relay fits in Cloudflare's free plan, which allows 100,000 requests a day. While you talk, 20 messages count as one, so an hour of talking is under 10,000. An hour of film is about 5,000. If the limit is reached, the relay stops until the next day, and nothing is charged. Claude and Deepgram cost the same as on the Mac. What cloud agents used is added to **Settings > Spending** when their results are collected.
 
 ## Take it away
 

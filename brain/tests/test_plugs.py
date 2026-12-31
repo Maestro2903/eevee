@@ -58,7 +58,7 @@ async def test_a_service_reads_freely_and_asks_before_it_changes(monkeypatch):
         plugs.unattended.reset(token)
         monkeypatch.setattr(plugs, "ANSWERING", 0.05)
         assert "didn't answer" in (await p.use("Little", "send Asha hello"))["answer"]
-        await rig.control.send(json.dumps({"type": "plugs", "items": [{**LITTLE, "allowed": ["send_note"]}]}))
+        await rig.control.send(json.dumps({"type": "plugs", "items": [{**LITTLE, "allowed": [tools["send_note"]["mark"]]}]}))
         await rig.until(lambda e: e["type"] == "plugs")
         rig.events.clear()
         assert "Sent" in (await p.use("Little", "send Asha hello"))["answer"] and not any(e["type"] == "card" for e in rig.events)

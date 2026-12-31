@@ -340,6 +340,7 @@ class VoiceSession:
     ):
         hub: Hub = kit.hub
         self.kit = kit
+        kit.outside = kit.tainted = False
         self.config, self.hub, self.memory = config, hub, memory
         self.said: list[str] = []
         self.typed = False
@@ -501,7 +502,7 @@ class VoiceSession:
         await self.ears.expect(self.expected())
 
     def hear(self, text: str) -> None:
-        self.kit.said = text
+        self.kit.said, self.kit.outside = text, False
         task = asyncio.create_task(self._act_on(text))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -512,7 +513,7 @@ class VoiceSession:
         elif self.kit.browser.going and STOP.fullmatch(text):
             await self.kit.browser.stop()
         elif not await self.kit.approvals.heard(text) and LEAVE_IT.fullmatch(text) and await self.kit.work.stop():
-            await self.note("The user stopped what you were doing. Nothing came of it.")
+            await self.note("The user stopped what you were doing. Nothing came of it.", ours=True)
 
     @property
     def resting(self) -> str:
@@ -569,13 +570,16 @@ class VoiceSession:
 
     async def tell(self, note: str) -> None:
         self.touch()
+        self.kit.outside = self.kit.tainted = True
         if not self.bot_speaking:
             await self.hub.set_state("thinking")
         await self.worker.queue_frames(
             [LLMMessagesAppendFrame(messages=[{"role": "developer", "content": note}], run_llm=True)]
         )
 
-    async def note(self, note: str) -> None:
+    async def note(self, note: str, ours: bool = False) -> None:
+        if not ours:
+            self.kit.outside = self.kit.tainted = True
         await self.worker.queue_frames(
             [LLMMessagesAppendFrame(messages=[{"role": "developer", "content": note}], run_llm=False)]
         )

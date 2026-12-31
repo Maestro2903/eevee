@@ -71,7 +71,7 @@ private let key = bytes(64..<96)
 }
 
 @Test func faceIDIsAskedForWhatItShouldBe() {
-    #expect(Prefs.Check.commands.covers("run") && Prefs.Check.commands.covers("control") && !Prefs.Check.commands.covers("send"))
+    #expect(Prefs.Check.commands.covers("run") && Prefs.Check.commands.covers("control") && Prefs.Check.commands.covers("tool") && !Prefs.Check.commands.covers("send"))
     #expect(Prefs.Check.always.covers("send") && !Prefs.Check.never.covers("run"))
 }
 

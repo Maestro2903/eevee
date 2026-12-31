@@ -1,6 +1,7 @@
 import asyncio
 import calendar
 import json
+import os
 import re
 import time
 import uuid
@@ -11,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from anthropic import APIError
 from loguru import logger
@@ -18,7 +20,7 @@ from pipecat.adapters.llm.schemas.direct_function import DirectFunctionWrapper
 from pipecat.services.llm_service import FunctionCallParams
 
 from .approvals import ActionError
-from .hub import Hub, from_phone
+from .hub import Hub, from_phone, limited_to
 from .kit import Kit
 from .plugs import unattended
 from .spending import paying_for
@@ -39,6 +41,9 @@ MAY = {
     "web_search", "search_my_files", "recall_conversations", "look_at_github", "check_mac", "check_spending", "play_music", "control_music", "set_volume", "open_app", "find_on_mac", "use_service", "use_skill",
 }
 DAYS = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"]
+_CLEARLY = re.compile(
+    r"\b(routines?|every|each|daily|weekly|monthly|weekdays|weekends|mornings|evenings|nights|hourly|schedule[ds]?|remind me|tomorrow|tonight|"
+    r"(?:on|next|this) (?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:mon|tues|wednes|thurs|fri|satur|sun)days|at \d{1,2})\b", re.IGNORECASE)
 _ORDERED = re.compile(
     r"\b(routines?|every|each|daily|weekly|weekdays?|weekends?|mornings?|evenings?|nights?|noon|midnight|o'?clock|a\.?m|p\.?m|tomorrow|tonight|hourly|hours?|schedule[ds]?|remind|"
     r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|at \w+|\d{1,2})\b", re.IGNORECASE)
@@ -113,6 +118,18 @@ def next_after(when: dict, now: float) -> float | None:
     return None
 
 
+def zone() -> str:
+    time.tzset()
+    return os.environ.get("TZ") or os.path.realpath("/etc/localtime").partition("zoneinfo/")[2]
+
+
+def moved(at: float, there: str) -> float:
+    try:
+        return datetime.fromtimestamp(at, ZoneInfo(there)).replace(tzinfo=None).timestamp()
+    except (TypeError, ValueError, OSError, ZoneInfoNotFoundError):
+        return at
+
+
 def grace(when: dict) -> float:
     return {"once": 24.0, "days": 6.0, "month": 24.0, "hours": when.get("every", 1) / 2}[when["kind"]] * 3600
 
@@ -134,6 +151,10 @@ def said(when: dict) -> str:
 
 def ordered(words: str) -> bool:
     return bool(_ORDERED.search(words))
+
+
+def clearly(words: str) -> bool:
+    return bool(_CLEARLY.search(words))
 
 
 def offered(kit: Kit) -> list[str]:
@@ -250,6 +271,10 @@ class Routines:
         await self._hub.send("routines", items=self.shown())
 
     def begin(self) -> None:
+        for r in [] if self._loop else self._all:
+            if r["id"] not in self._running and r.pop("began", None):
+                self._keep(r, "failed", "Eevee was closed before this was finished.", "")
+                self._write()
         if not self._loop or self._loop.done():
             self._loop = asyncio.create_task(self._watch())
 
@@ -268,10 +293,13 @@ class Routines:
             raise ActionError("Which one: " + ", ".join(r["name"] for r in found) + "?")
         return found[0]
 
-    async def save(self, given: dict) -> dict:
+    async def save(self, given: dict, by: str | None = None) -> dict:
         new, old = clean(given), next((r for r in self._all if r["id"] == given.get("id")), None)
         if not old and len(self._all) >= MOST:
             raise ActionError(f"There can be {MOST} routines at most. Remove one first.")
+        if old and not new["on"] and old["when"]["kind"] == "once" and old.get("runs") and new["when"] != old["when"]:
+            new["on"] = True
+        new["by"], new["zone"] = from_phone.get() if by is None else by, zone()
         new["next"] = next_after(new["when"], self._now()) if new["on"] else None
         if new["on"] and new["next"] is None:
             raise ActionError("That time has passed. Choose a later one.")
@@ -287,7 +315,7 @@ class Routines:
 
     async def turn(self, id_: str, on: bool) -> None:
         r = self.find(id_)
-        await self.save({**r, "on": on})
+        await self.save({**r, "on": on}, by=r.get("by", ""))
 
     async def remove(self, id_: str) -> str:
         r = self.find(id_)
@@ -345,8 +373,13 @@ class Routines:
             await asyncio.sleep(TICK)
 
     async def look(self) -> None:
-        now, due = self._now(), []
+        now, due, here = self._now(), [], zone()
         for r in self._all:
+            there, r["zone"] = r.get("zone") or here, here
+            if there != here:
+                if r.get("next"):
+                    r["next"] = moved(r["next"], there)
+                self._write()
             if not r["on"] or not r.get("next") or r["next"] > now or r["id"] in self._running:
                 continue
             late, r["next"] = now - r["next"], next_after(r["when"], now)
@@ -363,10 +396,14 @@ class Routines:
             await self.tell()
 
     def _start(self, r: dict, asked: bool = False) -> None:
+        limit = limited_to.set((from_phone.get() if asked else "") or r.get("by", ""))
         token = from_phone.set("")
         try:
+            r["began"] = self._now()
+            self._write()
             task = self._running[r["id"]] = asyncio.create_task(self._do(r, asked))
         finally:
+            limited_to.reset(limit)
             from_phone.reset(token)
         task.add_done_callback(lambda t: self._running.pop(r["id"], None) if self._running.get(r["id"]) is t else None)
 
@@ -377,25 +414,25 @@ class Routines:
         tally: list[float] = []
         how, line, body = "failed", "Something went wrong.", ""
         try:
-            async with self._turn:
-                for wait in (*WAITS, None):
-                    try:
-                        async with asyncio.timeout(LONGEST):
-                            with paying_for("Routines", tally):
-                                line, body = await self._think(r)
-                        how = "quiet" if line == NOTHING else "done"
-                        break
-                    except TimeoutError:
-                        line = "It took too long, so it was stopped."
-                        break
-                    except APIError as e:
-                        from .voice import explain_error
+            so_far: dict[str, Any] = {}
+            for wait in (*WAITS, None):
+                try:
+                    async with self._turn, asyncio.timeout(LONGEST):
+                        with paying_for("Routines", tally):
+                            line, body = await self._think(r, so_far)
+                    how = "quiet" if line == NOTHING else "done"
+                    break
+                except TimeoutError:
+                    line = "It took too long, so it was stopped."
+                    break
+                except APIError as e:
+                    from .voice import explain_error
 
-                        line = explain_error(f"Anthropic {e}")
-                        if wait is None or asked or getattr(e, "status_code", 500) in (400, 401, 403, 404):
-                            break
-                        logger.info(f"a routine waits {wait:.0f}s to try again")
-                        await asyncio.sleep(wait)
+                    line = explain_error(f"Anthropic {e}")
+                    if wait is None or asked or getattr(e, "status_code", 500) in (400, 401, 403, 404):
+                        break
+                    logger.info(f"a routine waits {wait:.0f}s to try again")
+                    await asyncio.sleep(wait)
         except asyncio.CancelledError:
             raise
         except ActionError as e:
@@ -405,6 +442,7 @@ class Routines:
         if r not in self._all:
             return
         self._running.pop(r["id"], None)
+        r.pop("began", None)
         self._keep(r, how, "Nothing new." if how == "quiet" else line, body, sum(tally))
         self._write()
         await self.tell()
@@ -436,19 +474,15 @@ class Routines:
                 return
             await asyncio.sleep(LOOKS)
 
-    async def _think(self, r: dict) -> tuple[str, str]:
+    async def _think(self, r: dict, so_far: dict[str, Any]) -> tuple[str, str]:
         hands = self.hands()
-        memories = await self.kit.knowledge.run(self.kit.knowledge.memories)
-        parts = [f"The routine “{r['name']}”:\n{r['what']}", f"It's {datetime.now().astimezone():%A, %-d %B %Y, %-I:%M %p %Z}."]
-        parts += offered(self.kit)
-        if memories:
-            parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in memories[-40:]))
-        if last := next((x for x in r.get("runs", []) if x["how"] == "done"), None):
-            parts.append(f"What you told them last time, on {datetime.fromtimestamp(last['at']):%A at %-I:%M %p}, so you can tell what's new: {last['line'][:600]}")
-        messages: list[dict] = [{"role": "user", "content": "\n\n".join(parts)}]
-        for step in range(STEPS):
+        if not so_far:
+            so_far.update(messages=await self._ask(r), step=0)
+        messages: list[dict] = so_far["messages"]
+        while so_far["step"] < STEPS:
+            step = so_far["step"]
             if step == STEPS - 1:
-                messages[-1]["content"].append({"type": "text", "text": "No more tools. Give your last message now."})
+                messages[-1]["content"] = [*messages[-1]["content"], {"type": "text", "text": "No more tools. Give your last message now."}]
             reply = await self.kit.claude.messages.create(model=self.model, max_tokens=8000, system=_SYSTEM, messages=messages, tools=hands.tools, output_config={"effort": "low"}, cache_control={"type": "ephemeral"})
             text = "".join(b.text for b in reply.content if b.type == "text").strip()
             calls = [b for b in reply.content if b.type == "tool_use"]
@@ -462,4 +496,15 @@ class Routines:
             messages.append({"role": "assistant", "content": [b.to_dict(mode="json") for b in reply.content]})
             done = await asyncio.gather(*(hands.use(c.name, c.input) for c in calls))
             messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": c.id, "content": t, "is_error": bad} for c, (t, bad) in zip(calls, done, strict=True)]})
+            so_far["step"] += 1
         raise ActionError("It took too many steps. Ask for less at once.")
+
+    async def _ask(self, r: dict) -> list[dict]:
+        memories = await self.kit.knowledge.run(self.kit.knowledge.memories)
+        parts = [f"The routine “{r['name']}”:\n{r['what']}", f"It's {datetime.now().astimezone():%A, %-d %B %Y, %-I:%M %p %Z}."]
+        parts += offered(self.kit)
+        if memories:
+            parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in memories[-40:]))
+        if last := next((x for x in r.get("runs", []) if x["how"] == "done"), None):
+            parts.append(f"What you told them last time, on {datetime.fromtimestamp(last['at']):%A at %-I:%M %p}, so you can tell what's new: {last['line'][:600]}")
+        return [{"role": "user", "content": "\n\n".join(parts)}]

@@ -16,6 +16,10 @@ _HEAD = re.compile(r"\A\s*---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 _TAUGHT = re.compile(r"\b(skills?|learn|teach|taught|remember|from now on|always|whenever|when(?:ever)? i (?:say|ask)|every time|save (?:it|this|that)|yes|yeah|do it|go ahead)\b", re.IGNORECASE)
 
 
+def plainly(words: str) -> bool:
+    return bool(re.search(r"\b(?:skills?|learn|teach|taught|from now on|whenever|remember how|every time)\b", words, re.IGNORECASE))
+
+
 def taught(words: str) -> bool:
     return bool(_TAUGHT.search(words))
 
@@ -24,6 +28,9 @@ def _field(head: str, name: str) -> str:
     found = re.search(rf"^{name}:[ \t]*(.*(?:\n[ \t]+.*)*)", head, re.MULTILINE)
     text = " ".join(found[1].split()) if found else ""
     text = re.sub(r"\A[>|][-+]?\s*", "", text)
+    if text.startswith('"') and text.endswith('"') and len(text) > 1:
+        with suppress(ValueError):
+            return str(json.loads(text))
     return text[1:-1] if len(text) > 1 and text[0] == text[-1] and text[0] in "\"'" else text
 
 
@@ -74,7 +81,7 @@ class Skills:
         more = [str(p) for p in sorted((self.folder / one["id"]).rglob("*")) if p.is_file() and p.name != "SKILL.md" and not any(x.startswith(".") for x in p.relative_to(self.folder).parts)][:30]
         return {"skill": one["name"], "how": one["how"], **({"its_files": more} if more else {})}
 
-    def save(self, name: str, about: str, how: str, id_: str = "") -> dict:
+    def save(self, name: str, about: str, how: str, id_: str = "", replace: bool = False) -> dict:
         name, about, how = " ".join(name.split())[:60], " ".join(about.split())[:500], how.strip()
         if not name or not how:
             raise ActionError("A skill needs a name and what to do.")
@@ -87,6 +94,10 @@ class Skills:
             if len(there) >= MOST:
                 raise ActionError(f"There can be {MOST} skills at most.")
             id_ = next((s["id"] for s in there.values() if s["name"].lower() == name.lower()), "")
+            if id_ and not replace:
+                raise ActionError(f"There's already a skill called {name}. Change that one, or choose another name.")
+            if id_:
+                self._to_trash(id_, copy=True)
         if not id_:
             id_ = base = _slug(name)
             n = 2
@@ -104,14 +115,20 @@ class Skills:
     def remove(self, id_: str) -> None:
         if id_ not in {s["id"] for s in self.all()}:
             raise ActionError("That skill isn't there any more.")
+        self._to_trash(id_)
+
+    def named(self, name: str) -> dict | None:
+        return next((s for s in self.all() if s["name"].lower() == " ".join(name.split())[:60].lower()), None)
+
+    def _to_trash(self, id_: str, copy: bool = False) -> None:
         trash, n = Path.home() / ".Trash", 1
         to = trash / id_
         while to.exists():
             n += 1
             to = trash / f"{id_} {n}"
         try:
-            shutil.move(str(self.folder / id_), str(to))
-        except OSError as e:
+            (shutil.copytree if copy else shutil.move)(str(self.folder / id_), str(to))
+        except (OSError, shutil.Error) as e:
             raise ActionError("It couldn't be moved to the Trash.") from e
 
     def bring(self, path: Path) -> dict:

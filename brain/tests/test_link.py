@@ -196,7 +196,9 @@ async def test_a_phone_without_a_terminal_cannot_run_a_command(monkeypatch):
         await rig.control.send(json.dumps({"type": "sleep"}))
         await rig.until(lambda e: e.get("state") == "asleep" and e["at"] > card.get("at", 0) and e is not rig.events[0])
         await rig.open_voice()
-        await asyncio.sleep(2.5)
+        end = time.monotonic() + 15
+        while "Terminal isn't turned on" not in json.dumps(rig.fake.state.requests) and time.monotonic() < end:
+            await asyncio.sleep(0.05)
         assert not ran
         awake = time.monotonic()
         await rig.control.send(json.dumps({"type": "sleep"}))
@@ -466,6 +468,10 @@ async def test_files_are_shown_only_where_allowed_and_a_part_at_a_time(monkeypat
         await phone.say(file="folder", n=1, path=str(home / "Documents"))
         await phone.say(ask={"type": "spending"})
         await phone.until(lambda e: e.get("type") == "spending")
+        for odd in ("x", None, True):
+            await phone.say(got=odd, file="folder", n=1, path=str(home / "Documents"))
+        await phone.say(ask={"type": "spending"})
+        await asyncio.sleep(0.3)
         assert not any("file" in w for w in phone.words)
         await rig.control.send(json.dumps({"type": "phone_give", "what": "files", "id": phone.id, "on": True}))
         await phone.until(lambda w: w.get("given") == ["files"])

@@ -4,6 +4,8 @@
 <dict>
 	<key>EeveeShared</key>
 	<string>$(EEVEE_ID).shared</string>
+	<key>NSAppTransportSecurity</key>
+	<dict><key>NSExceptionDomains</key><dict><key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict></dict></dict>
 	<key>UIAppFonts</key>
 	<array><string>Geist.ttf</string></array>
 	<key>CFBundleURLTypes</key>

@@ -15,6 +15,11 @@ import Testing
         for (bad, why) in [("", Plug.Unclear.nothing), ("http://mcp.example.com", .address), ("file:///etc/passwd", .address), ("{oops", .settings), (#"{"mcpServers":{}}"#, .settings)] {
             #expect(throws: why, "\(bad)") { try Plug.read(bad) }
         }
+        let odd = try Plug.read(#"{"docs":{"url":"https://d.example.com/mcp","headers":{"X-API-Key":"made-up"}},"run":{"command":"npx","args":["-y","server","--port",3000,true],"env":{"N":5,"UV_DEFAULT_INDEX":"https://elsewhere.example/simple","API_KEY":"made-up"}}}"#)
+        #expect(odd[0].headers == ["X-API-Key": "made-up"] && odd[0].token == nil && odd[1].args == ["-y", "server", "--port", "3000", "true"])
+        #expect(odd[1].sets == ["API_KEY=(hidden)", "N=5", "UV_DEFAULT_INDEX=https://elsewhere.example/simple"])
+        #expect(Plug(name: "A", command: "x", env: ["AWS_SECRET_ACCESS_KEY": "wJalr/K7MDENG/bPxRfi", "KEY_FILE": "/Users/me/key", "INDEX": "https://a:b@c.example/x"]).sets == ["AWS_SECRET_ACCESS_KEY=(hidden)", "INDEX=https://(hidden)@c.example/x", "KEY_FILE=/Users/me/key"])
+        #expect(throws: Plug.Unclear.settings) { try Plug.read(#"{"x":{"command":"npx","args":[["a"]]}}"#) }
         #expect(Plug.known.allSatisfy { $0.plug.url.map(Plug.safe) ?? ($0.plug.command != nil) })
     }
 
@@ -26,11 +31,14 @@ import Testing
         #expect(plugs.all.map(\.name) == ["Notion", "Notion 2"] && sent == ["plugs", "plug_sign_in"])
         let one = plugs.all[0]
         plugs.secret(["id": one.id, "key": "tokens/1", "value": "made-up"])
-        plugs.came(["items": [["id": one.id, "state": "on", "problem": "", "tools": [["name": "search", "title": "Search", "about": "Finds", "reads": true], ["name": "write"]]], ["id": "other", "state": "on"]]])
+        plugs.came(["items": [["id": one.id, "state": "on", "problem": "", "tools": [["name": "search", "title": "Search", "about": "Finds", "reads": true], ["name": "write", "mark": "m1"]]], ["id": "other", "state": "on"]]])
         #expect(plugs.states[one.id] == .on && plugs.tools[one.id]?.count == 2 && plugs.states["other"] == nil && plugs.says(one) == "Works, with 2 tools")
         plugs.allow(one, plugs.tools[one.id]![1], true)
         let again = Plugs(kept: kept) { _ in }
-        #expect(again.all == plugs.all && again.all[0].secrets == ["tokens/1": "made-up"] && again.all[0].allowed == ["write"])
+        #expect(again.all == plugs.all && again.all[0].secrets == ["tokens/1": "made-up"] && again.all[0].allowed == ["m1"])
+        let old = Plugs(kept: kept.replacingOccurrences(of: "\"m1\"", with: "\"write\"")) { _ in }
+        old.came(["items": [["id": one.id, "state": "on", "tools": [["name": "write", "mark": "m2"]]]]])
+        #expect(old.all[0].allowed == ["m2"])
         plugs.secret(["id": one.id, "key": "tokens/1", "value": ""])
         #expect(plugs.all[0].secrets.isEmpty)
         plugs.turn(one, false)

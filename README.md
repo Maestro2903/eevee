@@ -107,7 +107,7 @@ Describe a routine and it runs at that time: a morning briefing, the messages yo
 
 ### On your iPhone
 
-The iPhone app talks to the Eevee on your Mac, on any network. It has the same chats, cards and approvals, with your mail and music a swipe away. Take a photo and ask about it. Ask for a file and it opens on the phone, or have it copied there. Send one to the Mac the same way. Look through your Mac's files, watch a film that's on it, or open a terminal. It can open your iPhone's apps and get calls and texts ready, as far as iOS allows. Say "Eevee", or use the Action button, Control Centre or Siri. It stays in the Dynamic Island, also after you leave the app. Pick up the phone in the middle of a conversation with your Mac, and it carries on there.
+The iPhone app talks to the Eevee on your Mac, on any network. It has the same chats, cards and approvals, with your mail and music a swipe away. Take a photo and ask about it. Ask for a file and it opens on the phone, or have it copied there. Send one to the Mac the same way. Look through your Mac's files, watch a film that's on it even on a weak connection, or open a terminal. It can open your iPhone's apps and get calls and texts ready, as far as iOS allows. Say "Eevee", or use the Action button, Control Centre or Siri. It stays in the Dynamic Island, also after you leave the app. Pick up the phone in the middle of a conversation with your Mac, and it carries on there.
 
 <img src="docs/phone.webp" width="100%" alt="Eevee on an iPhone: the home screen, a song playing in the chat, and the sidebar with past chats" />
 

@@ -82,11 +82,22 @@ class HelperError(Exception):
     ...
 
 
-_ADDRESS = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]}]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s<>\"')\]}]+", re.IGNORECASE)
+_ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?[/?#][^\s<>\"')\]}]*|(?:https?://|www\.)[^\s<>\"')\]}]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?[/?#][^\s<>\"')\]}]+", re.IGNORECASE)
+_HOST = re.compile(r"(?<![\w@./-])(?:[a-z0-9-]{1,63}\.)+[a-z]{2,24}(?![\w@-])", re.IGNORECASE)
+_FILES = {"js", "ts", "tsx", "jsx", "pdf", "txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "json", "html", "css", "swift", "png", "jpg", "jpeg", "gif", "svg", "kt", "cpp", "yml", "yaml", "toml", "exe", "dmg", "db"}
+_SCRIPTS = {"py", "md", "rs", "sh", "pl", "java", "go", "rb", "php", "cs", "ipynb", "tf"}
+_NOT_PLACES = {"asp.net", "ado.net", "ml.net", "vb.net", "socket.io", "draw.io"}
 
 
 def addresses(text: str) -> set[str]:
     return {re.sub(r"^https?://(www\.)?|^www\.", "", a.rstrip(".,;:!?/*`"), flags=re.IGNORECASE) for a in _ADDRESS.findall(text)}
+
+
+def hosts(text: str) -> set[str]:
+    def file(name: str) -> bool:
+        end = name.rsplit(".", 1)[-1].lower()
+        return name.lower() in _NOT_PLACES or end in _FILES or end in _SCRIPTS and name.count(".") == 1
+    return {h.lower().removeprefix("www.") for h in _HOST.findall(text) if not file(h)}
 
 
 def wanted(given: Any, left: int, known: set[str] | None = None) -> list[dict]:
@@ -100,7 +111,9 @@ def wanted(given: Any, left: int, known: set[str] | None = None) -> list[dict]:
         raise HelperError("This job has used all its helpers. Finish it with what you have.")
     if len(helpers) > min(left, AT_ONCE):
         raise HelperError(f"That's too many. You can send {min(left, AT_ONCE)} now.")
-    if any(addresses(h["task"]) - (known or set()) for h in helpers if h["looks_in"] == "web"):
+    known = known or set()
+    places = {re.split(r"[/?#:]", a, maxsplit=1)[0].lower() for a in known}
+    if any(addresses(h["task"]) - known or hosts(h["task"]) - places for h in helpers if h["looks_in"] == "web"):
         raise HelperError("A web task may only name addresses that the user gave or a search found, exactly as they were. Leave the address out and say what to search for.")
     return [{"name": h["name"].strip()[:40], "looks_in": h["looks_in"], "task": h["task"]} for h in helpers]
 

@@ -187,7 +187,7 @@ def create_app(config: Config) -> FastAPI:
                 "\"it\" and \"these\" mean them. Read them with look_at when they ask. Say nothing about them until then.")
         session = current["session"]
         if session and not session.stopping:
-            await session.note(note)
+            await session.note(note, ours=True)
         else:
             pending_notes[:] = [note]
 
@@ -391,7 +391,14 @@ def create_app(config: Config) -> FastAPI:
     news = News(hub, voiced, lambda: current["session"] is not None, instagram,
                 lambda: ["nice", "like_me", "blunt", *(["explicit"] if kit.explicit else [])])
     whatsapp.arrived = news.heard
-    browser = kit.browser = Browser(hub, claude, config.agent_model, approvals, approval_result)
+    async def browsed(text: str, said: str = "") -> None:
+        if (session := current["session"]) and not session.stopping:
+            await session.tell(text)
+            return
+        pending_notes[:] = [*pending_notes[-2:], text]
+        await hub.card(hub.new_card_id(), "task", title="On the web", status="done", summary=(said or text)[:600], body=said if len(said) > 600 else "", helpers=[], documents=[])
+
+    browser = kit.browser = Browser(hub, claude, config.agent_model, approvals, browsed)
     plugs = kit.plugs = Plugs(hub, claude, config.model, approvals)
     skills = kit.skills = Skills(Path(config.folder), Path(config.data_dir))
     routines = kit.routines = Routines(hub, Path(config.data_dir), voiced, lambda: current["session"] is not None)
@@ -413,13 +420,14 @@ def create_app(config: Config) -> FastAPI:
         except ActionError as e:
             await hub.send("skill_found", problem=str(e))
 
-    async def draft_routine(words: str) -> None:
+    async def draft_routine(words: str, n: Any) -> None:
+        n = n if isinstance(n, int) else None
         try:
-            await hub.send("routine_drafted", routine=await routines.draft(words))
+            await hub.send("routine_drafted", n=n, routine=await routines.draft(words))
         except ActionError as e:
-            await hub.send("routine_drafted", problem=str(e))
+            await hub.send("routine_drafted", n=n, problem=str(e))
         except APIError:
-            await hub.send("routine_drafted", problem="Eevee's AI couldn't be reached. Try again, or fill it in yourself.")
+            await hub.send("routine_drafted", n=n, problem="Eevee's AI couldn't be reached. Try again, or fill it in yourself.")
 
     async def talk_about(id_: str, at: float) -> None:
         name, text = routines.told(id_, at)
@@ -428,11 +436,13 @@ def create_app(config: Config) -> FastAPI:
         await send_talks()
         await hub.send("routine_talk", talk=talk)
 
-    async def routine(doing: Any) -> None:
+    async def routine(doing: Any, saved: Any = None) -> None:
         try:
             await doing
+            if saved is not None:
+                await hub.send("routines", items=routines.shown(), saved=saved)
         except ActionError as e:
-            await hub.send("routines", items=routines.shown(), problem=str(e))
+            await hub.send("routines", items=routines.shown(), problem=str(e), **({} if saved is None else {"unsaved": saved}))
 
     async def reply(card: str, mood: str) -> None:
         new = news.open.get(card)
@@ -514,7 +524,7 @@ def create_app(config: Config) -> FastAPI:
                 ended = await work.stop()
                 await session.interrupt()
                 if ended:
-                    await session.note("The user pressed Stop, so what you were doing has ended. Don't start it again unless they ask.")
+                    await session.note("The user pressed Stop, so what you were doing has ended. Don't start it again unless they ask.", ours=True)
             case "sleep" if session:
                 await work.stop()
                 await session.stop()
@@ -614,7 +624,7 @@ def create_app(config: Config) -> FastAPI:
                 note = ("The user has just circled part of their screen. Until they say otherwise, \"this\", \"that\" and \"here\" mean "
                         "what they circled, and see_screen looks at only that part. Say nothing about it until they ask.")
                 if session and not session.stopping:
-                    await session.note(note)
+                    await session.note(note, ours=True)
                 else:
                     pending_notes[:] = [note]
             case "photo":
@@ -683,7 +693,7 @@ def create_app(config: Config) -> FastAPI:
             case "routines":
                 await routines.tell()
             case "routine_save" if isinstance(message.get("routine"), dict):
-                await routine(routines.save(message["routine"]))
+                await routine(routines.save(message["routine"]), saved=str(message.get("n") or "")[:60])
             case "routine_turn":
                 await routine(routines.turn(str(message.get("id", "")), message.get("on") is True))
             case "routine_remove":
@@ -691,7 +701,7 @@ def create_app(config: Config) -> FastAPI:
             case "routine_seen":
                 await routine(routines.saw(str(message.get("id", ""))))
             case "routine_draft":
-                start(draft_routine(str(message.get("text", ""))))
+                start(draft_routine(str(message.get("text", "")), message.get("n")))
             case "routine_talk":
                 await routine(talk_about(str(message.get("id", "")), float(message.get("at") or 0)))
             case "routine_run":

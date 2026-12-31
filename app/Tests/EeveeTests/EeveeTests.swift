@@ -75,6 +75,9 @@ import Testing
     for id in ["com.apple.Terminal", "com.apple.systempreferences", "com.apple.Passwords", "com.1password.1password", "com.bitwarden.desktop", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "com.eevee.app"] {
         #expect(Hands.blocked(id), "\(id)")
     }
+    for id in ["me.proton.pass.electron", "com.nordpass.macos.NordPass", "com.markmcguill.strongbox.mac", "com.callpod.keepermac.lite", "com.outercorner.Secrets"] { #expect(Hands.blocked(id), "\(id)") }
+    #expect(Hands.vault("Proton Pass") && Hands.vault("NordPass") && !Hands.vault("Notes") && !Hands.vault("Passport photos"))
+    #expect(Brain.surroundings(["HOME": "/h", "PATH": "/p", "PYTHONPATH": "/evil", "DYLD_INSERT_LIBRARIES": "/evil", "EEVEE_BRAIN": "/evil", "LC_ALL": "C"]) == ["HOME": "/h", "PATH": "/p", "LC_ALL": "C", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""])
     for id in ["com.apple.Notes", "com.google.Chrome", "com.figma.Desktop", "net.whatsapp.WhatsApp"] { #expect(!Hands.blocked(id), "\(id)") }
 }
 
@@ -104,6 +107,8 @@ import Testing
     #expect(key("space", .init(role: "AXButton", label: "Pay")) == .ask("“Pay”"))
     #expect(key("cmd+BackSpace") == .ask("Delete") && key("BackSpace") == .go && key("cmd+q") == .ask("Quit"))
     for out in ["cmd+Tab", "cmd+space", "ctrl+Up", "cmd+alt+Escape", "ctrl+cmd+q"] { #expect(key(out) == .no("That leaves the app."), "\(out)") }
+    for sends in ["cmd+shift+d", "cmd+d", "cmd+p", "ctrl+Return", "cmd+alt+s", "ctrl+d"] { guard case .ask = key(sends, in: "com.apple.mail") else { Issue.record("\(sends) went through"); continue } }
+    for fine in ["cmd+c", "cmd+v", "cmd+z", "cmd+shift+z", "cmd+a", "cmd+f", "cmd+s", "ctrl+a", "Up", "shift+Right", "cmd+Left", "a"] { #expect(key(fine) == .go, "\(fine)") }
     let secret = Hands.Thing(role: "AXTextField", kind: "AXSecureTextField")
     #expect(key("a", secret) == .no("That's a password field. Eevee never types in one.") && key("Tab", secret) == .go)
     #expect(Hands.key("cmd+S")?.0 == kVK_ANSI_S && Hands.key("nonsense") == nil && Hands.key("hyper+a") == nil && Hands.key("") == nil)

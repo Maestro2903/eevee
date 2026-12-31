@@ -8,6 +8,11 @@ from fastapi import WebSocket
 from loguru import logger
 
 from_phone: ContextVar[str] = ContextVar("from_phone", default="")
+limited_to: ContextVar[str] = ContextVar("limited_to", default="")
+
+
+def whose() -> str:
+    return from_phone.get() or limited_to.get()
 _FOR_PHONE = {
     "state", "user_text", "eevee_text", "eevee_done", "false_wake", "card", "card_removed", "talks", "talk", "talks_found", "notice", "error",
     "now_playing", "music_found", "mail_list", "mail_letter", "spending", "job_done", "alone_kept", "routines", "routine_drafted", "routine_talk",
