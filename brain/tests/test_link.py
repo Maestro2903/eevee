@@ -592,6 +592,7 @@ async def test_a_file_for_a_phone_that_is_away_goes_when_it_is_back(monkeypatch,
 async def test_using_the_phones_own_apps():
     async with paired([HELLO]) as rig, Pocket.scan(rig.code) as phone:
         await phone.until(ready)
+        await phone.until(lambda e: e.get("type") == "talks")
         tools = {t.__name__: t for t in build_tools(rig.kit, lambda: True)}
         heard = []
 

@@ -21,7 +21,7 @@ jobs:
           (sleep 150; sample swiftpm-testing 2 -mayDie 2>/dev/null | head -150; pkill swiftpm-testing; kill $tests) & watch=$!
           wait $tests; result=$?
           kill $watch 2>/dev/null || true
-          grep -E '✘|error:|Test run with' run.log
+          grep -E '✘|error:|Test run with' run.log || { echo 'Still running:'; comm -23 <(grep -oE 'Test [A-Za-z]+\(\) started' run.log | cut -d' ' -f2 | sort) <(grep -oE 'Test [A-Za-z]+\(\) (passed|failed)' run.log | cut -d' ' -f2 | sort); }
           grep -q 'Test run with .* passed' run.log && exit $result
           exit 1
         shell: bash {0}

@@ -47,7 +47,7 @@ enum Chip {
 
 final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     static let length = CMTime(value: 153_600, timescale: 48_000)
-    static let ahead = 3
+    static let ahead = 3, patience = 8.0
 
     let path: String, changed: Double, tier: Tier, first: Int, hevc: Bool
     private let begins: Int
@@ -59,7 +59,7 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     private var over = false, stopped = false
     private var trouble: String?
     private var waiting: [(n: Int, tell: (Result<Data, Trouble>) -> Void)] = []
-    private var used = Date.now
+    private var used = Date.now, moved = Date.now
     private let keep: @Sendable (Int, Data) -> Void
 
     init(path: String, changed: Double, tier: Tier, from first: Int, hevc: Bool, keep: @escaping @Sendable (Int, Data) -> Void) {
@@ -73,7 +73,7 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     }
 
     var lastUsed: Date { lock.withLock { used } }
-    func covers(_ n: Int) -> Bool { lock.withLock { !stopped && trouble == nil && (n < 0 ? start != nil || !over : n >= first && n <= made + Self.ahead + 2 && (n > made || pieces[n] != nil) && !(over && n > made)) } }
+    func covers(_ n: Int) -> Bool { lock.withLock { !stopped && !(stuck && !over) && trouble == nil && (n < 0 ? start != nil || !over : n >= first && n <= made + Self.ahead + 2 && (n > made || pieces[n] != nil) && !(over && n > made)) } }
 
     func ask(_ n: Int, _ tell: @escaping (Result<Data, Trouble>) -> Void) {
         lock.lock()
@@ -81,9 +81,12 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
         if n >= 0 { wanted = max(wanted, n) }
         if let known = n < 0 ? start : pieces[n] { lock.unlock(); tell(.success(known)); return }
         if over || stopped { let text = trouble ?? "That part isn’t there."; lock.unlock(); tell(.failure(Trouble(text: text))); return }
+        if waiting.isEmpty { moved = .now }
         waiting.append((n, tell))
         lock.unlock()
     }
+
+    private var stuck: Bool { !waiting.isEmpty && Date.now.timeIntervalSince(moved) > Self.patience }
 
     func stop() { end("Stopped.", stopped: true) }
 
@@ -100,6 +103,7 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData data: Data, segmentType: AVAssetSegmentType, segmentReport: AVAssetSegmentReport?) {
         var told: [(Result<Data, Trouble>) -> Void] = [], fresh: Int?
         lock.lock()
+        moved = .now
         if segmentType == .initialization {
             start = data
             told = waiting.filter { $0.n < 0 }.map(\.tell)
@@ -121,12 +125,12 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
         for t in told { t(.success(data)) }
     }
 
-    private func mayGoOn(at time: CMTime) async -> Bool {
+    private func mayGoOn(at time: CMTime) -> Bool {
         while true {
             let (gone, far) = lock.withLock { (stopped, Int(time.seconds / Self.length.seconds) > wanted + Self.ahead) }
             if gone { return false }
             if !far { return true }
-            try? await Task.sleep(for: .milliseconds(10))
+            usleep(10_000)
         }
     }
 
@@ -180,17 +184,31 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
         writer.add(input)
         guard writer.startWriting() else { throw Trouble(text: "That film couldn’t be made ready.") }
         writer.startSession(atSourceTime: from + Self.length)
-        func put(_ sample: CMSampleBuffer, at time: CMTime) async throws -> Bool {
-            guard await mayGoOn(at: time) else { return false }
-            while !input.isReadyForMoreMediaData, writer.status == .writing { try? await Task.sleep(for: .milliseconds(1)) }
+        let work = Work(reader: reader, output: output, writer: writer, input: input, step: step, from: from, till: till)
+        let whole = try await withCheckedThrowingContinuation { done in
+            Thread.detachNewThread { [self] in done.resume(with: Result { try pump(work) }) }
+        }
+        guard whole else { return }
+        input.markAsFinished()
+        await writer.finishWriting()
+        end(nil)
+    }
+
+    private struct Work: @unchecked Sendable { let reader: AVAssetReader, output: AVAssetReaderOutput, writer: AVAssetWriter, input: AVAssetWriterInput, step: CMTime, from: CMTime, till: CMTime }
+
+    private func pump(_ work: Work) throws -> Bool {
+        let (reader, output, writer, input) = (work.reader, work.output, work.writer, work.input), (step, from, till) = (work.step, work.from, work.till)
+        func put(_ sample: CMSampleBuffer, at time: CMTime) throws -> Bool {
+            guard mayGoOn(at: time) else { return false }
+            while !input.isReadyForMoreMediaData, writer.status == .writing { usleep(1000) }
             guard writer.status == .writing, input.append(try sample.later(by: time - sample.presentationTimeStamp + Self.length)) else { throw Trouble(text: "That film couldn’t be made ready.") }
             return true
         }
         var last: CMSampleBuffer?, next = from
-        func still(until time: CMTime) async throws -> Bool {
+        func still(until time: CMTime) throws -> Bool {
             guard let last, step.isValid else { return true }
             while next + CMTimeMultiplyByRatio(step, multiplier: 1, divisor: 2) < time {
-                guard try await put(last, at: next) else { return false }
+                guard try put(last, at: next) else { return false }
                 next = next + step
             }
             return true
@@ -200,15 +218,13 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
             if !tier.isSound {
                 if at + step <= from { last = sample; continue }
                 if last == nil { last = sample }
-                guard try await still(until: at) else { writer.cancelWriting(); return }
+                guard try still(until: at) else { writer.cancelWriting(); return false }
                 (last, next) = (sample, max(at, from) + step)
             }
-            guard try await put(sample, at: tier.isSound ? at : max(at, from)) else { writer.cancelWriting(); return }
+            guard try put(sample, at: tier.isSound ? at : max(at, from)) else { writer.cancelWriting(); return false }
         }
-        guard reader.status == .completed, try await still(until: till) else { writer.cancelWriting(); throw Trouble(text: "That film couldn’t be read.") }
-        input.markAsFinished()
-        await writer.finishWriting()
-        end(nil)
+        guard reader.status == .completed, try still(until: till) else { writer.cancelWriting(); throw Trouble(text: "That film couldn’t be read.") }
+        return true
     }
 
     static func fps(_ nominal: Double, quickest: Double = 0, most: Double) -> Double {
