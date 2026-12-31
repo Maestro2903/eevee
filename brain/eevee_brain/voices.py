@@ -149,3 +149,22 @@ async def spoken(config: Config, text: str, voice: str = "") -> bytes:
 
 def known_voice(config: Config, voice: str) -> bool:
     return bool((VOICE_ID if config.speech == "elevenlabs" else re.compile(r"aura-2-[a-z]+-en")).fullmatch(voice))
+
+
+def for_the_ear(text: str, most: int = 1500) -> list[str]:
+    text = re.sub(r"```.*?(?:```|$)", " There is some code here. ", text, flags=re.DOTALL)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"(?m)^\s*(?:#{1,6}|[-*•+]|>)\s+", "", text)
+    text = re.sub(r"(?m)^\s*\|?[\s:|-]+\|[\s:|-]*$", "", text).replace("|", ", ")
+    text = re.sub(r"[*_`]+", "", text)
+    parts: list[str] = []
+    for piece in re.split(r"(?<=[.!?:])\s+|\n+", text):
+        piece = piece.strip()
+        while piece:
+            if parts and len(parts[-1]) + len(piece) < most:
+                parts[-1] += " " + piece
+                piece = ""
+            else:
+                parts.append(piece[:most])
+                piece = piece[most:]
+    return parts

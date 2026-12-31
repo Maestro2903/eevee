@@ -266,6 +266,23 @@ With **Works without this Mac** on, `link.py` hands the phone the chosen keys, m
 - The phone keeps the keys only as long as each connection says it may.
 - It has `show_in_chat` too, without pictures, videos and links. The Mac checks those cards again when it takes the conversation over.
 
+## Keys on Cloudflare
+
+```mermaid
+flowchart LR
+    Mac["Mac<br/>makes both locks"] -->|"two sealed boxes"| Kept["Relay on your Cloudflare<br/>never sees a lock"]
+    Mac -->|"the lock of the AI box,<br/>over the encrypted link"| Phone["iPhone<br/>if you allow it"]
+    Kept -->|"AI box"| Phone
+    Kept -->|"both boxes"| Mac
+```
+
+`KeyVault.swift` moves everything in the keychain into two boxes, `ai` and `mac`, each with a lock of its own. `cloud/src/keys.ts` stores them in a Durable Object. Unlike Google's sign-in, nothing is opened there: the devices fetch a box, open it in memory, and call the companies themselves. So a voice conversation isn't slower, and the relay holds nothing it could read.
+
+- **One door:** every part of the app reads keys with `Keychain.read`. With the vault on, that answers from memory.
+- **Never lost:** the Mac's copies are deleted only after the boxes were read back and compared. A new key waits in the keychain until it's saved.
+- **In turn:** each save says which version it changes. If that isn't the newest, the relay refuses, and the Mac fetches and joins them first.
+- **Who gets in:** the Mac to both boxes. A phone needs its pass and **Works without this Mac**, and only gets `ai`.
+
 ## Google
 
 ```mermaid
@@ -292,7 +309,7 @@ With the lid closed, macOS sleeps whatever an app asks for. `Lid.swift` turns th
 
 ## The microphone
 
-`AudioIO.swift` hears in two ways. Waiting to be called, it records as any app does (`AVCaptureSession`). In a conversation it uses Apple's voice processing, which takes Eevee's own voice out. That turns the Mac's microphone into raw channels for every other app and lowers their sound, so it's on only then. It takes a second to start, so it starts when you've finished your first sentence, and the plain microphone goes on until the clean one delivers.
+`AudioIO.swift` hears in two ways. Waiting to be called, it records as any app does (`AVCaptureSession`). In a conversation it uses Apple's voice processing, which takes Eevee's own voice out. That turns the Mac's microphone into raw channels for every other app and lowers their sound, so it's on only then. It takes a second to start, so it starts when you've finished your first sentence, and the plain microphone goes on until the clean one delivers. While Eevee speaks in that second, the plain one is silenced, because nothing takes its voice out there.
 
 `MicShare.swift` is told by Core Audio when another app starts to record. Eevee lets go of the microphone at once, and takes it back a second after the other app is done. Asked for by its shortcut, it listens all the same. On the iPhone, iOS decides who has the microphone: Eevee stops when it's interrupted, and when the user leaves the app.
 
@@ -305,6 +322,10 @@ With the lid closed, macOS sleeps whatever an app asks for. `Lid.swift` turns th
 3. A small local model decides whether you've finished or only paused. If your words end mid-thought, as in "close the", Eevee waits.
 4. Claude Haiku 5.5 answers or calls tools.
 5. Deepgram Aura-2 speaks the reply while it's still being written.
+
+Echo cancelling isn't enough on a loudspeaker, so `echo.py` compares what was heard with what Eevee just said: near words count, numbers written either way count, and so does a stretch that only sounds alike. In the first three seconds of speaking, while the cancelling settles, it takes three words to interrupt, and two after that. "Stop", "wait" and its name always do. `OwnVoice.swift` is the same for the iPhone on its own.
+
+**Typed messages** open the same session with `X-Eevee-Mode: written`. It has no microphone, no hearing and no voice in it. `Pen` sends the text as it's written, and `persona.py` says how to write instead of how to speak. Pressing the voice button or saying the name ends that session and starts one with a voice, in the same chat. Typing during a conversation goes to that conversation.
 
 A pause in the middle of a sentence can still arrive as two turns. The app joins them into one bubble when nothing was said in between.
 
@@ -353,6 +374,8 @@ A lesson is a loop in the brain: look, give one step, wait for a click or **Next
 ## Its own browser
 
 `Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first, and again at the moment it clicks, so a page can't swap a button in between. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
+
+With Browserbase, `CloudBrowser.swift` drives Chrome there over its DevTools protocol, in place of the window's WebKit. `Browser.swift` runs the same scripts and the same checks on it, and each address is looked at before it's requested. The key stays in the app. When it's the user's turn, the window shows Browserbase's live view, and an iPhone with **Terminal** can be given its address. The page's picture on the chat's card comes from Chrome's screencast or a snapshot of the window. The iPhone asks for the next one when it has shown the last, so a slow line only makes it change less often.
 
 ## Connected services
 

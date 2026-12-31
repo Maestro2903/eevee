@@ -1,6 +1,7 @@
 import asyncio
 import re
 import time
+from typing import Any
 from collections.abc import Awaitable, Callable
 
 from fastapi import WebSocket
@@ -66,6 +67,7 @@ from .voices import SPEECH, ears, mouth
 from .answers import Answers
 from .echo import OwnVoice
 from .routines import offered
+from .shown import written as plain_links
 from .thread import Memory
 from .work import STOP as LEAVE_IT
 
@@ -98,6 +100,8 @@ _UNFINISHED = re.compile(
     r"\W*$", re.IGNORECASE)
 HOLD_SECS = 1.8
 PAUSE_SECS = 2.2
+WRITES_EVERY = 0.07
+WRITTEN_IDLE = 600.0
 CARD_SECS = 60.0
 SPELL_SECS = 2.0
 _SPELLING = re.compile(r"(?:(?:^|[\s,.])\w(?=[\s,.]|$)[\s,.]*){2,}$|\b(?:underscore|dot|at the rate|hyphen)\W*$|\s[b-hj-z]\W*$", re.IGNORECASE)
@@ -189,6 +193,53 @@ class Patience(FrameProcessor):
         await super().cleanup()
 
 
+_HALF_LINK = re.compile(r"(?:!?\[[^\]]*(?:\](?:\([^)]*)?)?|!|<(?:h(?:t(?:t(?:p[^>\s]*)?)?)?)?)$")
+
+
+class NoEars:
+    def __init__(self):
+        self.unclear: list[str] = []
+
+    async def expect(self, _terms: list[str]) -> None:
+        return
+
+
+class Pen(FrameProcessor):
+
+    def __init__(self, session: "VoiceSession"):
+        super().__init__()
+        self._s, self._line, self._sent, self._at = session, "", "", 0.0
+
+    async def _write(self, whole: bool = False) -> None:
+        half = None if whole else _HALF_LINK.search(self._line)
+        text = plain_links(self._line[:half.start()] if half else self._line, self._s.kit.found)
+        if len(text) > len(self._sent) and text.startswith(self._sent):
+            new, self._sent, self._at = text[len(self._sent):], text, time.monotonic()
+            await self._s.hub.send("eevee_text", text=new, written=True)
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if direction == FrameDirection.DOWNSTREAM:
+            if isinstance(frame, LLMTextFrame):
+                self._line += frame.text
+                if time.monotonic() - self._at > WRITES_EVERY:
+                    await self._write()
+            elif isinstance(frame, LLMFullResponseEndFrame):
+                await self._write(whole=True)
+                text, self._line, self._sent = plain_links(self._line, self._s.kit.found).strip(), "", ""
+                await self._s.hub.send("eevee_line", text=text)
+            elif isinstance(frame, InterruptionFrame):
+                self._line = self._sent = ""
+        await self.push_frame(frame, direction)
+
+
+def sureness(result: Any) -> float:
+    try:
+        return float(result["channel"]["alternatives"][0]["confidence"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return 1.0
+
+
 def explain_error(error: str, thinks: str = "Claude", speaks: str = "Deepgram") -> str:
     low = error.lower()
     if "401" in low or "403" in low or "authentication" in low or "invalid_auth" in low:
@@ -221,7 +272,7 @@ class WindowObserver(BaseObserver):
             elif isinstance(frame, TTSTextFrame):
                 s.own.says(frame.text)
                 if frame.append_to_context is not False:
-                    await s.hub.send("eevee_text", text=frame.text)
+                    await s.hub.send("eevee_text", text=plain_links(frame.text, s.kit.found))
             return
         if not data.first_push:
             return
@@ -272,7 +323,7 @@ class WindowObserver(BaseObserver):
                 return
             await s.hub.send("error", message=s.explain(str(frame.error)))
             if not s.bot_speaking:
-                await s.hub.set_state("listening")
+                await s.hub.set_state("asleep" if s.written else "listening")
 
 
 class SteadyOutput(FastAPIWebsocketOutputTransport):
@@ -301,6 +352,8 @@ class VoiceSession:
         unsure: bool = False,
         called: bool = False,
         phone: bool = False,
+        written: bool = False,
+        who: str = "",
         settled: Callable[["VoiceSession"], Awaitable[None]] | None = None,
     ):
         hub: Hub = kit.hub
@@ -309,15 +362,15 @@ class VoiceSession:
         self._settled, self._shortened, self._answering, self._typed_over = settled, False, False, False
         self.config, self.hub, self.memory = config, hub, memory
         self.said: list[str] = []
-        self.typed = False
+        self.typed, self.written = False, written
         self.pieces: list[str] = []
         self.bot_speaking = False
-        self.own = OwnVoice()
+        self.own = OwnVoice(far=phone)
         self.answers = Answers(self)
         self._called = called and not unsure
-        kit.aloud = config.answers
+        kit.aloud = written or config.answers
         self._heard: dict[int, str] = {}
-        self.phone = phone
+        self.phone, self.who = phone, who
         self.unsure = unsure
         self.stopping = False
         self._ending = False
@@ -327,8 +380,8 @@ class VoiceSession:
         transport = Steady(
             websocket=socket,
             params=FastAPIWebsocketParams(
-                audio_in_enabled=True,
-                audio_out_enabled=True,
+                audio_in_enabled=not written,
+                audio_out_enabled=not written,
                 audio_out_auto_silence=False,
                 audio_out_end_silence_secs=0,
                 audio_out_10ms_chunks=2,
@@ -340,9 +393,9 @@ class VoiceSession:
 
         kit.words[:] = kit.knowledge.vocabulary()
         self._topic, self._off_topic = "", 0
-        stt = self.ears = ears(config, kit.words, self.expected())
+        stt = self.ears = NoEars() if written else ears(config, kit.words, self.expected())
         stt.just_called = lambda: called and not self.said and not self.pieces
-        tts = mouth(config)
+        tts = None if written else mouth(config)
         self._claude, self._before = client(config, kit.spending, "Talking"), []
         self._minds = {config.model: config.mind}
         llm = self.llm = AnthropicLLMService(
@@ -352,7 +405,7 @@ class VoiceSession:
                 model=config.model,
                 system_instruction=system_prompt(kit.knowledge.memories(), config.name, kit.knowledge.style(),
                                                [f["name"] for f in kit.knowledge.list_files()],
-                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit)),
+                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit), written),
                 max_tokens=8192,
                 enable_prompt_caching=True,
                 effort="low",
@@ -407,16 +460,20 @@ class VoiceSession:
 
         @assistant.event_handler("on_assistant_turn_stopped")
         async def _(_agg, message):
-            (memory.cut_off if message.interrupted and self._typed_over else lambda text: memory.add("Eevee", text))(message.content)
+            said = plain_links(message.content or "", kit.found)
+            (memory.cut_off if message.interrupted and self._typed_over else lambda text: memory.add("Eevee", text))(said)
             self._shortened = self._answering = self._typed_over = False
-            await hub.send("eevee_done", text=message.content, interrupted=message.interrupted)
+            await hub.send("eevee_done", text=said, interrupted=message.interrupted, **({"written": True} if written else {}))
+            if written and not self._answering and self.hub.state == "thinking":
+                await hub.set_state(self.resting)
             if self._settled:
                 task = asyncio.create_task(self._settled(self))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
 
         self.worker = PipelineWorker(
-            Pipeline([transport.input(), stt, NotItself(self), user, Patience(self), llm, tts, self.output, assistant]),
+            Pipeline([transport.input(), user, Patience(self), llm, Pen(self), self.output, assistant] if written
+                     else [transport.input(), stt, NotItself(self), user, Patience(self), llm, tts, self.output, assistant]),
             params=PipelineParams(
                 audio_in_sample_rate=MIC_RATE, audio_out_sample_rate=SPEAKER_RATE
             ),
@@ -433,7 +490,7 @@ class VoiceSession:
         if frame.id not in self._heard:
             if len(self._heard) > 50:
                 self._heard = dict(list(self._heard.items())[-20:])
-            self._heard[frame.id] = self.own.without(frame.text)
+            self._heard[frame.id] = self.own.theirs(frame.text, sureness(frame.result))
         return self._heard[frame.id]
 
     def mistaken(self, text: str) -> bool:
@@ -529,7 +586,7 @@ class VoiceSession:
 
     @property
     def resting(self) -> str:
-        return "working" if self.kit.work.going else "listening"
+        return "working" if self.kit.work.going else "asleep" if self.written else "listening"
 
     @property
     def free(self) -> bool:
@@ -565,7 +622,7 @@ class VoiceSession:
     async def say_typed(self, text: str, tapped: bool = False) -> None:
         self.touch()
         self.typed, self._ending, self.unsure = True, False, False
-        self.kit.aloud = False
+        self.kit.aloud = self.written
         self.answers.turn()
         self._typed_over = self._answering
         self.memory.add("User", text)
@@ -602,17 +659,24 @@ class VoiceSession:
 
     async def speak(self, text: str) -> None:
         self.touch()
+        if self.written:
+            await self.hub.send("eevee_text", text=text, written=True)
+            await self.hub.send("eevee_line", text=text)
+            self.memory.add("Eevee", text)
+            return
         await self.worker.queue_frames([TTSSpeakFrame(text)])
 
     async def aside(self, text: str) -> None:
         self.touch()
+        if self.written:
+            return
         await self.worker.queue_frames([TTSSpeakFrame(text, append_to_context=False)])
 
     async def interrupt(self) -> None:
         self.touch()
         self.answers.turn()
         await self.worker.queue_frames([InterruptionFrame()])
-        await self.hub.set_state("listening")
+        await self.hub.set_state(self.resting)
 
     async def stop(self) -> None:
         self.stopping = True
@@ -640,7 +704,7 @@ class VoiceSession:
             elif self.kit.approvals.waiting:
                 limit = max(CARD_SECS, self.config.idle_secs)
             else:
-                limit = self.config.idle_secs
+                limit = WRITTEN_IDLE if self.written else self.config.idle_secs
             if not self.bot_speaking and quiet > limit:
                 logger.info(f"going to sleep after {quiet:.0f}s of quiet")
                 await self.stop()
@@ -649,7 +713,8 @@ class VoiceSession:
     async def run(self) -> None:
         self._ready = False
         self.touch()
-        await self.hub.set_state("listening")
+        if not self.written:
+            await self.hub.set_state("listening")
         watcher = asyncio.create_task(self._watch_idle())
         runner = WorkerRunner(handle_sigint=False, handle_sigterm=False)
         try:

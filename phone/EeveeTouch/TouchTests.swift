@@ -372,6 +372,17 @@ final class ShownTouch: Touching {
         see("chosen")
     }
 
+    func testWatchingEeveeOnTheWeb() {
+        ask("Find a flight to Kochi")
+        has("Find the cheapest flight to Kochi")
+        XCTAssertTrue(app.images["The page Eevee is on"].waitForExistence(timeout: 6))
+        has("Reading the page, flights.example")
+        see("web")
+        press("Stop browsing")
+        has("Finished")
+        XCTAssertFalse(app.images["The page Eevee is on"].exists)
+    }
+
     func testACardToPlayWith() {
         ask("Make a tip calculator")
         let web = app.webViews.firstMatch
@@ -397,6 +408,12 @@ final class ShownTouch: Touching {
 
 final class ModelTouch: Touching {
     func testSwitchingTheModelInTheChat() {
+        press("Model, Haiku 5.5")
+        has("This chat uses 14K of 1M tokens")
+        app.swipeUp(velocity: .fast)
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.staticTexts["This chat uses 14K of 1M tokens"].waitForNonExistence(timeout: 3), "one swipe closes it")
         press("Model, Haiku 5.5")
         has("1M context, $4 in, $20 out")
         has("This chat uses 14K of 1M tokens")

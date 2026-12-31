@@ -89,7 +89,7 @@ struct Card: Identifiable, Equatable {
     struct Approval: Equatable { let verb: String; let fields: [String: String]; let status, note: String }
     struct Job: Equatable { let title, status, step, summary, body: String; let helpers: [String]; let cost: Double }
     enum Content: Equatable {
-        case approval(Approval), job(Job), music(Track), letters([Letter]), letter(Letter)
+        case approval(Approval), job(Job), web(WebRun), music(Track), letters([Letter]), letter(Letter)
         case list(icon: String, title: String, text: String, busy: Bool, [Row])
         case place(MacFile)
         case handover(UUID)
@@ -113,6 +113,9 @@ struct Card: Identifiable, Equatable {
         case "task":
             content = .job(Job(title: text("title"), status: text("status"), step: text("step"), summary: text("summary"), body: text("body"),
                                helpers: items("helpers").compactMap { $0["name"] as? String }, cost: data["cost"] as? Double ?? 0))
+        case "web":
+            guard let web = WebRun(data) else { return nil }
+            content = .web(web)
         case "music":
             guard let track = Track(data) else { return nil }
             content = .music(track)
@@ -149,12 +152,13 @@ struct Card: Identifiable, Equatable {
     }
 
     var unfinished: Bool {
-        switch content { case .approval(let a): ["waiting", "acting"].contains(a.status); case .job(let j): j.status == "working"; default: false }
+        switch content { case .approval(let a): ["waiting", "acting"].contains(a.status); case .job(let j): j.status == "working"; case .web(let w): w.working; default: false }
     }
     var ended: Bool? {
         switch content {
         case .approval(let a): a.status == "done" ? true : a.status == "failed" ? false : nil
         case .job(let j): j.status == "done" ? true : j.status == "failed" ? false : nil
+        case .web(let w): w.status == "done" ? true : w.status == "failed" ? false : nil
         default: nil
         }
     }
@@ -218,6 +222,12 @@ final class PhoneModel {
     @ObservationIgnored private let line = Link()
     @ObservationIgnored let own = Alone()
     private(set) var ownKeys = Keep.readKeys()
+    @ObservationIgnored private var box: [String: String]?
+    @ObservationIgnored private var boxAt = Date.distantPast
+    @ObservationIgnored private var filling: Task<Bool, Never>?
+    @ObservationIgnored private var keyProblem: String?
+    @ObservationIgnored private var afterKeys: [() -> Void] = []
+    @ObservationIgnored var keySession = Straight.session()
     private(set) var whyNoKeys: String?
     private(set) var googleKey = Keep.readGoogle()
     @ObservationIgnored private var proposed: [String: [String: Any]] = [:]
@@ -260,6 +270,10 @@ final class PhoneModel {
     static var patience = 12.0
     @ObservationIgnored private var trying: Task<Void, Never>?
     @ObservationIgnored private var called = ""
+    @ObservationIgnored private var pen = false
+    private(set) var glimpse: UIImage?
+    var liveTurn: LiveTurn?
+    @ObservationIgnored private var looking = false
     @ObservationIgnored private var recent: [Data] = []
     @ObservationIgnored private var stale: Set<String> = []
     @ObservationIgnored private var restarts = 0
@@ -283,7 +297,7 @@ final class PhoneModel {
             if !$0.contains("keys") { self?.takeKeys(nil) }
             if !$0.contains("google") { self?.takeGoogle(nil) }
         }
-        own.use(ownKeys)
+        if ownKeys?.vault == nil { own.use(ownKeys) } else { Task { await fillKeys() } }
         own.onWords = { [weak self] in self?.told($0) }
         own.onSound = { [weak self] in if let self, !self.dictating { self.clear(); self.audio.play($0) } }
         joinGoogle()
@@ -349,6 +363,7 @@ final class PhoneModel {
         }
     }
 
+    func pretendToBeGiven(_ all: Set<String>) { given = all }
     func pretendMacLeft() { link = .waitingForMac }
     func pretendToTalk(_ now: Phase) { talking = true; open(); phase = now }
     var isOpen: Bool { session == .open }
@@ -386,7 +401,7 @@ final class PhoneModel {
         (away, lent) = (false, false)
         lingering?.cancel()
         island.appeared(self)
-        if ownKeys == nil, let kept = Keep.readKeys() { ownKeys = kept; own.use(kept) }
+        if ownKeys == nil, let kept = Keep.readKeys() { ownKeys = kept; if kept.vault == nil { own.use(kept) } }
         if googleKey == nil, let kept = Keep.readGoogle() { googleKey = kept; joinGoogle() }
         if leaving {
             leaving = false
@@ -517,7 +532,7 @@ final class PhoneModel {
         } else { (draftingRoutine, savingRoutine) = (false, false); loading = []; sentBack = []; tidying?.cancel(); files.lost() }
         if byItself, session != .none { return }
         if now != .on { closing = 0 }
-        if now != .on, now != .connecting || session != .none { finished() }
+        if now != .on, now != .connecting || session != .none || pen { finished() }
         if alone { listenForName(); if eager { eager = false; talk() } }
         if now == .waitingForMac, !alone, eager { eager = false; notice = Self.howAlone }
     }
@@ -664,6 +679,7 @@ final class PhoneModel {
     }
 
     private func open() {
+        if pen { pen = false; closing += 1; line.say(["voice": "close"]) }
         session = .opening
         phase = .listening
         byItself = alone
@@ -677,7 +693,7 @@ final class PhoneModel {
                 if let pairing { line.open(pairing) }
             }
         }
-        if byItself { own.open(called: called == "yes") } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
+        if byItself { let how = called; whenKeysAreHere { [weak self] in if self?.session == .opening { self?.own.open(called: how == "yes") } } } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
         island.show(self)
     }
 
@@ -708,7 +724,7 @@ final class PhoneModel {
         audio.hush()
         if byItself { own.interrupt() } else { line.ask("interrupt") }
         guard busy else { return }
-        phase = .listening
+        phase = session == .none ? .asleep : .listening
         Haptic.ended.play()
         island.show(self)
     }
@@ -907,13 +923,54 @@ final class PhoneModel {
         put(card.id, a.verb, fields, "waiting")
     }
 
+    var hasWholeKeys: Bool { ownKeys.map { $0.vault == nil || box.flatMap($0.filled) != nil } ?? false }
+
+    @discardableResult
+    private func fillKeys(fresh: Bool = false) async -> Bool {
+        guard let keys = ownKeys, let lock = keys.vault, let pairing else { return ownKeys != nil }
+        if !fresh, let whole = box.flatMap(keys.filled), Date.now.timeIntervalSince(boxAt) < 3600 { own.use(whole); return true }
+        if let filling { return await filling.value }
+        let work = Task { () -> Bool in
+            do {
+                let found = try await CloudKeys(pairing: pairing, lock: lock, session: keySession).fetch()
+                guard let now = ownKeys, now.vault == lock else { return false }
+                (box, boxAt) = (found, .now)
+                guard let whole = now.filled(found) else { notice = "There’s no key for \(now.thinks) or \(now.speaks) on your Cloudflare."; return false }
+                own.use(whole)
+                return true
+            } catch {
+                if let whole = box.flatMap(keys.filled) { own.use(whole); return true }
+                keyProblem = error.localizedDescription
+                return false
+            }
+        }
+        filling = work
+        defer { filling = nil }
+        return await work.value
+    }
+
+    private func whenKeysAreHere(_ go: @escaping () -> Void) {
+        if hasWholeKeys { go(); if Date.now.timeIntervalSince(boxAt) > 3600 { Task { await fillKeys() } }; return }
+        afterKeys.append(go)
+        guard afterKeys.count == 1 else { return }
+        phase = .thinking
+        Task {
+            let here = await fillKeys(), all = afterKeys
+            afterKeys = []
+            if session == .none { phase = .asleep }
+            if here { all.forEach { $0() } } else {
+                if session == .opening { finished() }
+                notice = keyProblem ?? "Your keys couldn’t be fetched. Try again in a moment."; keyProblem = nil }
+        }
+    }
+
     private func takeKeys(_ keys: OwnKeys?) {
         if keys == nil { whyNoKeys = nil }
         guard keys != ownKeys else { return }
         let first = keys != nil && ownKeys == nil
         guard Keep.writeKeys(keys) || keys == nil else { whyNoKeys = "Set a passcode on this iPhone first. Without one, its keychain won’t keep them."; return }
         ownKeys = keys
-        own.use(keys)
+        if keys?.vault == nil { (box, boxAt) = (nil, .distantPast); own.use(keys) } else if let whole = box.flatMap({ keys?.filled($0) }) { own.use(whole) } else { Task { await fillKeys() } }
         if first, ready { notice = "Eevee works on this iPhone now, even while your Mac sleeps." }
     }
 
@@ -921,7 +978,7 @@ final class PhoneModel {
 
     private func finished() {
         (talking, muted, session, phase, liveUser, liveEevee, called, recent) = (false, false, .none, .asleep, nil, nil, "", [])
-        (leaving, byItself) = (false, false)
+        (leaving, byItself, pen) = (false, false, false)
         if waitingForName, !waitsForName { hush() }
         if !dictating, !(waitsForName && audio.hearing && audio.plain) { audio.stop() }
         UIApplication.shared.isIdleTimerDisabled = false
@@ -930,17 +987,35 @@ final class PhoneModel {
         island.show(self)
     }
 
+    private func answerTyped() {
+        if alone || Prefs.shared.readsAloud {
+            if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }
+            open()
+            return
+        }
+        phase = .thinking
+        guard !pen else { return }
+        pen = true
+        starting?.cancel()
+        starting = Task {
+            try? await Task.sleep(for: .seconds(Self.patience))
+            guard !Task.isCancelled, pen, session == .none else { return }
+            finished()
+            notice = "Your Mac didn’t answer. Try again in a moment."
+            if let pairing { line.open(pairing) }
+        }
+        line.say(["voice": "open", "called": "written"])
+    }
+
     func type(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, canType else { return }
         guard canTalk else { sendToCloud(text); return }
+        if byItself || alone, !hasWholeKeys { whenKeysAreHere { [weak self] in self?.type(text) }; return }
         audio.hush()
         Haptic.sent.play()
         if byItself || alone { own.type(text) } else { line.ask("text", ["text": text]) }
-        if session == .none {
-            if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }
-            open()
-        }
+        if session == .none { answerTyped() }
     }
 
     var suggested: String?
@@ -952,7 +1027,12 @@ final class PhoneModel {
     var shelves: [Company] {
         guard alone else { return companies }
         guard let ownKeys else { return [] }
-        return [companies.first { $0.id == ownKeys.mind } ?? Company(id: ownKeys.mind, name: ownKeys.thinks, models: [Model(id: ownKeys.model, name: Model.short(ownKeys.model))])]
+        let mine = ownKeys.all ?? [OwnKeys.Other(id: ownKeys.mind, url: "", models: [ownKeys.model])]
+        return mine.map { one in
+            if let known = companies.first(where: { $0.id == one.id }), known.models?.isEmpty == false { return known }
+            let models = one.id == ownKeys.mind && !one.models.contains(ownKeys.model) ? [ownKeys.model] + one.models : one.models
+            return Company(id: one.id, name: OwnKeys.names[one.id] ?? one.id, models: models.map { Model(id: $0, name: Model.short($0)) })
+        }
     }
 
     var thinksWith: Chosen {
@@ -969,8 +1049,7 @@ final class PhoneModel {
     func choose(_ company: String, _ id: String) {
         Haptic.picked.play()
         guard alone else { line.ask("choose_model", ["service": company, "model": id]); return }
-        guard var keys = ownKeys, keys.mind == company, !id.isEmpty else { return }
-        keys.model = id
+        guard let keys = ownKeys?.thinking(with: company, id) else { return }
         takeKeys(keys)
         if ready { line.ask("choose_model", ["service": company, "model": id]) } else { laterModel = (company, id) }
     }
@@ -981,7 +1060,7 @@ final class PhoneModel {
         audio.hush()
         Haptic.sent.play()
         line.ask("text", ["text": text, "tapped": true])
-        if session == .none { if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }; open() }
+        if session == .none { answerTyped() }
     }
 
     func broke(_ id: String, _ error: String) { if !byItself, !alone { line.ask("widget_failed", ["id": id, "error": error]) } }
@@ -998,7 +1077,7 @@ final class PhoneModel {
             if !unread.isEmpty { words += "\n\n(They also gave you \(unread.joined(separator: ", ")), which can only be read while the Mac is awake. Say so.)" }
             audio.hush()
             own.type(asks, sending: words, pictures: pictures.compactMap { Attached.jpeg($0)?.base64EncodedString() })
-            if session == .none { if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }; open() }
+            if session == .none { answerTyped() }
             return
         }
         let group = UUID(), folder = FileManager.default.temporaryDirectory.appending(path: "attached/\(group.uuidString)")
@@ -1251,6 +1330,7 @@ final class PhoneModel {
         if let voice = words["voice"] as? String {
             switch voice {
             case "open":
+                if pen, session == .none, closing == 0 { starting?.cancel(); return }
                 guard session == .opening, closing == 0 else { return }
                 session = .open
                 starting?.cancel()
@@ -1259,11 +1339,13 @@ final class PhoneModel {
             case "flush": audio.hush()
             case "busy":
                 if closing > 0 { closing -= 1; return }
+                if pen, session == .none { (pen, phase) = (false, .asleep); notice = "Eevee is busy on your Mac. Try again in a moment."; return }
                 let unsure = called == "maybe"
                 finished()
                 if !unsure { notice = "Eevee is busy on your Mac. Try again in a moment." }
             case "closed":
                 if closing > 0 { closing -= 1; return }
+                if pen, session == .none { (pen, phase) = (false, .asleep); return }
                 finished()
             default: break
             }
@@ -1278,7 +1360,9 @@ final class PhoneModel {
         switch e["type"] as? String {
         case "alone_kept": if let id = e["id"] as? String { own.given(id) }
         case "state":
-            guard let next = Phase(rawValue: e["state"] as? String ?? ""), session != .none, next != .asleep else { return }
+            guard let next = Phase(rawValue: e["state"] as? String ?? "") else { return }
+            if session == .none, pen { phase = next == .thinking || next == .working ? next : .asleep; if next == .thinking { liveEevee = nil }; return }
+            guard session != .none, next != .asleep else { return }
             phase = next
             island.show(self)
             if next == .listening { leaveNow() }
@@ -1290,14 +1374,19 @@ final class PhoneModel {
             if e["final"] as? Bool == true { liveUser = nil }
             if let feeling = Feeling(hearing: text) { feel(feeling) }
         case "false_wake": island.show(self); if case .user = moments.last?.kind { moments.removeLast() }; liveUser = nil
+        case "eevee_line":
+            if let i = moments.lastIndex(where: { $0.id == liveEevee }), let text = e["text"] as? String, !text.isEmpty { moments[i].kind = .eevee(text) }
+            liveEevee = nil
         case "eevee_text":
-            let piece = (e["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-            guard !piece.isEmpty else { return }
-            if let i = moments.lastIndex(where: { $0.id == liveEevee }), case .eevee(let said) = moments[i].kind { moments[i].kind = .eevee(said + " " + piece) } else { liveEevee = add(.eevee(piece)) }
+            let written = e["written"] as? Bool == true
+            let piece = written ? e["text"] as? String ?? "" : (e["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            guard !piece.isEmpty, liveEevee != nil || !piece.allSatisfy(\.isWhitespace) else { return }
+            if let i = moments.lastIndex(where: { $0.id == liveEevee }), case .eevee(let said) = moments[i].kind { moments[i].kind = .eevee(written ? said + piece : Exhibit.unlinked(said + " " + piece)) } else { liveEevee = add(.eevee(written ? piece : Exhibit.unlinked(piece))) }
         case "card":
             guard let id = e["id"] as? String, let card = Card(id: id, kind: e["kind"] as? String ?? "", data: e["data"] as? [String: Any] ?? [:]) else { return }
             let before = cards[id]
             if case .music(let t) = card.content { track = t }
+            if case .web(let w) = card.content, !w.working || w.turn.isEmpty, let open = liveTurn { finishTurn(open, done: false) }
             show(card)
             if before == nil, card.waits { Haptic.asks.play() }
             if let before, before.ended == nil, let well = card.ended { (well ? Haptic.done : .failed).play() }
@@ -1387,11 +1476,42 @@ final class PhoneModel {
             unread[full.id] = nil
             opened[full.id] = full
             if full.id == letter?.id { letter = full }
+        case "browse_seen":
+            looking = false
+            if let image = (e["image"] as? String).flatMap({ Data(base64Encoded: $0) }).flatMap(UIImage.init(data:)) { glimpse = image } else { glimpse = nil }
+        case "browse_live":
+            guard let id = e["id"] as? String else { return }
+            guard given.contains("shell"), let url = (e["url"] as? String).flatMap(URL.init(string:)), LiveTurn.ours(url) else { reply(id, ["done": false]); return }
+            liveTurn = LiveTurn(id: id, url: url)
         case "notice", "error":
             notice = e["message"] as? String ?? e["text"] as? String
             if e["type"] as? String == "error", Date.now.timeIntervalSince(touched) < 12 { touched = .distantPast; music("refresh") }
         default: break
         }
+    }
+
+    struct LiveTurn: Identifiable {
+        let id: String, url: URL
+        static func ours(_ url: URL) -> Bool { url.scheme == "https" && url.user() == nil && (url.host() == "browserbase.com" || url.host()?.hasSuffix(".browserbase.com") == true) }
+    }
+
+    var watchesWeb: Bool { given.contains("shell") }
+
+    func lookAtBrowser() async {
+        guard watchesWeb, ready, !looking else { return }
+        looking = true
+        line.ask("browse_look")
+        for _ in 0..<80 where looking { try? await Task.sleep(for: .milliseconds(100)) }
+        looking = false
+    }
+
+    func stopBrowsing() { Haptic.ended.play(); line.ask("browse_stop") }
+    func takeOver() { line.ask("browse_take") }
+
+    func finishTurn(_ turn: LiveTurn, done: Bool) {
+        guard liveTurn?.id == turn.id else { return }
+        liveTurn = nil
+        reply(turn.id, ["done": done])
     }
 
     private func reply(_ id: String, _ more: [String: Any]) { line.ask("phone_reply", more.merging(["id": id]) { $1 }) }

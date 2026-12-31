@@ -77,11 +77,25 @@ def _text(value: Any, most: int) -> str:
     return text.strip()[:most]
 
 
+_ADDRESS = re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://([^\s/<>()\[\]\"'`]*)[^\s<>()\[\]\"'`]*", re.IGNORECASE)
+_CODE = re.compile(r"(?m)^[ \t]*```.*$")
+
+
 def written(text: str, found: Found) -> str:
+    fences = [m.start() for m in _CODE.finditer(text)]
+    out, at = [], 0
+    for start, end in zip(fences[::2], fences[1::2]):
+        out += [_written(text[at:start], found), text[start:end]]
+        at = end
+    return "".join([*out, _written(text[at:], found)])
+
+
+def _written(text: str, found: Found) -> str:
     text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"\[([^\]]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)", lambda m: m[0] if found.knows(m[2]) else m[1], text)
     text = re.sub(r"(?m)^\s*\[[^\]]+\]:\s*\S+.*$", "", text)
-    return re.sub(r"<(https?://[^>\s]+)>", lambda m: m[0] if found.knows(m[1]) else m[1].split("/")[2], text)
+    text = re.sub(r"<(https?://[^>\s]+)>", lambda m: m[0] if found.knows(m[1]) else m[1].split("/")[2], text)
+    return _ADDRESS.sub(lambda m: m[0] if found.knows(m[0]) or found.knows(m[0].rstrip(".,;:!?*_")) else m[1], text)
 
 
 def _number(value: Any) -> float | None:

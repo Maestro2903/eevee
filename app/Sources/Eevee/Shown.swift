@@ -86,8 +86,8 @@ struct Exhibit: Equatable {
         }
     }
 
-    private static func unlinked(_ text: Any?) -> String {
-        (text.map { "\($0)" } ?? "").replacing(#/!?\[([^\]]*)\]\([^)]*\)/#) { String($0.1) }.replacing(#/<https?:\/\/([^\/>\s]+)[^>\s]*>/#) { String($0.1) }.replacing(#/(?m)^\s*\[[^\]]+\]:\s*\S+.*$/#, with: "")
+    static func unlinked(_ text: Any?) -> String {
+        (text.map { "\($0)" } ?? "").replacing(#/!?\[([^\]]*)\]\([^)]*\)/#) { String($0.1) }.replacing(#/<https?:\/\/([^\/>\s]+)[^>\s]*>/#) { String($0.1) }.replacing(#/(?m)^\s*\[[^\]]+\]:\s*\S+.*$/#, with: "").replacing(#/[A-Za-z][A-Za-z0-9+.-]*:\/\/([^\s\/<>()\[\]"'`]*)[^\s<>()\[\]"'`]*/#) { String($0.1) }
     }
 
     static func asked(_ input: [String: Any]) -> (data: [String: Any], wrong: [String]) {
@@ -218,8 +218,11 @@ struct Words: View {
         return out
     }
 
+    static func isPlain(_ text: String) -> Bool { text.firstMatch(of: #/[*`_#|\[<>]|\n|^\s*([-•+]|\d{1,3}[.)])\s/#) == nil }
+
     static func inline(_ text: String) -> AttributedString {
         var out = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        for run in out.runs { if let link = run.link?.absoluteString, !text.contains("](\(link)"), !text.contains("](<\(link)"), !text.contains("<\(link)>") { out[run.range].link = nil } }
         for run in out.runs where run.inlinePresentationIntent?.contains(.code) == true { out[run.range].font = .system(size: Size.text - 1, design: .monospaced) }
         return out
     }

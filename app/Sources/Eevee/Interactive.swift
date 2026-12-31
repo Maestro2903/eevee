@@ -287,3 +287,55 @@ struct TubePlayer: Native {
     static func dismantleUIView(_ view: WKWebView, coordinator: Keeper) { view.loadHTMLString("", baseURL: nil) }
     #endif
 }
+
+@MainActor struct LivePage {
+    let url: URL
+
+    @MainActor final class Keeper: NSObject, WKNavigationDelegate, WKUIDelegate {
+        var url: URL?
+        private func ours(_ to: URL?) -> Bool { to.map { ["https", "about", "blob"].contains($0.scheme) && ($0.scheme != "https" || $0.host() == "browserbase.com" || $0.host()?.hasSuffix(".browserbase.com") == true) || $0.host() == url?.host() } ?? false }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy { ours(action.request.url) ? .allow : .cancel }
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
+        func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
+    }
+
+    func makeCoordinator() -> Keeper { Keeper() }
+
+    private func made(_ keeper: Keeper) -> WKWebView {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: c)
+        (web.navigationDelegate, web.uiDelegate) = (keeper, keeper)
+        return web
+    }
+
+    private func show(_ web: WKWebView, _ keeper: Keeper) {
+        guard keeper.url != url else { return }
+        keeper.url = url
+        web.load(URLRequest(url: url))
+    }
+}
+
+#if os(macOS)
+extension LivePage: NSViewRepresentable {
+    func makeNSView(context: Context) -> WKWebView { made(context.coordinator) }
+    func updateNSView(_ view: WKWebView, context: Context) { show(view, context.coordinator) }
+}
+#else
+extension LivePage: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { made(context.coordinator) }
+    func updateUIView(_ view: WKWebView, context: Context) { show(view, context.coordinator) }
+}
+#endif
+
+struct WebRun: Equatable {
+    let goal, site, step, turn, status, place: String
+    var working: Bool { status == "working" }
+    var says: String { working ? [turn.isEmpty ? step : site, turn.isEmpty ? site : ""].filter { !$0.isEmpty }.joined(separator: ", ") : status == "done" ? "Finished" : "Didn’t finish" }
+
+    init?(_ data: [String: Any]) {
+        func text(_ key: String) -> String { data[key] as? String ?? "" }
+        guard !text("goal").isEmpty else { return nil }
+        (goal, site, step, turn, status, place) = (text("goal"), text("site"), text("step"), text("turn"), text("status"), text("where"))
+    }
+}

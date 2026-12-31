@@ -14,6 +14,7 @@ struct ToolsPart: View {
     private var plugs: Plugs { model.plugs }
 
     var body: some View {
+        BrowsePart(place: model.browsePlace)
         if !plugs.all.isEmpty {
             Group_(title: "Connected") {
                 ForEach(plugs.all) { one in
@@ -89,6 +90,45 @@ struct ToolsPart: View {
             }
             .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 16).transition(.opacity)
         }
+    }
+}
+
+private struct BrowsePart: View {
+    @Bindable var place: BrowsePlace
+    @State private var key = ""
+
+    var body: some View {
+        Group_(title: "Browsing", note: place.cloud ? "Pages, and what’s typed into them, go through Browserbase." : "") {
+            Setting(title: "Where Eevee browses", icon: "globe") { Choice("Where Eevee browses", $place.cloud, [(false, "This Mac"), (true, "Browserbase")]) }
+            if place.cloud {
+                Rule(inset: 62)
+                switch place.state {
+                case .on(let used):
+                    Setting(title: "Browserbase", detail: used.map { $0 == 1 ? "1 minute used" : "\($0) minutes used" } ?? "", icon: "key") { Button("Remove key") { Task { await place.remove() } }.buttonStyle(QuietButton()) }
+                    Rule(inset: 62)
+                    Setting(title: "Stay signed in", detail: "Browserbase keeps your sign-ins until you turn this off.", icon: "lock_closed") { Toggle("Stay signed in", isOn: $place.stays).labelsHidden().toggleStyle(InkToggle()) }
+                    if let why = place.trouble { Text(why).font(.ui(13)).foregroundStyle(.red).padding(.horizontal, 15).padding(.bottom, 12) }
+                case .checking: HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Checking").foregroundStyle(.secondary) }.padding(15)
+                default:
+                    VStack(alignment: .leading, spacing: 10) {
+                        InputBox(label: "Your Browserbase key", prompt: "Paste it here", text: $key, secret: true, problem: { if case .problem(let why) = place.state { why } else { nil } }(), onSubmit: use)
+                        HStack(spacing: 8) {
+                            Button("Check", action: use).buttonStyle(InkButton()).disabled(InputBox.tidy(key).isEmpty)
+                            Button { NSWorkspace.shared.open(URL(string: "https://www.browserbase.com/settings")!) } label: { HStack(spacing: 5) { Text("Get a key"); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+                        }
+                    }
+                    .padding(15)
+                }
+            }
+        }
+        .animation(.fluid, value: place.cloud).animation(.fluid, value: place.state)
+        .task(id: place.cloud) { if place.cloud { await place.look() } }
+    }
+
+    private func use() {
+        let new = InputBox.tidy(key)
+        guard !new.isEmpty else { return }
+        Task { await place.take(new); if case .on = place.state { key = "" } }
     }
 }
 

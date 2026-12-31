@@ -22,6 +22,7 @@ final class AudioIO: @unchecked Sendable {
     private var clean = false
     private var calling = false
     private var turn = 0
+    private var soundedAt = -1.0
     private var _mayHear = true
 
     var mayHear: Bool { get { lock.withLock { _mayHear } } set { lock.withLock { _mayHear = newValue } } }
@@ -117,6 +118,7 @@ final class AudioIO: @unchecked Sendable {
     }
 
     private func came(_ buffer: AVAudioPCMBuffer, clean fresh: Bool) {
+        if !fresh, sounding { Self.silence(buffer) }
         let (heard, first) = lock.withLock { () -> (Bool, Bool) in
             guard fresh else { return (!clean, false) }
             guard calling else { return (false, false) }
@@ -127,6 +129,18 @@ final class AudioIO: @unchecked Sendable {
         guard heard else { return }
         measure(buffer, mic: true)
         onMic?(buffer)
+    }
+
+    private var sounding: Bool {
+        let now = CACurrentMediaTime(), sounds = voice.speaksFor > 0
+        return lock.withLock {
+            if sounds { soundedAt = now }
+            return now - soundedAt < 0.35
+        }
+    }
+
+    static func silence(_ buffer: AVAudioPCMBuffer) {
+        for part in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) { if let data = part.mData { memset(data, 0, Int(part.mDataByteSize)) } }
     }
 
     private func play(recording path: String) throws {

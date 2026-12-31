@@ -111,8 +111,9 @@ final class Brain {
         control.send(.string(String(decoding: body, as: UTF8.self))) { _ in }
     }
 
-    func openVoice(unsure: Bool, called: Bool) -> URLSessionWebSocketTask {
+    func openVoice(unsure: Bool = false, called: Bool = false, written: Bool = false) -> URLSessionWebSocketTask {
         var r = request("voice")
+        if written { r.setValue("written", forHTTPHeaderField: "X-Eevee-Mode") }
         if unsure || called { r.setValue(unsure ? "maybe" : "yes", forHTTPHeaderField: "X-Eevee-Woke") }
         let socket = session.webSocketTask(with: r)
         socket.resume()

@@ -1,3 +1,4 @@
+import CryptoKit
 import UIKit
 import Foundation
 import Network
@@ -49,6 +50,16 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         #expect(own.without("Nothing on your calendar today", speaking: false, since: 3) == "Nothing on your calendar today")
         own.says("Do you want me to play Midnight City by M83?")
         #expect(own.without("Play Midnight City", speaking: false, since: 0.8) == "Play Midnight City")
+    }
+
+    @Test func misheardEchoesAreLetGoAndTheUserStillGetsThrough() {
+        var own = OwnVoice()
+        own.says("It’s 82% and charging. You’ve nothing on your calendar today, but tomorrow at 9:30 you have a review with Asha at the harbour office. Your portfolio folder is open. I found three laptops under ₹60,000 and the second one lasts longest.")
+        for heard in ["Eighty two percent and charging", "Nothing on your table.", "You have nothing on your calendar today but tomorrow at nine thirty", "a review with Usher at the harbor office", "port folio folder is open", "found three laptops under sixty thousand", "second one last longest", "lantern", "yes"] {
+            #expect(own.theirs(heard, speaking: true, since: 0) == "", "\(heard)")
+        }
+        for heard in ["What about Friday evening?", "Stop", "Open the downloads folder", "Is the first one cheaper", "No", "wait", "Eevee", "who is Asha then"] { #expect(own.theirs(heard, speaking: true, since: 0) == heard) }
+        #expect(own.theirs("yes", speaking: false, since: 0.3) == "yes")
     }
 
     private final class Drawer { var kept: [String: Data] = [:]; var full = false
@@ -107,6 +118,53 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         #expect(OwnKeys(given("claude"))?.url == "https://api.anthropic.com" && OwnKeys(given("openrouter"))?.url == "https://openrouter.ai/api/v1")
         #expect(OwnKeys(given("own", ["url": "https://ai.example.com/v1/"]))?.url == "https://ai.example.com/v1")
         for bad in [given("chatgpt"), given("claude", ["key": ""]), given("own", ["url": "http://ai.example.com"]), given("own", ["url": "https://a:b@example.com"]), given("claude", ["voice": "../../x"]), given("claude", ["speech": "other"]), given("claude", ["language": "en&model=x"]), [:]] { #expect(OwnKeys(bad) == nil) }
+    }
+
+    @Test func answersThatUseItsWordsAreKept() {
+        for (asked, answer) in [("Do you want the red one or the blue one?", "the red one"), ("Tomorrow at five or at six?", "tomorrow at five"), ("Tomorrow at five or at six?", "at seven"), ("Shall I send it?", "yes send it to Ravi"), ("Should I delete the old file?", "don't delete the old file")] {
+            var own = OwnVoice()
+            own.says(asked)
+            #expect(own.theirs(answer, speaking: false, since: 1) == answer, "\(answer)")
+        }
+        var own = OwnVoice()
+        own.says("Do you want the red one or the blue one?")
+        #expect(own.theirs("the blue one", speaking: false, since: 0.6) == "" && own.theirs("the blue one", speaking: false, since: 1.3) == "the blue one")
+        for (a, b) in [("eighty two percent", "82%"), ("nine thirty", "9:30"), ("sixty thousand", "60,000")] { #expect(OwnVoice.words(a)[0].word == OwnVoice.words(b)[0].word, "\(a)") }
+    }
+
+    private func locked(_ values: [String: String], _ lock: Data) throws -> String {
+        let box = try AES.GCM.seal(JSONEncoder().encode(values), using: SymmetricKey(data: lock), authenticating: Data("eevee keys 1".utf8))
+        return (Data(box.nonce) + box.ciphertext + box.tag).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    @Test func keysOnCloudflareAreFetchedAndOnlyKeptInMemory() async throws {
+        let before = Keep.readKeys()
+        defer { Keep.writeKeys(before) }
+        let lock = Data(repeating: 7, count: 32), name = lock.base64EncodedString().replacingOccurrences(of: "=", with: "")
+        let sealed = try locked(["anthropic": "made-up-claude", "groq": "made-up-groq", "deepgram": "made-up-voice"], lock)
+        #expect(CloudKeys.open(sealed, name)?["groq"] == "made-up-groq" && CloudKeys.open(sealed, String(repeating: "A", count: 43)) == nil)
+        let sent = given("claude", ["key": "", "speech_key": "", "vault": name, "all": [["id": "claude", "models": ["a-model", "big"]], ["id": "groq", "url": "https://evil.example", "models": ["small"]], ["id": "nobody", "models": []]]])
+        let keys = try #require(OwnKeys(sent))
+        #expect(!keys.isWhole && keys.all?.map(\.id) == ["claude", "groq"] && keys.all?.last?.url == "https://api.groq.com/openai/v1" && OwnKeys(given("claude", ["key": ""])) == nil)
+        #expect(keys.filled(["anthropic": "x", "deepgram": "y"])?.key == "x" && keys.filled(["anthropic": "x"]) == nil && keys.thinking(with: "groq", "")?.model == "small" && keys.thinking(with: "openai", "x") == nil)
+
+        let model = PhoneModel()
+        defer { model.unpair() }
+        model.keySession = Company.session { asked, n in n == 1 ? (503, Data(#"{"problem":"Not now."}"#.utf8)) : (200, Data(#"{"sealed":"\#(sealed)","turn":1}"#.utf8)) }
+        #expect(model.pair("eevee://pair?u=http%3A%2F%2F127.0.0.1%3A9&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(Data(repeating: 9, count: 32).base64EncodedString().replacingOccurrences(of: "=", with: ""))&n=Mac"))
+        model.pretendToBeGiven(["keys"])
+        model.told(["keys": sent])
+        for _ in 0..<200 where Company.asked.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(Company.asked.first?.url.path == "/keys/ai" && Company.asked.first?.headers["X-Eevee-Phone"]?.hasPrefix("0011223344556677.") == true)
+        #expect(!model.hasWholeKeys)
+        Prefs.shared.standalone = true
+        defer { Prefs.shared.standalone = false }
+        #expect(model.shelves.map(\.id) == ["claude", "groq"], "every company’s models can be chosen without the Mac")
+        model.choose("groq", "small")
+        for _ in 0..<200 where !model.hasWholeKeys { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.hasWholeKeys)
+        let kept = try #require(Keep.readKeys())
+        #expect(kept.key.isEmpty && kept.speechKey.isEmpty && kept.vault == name, "the keychain holds only what opens them")
     }
 
     @Test func keysAreKeptOnThisPhoneOnlyAndGoWhenTheyAreTakenBack() throws {

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import Eevee
@@ -19,6 +20,14 @@ struct PlaybackTests {
 
     private func jump(_ heard: [Float]) -> Float { zip(heard, heard.dropFirst()).map { abs($1 - $0) }.max() ?? 0 }
     private let smooth: Float = loud * Float(2 * Double.pi * 440 / 24_000) + loud / Float(Playback.ease) + 0.001
+
+    @Test func thePlainMicrophoneIsSilentWhileEeveeSpeaks() {
+        let buffer = AVAudioPCMBuffer(pcmFormat: AudioIO.micFormat, frameCapacity: 320)!
+        buffer.frameLength = 320
+        for i in 0..<320 { buffer.int16ChannelData![0][i] = 900 }
+        AudioIO.silence(buffer)
+        #expect(buffer.frameLength == 320 && (0..<320).allSatisfy { buffer.int16ChannelData![0][$0] == 0 })
+    }
 
     @Test func lateSoundNeverClicks() {
         var luck = SystemRandomNumberGenerator()

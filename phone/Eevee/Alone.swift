@@ -177,7 +177,7 @@ final class Alone {
     private func theirs(_ text: String) -> String {
         let more = speaksFor()
         if more > 0 { quietAt = max(quietAt, .now.addingTimeInterval(more)) }
-        return own.without(text, speaking: more > 0, since: Date.now.timeIntervalSince(quietAt))
+        return own.theirs(text, speaking: more > 0, since: Date.now.timeIntervalSince(quietAt))
     }
 
     private func heard(_ text: String) {

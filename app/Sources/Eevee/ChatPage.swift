@@ -30,7 +30,7 @@ struct ChatPage: View {
             .animation(.fluid, value: home).animation(.fluid, value: model.moments.isEmpty).animation(.fluid, value: model.talking)
             Composer(model: model) { model.toggleTalk() }.padding(.bottom, 10)
         }
-        .onExitCommand { if model.phase != .asleep { model.toggleTalk() } }
+        .onExitCommand { if model.calling { model.toggleTalk() } else if model.writing { model.interrupt() } }
     }
 
     private var stream: some View {
@@ -40,7 +40,7 @@ struct ChatPage: View {
                     Group {
                         switch moment.kind {
                         case .user(let text): UserBubble(text: text) { model.correct(text) }
-                        case .eevee(let text): EeveeText(text: text, old: moment.old)
+                        case .eevee(let text): EeveeText(model: model, text: text, old: moment.old)
                         case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
                         }
                     }
@@ -103,16 +103,24 @@ private struct CopyButton: View {
 }
 
 struct EeveeText: View {
+    let model: EeveeModel
     let text: String
     var old = true
     @State private var hovering = false
 
     var body: some View {
-        ArrivingText(text: text, old: old).font(.ui(15.5)).lineSpacing(6)
+        Group { if Words.isPlain(text) { ArrivingText(text: text, old: old).lineSpacing(6) } else { Words(text: text) } }.font(.ui(15.5))
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("Eevee: \(text)")
-            .padding(.trailing, 34)
-            .overlay(alignment: .topTrailing) { CopyButton(text: text).opacity(hovering ? 1 : 0).offset(y: -5) }
+            .padding(.trailing, 62)
+            .overlay(alignment: .topTrailing) {
+                let reads = model.reading == text
+                HStack(spacing: 0) {
+                    if !model.calling { IconButton(reads ? "stop_filled" : "speaker_2", reads ? "Stop reading" : "Read aloud", size: 15) { model.readAloud(text) } }
+                    CopyButton(text: text)
+                }
+                .opacity(hovering || reads ? 1 : 0).offset(y: -5)
+            }
             .contentShape(.rect).onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.14), value: hovering)
     }
@@ -126,7 +134,7 @@ struct Composer: View {
     @State private var switching = ProcessInfo.processInfo.environment["EEVEE_DEMO_MODELS"] == "open"
     @FocusState private var focused: Bool
 
-    private var awake: Bool { model.phase != .asleep }
+    private var awake: Bool { model.calling }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -154,6 +162,8 @@ struct Composer: View {
                 } else if awake {
                     if [.thinking, .working, .speaking].contains(model.phase) { Button { model.interrupt() } label: { HStack(spacing: 7) { Icon("stop_filled", size: 12); Text(model.phase == .speaking ? "Interrupt" : "Stop") } }.buttonStyle(QuietButton()).transition(.opacity) }
                     round("dismiss", "End the conversation", talk)
+                } else if model.writing {
+                    round("stop_filled", "Stop", model.interrupt)
                 } else {
                     round("device_eq", "Talk to Eevee", talk)
                 }

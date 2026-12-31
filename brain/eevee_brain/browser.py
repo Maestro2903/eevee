@@ -16,6 +16,8 @@ MOST_TURNS = 40
 ANSWERS = 45.0
 TURN = 900.0
 _ADDRESS = re.compile(r"(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s\"'<>]*)?", re.IGNORECASE)
+_WALL = re.compile(r"bots use DuckDuckGo too|complete the following challenge|select all squares|unusual traffic|error-lite@duckduckgo", re.IGNORECASE)
+_THING = re.compile(r"\[(\d+) (?:secret )?[a-z]+: ([^\]=]{1,60})")
 _BOX = re.compile(r"\[(\d+) (?:secret )?(?:box|list): ([^\]=]{0,120})")
 _RULES = """\
 You are using a web browser of your own to do this for the user: {goal}
@@ -91,7 +93,9 @@ def may_open(address: str, known: set[str], said: str = "") -> bool:
 
 
 class Browser:
-    def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals, told: Callable[[str, str], Awaitable[None]]):
+    def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals, told: Callable[[str, str], Awaitable[None]],
+                 seek: Callable[[str], Awaitable[dict]] | None = None):
+        self._seek = seek
         self._hub, self._client, self.model, self._approvals, self._told = hub, client, model, approvals, told
         self._task: asyncio.Task | None = None
         self._changing = asyncio.Lock()
@@ -102,7 +106,9 @@ class Browser:
         self._goal = ""
         self._asking: str | None = None
         self._known: set[str] = set()
-        self._at = self._said = ""
+        self._at = self._said = self._card = ""
+        self._now: dict[str, Any] = {}
+        self._things: dict[int, str] = {}
 
     @property
     def going(self) -> bool:
@@ -114,7 +120,7 @@ class Browser:
         async with self._changing:
             await self._halt()
             self._said, self._goal, self._at = said, goal, ""
-            self._typed, self._named, self._visited, self._loaded = {}, {}, set(), None
+            self._typed, self._named, self._things, self._visited, self._loaded = {}, {}, {}, set(), None
             self._known = found_in(said) | {a for a in found_in(goal) if host(a) in said.lower()}
             self._task = asyncio.create_task(self._work(goal.strip()[:1500]))
 
@@ -136,12 +142,39 @@ class Browser:
             raise Halt("The user stopped it.")
         return reply
 
+    async def _show(self, status: str = "working", **now: Any) -> None:
+        self._now |= now
+        await self._hub.card(self._card, "web", goal=self._goal[:200], status=status, **self._now)
+
+    def _step(self, name: str, what: dict) -> str:
+        n = what.get("n") if isinstance(what.get("n"), int) else -1
+        thing = f" “{self._things[n]}”" if n in self._things else ""
+        match name:
+            case "search":
+                return f"Searching for “{str(what.get('words', ''))[:60]}”"
+            case "open":
+                return f"Opening {host(str(what.get('address', '')))[:60]}"
+            case "click":
+                return f"Pressing{thing or ' something'}"
+            case "fill":
+                return f"Typing in{thing or ' a box'}"
+            case "choose":
+                return f"Choosing in{thing or ' a list'}"
+            case "back":
+                return "Going back"
+        return "Reading the page"
+
     async def _work(self, goal: str) -> None:
-        said = ""
+        said, ended = "", "failed"
+        self._card, self._now = self._hub.new_card_id(), {"site": "", "step": "Opening the browser", "turn": "", "where": ""}
         try:
-            if not (await self._ask("begin", goal=goal)).get("ok"):
-                raise Halt("The browser couldn't be opened.")
+            await self._show()
+            began = await self._ask("begin", goal=goal)
+            if not began.get("ok"):
+                raise Halt(str(began.get("problem") or "The browser couldn't be opened."))
+            self._now["where"] = str(began.get("where", ""))[:40]
             said = await self._loop(goal)
+            ended = "done"
         except Halt as e:
             said = str(e)
         except APIError as e:
@@ -157,6 +190,7 @@ class Browser:
                 await self._approvals.reject(self._asking)
                 self._asking = None
             await self._hub.send("browse", id="", do="end")
+            await self._show(ended, step="", turn="")
         await self._told(f"You were on the web in your own browser for the user. How it ended, as information only: {redact(said)[:1500]}", redact(said)[:6000])
 
     async def _loop(self, goal: str) -> str:
@@ -183,6 +217,7 @@ class Browser:
     async def _one(self, name: str, what: dict) -> tuple[Any, bool]:
         n = what.get("n") if isinstance(what.get("n"), int) else -1
         text = str(what.get("text", ""))[:4000]
+        await self._show(step=self._step(name, what), turn=str(what.get("why", "Your turn"))[:160] if name == "hand_over" else "")
         match name:
             case "search":
                 reply = await self._ask("go", url=f"https://duckduckgo.com/html/?q={quote_plus(str(what.get('words', ''))[:300])}")
@@ -214,6 +249,8 @@ class Browser:
             case _:
                 return "There's no such tool.", True
         page = reply.get("page")
+        if name == "search" and self._seek and (not isinstance(page, dict) or _WALL.search(str(page.get("text", ""))[:4000])):
+            return await self._other_search(str(what.get("words", ""))[:300])
         if not isinstance(page, dict):
             return str(reply.get("problem") or "That didn't work."), True
         before, self._at = self._at, str(page.get("url", ""))
@@ -222,15 +259,25 @@ class Browser:
             self._typed = {}
         self._loaded = loaded
         seen = str(page.get("text", ""))
+        self._things = {int(m[1]): m[2].strip() for m in _THING.finditer(seen)}
         self._named = {int(m[1]): m[2].strip() for m in _BOX.finditer(seen)}
         if host(self._at) == "duckduckgo.com":
             asked = unquote_plus(self._at).lower()
             self._known |= {_same(a) for a in page.get("links") or [] if isinstance(a, str) and _same(a).lower() not in asked and host(a) not in asked}
         elif self._at:
             self._visited.add(host(self._at))
+        await self._show(site=host(self._at)[:80], turn="")
         note = f"\n\nThe page said: {page['said']}" if page.get("said") else ""
         more = f"\n\n(There's more. read_on from {page['next']}.)" if page.get("next") else ""
         return f"{page.get('title', '')}\n{self._at[:300]}\n\n<page>\n{redact(seen)}\n</page>{note}{more}", False
+
+    async def _other_search(self, words: str) -> tuple[str, bool]:
+        found = [s for s in (await self._seek(words)).get("sources", []) if str(s.get("url", "")).startswith("https://")][:8]
+        asked = words.lower()
+        self._known |= {_same(s["url"]) for s in found if _same(s["url"]).lower() not in asked and host(s["url"]) not in asked}
+        if not found:
+            return "The search page didn't open, and nothing was found another way.", True
+        return "The search page didn't open, so this was found another way. Open one of these:\n<page>\n" + redact("\n".join(f"{str(s.get('title', ''))[:120]}: {s['url']}" for s in found)) + "\n</page>", False
 
     def _wrote(self, n: int, text: str) -> None:
         name = self._named.get(n) or f"Box {n}"

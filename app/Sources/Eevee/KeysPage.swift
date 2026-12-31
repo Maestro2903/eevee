@@ -313,8 +313,9 @@ struct KeysPart<Group: View>: View {
     @State private var wrong = false
 
     var body: some View {
+        group("Where your keys are", "", AnyView(VaultRow(model: model)))
         if model.ring.works(model.ring.mind) { group("Models", "", AnyView(Minds.models(model.ring))) }
-        group("Thinks with", "Add as many as you like. Kept in this Mac’s keychain.", AnyView(Minds.companies(model.ring)))
+        group("Thinks with", "Add as many as you like.", AnyView(Minds.companies(model.ring)))
         group("Voice", "", AnyView(Minds.voices(model.ring)))
         group("For your iPhone", "", AnyView(PhoneSetup(model: model)))
         group("If you want them", "", AnyView(VStack(spacing: 0) {
@@ -358,5 +359,63 @@ enum SpotifyID {
         guard id.wholeMatch(of: #/[0-9a-f]{32}/#) != nil else { return false }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         return (try? id.write(to: file, atomically: true, encoding: .utf8)) != nil
+    }
+}
+
+private struct VaultRow: View {
+    let model: EeveeModel
+    @State private var forgetting = false
+    private var vault: KeyVault { model.vault }
+
+    private var detail: String {
+        if vault.on { return "Locked. Only this Mac can open them, and iPhones you allow open the AI and voice keys." }
+        return vault.hasRelay ? "" : "Set up Cloudflare below to keep them there."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Setting(title: "All keys and sign-ins", detail: detail, icon: "lock_closed", lit: vault.on) {
+                if vault.state == .busy { ProgressView().controlSize(.small) } else {
+                    Choice("Where your keys are kept", .init(get: { vault.on }, set: { on in Task { if on { await vault.turnOn() } else { await vault.turnOff() } } }), [(false, "This Mac"), (true, "Your Cloudflare")]).disabled(!vault.hasRelay && !vault.on)
+                }
+            }
+            switch vault.state {
+            case .old:
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Your Cloudflare needs an update first.").foregroundStyle(.secondary)
+                    if model.ring.relay.busy { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Updating").foregroundStyle(.secondary) } } else {
+                        KeyField(service: .cloudflare, get: "Get a token", action: "Update it") { model.ring.take($0, for: .cloudflare) }
+                    }
+                    if case .failed(let why) = model.ring.relay { Text(why).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                }
+                .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
+            case .failed(let why):
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(why).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    if vault.on { Button("Paste them again on this Mac") { forgetting = true }.buttonStyle(QuietButton()) }
+                }
+                .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
+            case .others:
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("There are keys on your Cloudflare that this Mac can’t open, perhaps from another Mac. Replacing them deletes them.").font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    Button("Replace them") { Task { await vault.turnOn(replacing: true) } }.buttonStyle(QuietButton())
+                }
+                .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
+            default: EmptyView()
+            }
+        }
+        .modifier(PasteAgain(vault: vault, asks: $forgetting))
+        .animation(.fluid, value: vault.state).animation(.fluid, value: vault.on)
+    }
+}
+
+struct PasteAgain: ViewModifier {
+    let vault: KeyVault
+    @Binding var asks: Bool
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Paste every key again?", isPresented: $asks) { Button("Stop using Cloudflare", role: .destructive) { vault.startAgain() } } message: {
+            Text("Eevee stops using the keys on your Cloudflare, and asks for each one on this Mac.")
+        }
     }
 }

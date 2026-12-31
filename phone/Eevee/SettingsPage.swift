@@ -105,7 +105,7 @@ private struct MacPage: View {
             RowCard(note: model.cloudOn == true ? "" : "Turn them on at your Mac, in Settings under iPhone.") {
                 CardRow("globe", "Cloud agents", model.cloudOn.map { $0 ? "On" : "Off" } ?? "", on: model.cloudOn == true)
             }
-            RowCard(note: model.whyNoKeys ?? (model.ownKeys != nil ? "The keys are in this iPhone’s keychain." : "Turn it on at your Mac, in Settings under iPhone.")) {
+            RowCard(note: model.whyNoKeys ?? (model.ownKeys?.vault != nil ? "The keys are locked on your Cloudflare. This iPhone can open them." : model.ownKeys != nil ? "The keys are in this iPhone’s keychain." : "Turn it on at your Mac, in Settings under iPhone.")) {
                 CardRow("phone", "Works without the Mac", model.ownKeys != nil ? "On" : "Off", on: model.ownKeys != nil)
                 if let keys = model.ownKeys { CardRow(Logo.of(keys.thinks) ?? "lock_closed", "Thinks with", keys.thinks); CardRow(Logo.of(keys.speaks) ?? "lock_closed", "Speaks with", keys.speaks) }
             }

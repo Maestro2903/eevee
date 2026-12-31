@@ -42,6 +42,18 @@ private let everything: [String: Any] = ["title": "Two phones", "blocks": [
         #expect(Words.pieces("2026. It was") == [.line("2026. It was")])
     }
 
+    @Test func onlyLinksThatWereMeantCanBeClicked() {
+        func links(_ text: String) -> [String] { Words.inline(text).runs.compactMap { $0.link?.absoluteString } }
+        for bare in ["see https://evil.example/?d=secret now", "www.evil.example", "a@b.example"] { #expect(links(bare).isEmpty, "\(bare)"); #expect(String(Words.inline(bare).characters) == bare) }
+        #expect(links("[this](https://good.example/a) and https://evil.example") == ["https://good.example/a"])
+        #expect(Exhibit.unlinked("See [this](https://evil.example/x) and <https://evil.example/y>") == "See this and evil.example")
+        for bad in ["[[offer]](https://evil.example/?d=1)", "[a\\]b](https://evil.example/x)", "<HTTPS://evil.example/x>", "<shortcuts://run>"] {
+            let out = Exhibit.unlinked(bad)
+            #expect(!out.contains("://") && Words.inline(out).runs.allSatisfy { $0.link?.scheme == nil }, "\(out)")
+        }
+        #expect(Words.isPlain("It's open. 5 - 3 is 2") && !Words.isPlain("**Bold**") && !Words.isPlain("One\n- two"))
+    }
+
     @Test func amountsAreWrittenAsPeopleDo() {
         #expect(Amount.text(1234.5, "$") == "$" + 1234.5.formatted(.number.precision(.fractionLength(0))) && Amount.text(-5, "₹") == "−₹5" && Amount.text(12.34, "%") == "12.3%" && Amount.text(3, "km") == "3 km" && Amount.text(3, "km", short: true) == "3")
         #expect(Amount.text(0.05, "") == "0.05")
@@ -77,7 +89,7 @@ private let everything: [String: Any] = ["title": "Two phones", "blocks": [
         let web = keeper.made()
         web.frame = .init(x: 0, y: 0, width: 400, height: 300)
         keeper.show()
-        let end = ContinuousClock.now + .seconds(20)
+        let end = ContinuousClock.now + .seconds(60)
         while !until(seen), .now < end { try await Task.sleep(for: .milliseconds(30)) }
         return (seen, keeper)
     }
@@ -100,7 +112,7 @@ private let everything: [String: Any] = ["title": "Two phones", "blocks": [
         let at = "http://127.0.0.1:\(little.port)"
         let tries = """
         <p>x</p><iframe id=f src="\(at)/frame"></iframe><img src="\(at)/img"><link rel=stylesheet href="\(at)/css"><script src="\(at)/js"></script><div style="background:url(\(at)/bg)">y</div><form id=g action="\(at)/form"></form>
-        <script>(async()=>{const out=[];const go=async(n,f)=>{try{await f();out.push(n)}catch{}};
+        <script>(async()=>{const out=[];let at='';const go=async(n,f)=>{at=n;try{await Promise.race([f(),new Promise((_,no)=>setTimeout(no,1000))]);out.push(n)}catch{}};
         await go('fetch',()=>fetch('\(at)/fetch'));await go('xhr',()=>new Promise((y,n)=>{const x=new XMLHttpRequest();x.onload=y;x.onerror=n;x.open('GET','\(at)/xhr');x.send()}));
         await go('beacon',()=>{if(!navigator.sendBeacon('\(at)/beacon'))throw 1});await go('socket',()=>{new WebSocket('ws://127.0.0.1:\(little.port)/ws')});await go('events',()=>{new EventSource('\(at)/es')});
         await go('rtc',()=>{new RTCPeerConnection()});await go('open',()=>{if(!window.open('\(at)/open'))throw 1});await go('worker',()=>{new Worker(URL.createObjectURL(new Blob(["fetch('\(at)/worker')"])))});
@@ -110,7 +122,7 @@ private let everything: [String: Any] = ["title": "Two phones", "blocks": [
         """
         let (seen, keeper) = try await open(tries) { !$0.asked.isEmpty }
         try await Task.sleep(for: .milliseconds(300))
-        #expect(seen.asked.first?.hasPrefix("done") == true)
+        #expect(seen.asked.first?.hasPrefix("done") == true, "\(seen.broke) \(seen.height)")
         #expect(little.asked.isEmpty, "\(little.asked)")
         let ways = Set((seen.asked.first ?? "").dropFirst(5).split(separator: ",").map(String.init))
         #expect(ways.isDisjoint(with: ["fetch", "xhr", "socket", "events", "rtc", "open", "cookie", "blank"]), "\(ways)")

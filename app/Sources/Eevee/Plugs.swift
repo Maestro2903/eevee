@@ -145,6 +145,8 @@ final class Plugs {
         self.keep = keep
     }
 
+    func again(_ kept: String) { all = (try? JSONDecoder().decode([Plug].self, from: Data(kept.utf8))) ?? [] }
+
     func tell() { send("plugs", ["items": all.map(\.sent)]) }
 
     private func save() { keep((try? JSONEncoder().encode(all)).map { String(decoding: $0, as: UTF8.self) } ?? "") }

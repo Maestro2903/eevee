@@ -108,3 +108,48 @@ async def test_an_invitation_goes_only_after_a_yes():
             await rig.control.send(json.dumps({"type": "answer", "id": ask["id"], "added": {"title": "Tea"}}))
             await rig.until(lambda e, card=card: e["type"] == "card" and e["id"] == card["id"] and e["data"]["status"] == "done")
             await rig.quiet()
+
+
+async def test_with_the_keys_on_cloudflare_an_iphone_gets_only_what_opens_them(monkeypatch):
+    from eevee_brain import server
+
+    allowed = []
+
+    async def allow(url, access, phones):
+        allowed.append((url, phones))
+        return True
+
+    monkeypatch.setattr(server.vault, "allow", allow)
+    async with paired([], vault_key=LOCK) as rig:
+        async with Pocket.scan(rig.code) as phone:
+            await phone.until(ready)
+            await rig.control.send(json.dumps({"type": "phone_give", "what": "keys", "id": phone.id, "on": True}))
+            keys = (await phone.until(lambda w: "keys" in w))["keys"]
+            assert keys["vault"] == LOCK and keys["key"] == keys["speech_key"] == "" and "good" not in json.dumps({k: v for k, v in keys.items() if k != "prompt"})
+            assert keys["all"][0]["id"] == keys["mind"] and "claude-haiku-5-5" in keys["all"][0]["models"]
+            await rig.until(lambda _: allowed and [p["id"] for p in allowed[-1][1]] == [phone.id], 5)
+            await rig.control.send(json.dumps({"type": "phone_give", "what": "keys", "id": phone.id, "on": False}))
+            await rig.until(lambda _: allowed[-1][1] == [], 5)
+
+
+async def test_an_iphone_watches_and_takes_over_the_browser_only_with_terminal():
+    async with paired([]) as rig:
+        async with Pocket.scan(rig.code) as phone:
+            await phone.until(ready)
+            asked = lambda what: [e for e in rig.events if e["type"] == "browse" and e.get("do") == what]
+            for wish in ("browse_look", "browse_take"):
+                await phone.say(ask={"type": wish})
+            await phone.until(lambda w: "Terminal" in str(w.get("message")))
+            assert not asked("glimpse") and not asked("live")
+            await rig.control.send(json.dumps({"type": "phone_give", "what": "shell", "id": phone.id, "on": True}))
+            await phone.until(lambda w: "shell" in w.get("given", []))
+            await phone.say(ask={"type": "browse_look"})
+            look = await rig.until(lambda e: e["type"] == "browse" and e.get("do") == "glimpse", 5)
+            await rig.control.send(json.dumps({"type": "answer", "id": look["id"], "image": "aGk="}))
+            await phone.until(lambda w: w.get("type") == "browse_seen" and w["image"] == "aGk=")
+            await phone.say(ask={"type": "browse_take"})
+            live = await rig.until(lambda e: e["type"] == "browse" and e.get("do") == "live", 5)
+            await rig.control.send(json.dumps({"type": "answer", "id": live["id"], "url": "https://www.browserbase.com/live/x", "turn": 3}))
+            there = await phone.until(lambda w: w.get("type") == "browse_live")
+            await phone.say(ask={"type": "phone_reply", "id": there["id"], "done": True})
+            assert (await rig.until(lambda e: e["type"] == "browse" and e.get("do") == "done", 5))["turn"] == 3

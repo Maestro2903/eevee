@@ -65,6 +65,7 @@ struct CardView: View {
                 }
             }
             .padding(6)
+        case .web(let web): WebCard(browser: model.browser, web: web)
         case .job(let job): JobCard(job: job, open: model.reveal) { model.dismiss(card) }
         case .approval(let a): ApprovalCard(approval: a, approve: { model.approve(card.id, $0) }, cancel: { model.dismiss(card) }, edited: { model.edited(card.id, $0) })
         case .inbox(_, let letters):
@@ -679,5 +680,44 @@ struct ApprovalCard: View {
 
     private func edit(_ key: String) -> Binding<String> {
         Binding { fields[key] ?? approval.fields[key] ?? "" } set: { fields[key] = $0 }
+    }
+}
+
+private struct WebCard: View {
+    let browser: Browser
+    let web: WebRun
+    @State private var picture: NSImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 13) {
+                Group { if web.working && web.turn.isEmpty { ProgressView().controlSize(.small) } else { Icon(web.turn.isEmpty ? web.status == "done" ? "checkmark" : "error_circle" : "cursor", size: 18).foregroundStyle(web.turn.isEmpty ? .primary : Color.marker) } }
+                    .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(web.turn.isEmpty ? web.goal : web.turn).font(.ui(15, .semibold)).lineLimit(2)
+                    Text(web.says).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
+                }
+                Spacer(minLength: 0)
+                if web.working {
+                    if !web.turn.isEmpty { Button("Open") { browser.show() }.buttonStyle(InkButton()) }
+                    Button("Stop") { browser.stop() }.buttonStyle(QuietButton())
+                }
+            }
+            if web.working, let picture {
+                Button { browser.show() } label: {
+                    Image(nsImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }.contentShape(.rect)
+                }
+                .buttonStyle(Press()).frame(maxWidth: 560, alignment: .leading).accessibilityLabel("The page Eevee is on. Open it").help("Open").transition(.opacity)
+            }
+        }
+        .padding(14).animation(.fluid, value: web).animation(.fluid, value: picture == nil)
+        .task(id: web.working) {
+            while web.working, !Task.isCancelled {
+                if let data = await browser.glimpse(), let image = NSImage(data: data) { picture = image }
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+            picture = nil
+        }
     }
 }

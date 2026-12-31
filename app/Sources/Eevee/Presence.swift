@@ -16,7 +16,7 @@ struct Presence: View {
             }
             .buttonStyle(Press())
             .matchedGeometryEffect(id: "eevee", in: slide)
-            .accessibilityLabel(model.phase == .asleep ? "Talk to Eevee" : "Stop talking").help(model.phase == .asleep ? "Talk to Eevee" : "Stop talking")
+            .accessibilityLabel(model.calling ? "Stop talking" : "Talk to Eevee").help(model.calling ? "Stop talking" : "Talk to Eevee")
             ZStack {
                 if model.phase != .asleep { Text(model.phase.status).id(model.phase).transition(.fluid(from: 0.9)) }
             }

@@ -64,7 +64,7 @@ struct TalkView: View {
         .buttonStyle(Press()).accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
         .sheet(isPresented: $switching) {
             ModelBook(companies: model.shelves, now: model.thinksWith, used: model.used, offersAuto: !model.alone, pick: { model.choose($0, $1); switching = false }, makeFirst: model.alone ? nil : { model.makeDefault($0, $1); switching = false })
-                .padding(.top, 14).background(Color.page).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).task { model.lookUpModels() }
+                .padding(.top, 14).background(Color.page).presentationDetents([.fraction(0.82)]).presentationDragIndicator(.visible).task { model.lookUpModels() }
         }
     }
 
@@ -155,7 +155,7 @@ struct TalkView: View {
                 .contextMenu { copy(words); Button { text = words; writing = true } label: { Label { Text("Edit and send again") } icon: { Image("edit") } } }
                 .padding(.leading, 52).frame(maxWidth: .infinity, alignment: .trailing)
         case .eevee(let words):
-            ArrivingText(text: words, old: moment.old).font(.ui(17)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
+            Group { if Words.isPlain(words) { ArrivingText(text: words, old: moment.old).lineSpacing(5) } else { Words(text: words) } }.font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
                 .contextMenu { copy(words); ShareLink(item: words) { Label { Text("Share") } icon: { Image("open") } } }
         case .photo(let picture):
             Image(uiImage: picture).resizable().scaledToFill().frame(width: 190, height: 190).clipShape(.rect(cornerRadius: 22, style: .continuous))

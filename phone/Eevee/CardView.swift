@@ -9,6 +9,7 @@ struct CardView: View {
             switch card.content {
             case .approval(let a): ApprovalCard(approval: a, ready: model.ready || card.id.hasPrefix("own-"), approve: { model.approve(card, $0) }, cancel: { model.reject(card) }, attach: card.id.hasPrefix("own-") ? { model.attach(card, $0, $1) } : nil)
             case .job(let job): jobCard(job)
+            case .web(let web): WebCard(model: model, web: web)
             case .music(let t): music(model.track?.title == t.title ? model.track! : t)
             case .letters(let letters): list("gmail", "Email") { ForEach(letters) { letter in Button { model.read(letter) } label: { row(letter.from, letter.subject, bold: letter.unread) }.buttonStyle(Press()) } }
             case .letter(let letter): Button { model.letter = letter } label: { HStack(spacing: 13) { badge("gmail"); row(letter.from, letter.subject) }.padding(16) }.buttonStyle(Press())
@@ -256,5 +257,63 @@ private struct MacPicture: View {
                 guard let file = try? await model.files.items("about", ["path": path]).compactMap(MacFile.init).first, let found = try? await model.files.picture(file, size: 900) else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = found }
             }
+    }
+}
+
+private struct WebCard: View {
+    let model: PhoneModel
+    let web: WebRun
+    @State private var seen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 13) {
+                Group { if web.working && web.turn.isEmpty { ProgressView() } else { Icon(web.turn.isEmpty ? web.status == "done" ? "checkmark" : "error_circle" : "cursor", size: 20) } }
+                    .frame(width: 40, height: 40).background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(web.turn.isEmpty ? web.goal : web.turn).font(.ui(17, .semibold)).lineLimit(2)
+                    Text(web.says).font(.ui(14)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if web.working, let picture = model.glimpse, seen {
+                Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 14, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }.accessibilityLabel("The page Eevee is on").transition(.opacity)
+            }
+            if web.working, model.ready, !model.watchesWeb { Text("To watch it here, turn on Terminal for this iPhone on your Mac.").font(.ui(14)).foregroundStyle(.secondary) }
+            if web.working {
+                HStack(spacing: 10) {
+                    if !web.turn.isEmpty, !web.place.isEmpty { Button { model.takeOver() } label: { Text("Do it here").frame(maxWidth: .infinity) }.buttonStyle(InkButton()) }
+                    Button { model.stopBrowsing() } label: { Text("Stop").frame(maxWidth: .infinity) }.buttonStyle(QuietButton()).accessibilityLabel("Stop browsing")
+                }
+                .disabled(!model.ready)
+            }
+        }
+        .padding(16).animation(.fluid, value: web).animation(.fluid, value: seen)
+        .task(id: "\(web.working) \(model.ready)") {
+            while web.working, !Task.isCancelled {
+                await model.lookAtBrowser()
+                if model.glimpse != nil { seen = true }
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+        }
+    }
+}
+
+struct TurnPage: View {
+    let model: PhoneModel
+    let turn: PhoneModel.LiveTurn
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Stop") { model.finishTurn(turn, done: false); model.stopBrowsing() }.buttonStyle(QuietButton())
+                Spacer()
+                Button("Done") { model.finishTurn(turn, done: true) }.buttonStyle(InkButton())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            LivePage(url: turn.url).ignoresSafeArea(edges: .bottom)
+        }
+        .background(Color.page).interactiveDismissDisabled()
     }
 }

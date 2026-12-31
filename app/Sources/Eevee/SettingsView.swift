@@ -878,7 +878,7 @@ private struct PrivacyPart: View {
         Group_(title: "Stays on this Mac") {
             Setting(title: "Listening for its name", detail: "Nothing is sent until Eevee hears it.", icon: "mic") { EmptyView() }
             Rule(inset: 62)
-            Setting(title: "Keys and passwords", detail: "In your keychain. Eevee never reads files that hold them.", icon: "lock_closed") { EmptyView() }
+            Setting(title: "Keys and passwords", detail: model.vault.on ? "Locked on your Cloudflare. Eevee never reads files that hold them." : "In your keychain. Eevee never reads files that hold them.", icon: "lock_closed") { EmptyView() }
             Rule(inset: 62)
             Setting(title: "Eevee’s own browser", detail: "Its sign-ins and history.", icon: "globe") {
                 HStack(spacing: 8) {

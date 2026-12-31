@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -78,3 +79,66 @@ async def test_the_user_can_stop_it():
         await rig.control.send(json.dumps({"type": "browse_stop"}))
         await shown(rig, "end")
         assert not rig.kit.browser.going
+
+
+def cards(rig):
+    return [e["data"] for e in rig.events if e["type"] == "card" and e["kind"] == "web"]
+
+
+async def test_what_it_does_is_shown_live():
+    async with Rig([HELLO]) as rig:
+        b, seen = rig.kit.browser, []
+        real = rig.kit.hub.card
+
+        async def card(id_, kind, **data):
+            if kind == "web":
+                seen.append(data)
+            await real(id_, kind, **data)
+
+        rig.kit.hub.card = card
+        rig.fake.state.browsing[:] = [("search", {"words": "cheap lamp"}), ("open", {"address": "https://lamps.example/one"}), ("click", {"n": 3}), ("hand_over", {"why": "Sign in to Lamps"})]
+        await b.begin("Find the cheapest lamp", "find me the cheapest lamp")
+        await shown(rig, "begin", ok=True, where="Browserbase")
+        await shown(rig, "go", **page("https://duckduckgo.com/html/?q=cheap+lamp", "[1 link: One]", "https://lamps.example/one"))
+        await shown(rig, "go", **page("https://lamps.example/one", "[3 button: Show prices]"))
+        await shown(rig, "click", **page("https://lamps.example/one", "Nine dollars"))
+        await shown(rig, "hand_over", **page("https://lamps.example/me", "Hello"))
+        await shown(rig, "end")
+        for _ in range(250):
+            if seen[-1]["status"] == "done":
+                break
+            await asyncio.sleep(0.02)
+        steps = [d["step"] for d in seen]
+        for step in ("Opening the browser", "Searching for “cheap lamp”", "Opening lamps.example", "Pressing “Show prices”"):
+            assert step in steps, steps
+        assert any(d["turn"] == "Sign in to Lamps" and d["where"] == "Browserbase" for d in seen) and seen[-1]["turn"] == "" and seen[-1]["site"] == "lamps.example"
+
+
+async def test_why_a_browser_wouldnt_open_is_said():
+    async with Rig([HELLO]) as rig:
+        told = []
+
+        async def tell(text, said):
+            told.append(said)
+
+        rig.kit.browser._told = tell
+        await rig.kit.browser.begin("Look at lamps", "look at lamps")
+        await shown(rig, "begin", problem="There's no browser time left on your Browserbase plan.")
+        await shown(rig, "end")
+        await rig.until(lambda _: told, 5)
+        assert "no browser time left" in told[0]
+
+
+async def test_a_blocked_search_is_done_another_way():
+    async with Rig([HELLO]) as rig:
+        async def seek(words):
+            return {"sources": [{"url": "https://lamps.example/one", "title": "One"}, {"url": "javascript:x", "title": "Bad"}]}
+
+        rig.kit.browser._seek = seek
+        rig.fake.state.browsing[:] = [("search", {"words": "cheap lamp"}), ("open", {"address": "https://lamps.example/one"})]
+        await rig.kit.browser.begin("Find a lamp", "find a lamp")
+        await shown(rig, "begin", ok=True)
+        await shown(rig, "go", **page("https://duckduckgo.com/html/?q=x", "Unfortunately, bots use DuckDuckGo too."))
+        assert (await shown(rig, "go", **page("https://lamps.example/one", "Nine dollars")))["url"] == "https://lamps.example/one"
+        await shown(rig, "end")
+        assert "javascript:x" not in json.dumps(rig.fake.state.browsed)

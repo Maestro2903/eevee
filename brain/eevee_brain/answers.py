@@ -38,7 +38,7 @@ class Answers:
 
     @property
     def on(self) -> bool:
-        return self._s.config.answers
+        return self._s.config.answers and not self._s.written
 
     def close(self) -> None:
         self._drop_name()

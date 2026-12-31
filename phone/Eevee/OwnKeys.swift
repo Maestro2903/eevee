@@ -1,10 +1,15 @@
+import CryptoKit
 import Foundation
 import Security
 
 struct OwnKeys: Codable, Equatable {
-    let mind, key, url, speech, speechKey, voice, language, prompt: String
+    struct Other: Codable, Equatable { let id, url: String, models: [String] }
+    let speech, voice, language, prompt: String
+    private(set) var mind, key, url, speechKey: String
     var model: String
     let answers: Bool?, callsYou: String?
+    private(set) var vault: String?
+    private(set) var all: [Other]?
 
     static let places = [
         "claude": "https://api.anthropic.com", "openrouter": "https://openrouter.ai/api/v1", "openai": "https://api.openai.com/v1", "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -17,14 +22,43 @@ struct OwnKeys: Codable, Equatable {
         (mind, key, model) = (text("mind"), text("key"), text("model"))
         (speech, speechKey, voice, language, prompt) = (text("speech"), text("speech_key"), text("voice"), text("language"), text("prompt"))
         (answers, callsYou) = (d["answers"] as? Bool ?? false, String(text("calls_you").prefix(24)))
+        let lock = text("vault")
+        vault = lock.wholeMatch(of: #/[A-Za-z0-9_-]{43}/#) != nil ? lock : nil
+        all = vault == nil ? nil : (d["all"] as? [[String: Any]] ?? []).compactMap { one in
+            guard let id = one["id"] as? String, Self.places[id] != nil || id == "own" && Self.safe(one["url"] as? String ?? "") != nil else { return nil }
+            return Other(id: id, url: Self.places[id] ?? Self.safe(one["url"] as? String ?? "")!, models: (one["models"] as? [String] ?? []).filter { !$0.isEmpty })
+        }
         if mind == "own" {
-            guard let own = URL(string: text("url")), own.scheme == "https", own.host() != nil, own.user() == nil else { return nil }
-            url = own.absoluteString.trimmingCharacters(in: ["/"])
+            guard let own = Self.safe(text("url")) else { return nil }
+            url = own
         } else {
-            guard let place = Self.places[mind], !key.isEmpty else { return nil }
+            guard let place = Self.places[mind], !key.isEmpty || vault != nil else { return nil }
             url = place
         }
-        guard !model.isEmpty, ["deepgram", "elevenlabs"].contains(speech), !speechKey.isEmpty, voice.wholeMatch(of: #/[A-Za-z0-9-]{3,60}/#) != nil, language.wholeMatch(of: #/[a-z]{2}-[A-Z]{2}/#) != nil else { return nil }
+        guard !model.isEmpty, ["deepgram", "elevenlabs"].contains(speech), !speechKey.isEmpty || vault != nil, voice.wholeMatch(of: #/[A-Za-z0-9-]{3,60}/#) != nil, language.wholeMatch(of: #/[a-z]{2}-[A-Z]{2}/#) != nil else { return nil }
+    }
+
+    private static func safe(_ text: String) -> String? {
+        guard let own = URL(string: text), own.scheme == "https", own.host() != nil, own.user() == nil else { return nil }
+        return own.absoluteString.trimmingCharacters(in: ["/"])
+    }
+
+    private static let slots = ["claude": "anthropic"]
+    var isWhole: Bool { !speechKey.isEmpty && (!key.isEmpty || mind == "own") }
+
+    func filled(_ box: [String: String]) -> OwnKeys? {
+        var new = self
+        new.key = box[Self.slots[mind] ?? mind] ?? ""
+        new.speechKey = box[speech] ?? ""
+        return new.isWhole ? new : nil
+    }
+
+    func thinking(with company: String, _ id: String) -> OwnKeys? {
+        if company == mind, !id.isEmpty { var new = self; new.model = id; return new }
+        guard let one = all?.first(where: { $0.id == company }), let model = id.isEmpty ? one.models.first : id else { return nil }
+        var new = self
+        (new.mind, new.url, new.model, new.key) = (one.id, one.url, model, "")
+        return new
     }
 
     var thinks: String { Self.names[mind] ?? mind }
@@ -68,5 +102,32 @@ final class Straight: NSObject, URLSessionTaskDelegate, Sendable {
         c.timeoutIntervalForRequest = 60
         if !classes.isEmpty { c.protocolClasses = classes }
         return URLSession(configuration: c, delegate: Straight(), delegateQueue: nil)
+    }
+}
+
+struct CloudKeys {
+    let pairing: Pairing, lock: String
+    var session = Straight.session()
+
+    static func open(_ sealed: String, _ lock: String) -> [String: String]? {
+        func raw(_ text: String) -> Data? {
+            let plain = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            return Data(base64Encoded: plain + String(repeating: "=", count: (4 - plain.count % 4) % 4))
+        }
+        guard let key = raw(lock), key.count == 32, let all = raw(sealed), all.count > 28, let box = try? AES.GCM.SealedBox(combined: all) else { return nil }
+        return (try? AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: Data("eevee keys 1".utf8))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+    }
+
+    func fetch() async throws -> [String: String] {
+        guard let url = URL(string: pairing.url + "/keys/ai") else { throw CloudJobs.Problem(errorDescription: "The relay’s address is wrong.") }
+        var r = URLRequest(url: url, timeoutInterval: 20)
+        r.setValue("Bearer \(pairing.access)", forHTTPHeaderField: "Authorization")
+        r.setValue("\(pairing.id).\(CloudJobs.pass(pairing.key))", forHTTPHeaderField: "X-Eevee-Phone")
+        let data: Data, reply: URLResponse
+        do { (data, reply) = try await session.data(for: r) } catch is CancellationError { throw CancellationError() } catch { throw CloudJobs.Problem(errorDescription: "Your Cloudflare couldn’t be reached for the keys. Check your connection.") }
+        let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard (reply as? HTTPURLResponse)?.statusCode == 200, let sealed = said["sealed"] as? String else { throw CloudJobs.Problem(errorDescription: said["problem"] as? String ?? "Your Cloudflare couldn’t give the keys. Try again in a moment.") }
+        guard let box = Self.open(sealed, lock) else { throw CloudJobs.Problem(errorDescription: "This iPhone can’t open the keys any more. Open Eevee on your Mac once, near this iPhone.") }
+        return box
     }
 }

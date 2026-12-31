@@ -90,6 +90,7 @@ async def test_done_is_said_only_when_it_is(monkeypatch, did, failed, said):
         going = waiting = False
 
     class Session:
+        written = False
         config = type("C", (), {"answers": True, "calls_you": "boss"})
         kit = type("K", (), {"aloud": True, "work": Quiet, "approvals": Quiet})
         bot_speaking, pieces = False, []

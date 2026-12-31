@@ -71,6 +71,10 @@ Turn on **Settings > iPhone > Files** on the Mac. It asks for Touch ID or your p
 
 It's for looking. Nothing on the phone can change, move or delete a file. Hidden folders, Library and the [places Eevee never reads](privacy.md) stay closed. An hour of film uses about 80 MB at the lowest quality, 400 MB at 480p and 1.9 GB at 1080p. On mobile data it never goes above that, and Low Data Mode keeps it under 480p.
 
+## Watch it on the web
+
+While Eevee uses a website, its card shows the page live, with **Stop** under it. This needs **Terminal** turned on for the phone, because the pages can be ones you're signed in to. When a page needs you, such as to sign in, the card says so. If it browses with Browserbase, **Do it here** lets you do that part on the phone. Otherwise do it on the Mac.
+
 ## The iPhone's own apps
 
 iOS lets no app see or press anything inside another, so Eevee can't use your iPhone's apps the way it uses the Mac's. This is what it can do, while it's open on the screen:
@@ -102,6 +106,8 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 - What you talked about is added to your chats when the Mac is back, with the charts and tables it showed.
 - It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
 - A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
+- You can switch to any of your models here too, such as a lighter one, from the model's name at the top.
+- With **Settings > Keys > Your Cloudflare** chosen on the Mac, the phone fetches your keys from there when it needs them, and doesn't keep them.
 - What it costs is on those companies' bills, but isn't counted in **Spending**.
 - When you change a key or an AI on the Mac, the phone gets it the next time it connects.
 

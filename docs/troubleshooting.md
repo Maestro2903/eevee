@@ -88,6 +88,10 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **Spending doesn't match my bill.** It's an estimate at the public prices, counted from when you installed 0.8.0. It leaves out taxes, credits, discounts and anything else that uses the same keys.
 
+**It takes its own voice for mine.** Eevee compares what it hears with what it's saying, and lets its own words go, also when they're misheard. While it speaks, one unclear word doesn't interrupt it. Say "stop", "wait" or its name, or a few words. A very loud speaker close to the microphone makes it harder, so turn it down a little or use headphones.
+
+**"Your keys are on your Cloudflare, and it couldn't be reached."** Eevee needs the internet when it opens. It tries again by itself. If that account is gone, choose **Settings > Keys > Paste them again on this Mac**.
+
 **It answers before I've finished.** A sentence that sounds finished is answered at once. When it doesn't, Eevee waits about two seconds for the rest.
 
 **It closed or restarted by itself.** The log at `~/Library/Logs/Eevee.previous.log` ends with what asked it to quit.

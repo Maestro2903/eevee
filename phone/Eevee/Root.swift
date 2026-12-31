@@ -53,6 +53,7 @@ struct Root: View {
             }
         }
         .fullScreenCover(isPresented: $terminal) { TerminalPage(model: model) }
+        .fullScreenCover(item: Bindable(model).liveTurn) { TurnPage(model: model, turn: $0) }
         .sheet(item: $shown) { Shown(model: model, file: $0).presentationBackground(Color.page) }
         .onChange(of: model.showing) {
             guard let file = model.showing else { return }

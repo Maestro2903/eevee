@@ -12,6 +12,11 @@ final class Browser: NSObject {
     private(set) var canBack = false
     private(set) var canForward = false
     @ObservationIgnored var stop: () -> Void = {}
+    @ObservationIgnored var hires: () async throws -> CloudBrowser? = { nil }
+    @ObservationIgnored private var cloud: CloudBrowser?
+    @ObservationIgnored private var turns = 0
+    @ObservationIgnored private var begun = 0
+    private(set) var live: URL?
     @ObservationIgnored private var web: WKWebView?
     @ObservationIgnored private var window: NSWindow?
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
@@ -192,7 +197,7 @@ final class Browser: NSObject {
     func lay(_ html: String) { made().loadHTMLString(html, baseURL: URL(string: "https://example.com/")) }
     func done() { turn = ""; waiting?.resume(returning: true); waiting = nil }
 
-    func quit() { (goal, turn) = ("", ""); waiting?.resume(returning: false); waiting = nil }
+    func quit() { begun += 1; (goal, turn) = ("", ""); waiting?.resume(returning: false); waiting = nil; Task { await letGo() } }
 
     static func forget() async { try? await WKWebsiteDataStore.remove(forIdentifier: store) }
     func clear() async {
@@ -204,15 +209,31 @@ final class Browser: NSObject {
 
     func act(_ e: [String: Any], checks open: Bool = true) async -> [String: Any] {
         let n = e["n"] as? Int ?? -1, sure = e["was"] as? String
+        switch e["do"] as? String {
+        case "glimpse": return ["image": turn.isEmpty ? await glimpse()?.base64EncodedString() ?? "" : ""]
+        case "live": return ["url": turn.isEmpty ? "" : live?.absoluteString ?? "", "turn": turns]
+        case "done": if !turn.isEmpty, e["turn"] as? Int == turns { done() }; return ["ok": true]
+        default: break
+        }
         failed = ""; said = ""
         switch e["do"] as? String {
-        case "begin": goal = e["goal"] as? String ?? "Working"; show(front: false); return ["ok": true]
-        case "end": (goal, turn) = ("", ""); waiting?.resume(returning: false); waiting = nil; return ["ok": true]
+        case "begin":
+            begun += 1
+            let mine = begun
+            goal = e["goal"] as? String ?? "Working"
+            await letGo()
+            do {
+                guard let hired = try await hires() else { show(front: false); return ["ok": true] }
+                guard working, begun == mine else { await hired.close(); return ["stopped": true] }
+                take(hired)
+                return ["ok": true, "where": "Browserbase"]
+            } catch { if begun == mine { goal = "" }; return ["problem": error.localizedDescription] }
+        case "end": (goal, turn) = ("", ""); waiting?.resume(returning: false); waiting = nil; await letGo(); return ["ok": true]
         case "go":
             guard let url = (e["url"] as? String).flatMap(URL.init(string:)), Self.openable(url) else { return ["problem": "That address can’t be opened here."] }
             secured = []
-            made().load(URLRequest(url: url, timeoutInterval: 25))
-        case "back": made().goBack()
+            if let cloud { await cloud.go(url) } else { made().load(URLRequest(url: url, timeoutInterval: 25)) }
+        case "back": if let cloud { await cloud.back() } else { made().goBack() }
         case "click", "fill":
             let filling = e["do"] as? String == "fill", enter = e["enter"] as? Bool == true, thing = await thing(n)
             guard !open || opened || UserDefaults.demo else { return ["stopped": true] }
@@ -229,6 +250,9 @@ final class Browser: NSObject {
         case "look": return await picture()
         case "hand_over":
             turn = e["why"] as? String ?? "Your turn"
+            turns += 1
+            cloud?.userActs = true
+            defer { cloud?.userActs = false }
             show()
             let went = await withCheckedContinuation { waiting?.resume(returning: false); waiting = $0 }
             turn = ""
@@ -243,7 +267,7 @@ final class Browser: NSObject {
     private func settle(quick: Bool = false) async {
         try? await Task.sleep(for: .milliseconds(quick ? 40 : 250))
         let end = Date.now.addingTimeInterval(14)
-        while web?.isLoading == true, Date.now < end { try? await Task.sleep(for: .milliseconds(120)) }
+        while cloud?.loading ?? web?.isLoading == true, Date.now < end { try? await Task.sleep(for: .milliseconds(120)) }
         var last = -1
         for _ in 0..<8 {
             let now = await js("return document.body ? document.body.innerText.length : 0") as? Int ?? 0
@@ -268,11 +292,43 @@ func said(_ key: String) -> String { d[key] as? String ?? "" }
     }
 
     private func js(_ body: String, _ given: [String: Any] = [:]) async -> Any? {
+        if let cloud { return await cloud.js(Self.tools + body, given) }
         guard let web else { return nil }
         return try? await web.callAsyncJavaScript(Self.tools + body, arguments: given, in: nil, contentWorld: Self.world)
     }
 
+    private func take(_ hired: CloudBrowser) {
+        (cloud, live, opened, address) = (hired, hired.live, true, "")
+        hired.moved = { [weak self] in self?.address = $0 }
+        hired.says = { [weak self] in self?.said = $0 }
+        hired.fails = { [weak self] in self?.failed = $0 }
+        hired.ended = { [weak self] in
+            guard let self, self.cloud === hired else { return }
+            let was = working
+            (cloud, live, goal, turn) = (nil, nil, "", "")
+            waiting?.resume(returning: false); waiting = nil
+            if was { stop() }
+        }
+    }
+
+    private func letGo() async {
+        guard let old = cloud else { return }
+        (cloud, live, address) = (nil, nil, web?.backForwardList.currentItem?.url.absoluteString ?? "")
+        if window?.isVisible == true, web?.url == nil { window?.close() }
+        await old.close()
+    }
+
+    func glimpse() async -> Data? {
+        if let cloud { return cloud.latest }
+        guard working, let web, web.url != nil else { return nil }
+        let c = WKSnapshotConfiguration()
+        c.snapshotWidth = 900
+        guard let image = try? await web.takeSnapshot(configuration: c), let tiff = image.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.45])
+    }
+
     private func picture() async -> [String: Any] {
+        if let cloud { return await cloud.picture().map { ["ok": true, "image": $0.base64EncodedString()] } ?? ["problem": "The page couldn’t be drawn."] }
         guard let web else { return ["problem": "There’s no page yet."] }
         let c = WKSnapshotConfiguration()
         c.snapshotWidth = 1100
@@ -464,7 +520,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
 
     func windowWillClose(_ notification: Notification) {
-        (turn, opened) = ("", false)
+        if cloud != nil, turn.isEmpty { return }
+        (turn, opened) = ("", cloud != nil)
         waiting?.resume(returning: false); waiting = nil
         if working { goal = ""; stop() }
     }
@@ -479,11 +536,13 @@ struct BrowserView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
+                if it.live != nil { Icon("globe", size: 16).foregroundStyle(.secondary).frame(width: 34, height: 34); Text(it.address).lineLimit(1).truncationMode(.middle).textSelection(.enabled); Spacer(minLength: 0) } else {
                 IconButton("chevron_left", "Back", size: 17) { it.back() }.disabled(!it.canBack)
                 IconButton("chevron_right", "Forward", size: 17) { it.forward() }.disabled(!it.canForward)
                 IconButton(it.loading ? "dismiss" : "arrow_clockwise", it.loading ? "Stop loading" : "Load again", size: 16) { it.reload() }
                 TextField("Search or type an address", text: $typed).textFieldStyle(.plain).focused($typing).onSubmit { it.go(typed); typing = false }
                     .padding(.horizontal, 13).frame(height: 34).background(.primary.opacity(0.07), in: .capsule).contentShape(.capsule).onTapGesture { typing = true }
+                }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             if it.working || !it.turn.isEmpty {
@@ -500,7 +559,9 @@ struct BrowserView: View {
                 .padding(.horizontal, 15).padding(.vertical, 9).background(Color.soft).transition(.opacity)
             }
             Color.hairline.frame(height: 1)
-            Page(web: web)
+            if let live = it.live {
+                LivePage(url: live).overlay { if it.turn.isEmpty { Color.clear.contentShape(.rect).onTapGesture {} } }
+            } else { Page(web: web) }
         }
         .background(Color.page).font(.ui(14)).foregroundStyle(Color.ink).tint(.ink)
         .animation(.fluid, value: it.working).animation(.fluid, value: it.turn)

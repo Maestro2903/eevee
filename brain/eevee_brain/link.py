@@ -112,7 +112,7 @@ class Phone:
         try:
             if last:
                 await asyncio.wait([last])
-            async with self._open("voice", self.id, {"X-Eevee-Woke": called} if called in ("yes", "maybe") else {}) as socket:
+            async with self._open("voice", self.id, {"X-Eevee-Woke": called} if called in ("yes", "maybe") else {"X-Eevee-Mode": "written"} if called == "written" else {}) as socket:
                 if over.is_set():
                     return
                 self._to_voice = socket

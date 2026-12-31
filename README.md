@@ -63,10 +63,13 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
 - **You choose what it thinks with, and can use several at once.** Claude, OpenRouter, OpenAI, Gemini, NVIDIA, Groq, OpenCode, your ChatGPT plan, or Ollama on your own Mac. Switch models in the middle of a chat, from the box on the Mac or the top of the iPhone. The list shows each one's context, price where it's known, and how full the chat is. It speaks with Deepgram or ElevenLabs.
 - **It shows what it costs.** Every call is counted on your Mac, and a finished job tells you its price.
+- **Type or talk.** Type, and the answer is written, with the microphone and the voice left alone. Press the voice button or say "Eevee", and it's a conversation out loud. Both are the same chat, and any answer can be read aloud.
 - **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
 - **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
-- **Your iPhone works without the Mac too,** if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys in its keychain.
+- **Your iPhone works without the Mac too,** if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys and any of your models.
+- **Your keys can live on your own Cloudflare.** They're locked on your Mac first, so Cloudflare can't read them, and your iPhone can use them while the Mac is off.
+- **Watch it on the web.** When Eevee uses a website you see the page live in the chat, on the Mac and the iPhone. It browses on your Mac, or in the cloud with your own [Browserbase](https://www.browserbase.com) key.
 - **It answers when you call.** Say "Eevee" from across the room and it says "Yeah, boss?", and tells you in a few words when something is done. You choose what it calls you, or turn it off.
 - **It stays awake when you shut the Mac,** if you want it to, so music, downloads and your iPhone go on. One switch in the menu bar, no password.
 - **It leaves your microphone alone.** The moment another app uses it, Eevee stops listening, and it's back when that's done.

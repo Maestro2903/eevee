@@ -225,6 +225,7 @@ struct Card: Identifiable, Equatable {
         case connectSpotify
         case files(query: String, [FileHit])
         case job(Job)
+        case web(WebRun)
         case approval(Approval)
         case reply(Reply)
         case inbox(query: String, [Letter])
@@ -247,6 +248,7 @@ struct Card: Identifiable, Equatable {
     var waits: Bool {
         switch content {
         case .job(let j): j.status == .working
+        case .web(let w): w.working
         case .approval(let a): a.status == .waiting || a.status == .acting
         case .timer(let t): t.ringing
         case .reply, .offerPhone: true
@@ -264,6 +266,7 @@ struct Card: Identifiable, Equatable {
         case .reply(let r): (r.app.lowercased(), r.app)
         case .files: ("search", "Files")
         case .job: ("document_text", "Background job")
+        case .web: ("globe", "On the web")
         case .approval(let a): a.verb == "send" ? ("send", "Email draft") : a.verb == "event" ? ("calendar_ltr", "Invitation") : a.verb.hasSuffix("_event") ? ("calendar_ltr", "Calendar") : ["message", "unsend"].contains(a.verb) ? (a.fields["on"]?.lowercased() ?? "chat", a.fields["on"] ?? "Message") : a.verb == "run" ? ("window_console", "Command") : ("cursor", "Eevee asks")
         case .inbox: ("mail_inbox", "Mail")
         case .letter: ("mail", "Email")
@@ -317,6 +320,9 @@ struct Card: Identifiable, Equatable {
                 body: data["body"] as? String ?? "",
                 documents: (data["documents"] as? [String] ?? []).map { URL(filePath: $0) },
                 helpers: (data["helpers"] as? [[String: Any]] ?? []).compactMap(Job.Helper.init), cost: data["cost"] as? Double ?? 0))
+        case "web":
+            guard let web = WebRun(data) else { return nil }
+            content = .web(web)
         case "reply":
             content = .reply(Reply(app: data["app"] as? String ?? "", name: data["name"] as? String ?? "", text: data["text"] as? String ?? "", moods: data["moods"] as? [String] ?? []))
         case "approval":
@@ -360,8 +366,10 @@ final class EeveeModel {
     @ObservationIgnored private(set) lazy var browser: Browser = {
         let it = Browser()
         it.stop = { [weak self] in self?.brain.send("browse_stop") }
+        it.hires = { [weak self] in try await self?.browsePlace.hire() }
         return it
     }()
+    @ObservationIgnored private(set) lazy var browsePlace = BrowsePlace(key: UserDefaults.demo ? "" : Keychain.read(.browserbase)) { Keychain.write(.browserbase, $0) }
     @ObservationIgnored private(set) lazy var plugs: Plugs = {
         let it = Plugs(kept: UserDefaults.demo ? "" : Keychain.read(.plugs)) { Keychain.write(.plugs, $0) }
         it.send = { [weak self] in self?.brain.send($0, $1) }
@@ -414,7 +422,14 @@ final class EeveeModel {
     @ObservationIgnored private var saidBefore = ""
     @ObservationIgnored private var heardAt = Date.distantPast
     private var spoken = false
-    var talking: Bool { spoken && phase != .asleep && !overlaid }
+    var talking: Bool { calling && spoken && phase != .asleep && !overlaid }
+    var calling: Bool { voice != nil }
+    var writing: Bool { voice == nil && [.thinking, .working].contains(phase) }
+    @ObservationIgnored private var pen: URLSessionWebSocketTask?
+    private(set) var reading: String?
+    @ObservationIgnored private var readingID = ""
+    @ObservationIgnored private var aloud: [NSSound] = []
+    @ObservationIgnored private var readOut: Task<Void, Never>?
     private(set) var floating: [String] = []
     private(set) var turnsOf: Int?
     var deleting: Talk?
@@ -502,6 +517,8 @@ final class EeveeModel {
     private(set) var spending: Spending?
     var phones = Phones([:])
     let google = GoogleLink(access: GoogleAccess.read())
+    let vault = KeyVault()
+    @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var offered: Set<String> = []
     var phoneCode = ""
     var place = Place.chat {
@@ -657,6 +674,8 @@ final class EeveeModel {
             awake.start()
             keepAwake()
         }
+        Keychain.vault = vault.values
+        vault.onMove = { [weak self] in self?.keysMoved() }
         ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
         ring.onRelay = { [weak self] in self?.relayChanged() }
         google.onChange = { [weak self] in
@@ -673,6 +692,17 @@ final class EeveeModel {
 
     func launch(again: Bool = false) async {
         let demo = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1"
+        opening?.cancel()
+        stopReading()
+        browser.quit()
+        if !demo, vault.on, !vault.isOpen {
+            setup = .starting
+            do { try await vault.open(); readKeysAgain() } catch {
+                setup = .failed(error.localizedDescription)
+                opening = Task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled, case .failed = setup { opening = nil; await launch(again: again) } }
+                return
+            }
+        }
         guard demo || ring.enough else { setup = .needsKeys; introducing = true; return }
         if !demo, ring.works(.chatgpt) { await renewPlan() }
         if !again || setup != .ready { setup = .starting }
@@ -701,11 +731,24 @@ final class EeveeModel {
         await startAudio()
     }
 
+    private func readKeysAgain() {
+        ring.refresh()
+        google.again(GoogleAccess.read())
+        plugs.again(Keychain.read(.plugs))
+        browsePlace.again(Keychain.read(.browserbase))
+    }
+
+    private func keysMoved() {
+        readKeysAgain()
+        endVoice()
+        Task { await launch() }
+    }
+
     private func keysForBrain() -> [String: Any] {
         let mind = ring.mind, pick = ring.model(mind)
         return ["mind": mind.rawValue, "mind_key": mind == .claude ? "" : mind == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(mind.kept), "mind_url": mind == .own ? ring.own.address : "",
                 "mind_talk": pick, "accounts": ring.accounts, "work_mind": ring.work?.service.rawValue ?? "", "work_model": ring.work?.model ?? "", "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
-                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
+                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "vault_key": vault.lockForPhones, "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
     }
 
     private func renewPlan() async {
@@ -749,6 +792,7 @@ final class EeveeModel {
     }
 
     private func relayChanged() {
+        vault.relayUpdated()
         Task {
             endVoice()
             await launch(again: true)
@@ -855,6 +899,7 @@ final class EeveeModel {
     }
 
     private func brainStopped() {
+        stopReading()
         browser.quit()
         endVoice()
         guard restarts < 3 else {
@@ -936,7 +981,7 @@ final class EeveeModel {
             if perked { perked = false; clearFloating(after: 0) }
             return
         }
-        guard voice == nil, wakeEnabled, setup == .ready, !greeting, !announcing, !inWindow(), Date.now.timeIntervalSince(endedAt) > 1.2 else { return }
+        guard voice == nil, wakeEnabled, setup == .ready, !greeting, !announcing, reading == nil, !inWindow(), Date.now.timeIntervalSince(endedAt) > 1.2 else { return }
         perked = true
         overlay?.show()
         perking = Task {
@@ -947,7 +992,7 @@ final class EeveeModel {
 
     private func woke(_ call: WakeWord.Call) {
         guard voice == nil, wakeEnabled else { return }
-        guard !announcing else { Task { await refreshListening() }; return }
+        guard !announcing, reading == nil else { Task { await refreshListening() }; return }
         guard Date.now.timeIntervalSince(endedAt) > 1.2 else { Task { await refreshListening() }; return }
         startTalking(withWhatWasJustSaid: true, unsure: call == .maybe)
     }
@@ -1010,9 +1055,60 @@ final class EeveeModel {
         if tapped { message["tapped"] = true } else if let correcting { message["instead_of"] = correcting }
         correcting = nil
         brain.send("text", message)
-        if voice == nil {
-            spoken = false
-            begin(withWhatWasJustSaid: false, overlaid: overScreen)
+        if voice == nil { write(overScreen: overScreen) }
+    }
+
+    private func write(overScreen: Bool) {
+        spoken = false
+        hushNews()
+        stopReading()
+        overlaid = overScreen
+        if overScreen { clearing?.cancel(); overlay?.show() }
+        guard pen == nil else { return }
+        let socket = brain.openVoice(written: true)
+        pen = socket
+        Task { [weak self] in
+            while (try? await socket.receive()) != nil {}
+            guard let self, self.pen === socket else { return }
+            self.pen = nil
+            if self.voice == nil { self.wrote() }
+        }
+    }
+
+    private func wrote() {
+        phase = .asleep
+        guard overlaid, voice == nil else { return }
+        overlaid = false
+        clearFloating(after: 20)
+    }
+
+    func readAloud(_ text: String) {
+        guard reading != text else { stopReading(); return }
+        stopReading()
+        guard voice == nil else { return }
+        (reading, readingID) = (text, UUID().uuidString)
+        brain.send("read_aloud", ["text": text, "id": readingID])
+    }
+
+    func stopReading() {
+        readOut?.cancel()
+        aloud.forEach { $0.stop() }
+        if reading != nil { endedAt = .now }
+        (aloud, readOut, reading) = ([], nil, nil)
+    }
+
+    private func heardAloud(_ e: [String: Any]) {
+        guard reading != nil, e["of"] as? String == readingID else { return }
+        if let sound = (e["audio"] as? String).flatMap({ Data(base64Encoded: $0) }).flatMap(NSSound.init(data:)) { aloud.append(sound) }
+        let last = e["last"] as? Bool == true
+        if last, aloud.isEmpty { stopReading(); return }
+        let before = readOut, sound = aloud.last
+        readOut = Task {
+            await before?.value
+            guard !Task.isCancelled, let sound else { return }
+            if !UserDefaults.demo { sound.play() }
+            try? await Task.sleep(for: .seconds(sound.duration))
+            if last, !Task.isCancelled { stopReading() }
         }
     }
 
@@ -1061,6 +1157,7 @@ final class EeveeModel {
         guard setup == .ready, voice == nil else { return }
         if micDenied { report("Turn on the microphone for Eevee in System Settings to talk.") }
         hushNews()
+        stopReading()
         if !audioRunning, !micDenied, spoken {
             audioRunning = true
             audio.mayHear = true
@@ -1547,7 +1644,7 @@ final class EeveeModel {
         switch e["type"] as? String {
         case "state":
             if let next = Phase(rawValue: e["state"] as? String ?? "") {
-                if next != .asleep || voice == nil { phase = next }
+                if next == .asleep, voice == nil { wrote() } else if next != .asleep, voice != nil || next == .thinking || next == .working { phase = next }
                 if next != .asleep { restarts = 0 }
                 if next == .thinking, voice != nil { Task { try? await audio.converse() } }
                 if next == .thinking { liveEevee = nil }
@@ -1586,12 +1683,17 @@ final class EeveeModel {
                 guard let id = t["id"] as? Int, let title = t["title"] as? String else { return nil }
                 return (Talk(id: id, title: title, started: .now), t["text"] as? String ?? "")
             }
+        case "eevee_line":
+            if let i = moments.lastIndex(where: { $0.id == liveEevee }), let text = e["text"] as? String, !text.isEmpty { moments[i].kind = .eevee(text) }
+            liveEevee = nil
+        case "read_out": heardAloud(e)
         case "eevee_text":
-            let piece = (e["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-            guard !piece.isEmpty else { return }
+            let written = e["written"] as? Bool == true
+            let piece = written ? e["text"] as? String ?? "" : (e["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            guard !piece.isEmpty, liveEevee != nil || !piece.allSatisfy(\.isWhitespace) else { return }
             if let i = moments.lastIndex(where: { $0.id == liveEevee }), case .eevee(let said) = moments[i].kind {
-                moments[i].kind = .eevee(said + " " + piece)
-            } else { liveEevee = add(.eevee(piece)) }
+                moments[i].kind = .eevee(written ? said + piece : Exhibit.unlinked(said + " " + piece))
+            } else { liveEevee = add(.eevee(written ? piece : Exhibit.unlinked(piece))) }
             if overlaid && typing, let i = moments.lastIndex(where: { $0.id == liveEevee }), case .eevee(let said) = moments[i].kind {
                 caption = said
             } else if overlaid && captions { caption = piece }

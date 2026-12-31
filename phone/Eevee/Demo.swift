@@ -7,6 +7,7 @@ enum Demo {
     static let on = ProcessInfo.processInfo.environment["EEVEE_DEMO"] != nil
     private(set) static var asked: [String] = []
     private static var track: [String: Any] = ["title": "Midnight City", "artist": "M83", "album": "Hurry Up", "playing": true, "position": 60.0, "duration": 243.0, "volume": 60.0, "artwork": cover()]
+    private static func web(_ step: String, status: String = "working") -> [String: Any] { ["goal": "Find the cheapest flight to Kochi", "site": "flights.example", "step": step, "turn": "", "status": status, "where": "Browserbase"] }
     static let shown: [String: Any] = ["title": "Two phones", "blocks": [
         ["type": "facts", "items": [["name": "Cheaper", "value": "₹12,000", "note": "Phone B"], ["name": "Longer battery", "value": "4 hours", "note": "Phone A"]]],
         ["type": "table", "columns": ["", "Phone A", "Phone B"], "rows": [["Price", "₹62,000", "₹50,000"], ["Battery", "29 hours", "25 hours"], ["Weight", "171 g", "187 g"]]],
@@ -79,7 +80,7 @@ enum Demo {
     static var routines: [[String: Any]] = []
     static func answer(_ type: String, _ more: [String: Any], _ model: PhoneModel) {
         asked.append(type)
-        func inTurn(_ all: [String: Any]...) { Task { try? await Task.sleep(for: .milliseconds(180)); for e in all { model.told(["event": e]) } } }
+        func inTurn(_ all: [String: Any]...) { Task { try? await Task.sleep(for: .milliseconds(180)); for e in all + [["type": "state", "state": "asleep"]] { model.told(["event": e]) } } }
         func tell(_ e: [String: Any]) { Task { try? await Task.sleep(for: .milliseconds(180)); model.told(["event": e]) } }
         switch type {
         case "routines", "routine_save", "routine_turn", "routine_remove", "routine_run":
@@ -115,12 +116,23 @@ enum Demo {
                     }
                 }
             }
+        case "text" where (more["text"] as? String ?? "").contains("flight"):
+            tell(["type": "user_text", "text": more["text"] ?? "", "final": true])
+            tell(["type": "card", "id": "web", "kind": "web", "data": Self.web("Searching for “Chennai to Kochi”")])
+            Task { try? await Task.sleep(for: .seconds(2)); model.told(["event": ["type": "card", "id": "web", "kind": "web", "data": Self.web("Reading the page")]]); model.told(["event": ["type": "state", "state": "asleep"]]) }
+        case "browse_look":
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 960, height: 600)).jpegData(withCompressionQuality: 0.5) { c in
+                UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 0, width: 960, height: 600))
+                for (n, words) in ["Chennai to Kochi, 9 January", "06:10  IndiGo  ₹3,420", "09:45  Air India  ₹4,180", "18:20  IndiGo  ₹3,960"].enumerated() { (words as NSString).draw(at: CGPoint(x: 60, y: 60 + n * 110), withAttributes: [.font: UIFont.systemFont(ofSize: n == 0 ? 44 : 34, weight: n == 0 ? .bold : .regular), .foregroundColor: UIColor.black]) }
+            }
+            tell(["type": "browse_seen", "image": picture.base64EncodedString()])
+        case "browse_stop": tell(["type": "card", "id": "web", "kind": "web", "data": Self.web("", status: "done")])
         case "voice_open": Task { try? await Task.sleep(for: .milliseconds(180)); model.told(["voice": "open"]) }
         case "interrupt": tell(["type": "state", "state": "listening"])
         case "cancel_job": tell(["type": "card_removed", "id": "job"])
         case "text":
             tell(["type": "user_text", "text": more["text"] ?? "", "final": true])
-            Task { try? await Task.sleep(for: .seconds(0.7)); model.told(["event": ["type": "eevee_text", "text": "You said: \(more["text"] ?? "")"]]) }
+            Task { try? await Task.sleep(for: .seconds(0.7)); model.told(["event": ["type": "eevee_text", "text": "You said: \(more["text"] ?? "")"]]); model.told(["event": ["type": "state", "state": "asleep"]]) }
         case "delete_talks": talks = []; tell(["type": "talks", "items": talks])
         case "delete_talk": talks.removeAll { $0["id"] as? Int == more["id"] as? Int }; tell(["type": "talks", "items": talks])
         case "pin_talk", "rename_talk":

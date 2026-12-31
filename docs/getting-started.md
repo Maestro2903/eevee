@@ -57,6 +57,10 @@ Two more are only for those who want them: a Cloudflare token to [join your iPho
 
 Keys are kept in your login keychain, and you pay those companies directly. The demo (`./scripts/demo.sh`) needs no keys.
 
+### Keep them on your Cloudflare
+
+Once you've [set up an iPhone](iphone.md), **Settings > Keys > Where your keys are** can move every key and sign-in from this Mac to your own Cloudflare account, locked. Your iPhone can then use them while the Mac is off. If your relay is older, Eevee asks for a Cloudflare token to update it first. Eevee then needs the internet when it opens. [Privacy](privacy.md#what-stays) says how they're locked.
+
 ## Permissions
 
 macOS asks for each of these when it's first needed. **Settings > This Mac** shows which ones are on. Screen takes effect after Eevee reopens, and there's a button for that.
@@ -129,6 +133,10 @@ A skill is a way of doing something, written down: a name, when to use it, and t
 
 Ask for something on a website and Eevee does it in a window of its own. It has its own sign-ins, and never touches Chrome or Safari. When a page needs you to sign in, type a code or prove you're human, it hands you the window, and you press **Done**. Google doesn't allow signing in there.
 
+The chat shows the page live while it works. Press the picture to open the window.
+
+To have it browse in the cloud instead, choose **Browserbase** in **Settings > Tools** and paste a key from [browserbase.com](https://www.browserbase.com/settings). Its free plan has one hour a month. Everything asks you first in the same way, and when it's your turn you do it in the live view.
+
 Open it yourself from Search (<kbd>⌘</kbd><kbd>K</kbd>), and empty it in **Settings > Privacy**.
 
 ## Other computers
@@ -150,7 +158,8 @@ Both are sent to Claude when you talk. **Settings > Memory** lists the files Eev
 
 ## Talking to it
 
-- Say "Eevee" or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd>.
+- Type in the box for a written answer. The microphone and the voice stay out of it. Point at an answer to have it read aloud.
+- For a conversation, say "Eevee", press the voice button in the box, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd>.
 - To shut your Mac and have it go on, for music, downloads or your iPhone, turn on **Awake with lid closed** in the menu bar, or in **Settings > This Mac**. The screen turns off. Don't put it in a bag like that, because it stays warm.
 - When another app uses the microphone, Eevee stops listening at once and is back when that's done. The shortcut still works meanwhile. To have it listen all the same, turn off **Settings > General > Leave the microphone to other apps**.
 - In its window, Eevee appears in the chat. Anywhere else it's in the notch, or floats over the screen on a display without one. It moves between them when you switch.
@@ -166,6 +175,7 @@ Both are sent to Claude when you talk. **Settings > Memory** lists the files Eev
 - To see what it costs, open **Settings > Spending** or ask "how much have I spent?".
 - Talk over it to interrupt. It carries on looking things up or writing, until you say "stop".
 - Open a past chat from the sidebar and type or talk to go on with it. Point at one for its menu: pin, rename or delete.
+- Type during a conversation, and it still answers out loud. End it to go back to writing.
 - Say "open chat" to type instead.
 - Say "close that" or "clear the screen", or press Esc after clicking a panel.
 - Say goodbye, or stay quiet for 15 seconds, and it goes back to sleep.

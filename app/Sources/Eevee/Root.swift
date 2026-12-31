@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: EeveeModel
     @State private var dropping = false
+    @State private var forgetting = false
 
     var body: some View {
         Group {
@@ -11,7 +12,13 @@ struct ContentView: View {
             case .starting: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .needsKeys: SetupView(model: model)
             case .failed(let why):
-                Blank(text: why) { Button("Try again") { model.retry() }.buttonStyle(InkButton()) }
+                Blank(text: why) {
+                    HStack(spacing: 8) {
+                        Button("Try again") { model.retry() }.buttonStyle(InkButton())
+                        if model.vault.on, !model.vault.isOpen { Button("Paste keys on this Mac") { forgetting = true }.buttonStyle(QuietButton()) }
+                    }
+                    .modifier(PasteAgain(vault: model.vault, asks: $forgetting))
+                }
             case .ready: Shell(model: model).transition(.fluid)
             }
             }
@@ -523,7 +530,7 @@ private struct PastView: View {
                     ForEach(model.pastMoments) { moment in
                         switch moment.kind {
                         case .user(let text): UserBubble(text: text)
-                        case .eevee(let text): EeveeText(text: text, old: true)
+                        case .eevee(let text): EeveeText(model: model, text: text, old: true)
                         case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
                         }
                     }

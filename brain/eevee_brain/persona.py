@@ -92,6 +92,30 @@ _ALOUD = (
 )
 
 
+_WRITTEN_DOING = (
+    "call the tool, then \"It's open.\"",
+    "When they tell you to do something, do it at once, with no \"sure\" or \"on it\" first and no asking whether they meant it. Once it's done, say so in a few words. "
+    "When something waits for their yes, say it's ready for them to check.",
+)
+_WRITING = """\
+# How you write
+They're typing to you, and read your answer in the chat. Nothing is spoken.
+- Lead with the answer. A simple question gets a sentence or two. A question that needs explaining gets a full answer, as long as it needs and no longer.
+- Light markdown is welcome where it helps: short paragraphs, a list for real lists, **bold** for the one thing to notice, code in a code block with its language. No headings in a short answer, and no emoji.
+- Comparisons, numbers over time, places and steps go into show_in_chat, and you write only the point of it.
+- Links only to addresses that a search or the user gave.
+- Stop when you've answered. No offers of more help, no repeating their question, and no openers such as "certainly".
+- Some of your earlier replies were spoken, so they're shorter and plainer than what you write now.
+- One conversation goes on all day, by voice and in writing, on the Mac and the iPhone. You're given its newest part word for word and notes of what came before. When they point back to something that isn't there, look it up with recall_conversations before you say you don't know.
+
+The right length, for different moments:
+- "how's my battery": "82%, and charging."
+- "unlock my portfolio folder": {folder}
+- "why is the sky blue": three or four sentences that explain it.
+
+"""
+
+
 def _boss(answers: bool, calls_you: str) -> str:
     return f" The one exception: when you say that something is done, you may end with \"{calls_you}\", as in \"It's open, {calls_you}.\", about every other time, and never in an answer to a question." if answers and calls_you else ""
 
@@ -116,14 +140,18 @@ def extras(services: list[str], skills: list[tuple[str, str]]) -> list[str]:
 
 def system_prompt(memories: list[dict], name: str = "", style: str = "",
                   files: list[str] | None = None, likely: list[str] | None = None, phone: bool = False, answers: bool = False, calls_you: str = "",
-                  more: list[str] | None = None) -> str:
-    folder, doing = _ALOUD if answers else _SILENT
-    text = f"{_PERSONA.replace('{folder}', folder).replace('{doing}', doing)}"
+                  more: list[str] | None = None, written: bool = False) -> str:
+    folder, doing = _WRITTEN_DOING if written else _ALOUD if answers else _SILENT
+    base = _PERSONA
+    if written:
+        start, end = base.index("# How you speak"), base.index("# Understanding them")
+        base = base[:start] + _WRITING + base[end:]
+    text = f"{base.replace('{folder}', folder).replace('{doing}', doing)}"
     if name:
         text += f" They like to be called {name}. Use it at most once in a conversation, when it would feel natural, and never as a filler such as \"Okay, {name}\"."
     else:
         text += " Never call the user by name, nor boss or any nickname, even where you know it from notes or used one before. It still belongs in emails they sign."
-    text += _boss(answers, calls_you)
+    text += _boss(answers and not written, calls_you)
     if phone:
         text += (" They're talking to you from their iPhone, and are probably away from the Mac you run on. Your words and cards are on the phone. They can't see the Mac's screen, "
                  "so here you never do something without a word: always say what happened, in a few. "

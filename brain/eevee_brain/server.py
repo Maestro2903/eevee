@@ -16,6 +16,7 @@ from anthropic import APIError
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from loguru import logger
 
+from . import vault
 from . import computer, music
 from .browser import Browser
 from .cloud import Cloud
@@ -41,7 +42,9 @@ from .plugs import Plugs
 from .pointing import Lessons
 from .routines import Hands as RoutineHands
 from .routines import Routines
+from .search import web_search
 from .shown import from_phone as from_phone_card
+from .shown import written as plain_links
 from .skills import Skills, fetch
 from .spending import CLAUDE_PRICES, Spending
 from .spotify import URI, Spotify, SpotifyError
@@ -50,7 +53,7 @@ from .touchup import touch_up
 from .tunes import Tunes
 from .thread import Memory
 from .voice import VoiceSession
-from .voices import known_voice, spoken
+from .voices import for_the_ear, known_voice, spoken
 from .whatsapp import WhatsApp
 from .work import Work
 from .words import correction
@@ -96,10 +99,11 @@ async def open_in_browser(url: str) -> None:
 
 FROM_PHONE = {
     "text", "interrupt", "sleep", "approve", "reject", "cancel_job", "new_talk", "continue_talk", "talk", "find_talks", "rename_talk", "pin_talk", "delete_talk", "delete_talks",
-    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone", "routines", "routine_save", "routine_turn", "routine_remove", "routine_run", "routine_seen", "routine_draft", "models", "choose_model", "default_model", "routine_talk", "widget_failed",
+    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone", "routines", "routine_save", "routine_turn", "routine_remove", "routine_run", "routine_seen", "routine_draft", "models", "choose_model", "default_model", "routine_talk", "widget_failed", "browse_stop", "browse_look", "browse_take",
 }
 
 MOST_PICTURE = 1_000_000
+LIVE = re.compile(r"https://(?:[a-z0-9-]+\.)*browserbase\.com/")
 MOST_ALONE = 200
 LEARN_EVERY = 12
 KEPT_CARDS = {"search", "songs", "files", "github", "task", "place", "show", "widget"}
@@ -127,6 +131,8 @@ def create_app(config: Config) -> FastAPI:
             await clouds.allow(link.passes())
             if google:
                 await google.allow(link.passes("google"))
+            if config.vault_key and far.url:
+                await vault.allow(far.url, far.mac, link.passes("keys"))
 
     async def code_ended() -> None:
         await hub.send("phone_code", code="")
@@ -140,9 +146,11 @@ def create_app(config: Config) -> FastAPI:
             return {"why": "Your own AI's address only works at home. Add another AI in Eevee's Settings on your Mac, under Keys."}
         mind = MINDS[goes[0]]
         key, url = having[mind.id]
+        locked = {"vault": config.vault_key, "all": [
+            {"id": c, "url": having[c][1] or MINDS[c].url, "models": list(dict.fromkeys(m for m in (MINDS[c].talk, MINDS[c].work, MINDS[c].best) if m))} for c in goes]} if config.vault_key else {}
         facts = await knowledge.run(knowledge.memories)
-        return {"mind": mind.id, "key": key, "url": url or mind.url, "model": (first["model"] if mind.id == first["mind"] else "") or mind.talk,
-                "speech": config.speech, "speech_key": config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key,
+        return {"mind": mind.id, "key": "" if locked else key, "url": url or mind.url, "model": (first["model"] if mind.id == first["mind"] else "") or mind.talk,
+                "speech": config.speech, "speech_key": "" if locked else config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key, **locked,
                 "voice": config.eleven_voice if config.speech == "elevenlabs" else config.voice, "language": config.language,
                 "answers": config.answers, "calls_you": config.calls_you,
                 "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:], config.answers, config.calls_you)}
@@ -155,7 +163,7 @@ def create_app(config: Config) -> FastAPI:
             if data := from_phone_card(t.get("data")) if str(t.get("card") or "").startswith("shown-") else None:
                 kept.append(("Card", str(t["card"])[:60], data))
             elif isinstance(t.get("text"), str) and t["text"].strip():
-                kept.append((t["who"], t["text"][:4000], None))
+                kept.append((t["who"], plain_links(t["text"][:4000], kit.found) if t["who"] == "Eevee" else t["text"][:4000], None))
         if first := next((text for who, text, _ in kept if who == "User"), None):
             talk = await knowledge.run(knowledge.new_talk, first)
             for who, text, data in kept:
@@ -450,9 +458,34 @@ def create_app(config: Config) -> FastAPI:
         spending.said(len(text), "Other" if voice else "Messages", config.speech)
         return base64.b64encode(sound).decode()
 
-    news = News(hub, voiced, lambda: current["session"] is not None, instagram,
+    async def glimpse() -> None:
+        if from_phone.get() and not link.may(from_phone.get(), "shell"):
+            return
+        seen = await hub.ask("browse", 8, do="glimpse") or {}
+        await hub.send("browse_seen", image=str(seen.get("image", ""))[:900_000])
+
+    async def take_over(phone: str) -> None:
+        if not phone or not link.may(phone, "shell"):
+            await hub.send("notice", message="Turn on Terminal for this iPhone on your Mac first: Eevee, Settings, iPhone.")
+            return
+        there = await hub.ask("browse", 8, do="live") or {}
+        url = str(there.get("url", ""))
+        if not LIVE.match(url):
+            await hub.send("notice", message="Do this one in Eevee's browser on your Mac.")
+            return
+        if (await hub.ask_phone(phone, "browse_live", 900, url=url) or {}).get("done") is True:
+            await hub.ask("browse", 8, do="done", turn=there.get("turn"))
+
+    def talking() -> bool:
+        session = current["session"]
+        return session is not None and not (session.written and session.free)
+
+    news = News(hub, voiced, talking, instagram,
                 lambda: ["nice", "like_me", "blunt", *(["explicit"] if kit.explicit else [])])
     whatsapp.arrived = news.heard
+    async def seek(words: str) -> dict:
+        return await web_search(claude, kit.finder, words) if kit.finder else {}
+
     async def browsed(text: str, said: str = "") -> None:
         if (session := current["session"]) and not session.stopping:
             await session.tell(text)
@@ -460,10 +493,10 @@ def create_app(config: Config) -> FastAPI:
         pending_notes[:] = [*pending_notes[-2:], text]
         await hub.card(hub.new_card_id(), "task", title="On the web", status="done", summary=(said or text)[:600], body=said if len(said) > 600 else "", helpers=[], documents=[])
 
-    browser = kit.browser = Browser(hub, claude, config.agent_model, approvals, browsed)
+    browser = kit.browser = Browser(hub, claude, config.agent_model, approvals, browsed, seek)
     plugs = kit.plugs = Plugs(hub, claude, config.model, approvals)
     skills = kit.skills = Skills(Path(config.folder), Path(config.data_dir))
-    routines = kit.routines = Routines(hub, Path(config.data_dir), voiced, lambda: current["session"] is not None)
+    routines = kit.routines = Routines(hub, Path(config.data_dir), voiced, talking)
     routines.kit, routines.model, routines.hands = kit, config.model, lambda: RoutineHands(kit, build_tools)
 
     async def skill(doing: Callable[[], Any]) -> None:
@@ -526,6 +559,17 @@ def create_app(config: Config) -> FastAPI:
             await hub.send("touched_up", id=id_, text=await touch_up(kit.claude, kit.model, text, way, ask))
         except ActionError as e:
             await hub.send("touched_up", id=id_, problem=str(e))
+
+    async def read_aloud(text: str, id_: str) -> None:
+        parts = for_the_ear(text)
+        for i, part in enumerate(parts):
+            sound = await voiced(part)
+            await hub.send("read_out", of=id_, audio=sound or "", last=i == len(parts) - 1 or not sound)
+            if not sound:
+                await hub.send("error", message="Eevee couldn't read that aloud. Check your voice key and your connection.")
+                return
+        if not parts:
+            await hub.send("read_out", of=id_, audio="", last=True)
 
     async def sample(voice: str) -> None:
         if not re.fullmatch(r"aura-2-[a-z]+-en", voice):
@@ -639,10 +683,11 @@ def create_app(config: Config) -> FastAPI:
             if message.get("type") not in FROM_PHONE:
                 logger.warning("a phone asked for something it may not have")
                 return
-            if session and not session.phone:
-                session = None
-                if message.get("type") in ("new_talk", "continue_talk"):
-                    await hub.send("notice", message="Eevee is in a conversation on your Mac. End that one first.")
+            if session and session.who != from_phone.get():
+                if message.get("type") not in ("new_talk", "continue_talk"):
+                    session = None
+                elif not session.written:
+                    await hub.send("notice", message="Eevee is in a conversation on your Mac. End that one first." if not session.phone else "Eevee is in a conversation on another iPhone. End that one first.")
                     return
         match message.get("type"):
             case "text":
@@ -650,7 +695,7 @@ def create_app(config: Config) -> FastAPI:
                 if before := str(message.get("instead_of", ""))[:4000]:
                     start(notice_correction(before, text))
                 tapped = message.get("tapped") is True
-                if text and session and not session.stopping:
+                if text and session and not session.stopping and not (session.written and session.who != from_phone.get()):
                     await session.say_typed(text, tapped)
                 elif text:
                     pending_text.append((from_phone.get(), time.monotonic(), text, tapped))
@@ -743,10 +788,16 @@ def create_app(config: Config) -> FastAPI:
                     config.mind_key = key
                     if session:
                         session.new_key(key)
+            case "read_aloud":
+                start(read_aloud(str(message.get("text", ""))[:12_000], str(message.get("id", ""))[:60]))
             case "voice_sample":
                 start(sample(str(message.get("voice", ""))))
             case "spending":
                 await hub.send("spending", **spending.report())
+            case "browse_look":
+                start(glimpse())
+            case "browse_take":
+                start(take_over(from_phone.get()))
             case "browse_stop":
                 if await browser.stop():
                     await approval_result("The user stopped what you were doing on the web.")
@@ -927,6 +978,8 @@ def create_app(config: Config) -> FastAPI:
             clouds.begin()
         if google:
             start(google.allow(link.passes("google")))
+        if config.vault_key and far.url:
+            start(vault.allow(far.url, far.mac, link.passes("keys")))
         start(whatsapp.begin())
         start(instagram.begin())
         try:
@@ -950,6 +1003,9 @@ def create_app(config: Config) -> FastAPI:
         async with switching:
             if (last := current["session"]) and phone and not last.phone and socket.headers.get("x-eevee-woke") != "maybe":
                 await finish(last)
+            written = socket.headers.get("x-eevee-mode") == "written"
+            if (last := current["session"]) and last.written and (not written or last.who != from_phone.get()):
+                await finish(last)
             if current["session"]:
                 await socket.close(code=1013)
                 return
@@ -958,7 +1014,7 @@ def create_app(config: Config) -> FastAPI:
             if expect.on:
                 with contextlib.suppress(Exception):
                     expect.met(*expect.people[:8], *whatsapp.people(), *instagram.people())
-            session = VoiceSession(socket, config, memory, kit, unsure=(woke := socket.headers.get("x-eevee-woke")) == "maybe", called=woke in ("yes", "maybe"), phone=phone, settled=settled)
+            session = VoiceSession(socket, config, memory, kit, unsure=(woke := socket.headers.get("x-eevee-woke")) == "maybe", called=woke in ("yes", "maybe"), phone=phone, written=written, who=from_phone.get(), settled=settled)
             current["session"] = session
         now = memory.talk
         await hub.send("talk_now", id=now, turns=len(await knowledge.run(knowledge.talk, now)) if now else 0, same=bool(now) and seen.get(from_phone.get()) == (now, knowledge.newest_turn(now)))

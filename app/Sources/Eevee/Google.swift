@@ -120,6 +120,7 @@ final class GoogleLink {
 
     func cancel() { work?.cancel(); (waiting, page, state) = (nil, nil, .idle) }
 
+    func again(_ access: GoogleAccess?) { self.access = access }
     func pretend(_ state: State) { self.state = state }
 
     func look() {
