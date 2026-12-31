@@ -1,4 +1,5 @@
 import asyncio
+import functools
 import sys
 import time
 
@@ -25,37 +26,66 @@ def pretend():
     return Films([sys.executable, "-c", PRETEND])
 
 
+class MadeUpTime(asyncio.SelectorEventLoop):
+
+    def __init__(self):
+        super().__init__()
+        self.at, look = 100.0, self._selector.select
+
+        def select(wait):
+            if wait:
+                self.at += wait
+            return look(wait if wait is None else 0)
+        self._selector.select = select
+
+    def time(self):
+        return self.at
+
+
+def in_made_up_time(test):
+    @functools.wraps(test)
+    def run(*given, **named):
+        with asyncio.Runner(loop_factory=MadeUpTime) as runner:
+            runner.run(test(*given, **named))
+    return run
+
+
+def now():
+    return asyncio.get_running_loop().time()
+
+
 class Line:
 
     def __init__(self, rate, delay, acks=True):
         self.rate, self.delay, self.acks = rate, delay, acks
         self.free, self.got, self.here, self.most = 0.0, 0, {}, 0
         self.sent = 0
-        self.pace = Pace(self.send, 48 * 1024)
+        self.pace = Pace(self.send, 48 * 1024, clock=now)
         self.pace.on = acks
 
     async def send(self, frame):
-        now, size = time.monotonic(), len(frame) - 4
+        at, size = now(), len(frame) - 4
         self.sent += size
         self.most = max(self.most, self.sent - self.got)
-        self.free = max(self.free, now) + size / self.rate
-        asyncio.get_running_loop().call_at(asyncio.get_running_loop().time() + self.free - now + self.delay / 2, self.came, int.from_bytes(frame[:4]), size)
+        self.free = max(self.free, at) + size / self.rate
+        asyncio.get_running_loop().call_at(self.free + self.delay / 2, self.came, int.from_bytes(frame[:4]), size)
 
     def came(self, n, size):
         self.got += size
-        self.here.setdefault(n, []).append((time.monotonic(), size))
+        self.here.setdefault(n, []).append((now(), size))
         if self.acks:
             asyncio.get_running_loop().call_later(self.delay / 2, self.pace.got, self.got)
 
 
 @pytest.mark.parametrize(("rate", "delay"), [(40_000, 0.3), (250_000, 0.2), (3_000_000, 0.08)])
+@in_made_up_time
 async def test_the_line_is_kept_full_but_never_stuffed(rate, delay):
     line, size = Line(rate, delay), int(rate * 3)
-    began = time.monotonic()
+    began = now()
     await line.pace.give(1, 1, bytes(size))
     while line.got < size:
         await asyncio.sleep(0.01)
-    took = time.monotonic() - began
+    took = now() - began
     assert took < 3 * 1.35 + delay, took
     late = [t for t, _ in line.here[1]][-1] - began
     assert late and line.most <= max(100_000, rate * (delay + 0.6)), line.most
@@ -63,15 +93,16 @@ async def test_the_line_is_kept_full_but_never_stuffed(rate, delay):
     await line.pace.close()
 
 
+@in_made_up_time
 async def test_what_is_on_the_screen_goes_first():
     line = Line(250_000, 0.2)
     slow = asyncio.create_task(line.pace.give(1, 3, bytes(2_000_000)))
     await asyncio.sleep(1.5)
-    began = time.monotonic()
+    began = now()
     await line.pace.give(2, 0, bytes(50_000))
     while sum(s for _, s in line.here.get(2, [])) < 50_000:
         await asyncio.sleep(0.005)
-    assert time.monotonic() - began < 1.0
+    assert now() - began < 1.0
     waiting = asyncio.create_task(line.pace.give(3, 3, bytes(30_000)))
     await asyncio.sleep(0.05)
     line.pace.rank(3, 0)
@@ -85,6 +116,7 @@ async def test_what_is_on_the_screen_goes_first():
     await line.pace.close()
 
 
+@in_made_up_time
 async def test_an_older_iphone_gets_everything_without_answering():
     line = Line(50_000_000, 0.01, acks=False)
     await asyncio.wait_for(line.pace.give(7, 1, bytes(3_000_000)), 3)
@@ -95,6 +127,7 @@ async def test_an_older_iphone_gets_everything_without_answering():
     await line.pace.close()
 
 
+@in_made_up_time
 async def test_silence_doesnt_stop_it_for_ever(monkeypatch):
     monkeypatch.setattr("eevee_brain.pace.GIVES_UP", 0.05)
     line = Line(50_000_000, 0.01, acks=False)
