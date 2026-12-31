@@ -12,6 +12,7 @@ struct FilesPage: View {
     @State private var shown: Folder?
     @State private var begun = false
     @State private var open = false
+    @State private var away = false
 
     var body: some View {
         if open { listing } else {
@@ -25,7 +26,8 @@ struct FilesPage: View {
     private var listing: some View {
         Page(title: "Files") {
             SwiftUI.Group {
-                if let found, !query.isEmpty { Listing(model: model, items: found, tiles: false) }
+                if away || !problem.isEmpty { Color.page }
+                else if let found, !query.isEmpty { Listing(model: model, items: found, tiles: false) }
                 else {
                     List(places, id: \.path) { place in
                         NavigationLink(value: Folder(name: place.name, path: place.path)) {
@@ -37,13 +39,14 @@ struct FilesPage: View {
                 }
             }
             .overlay {
-                if !model.ready { Blank(icon: "folder", title: "Your Mac is away", text: "Files stay on your Mac, so it has to be awake.") }
+                if away { Blank(icon: "folder", title: "Your Mac is away", text: "Files stay on your Mac, so it has to be awake.") }
                 else if !problem.isEmpty { Blank(icon: "alert", title: "That didn’t work", text: problem) }
                 else if places.isEmpty || !query.isEmpty && found == nil { ProgressView() }
                 else if !query.isEmpty, found?.isEmpty == true { Blank(icon: "search", title: "Nothing found", text: "Try other words.") }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your Mac")
             .navigationDestination(for: Folder.self) { FolderPage(model: model, folder: $0) }
+            .awayOrNot(model.ready, $away)
             .task(id: model.ready) { await load() }
             .navigationDestination(item: $shown) { FolderPage(model: model, folder: $0) }
             .onAppear { if let start, !begun { begun = true; shown = start } }
@@ -51,7 +54,7 @@ struct FilesPage: View {
             .task { if let path = ProcessInfo.processInfo.environment["EEVEE_FOLDER"] { try? await Task.sleep(for: .seconds(0.8)); shown = Folder(name: (path as NSString).lastPathComponent, path: path) } }
             #endif
             .task(id: query) {
-                found = nil
+                (found, problem) = (nil, "")
                 let asked = query.trimmingCharacters(in: .whitespaces)
                 guard !asked.isEmpty else { return }
                 try? await Task.sleep(for: .milliseconds(400))
@@ -75,6 +78,16 @@ struct FilesPage: View {
     }
 }
 
+private extension View {
+    func awayOrNot(_ ready: Bool, _ away: Binding<Bool>) -> some View {
+        task(id: ready) {
+            if ready { away.wrappedValue = false; return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { away.wrappedValue = true }
+        }
+    }
+}
+
 struct Folder: Hashable { let name, path: String }
 
 private struct FolderPage: View {
@@ -82,6 +95,7 @@ private struct FolderPage: View {
     let folder: Folder
     @State private var items: [MacFile]?
     @State private var problem = ""
+    @State private var away = false
     @State private var tiles: Bool?
     @AppStorage("newest") private var newest = false
 
@@ -90,7 +104,8 @@ private struct FolderPage: View {
         let asTiles = tiles ?? (sorted.count { $0.shows } * 2 > sorted.count)
         Listing(model: model, items: sorted, tiles: asTiles)
             .overlay {
-                if !problem.isEmpty { Blank(icon: "lock_closed", title: "Not from here", text: problem) }
+                if items == nil, away { Blank(icon: "folder", title: "Your Mac is away", text: "Files stay on your Mac, so it has to be awake.") }
+                else if items == nil, !problem.isEmpty { Blank(icon: "lock_closed", title: "Not from here", text: problem) }
                 else if items == nil { ProgressView() }
                 else if items?.isEmpty == true { Blank(icon: "folder", title: "Empty", text: "There’s nothing in this folder.") }
             }
@@ -103,12 +118,13 @@ private struct FolderPage: View {
                     } label: { Icon("more_horizontal").frame(width: 36, height: 36) }.accessibilityLabel("How it’s shown")
                 }
             }
-            .task(id: model.ready) { if items == nil { await load() } }.refreshable { await load() }
+            .awayOrNot(model.ready, $away)
+            .task(id: model.ready) { if items == nil, model.ready { await load() } }.refreshable { await load() }
     }
 
     private func load() async {
         do { items = try await model.files.items("folder", ["path": folder.path]).compactMap(MacFile.init); problem = "" }
-        catch { if !(error is CancellationError) { problem = error.localizedDescription } }
+        catch { if !(error is CancellationError) { if items == nil { problem = error.localizedDescription } else { model.notice = error.localizedDescription } } }
     }
 }
 

@@ -269,6 +269,28 @@ final class AwayTouch: Touching {
     }
 }
 
+final class LeavingTouch: Touching {
+    override func setUp() {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchEnvironment = ["EEVEE_DEMO": "away", "EEVEE_LEAVES": "14"]
+        app.launchArguments += ["-wake", "0", "-standalone", "NO", "-locksFiles", "NO", "-islandShows", "0", "-look", "2"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Chats and settings"].waitForExistence(timeout: 20))
+    }
+
+    func testFilesWhenTheMacGoesAway() {
+        openSidebar()
+        press("Files")
+        has("Desktop")
+        see("files here")
+        has("Your Mac is away", within: 20)
+        usleep(500_000)
+        see("files away")
+        XCTAssertFalse(app.staticTexts["Desktop"].exists, "The folders show under the message")
+    }
+}
+
 final class VoiceTouch: Touching {
     override func setUp() {
         continueAfterFailure = true

@@ -117,7 +117,7 @@ struct MusicPage: View {
 
     @ViewBuilder private var blank: some View {
         if !model.ready { EmptyView() }
-        else if let problem = model.problems[.music], model.track == nil || !query.isEmpty { Blank(icon: "plug_connected", title: "Spotify isn’t ready", text: problem) }
+        else if let problem = model.problems[.music], query.isEmpty ? model.track == nil && model.playlists.isEmpty : model.songs.isEmpty { Blank(icon: "plug_connected", title: "Spotify isn’t ready", text: problem) }
         else if !query.isEmpty, model.songs.isEmpty { if model.loading.contains(.music) { ProgressView() } else { Blank(icon: "search", title: "Nothing found", text: "Try other words.") } }
         else if query.isEmpty, model.track == nil, model.playlists.isEmpty { if model.loading.contains(.music) { ProgressView() } else { Blank(icon: "music_note_2", title: "Nothing is playing", text: "Search for something to play on your Mac.") } }
     }

@@ -23,7 +23,7 @@ enum Demo {
     }
 
     static func begin(_ model: PhoneModel) {
-        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "away" { Task { try? await Task.sleep(for: .seconds(2)); model.pretendMacLeft() } }
+        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "away" { Task { try? await Task.sleep(for: .seconds(ProcessInfo.processInfo.environment["EEVEE_LEAVES"].flatMap(Double.init) ?? 2)); model.pretendMacLeft() } }
         model.told(["event": ["type": "talks", "items": talks]])
         model.told(["event": ["type": "now_playing", "track": track]])
         if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "song" {
