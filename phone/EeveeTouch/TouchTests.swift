@@ -119,6 +119,28 @@ final class ChatTouch: Touching {
         see("stopped")
     }
 
+    func testDictatingIntoTheBox() {
+        XCTAssertTrue(app.buttons["Dictate"].exists && app.buttons["Talk to Eevee"].firstMatch.exists)
+        press("Dictate")
+        usleep(1_300_000)
+        see("dictating")
+        press("Cancel dictation")
+        XCTAssertTrue(app.buttons["Talk to Eevee"].firstMatch.waitForExistence(timeout: 3), "Cancel left words behind")
+        press("Dictate")
+        usleep(2_600_000)
+        press("Done dictating")
+        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 3) && app.buttons["Dictate"].exists)
+        see("dictated")
+        press("Send")
+        has("You said: Remind me to call the bank tomorrow")
+        press("Dictate")
+        usleep(2_600_000)
+        press("Send")
+        usleep(1_500_000)
+        see("sent by voice")
+        XCTAssertFalse(app.buttons["Cancel dictation"].exists)
+    }
+
     func testTheWholeBoxTakesTyping() {
         let box = app.descendants(matching: .any)["Ask anything"].firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 5))
@@ -197,5 +219,66 @@ final class SettingTouch: Touching {
             see("settings \(i + 2)")
             app.swipeUp(velocity: .slow)
         }
+    }
+}
+
+final class AwayTouch: Touching {
+    override var asks: String { "away" }
+
+    func testMusicWhileTheMacIsAway() {
+        sleep(3)
+        openSidebar()
+        press("Music")
+        XCTAssertTrue(app.buttons["Open Spotify"].waitForExistence(timeout: 4))
+        usleep(600_000)
+        see("music away")
+        XCTAssertFalse(app.buttons["Pause"].exists || app.buttons["Shuffle"].exists, "The Mac’s player shows while the Mac is away")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("Midnight")
+        usleep(600_000)
+        see("music away search")
+        XCTAssertTrue(app.buttons["Find “Midnight” in Spotify"].isHittable)
+        app.buttons["Find “Midnight” in Spotify"].tap()
+        has("Spotify isn’t on this iPhone")
+        usleep(500_000)
+        see("notice")
+        press("Dismiss")
+        usleep(700_000)
+        hasNot("Spotify isn’t on this iPhone")
+    }
+}
+
+final class VoiceTouch: Touching {
+    override func setUp() {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchEnvironment = ["EEVEE_DEMO": "song", "EEVEE_ACT": "speaking"]
+        app.launchArguments += ["-wake", "0", "-standalone", "NO", "-locksFiles", "NO", "-islandShows", "0", "-look", "1"]
+        app.launch()
+        XCTAssertTrue(app.buttons["End the conversation"].waitForExistence(timeout: 20))
+        usleep(900_000)
+    }
+
+    private func places() -> [CGRect] { ["Type instead", "Mute", "Stop", "End the conversation"].map { app.buttons[$0].firstMatch.frame } }
+
+    func testTheVoiceButtonsLineUpAndStayPut() {
+        see("speaking")
+        let before = places(), gaps = zip(before, before.dropFirst()).map { $1.midX - $0.midX }
+        XCTAssertTrue(before.allSatisfy { abs($0.midY - before[0].midY) < 1 && abs($0.width - before[0].width) < 1 }, "\(before)")
+        XCTAssertTrue(gaps.allSatisfy { abs($0 - gaps[0]) < 1 }, "\(gaps)")
+        XCTAssertEqual(before[0].midX + before[3].midX, app.frame.width, accuracy: 2)
+        XCTAssertTrue(app.buttons["Stop"].isEnabled)
+        press("Stop")
+        usleep(900_000)
+        see("listening")
+        XCTAssertFalse(app.buttons["Stop"].isEnabled)
+        XCTAssertEqual(places(), before, "The buttons moved")
+        press("Mute")
+        usleep(600_000)
+        see("muted")
+        XCTAssertTrue(app.buttons["Unmute"].exists)
+        press("End the conversation")
+        XCTAssertTrue(app.buttons["Dictate"].waitForExistence(timeout: 4))
     }
 }

@@ -80,9 +80,10 @@ struct MusicPage: View {
                         Picker("Play on", selection: $prefs.playsHere) { Text("On your Mac").tag(false); Text("On this iPhone").tag(true) }.pickerStyle(.segmented).onChange(of: prefs.playsHere) { model.tellWhereMusicPlays() }
                         if prefs.playsHere { Text("Songs you choose play in Spotify on this iPhone. If Spotify is asleep, it opens for a moment. This needs Spotify Premium.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
                     }
+                    if !model.ready { inSpotify }
                     if query.isEmpty {
-                        if let track = model.track { player(track) }
-                        if model.track != nil, let problem = model.problems[.music] { Text(problem).font(.ui(15)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
+                        if let track = model.track, model.ready { player(track) }
+                        if model.ready, model.track != nil, let problem = model.problems[.music] { Text(problem).font(.ui(15)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
                         if !model.playlists.isEmpty {
                             VStack(alignment: .leading, spacing: 14) {
                                 Text("Your playlists").font(.ui(20, .semibold))
@@ -96,7 +97,7 @@ struct MusicPage: View {
                                 }
                             }
                         }
-                    } else {
+                    } else if model.ready {
                         LazyVStack(spacing: 2) { ForEach(model.songs) { song($0) } }
                     }
                 }
@@ -115,15 +116,32 @@ struct MusicPage: View {
     }
 
     @ViewBuilder private var blank: some View {
-        if !model.ready {
-            VStack(spacing: 18) {
-                Blank(icon: "music_note_2", title: "Your Mac is away", text: "Finding music needs your Mac. You can still play it in Spotify on this iPhone.").fixedSize(horizontal: false, vertical: true)
-                Button("Open Spotify") { Task { if let problem = await PhoneApps.does(["action": "open_app", "what": "Spotify"])["problem"] as? String { model.notice = problem } } }.buttonStyle(InkButton())
-            }
-        }
+        if !model.ready { EmptyView() }
         else if let problem = model.problems[.music], model.track == nil || !query.isEmpty { Blank(icon: "plug_connected", title: "Spotify isn’t ready", text: problem) }
         else if !query.isEmpty, model.songs.isEmpty { if model.loading.contains(.music) { ProgressView() } else { Blank(icon: "search", title: "Nothing found", text: "Try other words.") } }
         else if query.isEmpty, model.track == nil, model.playlists.isEmpty { if model.loading.contains(.music) { ProgressView() } else { Blank(icon: "music_note_2", title: "Nothing is playing", text: "Search for something to play on your Mac.") } }
+    }
+
+    private var asked: String { query.trimmingCharacters(in: .whitespaces) }
+
+    private var inSpotify: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                Icon("spotify", size: 26).frame(width: 48, height: 48).background(Color.soft, in: .rect(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Playing from Spotify").font(.ui(17, .semibold))
+                    Text("Your Mac is away, so songs open in Spotify on this iPhone.").font(.ui(14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            Button {
+                if asked.isEmpty { Task { if let problem = await PhoneApps.does(["action": "open_app", "what": "Spotify"])["problem"] as? String { model.notice = problem } } } else { model.play(asked) }
+            } label: {
+                Text(asked.isEmpty ? "Open Spotify" : "Find “\(asked)” in Spotify").lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(InkButton())
+        }
+        .padding(18).background(Color.panel, in: .rect(cornerRadius: 22, style: .continuous)).animation(.quick, value: asked.isEmpty)
     }
 
     private func player(_ t: Track) -> some View {
@@ -174,7 +192,7 @@ struct MusicPage: View {
         .contextMenu { Button("Play now") { model.play(s.id) }; if !prefs.playsHere { Button("Add to the queue") { model.queue(s.id) } } }
     }
 
-    private var hint: String { prefs.playsHere ? "Opens it in Spotify on this iPhone" : "Plays it on your Mac" }
+    private var hint: String { prefs.playsHere || !model.ready ? "Opens it in Spotify on this iPhone" : "Plays it on your Mac" }
 }
 
 struct Swap: View {

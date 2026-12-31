@@ -57,6 +57,7 @@ from .minds import MINDS, client
 from .persona import system_prompt
 from .tools import build_tools
 from .voices import SPEECH, ears, mouth
+from .echo import OwnVoice
 from .work import STOP as LEAVE_IT
 
 MIC_RATE = 16000
@@ -104,6 +105,21 @@ _BYE = re.compile(r"\b(bye|goodbye|good ?night|go to sleep|stop listening|see yo
 
 def only_name(text: str) -> bool:
     return bool(_NAME.fullmatch(text))
+
+
+class NotItself(FrameProcessor):
+    def __init__(self, session: "VoiceSession"):
+        super().__init__()
+        self._s = session
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, (InterimTranscriptionFrame, TranscriptionFrame)):
+            text = self._s.theirs(frame)
+            if frame.text.strip() and not text.strip():
+                return
+            frame.text = text
+        await self.push_frame(frame, direction)
 
 
 class Patience(FrameProcessor):
@@ -233,22 +249,26 @@ class WindowObserver(BaseObserver):
             elif isinstance(frame, BotStoppedSpeakingFrame):
                 await s.on_bot_stopped()
             elif isinstance(frame, TTSTextFrame) and frame.append_to_context is not False:
+                s.own.says(frame.text)
                 await s.hub.send("eevee_text", text=frame.text)
             return
         if not data.first_push:
             return
         if isinstance(frame, MetricsFrame):
             s.count(frame)
-        elif isinstance(frame, InterimTranscriptionFrame):
-            s.touch()
+        elif isinstance(frame, (InterimTranscriptionFrame, TranscriptionFrame)) and not s.theirs(frame).strip():
             if frame.text.strip():
-                s.go_on()
+                logger.info("heard its own voice, and let it go")
+        elif isinstance(frame, InterimTranscriptionFrame):
+            text = s.theirs(frame)
+            s.touch()
+            s.go_on()
             await s.hub.set_state("listening")
-            await s.listen_for(" ".join([*s.pieces, frame.text]))
-            await s.hub.send("user_text", text=" ".join([*s.pieces, frame.text]), final=False)
+            await s.listen_for(" ".join([*s.pieces, text]))
+            await s.hub.send("user_text", text=" ".join([*s.pieces, text]), final=False)
         elif isinstance(frame, TranscriptionFrame):
             s.touch()
-            s.pieces.append(frame.text.strip())
+            s.pieces.append(s.theirs(frame).strip())
             await s.hub.send("user_text", text=" ".join(s.pieces), final=False)
         elif isinstance(frame, FunctionCallInProgressFrame):
             s.touch()
@@ -300,6 +320,8 @@ class VoiceSession:
         self.typed = False
         self.pieces: list[str] = []
         self.bot_speaking = False
+        self.own = OwnVoice()
+        self._heard: dict[int, str] = {}
         self.phone = phone
         self.unsure = unsure
         self.stopping = False
@@ -383,7 +405,7 @@ class VoiceSession:
             await hub.send("eevee_done", text=message.content, interrupted=message.interrupted)
 
         self.worker = PipelineWorker(
-            Pipeline([transport.input(), stt, user, Patience(self), llm, tts, self.output, assistant]),
+            Pipeline([transport.input(), stt, NotItself(self), user, Patience(self), llm, tts, self.output, assistant]),
             params=PipelineParams(
                 audio_in_sample_rate=MIC_RATE, audio_out_sample_rate=SPEAKER_RATE
             ),
@@ -395,6 +417,13 @@ class VoiceSession:
         @transport.event_handler("on_client_disconnected")
         async def _(_transport, _client):
             await self.stop()
+
+    def theirs(self, frame: InterimTranscriptionFrame | TranscriptionFrame) -> str:
+        if frame.id not in self._heard:
+            if len(self._heard) > 50:
+                self._heard = dict(list(self._heard.items())[-20:])
+            self._heard[frame.id] = self.own.without(frame.text)
+        return self._heard[frame.id]
 
     def mistaken(self, text: str) -> bool:
         return self.unsure and not _CALLED.search(text) and not _ALMOST.fullmatch(text) and not _NEARLY.match(text) and not self.only_called(text)
@@ -467,11 +496,13 @@ class VoiceSession:
 
     async def on_bot_started(self) -> None:
         self.bot_speaking = True
+        self.own.started()
         self.touch()
         await self.hub.set_state("speaking")
 
     async def on_bot_stopped(self) -> None:
         self.bot_speaking = False
+        self.own.stopped()
         self.touch()
         if self._ending:
             await self.stop()

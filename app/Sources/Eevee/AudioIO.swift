@@ -5,7 +5,6 @@ import QuartzCore
 
 final class AudioIO: @unchecked Sendable {
     static let micFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
-    static let speakerFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
 
     var onMic: ((AVAudioPCMBuffer) -> Void)?
     var onDeviceChange: (() -> Void)?
@@ -13,10 +12,9 @@ final class AudioIO: @unchecked Sendable {
     private let work = DispatchQueue(label: "eevee.sound", qos: .userInteractive)
     private let plain = PlainMic()
     private var engine: AVAudioEngine?
-    private var player: AVAudioPlayerNode?
+    private let voice = Playback(cushion: 0.12)
     private var observer: NSObjectProtocol?
     private var script: DispatchSourceTimer?
-    private var queuedUntil: CFTimeInterval = 0
 
     private let lock = NSLock()
     private var _micLevel: Float = 0
@@ -48,7 +46,7 @@ final class AudioIO: @unchecked Sendable {
     func converse() async throws { try await done { try self.call() } }
 
     var speaksFor: TimeInterval {
-        get async { await withCheckedContinuation { c in work.async { c.resume(returning: max(0, self.queuedUntil - CACurrentMediaTime())) } } }
+        get async { await withCheckedContinuation { c in work.async { c.resume(returning: self.engine?.isRunning == true ? self.voice.speaksFor : 0) } } }
     }
 
     func stop() {
@@ -68,7 +66,7 @@ final class AudioIO: @unchecked Sendable {
     private func call() throws {
         if engine?.isRunning == true { return }
         endCall()
-        let engine = AVAudioEngine(), player = AVAudioPlayerNode()
+        let engine = AVAudioEngine(), speaker = voice.node()
         let hears = mayHear && Self.recording == nil
         lock.withLock { calling = hears }
         if hears {
@@ -77,8 +75,8 @@ final class AudioIO: @unchecked Sendable {
             mic.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
             try tap(mic)
         }
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: Self.speakerFormat)
+        engine.attach(speaker)
+        engine.connect(speaker, to: engine.mainMixerNode, format: Playback.format)
         if Self.demo { engine.mainMixerNode.outputVolume = 0 }
         engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in self?.measure(buffer, mic: false) }
         engine.prepare()
@@ -86,21 +84,21 @@ final class AudioIO: @unchecked Sendable {
             lock.withLock { (calling, clean) = (false, false) }
             throw error
         }
-        player.play()
-        (self.engine, self.player) = (engine, player)
+        self.engine = engine
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.onDeviceChange?() }
     }
 
     private func endCall() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        queuedUntil = 0
         lock.withLock { (calling, clean) = (false, false) }
         guard let engine else { return }
-        player?.stop()
+        voice.hush()
+        if engine.isRunning { voice.settle() }
         engine.stop()
+        voice.hush()
         engine.mainMixerNode.removeTap(onBus: 0)
-        (self.engine, player) = (nil, nil)
+        self.engine = nil
         lock.withLock { _outLevel = 0 }
     }
 
@@ -153,42 +151,14 @@ final class AudioIO: @unchecked Sendable {
         work.async {
             guard turn == self.lock.withLock({ self.turn }) else { return }
             if self.engine?.isRunning != true { try? self.call() }
-            self.say(pcm)
+            self.voice.add(pcm)
         }
-    }
-
-    private func say(_ pcm: Data) {
-        let count = pcm.count / 2
-        guard count > 0, let player, engine?.isRunning == true,
-              let buffer = AVAudioPCMBuffer(pcmFormat: Self.speakerFormat, frameCapacity: AVAudioFrameCount(count)) else { return }
-        buffer.frameLength = AVAudioFrameCount(count)
-        let out = buffer.floatChannelData![0]
-        pcm.withUnsafeBytes { raw in
-            for i in 0..<count {
-                out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768
-            }
-        }
-        let now = CACurrentMediaTime()
-        if queuedUntil < now, let gap = AVAudioPCMBuffer(pcmFormat: Self.speakerFormat, frameCapacity: 2400) {
-            gap.frameLength = 2400
-            gap.floatChannelData![0].update(repeating: 0, count: 2400)
-            player.scheduleBuffer(gap)
-            queuedUntil = now + 0.1
-            for i in 0..<min(96, count) { out[i] *= Float(i) / 96 }
-        }
-        queuedUntil += Double(count) / 24_000
-        player.scheduleBuffer(buffer)
-        if !player.isPlaying { player.play() }
     }
 
     func hush() {
         lock.withLock { turn += 1 }
-        work.async {
-            self.queuedUntil = 0
-            guard let player = self.player else { return }
-            player.stop()
-            if self.engine?.isRunning == true { player.play() }
-        }
+        voice.hush()
+        work.async { self.voice.hush() }
     }
 
     private func measure(_ buffer: AVAudioPCMBuffer, mic: Bool) {

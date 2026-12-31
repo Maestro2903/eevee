@@ -22,8 +22,14 @@ struct NoticeView: View {
     var body: some View {
         ZStack {
             if let notice = model.notice {
-                Text(notice).font(.ui(15, .medium)).lineSpacing(2).padding(.horizontal, 18).padding(.vertical, 13).floating(.rect(cornerRadius: 24)).padding(.horizontal, 20).padding(.top, down)
-                    .transition(.move(edge: .top).combined(with: .opacity)).onTapGesture { model.notice = nil }.accessibilityAddTraits(.isStaticText)
+                HStack(alignment: .top, spacing: 12) {
+                    Icon(notice.contains("Spotify") ? "spotify" : "info", size: 20).foregroundStyle(Color.marker).padding(.top, 13)
+                    Text(notice).font(.ui(15, .medium)).lineSpacing(2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 13)
+                    Button { model.notice = nil } label: { Icon("dismiss", size: 16).foregroundStyle(.secondary).frame(width: Space.touch, height: 46).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Dismiss")
+                }
+                .padding(.leading, 16).padding(.trailing, 2).floating(.rect(cornerRadius: 22)).padding(.horizontal, 16).padding(.top, down)
+                .gesture(DragGesture(minimumDistance: 8).onEnded { if $0.translation.height < -12 { model.notice = nil } })
+                .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: notice) {
                         AccessibilityNotification.Announcement(notice).post()
                         try? await Task.sleep(for: .seconds(max(4, Double(notice.count) / 14))); if !Task.isCancelled, model.notice == notice { model.notice = nil }

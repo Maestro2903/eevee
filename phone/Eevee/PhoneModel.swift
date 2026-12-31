@@ -181,6 +181,10 @@ final class PhoneModel {
     private(set) var feeling: Feeling?
     private(set) var talking = false
     private(set) var muted = false
+    private(set) var dictating = false
+    private(set) var dictated = ""
+    @ObservationIgnored private var dictation: AnyObject?
+    @ObservationIgnored private var dictations = 0
     var live: String? {
         guard talking, case .user(let text)? = moments.last(where: { $0.id == liveUser })?.kind else { return nil }
         return text
@@ -262,7 +266,7 @@ final class PhoneModel {
         }
         own.use(ownKeys)
         own.onWords = { [weak self] in self?.told($0) }
-        own.onSound = { [weak self] in self?.clear(); self?.audio.play($0) }
+        own.onSound = { [weak self] in if let self, !self.dictating { self.clear(); self.audio.play($0) } }
         joinGoogle()
         own.propose = { [weak self] in self?.propose($0, $1, $2) }
         own.settles = { [weak self] in self?.settle($0) ?? false }
@@ -270,7 +274,7 @@ final class PhoneModel {
         own.speaks = { [weak self] in self.map { $0.talking || Prefs.shared.readsAloud } ?? false }
         own.allows = { [weak self] in await self?.allow($0) ?? false }
         own.speaksFor = { [weak self] in self?.audio.speaksFor ?? 0 }
-        line.onSound = { [weak self] in if let self, self.talking || Prefs.shared.readsAloud { self.clear(); self.audio.play($0) } }
+        line.onSound = { [weak self] in if let self, !self.dictating, self.talking || Prefs.shared.readsAloud { self.clear(); self.audio.play($0) } }
         line.onPairing = { [weak self] in self?.pairing = $0; Keep.write($0) }
         audio.onMic = { [weak self] sound in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.heard(sound) } }
@@ -326,6 +330,7 @@ final class PhoneModel {
         }
     }
 
+    func pretendMacLeft() { link = .waitingForMac }
     func pretendToTalk(_ now: Phase) { talking = true; open(); phase = now }
     var isOpen: Bool { session == .open }
     #endif
@@ -374,6 +379,7 @@ final class PhoneModel {
     func left() {
         away = true
         eager = false
+        cutDictation()
         trying?.cancel()
         if talking, !Prefs.shared.staysTalking {
             guard [.thinking, .working, .speaking].contains(phase) else { goQuiet(); return }
@@ -450,7 +456,7 @@ final class PhoneModel {
 
     private var waitsForName: Bool {
         guard #available(iOS 26, *) else { return false }
-        return canTalk && !talking && Prefs.shared.wake != .off && (!away || Prefs.shared.wake == .always) && !lent && AVAudioApplication.shared.recordPermission == .granted
+        return canTalk && !talking && !dictating && Prefs.shared.wake != .off && (!away || Prefs.shared.wake == .always) && !lent && AVAudioApplication.shared.recordPermission == .granted
     }
 
     func listenForName() {
@@ -516,6 +522,7 @@ final class PhoneModel {
     }
 
     func rest() {
+        cutDictation()
         guard waitingForName else { return }
         hush()
         if !talking { audio.stop() }
@@ -536,6 +543,7 @@ final class PhoneModel {
 
     private func mend() {
         guard audio.broken else { return }
+        if dictating { cutDictation(); return }
         if talking { do { if leaving { try audio.stopHearing() } else { try audio.start(beside: audio.beside) } } catch { stop() } } else if waitingForName { hush(); audio.stop(); listenForName() }
     }
 
@@ -564,6 +572,7 @@ final class PhoneModel {
 
     private func listen() {
         guard canTalk, !talking else { return }
+        cutDictation()
         if !audio.hearing { recent = []; do { try audio.start() } catch { notice = "The microphone couldn’t be started. Close other apps that use it, then try again."; return } }
         hush()
         (talking, muted) = (true, false)
@@ -624,6 +633,104 @@ final class PhoneModel {
         Haptic.ended.play()
         island.show(self)
     }
+
+    static var canDictate: Bool {
+        #if DEBUG
+        if Demo.on { return true }
+        #endif
+        if #available(iOS 26, *) { return true }
+        return false
+    }
+
+    var loudness: Float {
+        #if DEBUG
+        if Demo.on { return Float(abs(sin(Date.now.timeIntervalSince1970 * 3.1) * sin(Date.now.timeIntervalSince1970 * 7.7))) * 0.6 }
+        #endif
+        return audio.micLevel
+    }
+
+    var voice: Float {
+        #if DEBUG
+        if Demo.on { return loudness }
+        #endif
+        return audio.outLevel
+    }
+
+    func dictate() {
+        guard !talking, !dictating else { return }
+        #if DEBUG
+        if Demo.on { (dictating, dictated) = (true, ""); Demo.speak(to: self); return }
+        #endif
+        AVAudioApplication.requestRecordPermission { [weak self] yes in
+            Task { @MainActor in
+                guard let self else { return }
+                guard yes else { self.notice = "Eevee can’t hear you. Allow the microphone in the iPhone’s Settings, under Apps, then Eevee."; return }
+                self.beginDictation()
+            }
+        }
+    }
+
+    private func beginDictation() {
+        guard #available(iOS 26, *), !talking, !dictating, !away else { return }
+        audio.hush()
+        hush()
+        if !(audio.hearing && audio.plain) {
+            do { try audio.start(beside: true, plain: true) } catch { notice = "The microphone couldn’t be started. Close other apps that use it, then try again."; giveMicBack(); return }
+        }
+        (dictating, dictated) = (true, "")
+        UIApplication.shared.isIdleTimerDisabled = true
+        Haptic.began.play()
+        dictations += 1
+        let mine = dictations
+        let writer = Dictation { [weak self] words in Task { @MainActor in if let self, self.dictating, self.dictations == mine { self.dictated = words } } }
+            onFail: { [weak self] in Task { @MainActor in if let self, self.dictating, self.dictations == mine { self.cutDictation(); self.notice = "Dictation stopped. What you had said is in the box." } } }
+        dictation = writer
+        audio.onHeard = { writer.hear($0) }
+        Task {
+            do { try await writer.start() } catch {
+                log.error("dictation didn't start: \(error)")
+                guard dictating, dictations == mine else { return }
+                cutDictation()
+                notice = "The iPhone couldn’t start dictation. Try again in a moment."
+            }
+        }
+    }
+
+    func endDictation() async -> String {
+        guard dictating else { return dictated }
+        audio.onHeard = nil
+        let mine = dictations
+        if #available(iOS 26, *), let writer = dictation as? Dictation {
+            let words = await writer.finish()
+            guard dictating, dictations == mine else { return dictated }
+            dictated = words
+        }
+        Haptic.picked.play()
+        cutDictation()
+        return dictated
+    }
+
+    func cutDictation() {
+        guard dictating else { return }
+        dictating = false
+        audio.onHeard = nil
+        if #available(iOS 26, *), let writer = dictation as? Dictation { Task { await writer.cancel() } }
+        dictation = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        giveMicBack()
+    }
+
+    private func giveMicBack() {
+        if session != .none, Prefs.shared.readsAloud { try? audio.start(listening: false); return }
+        if session != .none || !waitsForName { audio.stop() }
+        if session == .none { listenForName() }
+    }
+
+    #if DEBUG
+    func pretendToHear(_ words: String) { if dictating { dictated = words } }
+    #endif
+
+    func isLive(_ id: UUID) -> Bool { talking && id == liveUser }
 
     private func giveBack() {
         guard ready, !byItself else { return }
@@ -734,7 +841,7 @@ final class PhoneModel {
         (talking, muted, session, phase, liveUser, liveEevee, called, recent) = (false, false, .none, .asleep, nil, nil, "", [])
         (leaving, byItself) = (false, false)
         if waitingForName, !waitsForName { hush() }
-        if !(waitsForName && audio.hearing && audio.plain) { audio.stop() }
+        if !dictating, !(waitsForName && audio.hearing && audio.plain) { audio.stop() }
         UIApplication.shared.isIdleTimerDisabled = false
         giveBack()
         listenForName()

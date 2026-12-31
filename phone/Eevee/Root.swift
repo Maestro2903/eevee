@@ -31,7 +31,6 @@ struct Root: View {
         .background(Color.panel.ignoresSafeArea())
         .onChange(of: model.wantsMusic) { if model.wantsMusic { model.wantsMusic = false; sheet = .music } }
         .onChange(of: model.home) { sheet = nil; settle(false) }
-        .environment(model)
         #if DEBUG
         .task {
             guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"] else { return }
@@ -59,6 +58,7 @@ struct Root: View {
             (sheet, terminal, shown) = (nil, false, nil)
             Task { if busy { try? await Task.sleep(for: .seconds(0.55)) }; shown = file }
         }
+        .environment(model)
     }
 
     private func settle(_ to: Bool) {

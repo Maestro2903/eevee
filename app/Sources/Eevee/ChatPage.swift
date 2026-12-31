@@ -150,8 +150,8 @@ struct Composer: View {
                 if !model.composing.isEmpty {
                     round("arrow_up", "Send", send)
                 } else if awake {
-                    if [.thinking, .working, .speaking].contains(model.phase) { Button(model.phase == .speaking ? "Interrupt" : "Stop") { model.interrupt() }.buttonStyle(QuietButton()).transition(.opacity) }
-                    round("stop_filled", "Stop talking", talk)
+                    if [.thinking, .working, .speaking].contains(model.phase) { Button { model.interrupt() } label: { HStack(spacing: 7) { Icon("stop_filled", size: 12); Text(model.phase == .speaking ? "Interrupt" : "Stop") } }.buttonStyle(QuietButton()).transition(.opacity) }
+                    round("dismiss", "End the conversation", talk)
                 } else {
                     round("device_eq", "Talk to Eevee", talk)
                 }

@@ -39,6 +39,30 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
 }
 
 @Suite(.serialized) @MainActor struct AloneTests {
+    @Test func itsOwnVoiceIsntTakenForTheUsers() {
+        var own = OwnVoice()
+        own.says("You’ve nothing on your calendar today.")
+        for heard in ["Nothing on your calendar.", "nothing on your calender today", "You've nothing on", "Nothing", "you have nothing on your calendar today"] { #expect(own.without(heard, speaking: true, since: 0) == "", "\(heard)") }
+        for heard in ["What about tomorrow?", "Add lunch with Asha on Friday", "Stop", "Is there anything on my calendar tomorrow"] { #expect(own.without(heard, speaking: true, since: 0) == heard) }
+        #expect(own.without("on your calendar today", speaking: false, since: 1) == "" && own.without("nothing on your", speaking: false, since: 1) == "nothing on your")
+        #expect(own.without("nothing on your calendar today what about tomorrow?", speaking: true, since: 0) == "what about tomorrow?")
+        #expect(own.without("Nothing on your calendar today", speaking: false, since: 3) == "Nothing on your calendar today")
+        own.says("Do you want me to play Midnight City by M83?")
+        #expect(own.without("Play Midnight City", speaking: false, since: 0.8) == "Play Midnight City")
+    }
+
+    @Test func dictatedWordsJoinUp() {
+        var w = Written()
+        w.hear("Remind", final: false)
+        w.hear("Remind me", final: false)
+        #expect(w.text == "Remind me")
+        w.hear(" Remind me to call.", final: true)
+        w.hear("Then", final: false)
+        #expect(w.text == "Remind me to call. Then" && w.settled == "Remind me to call.")
+        w.hear("", final: true)
+        #expect(w.text == "Remind me to call." && Written.join("Hello ", "there") == "Hello there" && Written.join("Hello", ", you") == "Hello, you" && Written.join("", "a") == "a")
+    }
+
     @Test func onlyTakesKeysThatMakeSense() {
         #expect(OwnKeys(given("claude"))?.url == "https://api.anthropic.com" && OwnKeys(given("openrouter"))?.url == "https://openrouter.ai/api/v1")
         #expect(OwnKeys(given("own", ["url": "https://ai.example.com/v1/"]))?.url == "https://ai.example.com/v1")

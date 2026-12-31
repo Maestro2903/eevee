@@ -198,6 +198,22 @@ async def test_talking_over_eevee_stops_her():
         await rig.until(lambda e: e["type"] == "eevee_done" and e["interrupted"])
 
 
+async def test_it_doesnt_answer_its_own_voice():
+    lines = ["Tell me a story", "Stop"]
+    async with Rig(lines) as rig:
+        await rig.open_voice()
+        await rig.say("Tell me a story")
+        await rig.until(lambda e: e.get("state") == "speaking")
+        said = (await rig.until(lambda e: e["type"] == "eevee_text"))["text"]
+        words = " ".join(said.split()[:6])
+        assert len(words.split()) >= 3
+        rig.script[1] = words
+        flushes, asked, heard = rig.flushes, len(rig.fake.state.requests), len([e for e in rig.events if e["type"] == "user_text"])
+        await rig.say("Tell me a story", tail=0.6)
+        assert rig.flushes == flushes and len(rig.fake.state.requests) == asked
+        assert len([e for e in rig.events if e["type"] == "user_text"]) == heard
+
+
 async def test_typed_message_sent_before_the_session_opens():
     async with Rig([HELLO]) as rig:
         await rig.control.send(json.dumps({"type": "text", "text": "hello there"}))

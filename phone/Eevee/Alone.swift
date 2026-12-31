@@ -27,6 +27,8 @@ final class Alone {
     var hears: () -> Bool = { false }
     var speaks: () -> Bool = { false }
     var speaksFor: () -> Double = { 0 }
+    private var own = OwnVoice()
+    private var quietAt = Date.distantPast
     var allows: (String) async -> Bool = { _ in false }
     private var now = ""
     private var answered = false
@@ -88,7 +90,12 @@ final class Alone {
     func listen() {
         guard let keys, isOpen, ears == nil, hears() else { return }
         let made = OwnEars(keys, session: session, at: earsAt)
-        made.onPart = { [weak self] in self?.heard($0) }
+        made.onPart = { [weak self] in
+            guard let self else { return }
+            let theirs = self.theirs($0)
+            if !theirs.isEmpty { self.heard(theirs) }
+        }
+        made.onKept = { [weak self] in self?.theirs($0) ?? $0 }
         made.onTurn = { [weak self] in self?.type($0, spoken: true) }
         made.onLost = { [weak self] in
             guard let self, self.isOpen else { return }
@@ -132,6 +139,12 @@ final class Alone {
     private func settle(_ said: String) {
         while let last = talk.last { if case .user = last { break }; talk.removeLast() }
         if !talk.isEmpty { talk.append(.eevee(said, raw: nil)) }
+    }
+
+    private func theirs(_ text: String) -> String {
+        let more = speaksFor()
+        if more > 0 { quietAt = max(quietAt, .now.addingTimeInterval(more)) }
+        return own.without(text, speaking: more > 0, since: Date.now.timeIntervalSince(quietAt))
     }
 
     private func heard(_ text: String) {
@@ -183,6 +196,8 @@ final class Alone {
                     let data = try await sound.value
                     try Task.checkCancellation()
                     self?.state("speaking")
+                    self?.own.says(text)
+                    self?.quietAt = .now.addingTimeInterval((self?.speaksFor() ?? 0) + Double(data.count) / 48_000)
                     self?.onSound?(data)
                 }
                 guard let self, !Task.isCancelled else { return }

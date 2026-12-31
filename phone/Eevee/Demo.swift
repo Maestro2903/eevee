@@ -22,6 +22,7 @@ enum Demo {
     }
 
     static func begin(_ model: PhoneModel) {
+        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "away" { Task { try? await Task.sleep(for: .seconds(2)); model.pretendMacLeft() } }
         model.told(["event": ["type": "talks", "items": talks]])
         model.told(["event": ["type": "now_playing", "track": track]])
         if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "song" {
@@ -31,6 +32,17 @@ enum Demo {
         }
         if ProcessInfo.processInfo.environment["EEVEE_DEMO"] != "card" { return }
         model.told(["event": ["type": "card", "id": "mail", "kind": "approval", "data": ["verb": "send", "fields": ["to": "asha@example.com", "cc": "", "bcc": "", "subject": "Friday", "body": "See you at six.", "attached": "/Users/me/Plan.pdf"], "status": "waiting", "note": ""]]])
+    }
+
+    static func speak(to model: PhoneModel) {
+        Task {
+            var said = ""
+            for word in "Remind me to call the bank tomorrow".split(separator: " ") {
+                try? await Task.sleep(for: .milliseconds(260))
+                said = Written.join(said, String(word))
+                model.pretendToHear(said)
+            }
+        }
     }
 
     static func answer(_ type: String, _ more: [String: Any], _ model: PhoneModel) {

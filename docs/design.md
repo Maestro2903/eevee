@@ -9,7 +9,7 @@ How Eevee looks and behaves, in both apps, so that a new page fits with the othe
 - Music wears the colour of its cover, adjusted until it can be read (`Tune.swift`). A grey cover keeps Eevee's own.
 - Red is only for deleting and for errors.
 - Text is set in Geist. A page has one large title, sections have a medium one, and explanations are smaller and grey.
-- Icons are from Fluent, outlined, and filled when selected. Companies have their own logo, in one ink colour.
+- Icons are from [Lucide](https://lucide.dev), with lines 1.75 thick on its 24-point grid, which matches the weight of the text beside them. A selected one is lightly filled. Play, pause, stop and skip are solid. Companies have their own logo, in one ink colour.
 - The character's eyes are the only scribbles.
 
 ## Colours

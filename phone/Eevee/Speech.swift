@@ -4,6 +4,7 @@ import Foundation
 final class OwnEars {
     var onPart: ((String) -> Void)?
     var onTurn: ((String) -> Void)?
+    var onKept: (String) -> String = { $0 }
     var onLost: (() -> Void)?
     private let socket: URLSessionWebSocketTask
     private let eleven: Bool
@@ -48,7 +49,7 @@ final class OwnEars {
             let words = (e["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
             switch e["message_type"] as? String {
             case "partial_transcript": if !words.isEmpty { part(words) }
-            case "committed_transcript": if !words.isEmpty { keep(words); settle(words) }
+            case "committed_transcript": if !words.isEmpty { keep(words); if !said.isEmpty { settle(words) } }
             default: break
             }
             return
@@ -60,7 +61,13 @@ final class OwnEars {
     }
 
     private func part(_ words: String) { waiting?.cancel(); onPart?(said.isEmpty ? words : said + " " + words) }
-    private func keep(_ words: String) { waiting?.cancel(); said += (said.isEmpty ? "" : " ") + words; onPart?(said) }
+    private func keep(_ heard: String) {
+        waiting?.cancel()
+        let words = onKept(heard)
+        guard !words.isEmpty else { return }
+        said += (said.isEmpty ? "" : " ") + words
+        onPart?(said)
+    }
 
     private func settle(_ words: String) {
         waiting?.cancel()
