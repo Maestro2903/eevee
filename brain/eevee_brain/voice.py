@@ -16,11 +16,16 @@ from pipecat.frames.frames import (
     MetricsFrame,
     InterruptionFrame,
     LLMContextFrame,
+    LLMFullResponseEndFrame,
+    LLMFullResponseStartFrame,
     LLMMessagesAppendFrame,
+    LLMTextFrame,
     OutputAudioRawFrame,
     TranscriptionFrame,
     TTSSpeakFrame,
     TTSTextFrame,
+    VADUserStartedSpeakingFrame,
+    VADUserStoppedSpeakingFrame,
 )
 from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
 from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
@@ -57,6 +62,7 @@ from .minds import MINDS, client
 from .persona import system_prompt
 from .tools import build_tools
 from .voices import SPEECH, ears, mouth
+from .answers import Answers
 from .echo import OwnVoice
 from .work import STOP as LEAVE_IT
 
@@ -97,6 +103,7 @@ _SPELLING = re.compile(r"(?:(?:^|[\s,.])\w(?=[\s,.]|$)[\s,.]*){2,}$|\b(?:undersc
 _HEARD_AS = re.compile(r"\W*(?:(?:hey|hi|ok|okay|late|and)\W+)?(?:if|ivy|amy|av|a\.? ?v|v|e|eve|eva|evi|baby|maybe|heavy|evil|haley|hailey)\W*", re.IGNORECASE)
 _CALLED = re.compile(r"\b(eevee|evie|evee|evy|evi|ee ?vee|e\.? ?v)\b", re.IGNORECASE)
 
+_GREETING = re.compile(r"\W*(?:hey|hi|ok|okay|and)?\W*", re.IGNORECASE)
 _ALMOST = re.compile(r"\W*(?:hey\W+)?a\.? ?v\W*", re.IGNORECASE)
 
 _NEARLY = re.compile(r"\W*(?:(?:and|so|yeah)\W+)?(?:(?:hey|hi|hello|ok|okay)\W+(?:ivy|evi|eve|ev|eva|evey|eevi|ee|heavy|evil|every|iv|av|a\.? ?v|v|tv)\b|(?:heavy|haley|hailey|hayley|amy|av|ivy|eve|eva)\s*[,.!?])", re.IGNORECASE)
@@ -152,7 +159,8 @@ class Patience(FrameProcessor):
             await self._s.hub.send("false_wake")
             await self._s.stop()
         elif self._s.only_called(text):
-            await self._s.hub.set_state("listening")
+            if not self._s.bot_speaking:
+                await self._s.hub.set_state("listening")
         elif _SPELLING.search(text):
             await self._s.hub.set_state("listening")
             self._held = self.create_task(self._later(frame, SPELL_SECS), "patience")
@@ -248,9 +256,10 @@ class WindowObserver(BaseObserver):
                 await s.on_bot_started()
             elif isinstance(frame, BotStoppedSpeakingFrame):
                 await s.on_bot_stopped()
-            elif isinstance(frame, TTSTextFrame) and frame.append_to_context is not False:
+            elif isinstance(frame, TTSTextFrame):
                 s.own.says(frame.text)
-                await s.hub.send("eevee_text", text=frame.text)
+                if frame.append_to_context is not False:
+                    await s.hub.send("eevee_text", text=frame.text)
             return
         if not data.first_push:
             return
@@ -265,16 +274,31 @@ class WindowObserver(BaseObserver):
             s.go_on()
             await s.hub.set_state("listening")
             await s.listen_for(" ".join([*s.pieces, text]))
+            s.answers.heard(" ".join([*s.pieces, text]))
             await s.hub.send("user_text", text=" ".join([*s.pieces, text]), final=False)
         elif isinstance(frame, TranscriptionFrame):
             s.touch()
             s.pieces.append(s.theirs(frame).strip())
+            s.answers.heard(" ".join(s.pieces))
             await s.hub.send("user_text", text=" ".join(s.pieces), final=False)
+        elif isinstance(frame, VADUserStartedSpeakingFrame):
+            s.answers.voice = True
+        elif isinstance(frame, VADUserStoppedSpeakingFrame):
+            s.answers.voice = False
+        elif isinstance(frame, LLMFullResponseStartFrame):
+            s.answers.thinks(True)
+        elif isinstance(frame, LLMFullResponseEndFrame):
+            s.answers.thinks(False)
+        elif isinstance(frame, LLMTextFrame):
+            if frame.text.strip():
+                s.answers.says()
         elif isinstance(frame, FunctionCallInProgressFrame):
             s.touch()
+            s.answers.begins()
             await s.hub.set_state("working")
         elif isinstance(frame, FunctionCallResultFrame):
             s.touch()
+            s.answers.ended(frame.function_name, frame.result)
             quiet = frame.properties is not None and frame.properties.run_llm is False
             await s.hub.set_state(s.resting if quiet and not s.bot_speaking else "thinking")
         elif isinstance(frame, ErrorFrame) and "no audio" in str(frame.error):
@@ -321,6 +345,9 @@ class VoiceSession:
         self.pieces: list[str] = []
         self.bot_speaking = False
         self.own = OwnVoice()
+        self.answers = Answers(self)
+        self._called = called and not unsure
+        kit.aloud = config.answers
         self._heard: dict[int, str] = {}
         self.phone = phone
         self.unsure = unsure
@@ -356,7 +383,7 @@ class VoiceSession:
                 model=config.model,
                 system_instruction=system_prompt(memory.recent(), kit.knowledge.memories(), config.name, kit.knowledge.style(),
                                                [f["name"] for f in kit.knowledge.list_files()],
-                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone),
+                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you),
                 max_tokens=2048,
                 enable_prompt_caching=True,
                 effort="low",
@@ -388,10 +415,15 @@ class VoiceSession:
             self._ending = False
             if message.content and self.mistaken(message.content):
                 return
+            sure = not self.unsure or self.surely_called(message.content or "")
             self.unsure = False
             if message.content and self.only_called(message.content):
                 await hub.send("user_text", text=message.content, final=True)
+                if sure:
+                    self.answers.called()
             elif message.content:
+                kit.aloud = config.answers
+                self.answers.turn()
                 memory.add("User", message.content)
                 self.said.append(message.content)
                 self.hear(message.content)
@@ -430,6 +462,11 @@ class VoiceSession:
 
     def only_called(self, text: str) -> bool:
         return only_name(text) or not self.said and bool(_HEARD_AS.fullmatch(text))
+
+    def surely_called(self, text: str) -> bool:
+        if not self.only_called(text) or _GREETING.fullmatch(text):
+            return False
+        return not self.unsure or bool(_CALLED.search(text) or _ALMOST.fullmatch(text) or _NEARLY.match(text))
 
     def count(self, frame: MetricsFrame) -> None:
         spending = self.kit.spending
@@ -512,6 +549,8 @@ class VoiceSession:
     async def say_typed(self, text: str) -> None:
         self.touch()
         self.typed, self._ending, self.unsure = True, False, False
+        self.kit.aloud = False
+        self.answers.turn()
         self.memory.add("User", text)
         self.said.append(text)
         self.hear(text)
@@ -542,8 +581,13 @@ class VoiceSession:
         self.touch()
         await self.worker.queue_frames([TTSSpeakFrame(text)])
 
+    async def aside(self, text: str) -> None:
+        self.touch()
+        await self.worker.queue_frames([TTSSpeakFrame(text, append_to_context=False)])
+
     async def interrupt(self) -> None:
         self.touch()
+        self.answers.turn()
         await self.worker.queue_frames([InterruptionFrame()])
         await self.hub.set_state("listening")
 
@@ -554,6 +598,8 @@ class VoiceSession:
     def ready(self) -> None:
         self._ready = True
         self.touch()
+        if self._called:
+            self.answers.woken()
 
     async def _watch_idle(self) -> None:
         while True:
@@ -588,4 +634,5 @@ class VoiceSession:
             await runner.run()
         finally:
             watcher.cancel()
+            self.answers.close()
             await self._claude.close()

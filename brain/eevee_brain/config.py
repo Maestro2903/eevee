@@ -61,6 +61,8 @@ class Config:
     voice: str = "aura-2-thalia-en"
     language: str = "en-IN"
     name: str = ""
+    answers: bool = True
+    calls_you: str = "boss"
     model: str = "claude-haiku-5-5"
     agent_model: str = "claude-sonnet-5-6"
     best_model: str = "claude-opus-5-6"

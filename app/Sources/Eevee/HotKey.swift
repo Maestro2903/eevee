@@ -4,13 +4,14 @@ import Carbon.HIToolbox
 @MainActor
 final class HotKey {
     enum Keys: UInt32 {
-        case talk = 1, draw, escape
-        fileprivate var code: Int { switch self { case .talk: kVK_ANSI_E; case .draw: kVK_ANSI_D; case .escape: kVK_Escape } }
+        case talk = 1, draw, escape, select
+        fileprivate var code: Int { switch self { case .talk: kVK_ANSI_E; case .draw: kVK_ANSI_D; case .escape: kVK_Escape; case .select: kVK_ANSI_S } }
         fileprivate var with: Int { self == .escape ? 0 : controlKey | optionKey }
     }
 
     static let label = "⌃⌥E"
     static let drawLabel = "⌃⌥D"
+    static let selectLabel = "⌃⌥S"
     private static var actions: [UInt32: () -> Void] = [:]
     private static var listening = false
     private nonisolated(unsafe) var ref: EventHotKeyRef?

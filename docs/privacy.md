@@ -14,6 +14,8 @@
 | A picture of your screen, or of the part you circled | Your AI | When you ask about your screen, and in a lesson once at the start and once after each click or **Next**, until it ends |
 | Files you drop on the notch, and pictures you ask about | Your AI | When you ask about them. Dropping a file only tells Eevee where it is |
 | Pictures of the one app you let Eevee use, and nothing else on the screen | Your AI | From when you choose **Allow** until it's done or you stop it |
+| Text you select, when you press ⌃⌥S | Your AI | When you choose what to do with it. If it looks like it has a password or key in it, it isn't sent. What was on your clipboard is put back |
+| A question to GitHub about the newest version, and the download | GitHub | Twice a day. GitHub sees your internet address, as any site does. Turn off **Install updates by itself** in **Settings > About** and Eevee only tells you |
 | WhatsApp messages you ask about, and the ones you send | Your AI, to answer you. WhatsApp, to be sent | If you connect it. New messages arrive on this Mac as they do on any linked device |
 | Instagram messages you ask about, and the ones you send | Your AI, to answer you. Instagram, to be sent | If you connect it, and only when you ask |
 | New messages, if you turn on **Read it aloud** | Your voice service, to be spoken | As they arrive, while your Mac is unlocked. Codes are left out |
@@ -50,6 +52,7 @@ With Claude, a job you ask to be done with the most care uses Claude Opus 5.6, w
 - New messages are told only if you turn that on, in **Settings > Accounts**. What's said is put together on your Mac without the model, and Eevee can't be woken by its own voice, so a message read aloud can't give it orders. With **Ask how to answer** on, the microphone opens for a moment after each one.
 - Emails are shown as plain text. No pictures are fetched, a link shows the site it really goes to, and nothing is marked as read.
 - An iPhone gets in only with a secret made when you scan the code. The secret is kept in the two keychains and never goes to Cloudflare. The code works once, for five minutes. **Remove** in **Settings > iPhone** shuts that phone out at once.
+- The iPhone's widget reads a small note in the iPhone's keychain that only Eevee's own parts can open: your next events, how many new emails there are, and the song. What you share from another app waits there too, until Eevee opens it. Disconnecting the Mac clears the widget.
 - Cloud agents need a Claude key on your Cloudflare account. When you turn on **Research in the cloud** in Settings, Eevee puts the Claude key from your keychain there, as a secret. It's never sent there otherwise, and **Turn off** takes it away. `scripts/cloud.sh --agents` lets you use another key.
 - What Eevee costs is counted in `~/Library/Application Support/Eevee/spending.db`. It holds only totals, never anything you said. If you ask Eevee about it, those totals go to your AI so it can answer.
 - The log is `~/Library/Logs/Eevee.log`.

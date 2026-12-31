@@ -236,7 +236,7 @@ struct SettingsView: View {
                     case .mac: MacPart(model: model)
                     case .shortcuts: ShortcutsPart()
                     case .privacy: PrivacyPart(model: model)
-                    case .about: AboutPart()
+                    case .about: AboutPart(model: model)
                     }
                 }
                 .frame(maxWidth: room.large ? 720 : 600, alignment: .leading)
@@ -425,12 +425,26 @@ private struct VoicePart: View {
     @State private var failed = false
     private var voices: [Voices] { model.ring.speech == .elevenlabs ? mine ?? [] : Voices.deepgram }
 
+    private var answer: String { let name = model.callsYou.trimmingCharacters(in: .whitespacesAndNewlines); return name.isEmpty ? "“Yeah?”" : "“Yeah, \(name)?”" }
+
     var body: some View {
         Group_ {
             Setting(title: "Your accent", detail: "Eevee hears names and words far better with the right one.") {
                 Choice("Your accent", $model.english, [("en-IN", "Indian"), ("en-US", "American"), ("en-GB", "British"), ("en-AU", "Australian")])
             }
         }
+        Group_(title: "Answers", note: model.answersAloud ? "\(answer) when you say its name, and a few words when it has done what you asked. So you know without looking." : "Eevee stays quiet unless you ask it something.") {
+            Setting(title: "Answer out loud", detail: "To its name, and when something is done.") {
+                Toggle("Answer out loud", isOn: $model.answersAloud).labelsHidden().toggleStyle(InkToggle())
+            }
+            if model.answersAloud {
+                Rule()
+                Setting(title: "What it calls you", detail: "Leave it empty for no name.") {
+                    InputBox(label: "What it calls you", prompt: "Nothing", text: $model.callsYou, showsLabel: false).frame(width: 150)
+                }
+            }
+        }
+        .animation(.fluid, value: model.answersAloud)
         Group_(title: "Eevee’s voice", note: model.ring.speech == .elevenlabs ? "These are the voices in your ElevenLabs account. Add more on its site." : "") {
             if model.ring.speech == .elevenlabs, mine == nil {
                 HStack { if failed { Text("Your voices couldn’t be read. The key has to allow reading Voices.").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) } }.frame(maxWidth: .infinity).padding(20)
@@ -825,8 +839,8 @@ private struct OnBadge: View {
 
 private struct ShortcutsPart: View {
     private static let groups: [(String, [(String, [String])])] = [
-        ("Anywhere", [("Talk to Eevee, or stop", ["⌃", "⌥", "E"]), ("Circle something to ask about", ["⌃", "⌥", "D"])]),
-        ("In the window", [("Search everything", ["⌘", "K"]), ("New chat", ["⌘", "N"]), ("Talk to Eevee, or stop", ["⌘", "T"]), ("Interrupt Eevee", ["⌘", "."]),
+        ("Anywhere", [("Talk to Eevee, or stop", ["⌃", "⌥", "E"]), ("Circle something to ask about", ["⌃", "⌥", "D"]), ("Change or explain the selected text", ["⌃", "⌥", "S"])]),
+        ("In the window", [("Search everything", ["⌘", "K"]), ("New chat", ["⌘", "N"]), ("Talk to Eevee, or stop", ["⌘", "T"]), ("Stop what Eevee’s doing", ["⌘", "."]),
                            ("Home, Mail, Music, Files", ["⌘", "1–4"]), ("Show or hide the sidebar", ["⌃", "⌘", "S"]), ("Settings", ["⌘", ","])]),
         ("In Files and Mail", [("Move through files", ["←", "→", "↑", "↓"]), ("Move through emails", ["↑", "↓"]), ("Quick Look at a file", ["Space"]), ("Open", ["Return"])]),
     ]
@@ -879,6 +893,7 @@ private struct PrivacyPart: View {
 }
 
 private struct AboutPart: View {
+    let model: EeveeModel
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
     var body: some View {
@@ -894,13 +909,36 @@ private struct AboutPart: View {
             .padding(18)
         }
         Group_ {
-            link("Latest version", "arrow_download", "https://github.com/Maestro2903/eevee/releases/latest")
+            Setting(title: updates.0, detail: updates.1, icon: "arrow_download") {
+                switch model.updates.state {
+                case .checking, .getting: ProgressView().controlSize(.small)
+                case .found where model.updates.canInstall: Button("Update now") { Task { await model.updates.install { NSApp.terminate(nil) } } }.buttonStyle(InkButton()).disabled(!model.idle)
+                case .found: Button("Get it") { NSWorkspace.shared.open(URL(string: "https://github.com/Maestro2903/eevee/releases/latest")!) }.buttonStyle(QuietButton())
+                default: Button("Check") { Task { await model.updates.check() } }.buttonStyle(QuietButton())
+                }
+            }
             Rule(inset: 62)
+            Setting(title: "Install updates by itself", detail: model.updates.canInstall ? "When Eevee isn’t talking, working or waiting for you. It opens again by itself." : "This copy was made on this Mac or isn’t in Applications, so it can only tell you.", icon: "arrow_clockwise") {
+                Toggle("Install updates by itself", isOn: Binding(get: { model.updates.itself && model.updates.canInstall }, set: { model.updates.itself = $0 })).labelsHidden().toggleStyle(InkToggle()).disabled(!model.updates.canInstall)
+            }
+        }
+        Group_ {
             link("Source code", "code", "https://github.com/Maestro2903/eevee")
             Rule(inset: 62)
             link("Report a problem", "chat", "https://github.com/Maestro2903/eevee/issues")
             Rule(inset: 62)
             row("Show the log", "document_text") { NSWorkspace.shared.activateFileViewerSelecting([Brain.logURL]) }
+        }
+    }
+
+    private var updates: (String, String) {
+        switch model.updates.state {
+        case .resting: ("Updates", "Eevee looks on GitHub twice a day.")
+        case .checking: ("Updates", "Looking on GitHub")
+        case .newest: ("Up to date", "\(Self.version) is the newest version.")
+        case .found(let r): ("Version \(r.version) is out", model.updates.canInstall ? model.idle ? "It takes about a minute." : "Finish what Eevee is doing first." : "Download it from GitHub.")
+        case .getting(let v): ("Getting \(v)", "Eevee closes and opens again when it’s ready.")
+        case .failed(let why): ("Updates", why)
         }
     }
 

@@ -24,8 +24,8 @@ SONGS_CARD = "songs"
 QUIET = FunctionCallResultProperties(run_llm=False)
 
 
-def quiet() -> FunctionCallResultProperties | None:
-    return None if from_phone.get() else QUIET
+def quiet(aloud: bool = False) -> FunctionCallResultProperties | None:
+    return None if from_phone.get() or aloud else QUIET
 
 
 FILES_CARD = "files"
@@ -47,6 +47,9 @@ async def show_mail(kit: Kit, id_: str) -> dict:
 def build_tools(kit: Kit, end_conversation) -> list:
     hub, client, model = kit.hub, kit.claude, kit.model
     spotify, knowledge, agent = kit.spotify, kit.knowledge, kit.agent
+
+    def unsaid(heard: bool = False) -> FunctionCallResultProperties | None:
+        return quiet(kit.aloud and not heard)
 
     async def mail_problem(params: FunctionCallParams, e: ActionError) -> None:
         if isinstance(e, mail.NotConnected):
@@ -198,7 +201,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 await params.result_callback({**shown, "found": found[0], "others": [f["path"] for f in found[1:4]]})
                 return
             await hub.send("open_path", path=found[0]["path"])
-            await params.result_callback({"opened_in_eevee": found[0], "others": [f["path"] for f in found[1:4]]}, properties=quiet())
+            await params.result_callback({"opened_in_eevee": found[0], "others": [f["path"] for f in found[1:4]]}, properties=unsaid())
             return
         if found:
             await hub.card(FILES_CARD, "files", query=query, items=[
@@ -227,7 +230,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             goal: What they want to learn to do, and in which app.
         """
         await kit.lessons.start(goal)
-        await params.result_callback({"started": True}, properties=quiet())
+        await params.result_callback({"started": True}, properties=unsaid(heard=True))
 
     async def lesson(params: FunctionCallParams, action: Literal["next", "stop"]):
         """Move the lesson you're giving along, when the user says next, done or what now, or end it when they say stop.
@@ -242,7 +245,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             kit.lessons.did()
         else:
             await kit.lessons.stop()
-        await params.result_callback({"done": True}, properties=quiet())
+        await params.result_callback({"done": True}, properties=unsaid(heard=True))
 
     async def read_chats(params: FunctionCallParams, app: str, person: str) -> None:
         """What both messaging tools do to read."""
@@ -293,7 +296,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         if softer:
             await params.result_callback({"waiting_for_approval": True, "tell_the_user": SOFTER})
             return
-        await params.result_callback({"waiting_for_approval": True}, properties=quiet())
+        await params.result_callback({"waiting_for_approval": True}, properties=unsaid())
 
     async def check_whatsapp(params: FunctionCallParams, person: str = ""):
         """Read the user's WhatsApp messages. It doesn't mark them as read.
@@ -379,12 +382,12 @@ def build_tools(kit: Kit, end_conversation) -> list:
         except ActionError as e:
             await params.result_callback({"error": str(e)})
             return
-        await params.result_callback({"waiting_for_approval": True}, properties=quiet())
+        await params.result_callback({"waiting_for_approval": True}, properties=unsaid())
 
     async def let_user_draw(params: FunctionCallParams):
         """Let the user circle something on their screen, when they say let me show you, let me draw or let me circle it."""
         await hub.send("draw_mode")
-        await params.result_callback({"ready": True}, properties=quiet())
+        await params.result_callback({"ready": True}, properties=unsaid(heard=True))
 
     @tool_options(timeout_secs=60)
     async def look_at(params: FunctionCallParams, path: str, question: str = ""):
@@ -437,7 +440,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 await params.result_callback({"error": str(e)})
             return
         await hub.send("open_path", path=str(full))
-        await params.result_callback({"shown_in_eevee": full.name}, properties=quiet())
+        await params.result_callback({"shown_in_eevee": full.name}, properties=unsaid())
 
     @tool_options(timeout_secs=45)
     async def send_to_iphone(params: FunctionCallParams, paths: list[str]):
@@ -706,11 +709,11 @@ def build_tools(kit: Kit, end_conversation) -> list:
                     await params.result_callback({"error": "Only single songs can be queued."})
                     return
                 await spotify.queue(best["uri"])
-                await params.result_callback({"queued": best["title"], "by": best["by"]}, properties=quiet())
+                await params.result_callback({"queued": best["title"], "by": best["by"]}, properties=unsaid(heard=True))
             else:
                 track = await kit.tunes.play(best["uri"])
                 await show_music(hub, track, card=True)
-                await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their iPhone"} if kit.tunes.away else {})}, properties=quiet())
+                await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their iPhone"} if kit.tunes.away else {})}, properties=unsaid(heard=True))
         except (SpotifyError, music.MusicError) as e:
             await explain(params, e)
 
@@ -734,7 +737,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         if track:
             await params.result_callback(
                 {k: track[k] for k in ("playing", "title", "artist", "album")},
-                properties=None if action == "now_playing" else quiet(),
+                properties=None if action == "now_playing" else unsaid(heard=True),
             )
         else:
             await params.result_callback({"playing": False, "note": "Nothing is loaded in Spotify."})
@@ -757,7 +760,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         if ok:
             kit.opened = name
             await hub.card(hub.new_card_id(), "app", name=name)
-        await params.result_callback({"opened": name} if ok else {"error": f"No app called {name}."}, properties=quiet() if ok else None)
+        await params.result_callback({"opened": name} if ok else {"error": f"No app called {name}."}, properties=unsaid() if ok else None)
 
     @tool_options(timeout_secs=70)
     async def close_app(params: FunctionCallParams, name: str):
@@ -778,14 +781,14 @@ def build_tools(kit: Kit, end_conversation) -> list:
             part: What to open.
         """
         await hub.send("open_eevee", part=part)
-        await params.result_callback({"opened": part}, properties=quiet())
+        await params.result_callback({"opened": part}, properties=unsaid())
 
     async def ask_app(params: FunctionCallParams, type_: str, **data) -> None:
         """Hand the app something only it can do, and pass on what it says."""
         reply = await hub.ask(type_, 60, **data)
         result = {k: v for k, v in reply.items() if k not in ("type", "id")} if reply else {"error": "Eevee's app didn't answer."}
         seen = type_ in ("quit_app", "add_event", "add_reminder") or data.get("action") in ("start", "cancel")
-        await params.result_callback(result, properties=quiet() if seen and "error" not in result else None)
+        await params.result_callback(result, properties=unsaid() if seen and "error" not in result else None)
 
     @tool_options(timeout_secs=70)
     async def timer(params: FunctionCallParams, action: Literal["start", "check", "cancel"], seconds: int = 0, label: str = ""):
@@ -917,7 +920,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             level: 0 to 100, for set.
         """
         try:
-            await params.result_callback({"volume": await computer.volume(change, level)}, properties=quiet())
+            await params.result_callback({"volume": await computer.volume(change, level)}, properties=unsaid())
         except ActionError as e:
             await params.result_callback({"error": str(e)})
 
@@ -928,7 +931,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             text: Exactly what to copy.
         """
         await hub.send("copy", text=text[:100_000])
-        await params.result_callback({"copied": True}, properties=quiet())
+        await params.result_callback({"copied": True}, properties=unsaid())
 
     async def look_at_github(params: FunctionCallParams, kind: Literal["profile", "repository", "search"], name: str = ""):
         """Look at GitHub: a person's profile and latest repositories, one repository with its readme, or a search.
@@ -954,7 +957,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         await kit.lessons.stop()
         reply = await hub.ask("close", 10, which=which) or {}
         if closed := reply.get("closed"):
-            await params.result_callback({"closed": closed}, properties=quiet())
+            await params.result_callback({"closed": closed}, properties=unsaid())
             return
         opened, kit.opened = kit.opened, ""
         await params.result_callback({

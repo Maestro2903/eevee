@@ -268,6 +268,16 @@ private struct Composer: View {
         }
         }
         .floating(.rect(cornerRadius: Space.field)).animation(.fluid, value: model.dictating).animation(.quick, value: typed)
+        .task(id: model.sharedIn) {
+            guard let given = model.sharedIn else { return }
+            if model.dictating { model.cutDictation() }
+            items = Array((items + given.items).prefix(Attached.most))
+            text = [text, given.text].filter { !$0.isEmpty }.joined(separator: "\n")
+            if given.asks { for _ in 0..<60 where !model.canTalk { try? await Task.sleep(for: .milliseconds(100)) } }
+            guard !Task.isCancelled else { return }
+            model.tookShared()
+            if given.asks, model.canTalk { send() } else { writing.wrappedValue = true }
+        }
         .onChange(of: Heard(on: model.dictating, words: model.dictated)) { _, now in
             if let before { text = Written.join(before, now.words) }
             if !now.on { before = nil }

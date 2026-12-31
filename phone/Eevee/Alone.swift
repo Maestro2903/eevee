@@ -42,6 +42,30 @@ final class Alone {
     var session = Straight.session()
     var earsAt: String?
     static var idle = 15.0
+    static var afterWaking = 2.5
+    static let called = ["Yeah", "I’m here", "Go ahead", "I’m listening"], done = ["Done", "That’s done", "All set"]
+    private var calling: Task<Void, Never>?
+    private var did = false
+    private var failed = false
+    private var lastLine = ""
+
+    private func aside(_ lines: [String], asks: Bool = false) {
+        guard let keys, keys.answers == true, isOpen, let line = lines.filter({ $0 != lastLine }).randomElement() else { return }
+        lastLine = line
+        let text = line + (keys.callsYou.map { $0.isEmpty ? "" : ", " + $0 } ?? "") + (asks && line == "Yeah" ? "?" : ".")
+        let mouth = OwnMouth(keys: keys, session: session)
+        calling?.cancel()
+        calling = Task { [weak self] in
+            guard let data = try? await mouth.sound(text), let self, !Task.isCancelled, self.isOpen, self.answering == nil else { return }
+            self.own.says(text)
+            self.quietAt = .now.addingTimeInterval(self.speaksFor() + Double(data.count) / 48_000)
+            self.state("speaking")
+            self.onSound?(data)
+            self.rest()
+        }
+    }
+
+    private func answerToName() { aside(Self.called, asks: true) }
 
     private(set) var talks = AloneTalk.read()
     private var keys: OwnKeys?
@@ -79,12 +103,18 @@ final class Alone {
     }
     func given(_ id: String) { talks.removeAll { $0.id == id }; talk = []; AloneTalk.write(talks) }
 
-    func open() {
+    func open(called: Bool = false) {
         guard keys != nil, !isOpen else { return }
         isOpen = true
         listen()
         tell(["voice": "open"])
         rest()
+        guard called else { return }
+        calling = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.afterWaking))
+            guard let self, !Task.isCancelled, self.isOpen, self.answering == nil, !self.answered else { return }
+            self.answerToName()
+        }
     }
 
     func listen() {
@@ -113,6 +143,7 @@ final class Alone {
         (isOpen, now, answered) = (false, "", false)
         stopAnswer()
         resting?.cancel()
+        calling?.cancel()
         ears?.close()
         ears = nil
         tell(["voice": "closed"])
@@ -149,6 +180,7 @@ final class Alone {
 
     private func heard(_ text: String) {
         resting?.cancel()
+        calling?.cancel()
         if answering != nil || speaksFor() > 0.1 {
             guard text.split(separator: " ").count >= 2 || speaksFor() < 0.1 else { return }
             stopAnswer()
@@ -167,7 +199,9 @@ final class Alone {
         guard keys != nil else { return }
         if answering != nil { stopAnswer(); tell(["voice": "flush"]) }
         event("user_text", ["text": text, "final": true])
-        if aloud, Self.onlyName(text) { state("listening"); rest(); return }
+        if aloud, Self.onlyName(text) { state("listening"); rest(); if !text.filter(\.isLetter).isEmpty { answerToName() }; return }
+        calling?.cancel()
+        (did, failed) = (false, false)
         keep("User", text)
         if CloudGoogle.isYes(text) || CloudGoogle.isNo(text), settles(CloudGoogle.isYes(text)) {
             talk.append(.user(text))
@@ -205,7 +239,7 @@ final class Alone {
                 self.event("eevee_text", ["text": text])
             }
         }
-        var left = ""
+        var left = "", nothingSaid = false
         func say(_ end: Bool = false) { for s in OwnMouth.sentences(&left, end: end) { line.yield((s, aloud ? Task { try await mouth.sound(s) } : nil)) } }
         do {
             try await withTaskCancellationHandler {
@@ -218,6 +252,7 @@ final class Alone {
             if !spoken.isEmpty { keep("Eevee", spoken) }
             settle(spoken.isEmpty ? "(Nothing to add.)" : spoken)
             event("eevee_done", ["text": spoken, "interrupted": false])
+            nothingSaid = spoken.isEmpty && did && !failed
         } catch {
             line.finish()
             saying.cancel()
@@ -228,6 +263,7 @@ final class Alone {
         spoken = ""
         answering = nil
         if isOpen { rest() }
+        if nothingSaid { aside(Self.done) }
     }
 
     private func think(_ keys: OwnKeys, _ onText: (String) -> Void, between: () -> Void) async throws {
@@ -259,6 +295,7 @@ final class Alone {
                 case let name where google != nil && CloudGoogle.names.contains(name): await used(name, call.input)
                 default: "There’s no such tool."
                 }
+                if text.contains("\"problem\"") || text.contains("haven’t") || text.contains("hasn’t") { failed = true } else if call.name == "use_iphone", !["music", "battery"].contains(call.input["action"] as? String ?? "") { did = true }
                 results.append((call.id, text))
             }
             try Task.checkCancellation()

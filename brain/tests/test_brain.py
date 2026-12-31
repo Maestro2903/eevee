@@ -1732,8 +1732,8 @@ async def test_hearing_uses_the_users_english_and_folder_names():
         assert rig.config.voice == "aura-2-draco-en" and rig.config.language == "en-IN"
 
 
-async def test_a_name_alone_is_not_answered_and_actions_are_silent():
-    async with Rig(["Hey Eevee,", "Open chat"], idle=10) as rig:
+async def test_with_answers_off_a_name_is_not_answered_and_actions_are_silent():
+    async with Rig(["Hey Eevee,", "Open chat"], idle=10, answers=False) as rig:
         await rig.open_voice()
         await rig.say("Hey Eevee", tail=2.0)
         await rig.until(lambda e: e["type"] == "user_text" and e["final"])

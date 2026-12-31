@@ -1,4 +1,5 @@
 #if DEBUG
+import SwiftUI
 import UIKit
 
 @MainActor
@@ -32,6 +33,18 @@ enum Demo {
         }
         if ProcessInfo.processInfo.environment["EEVEE_DEMO"] != "card" { return }
         model.told(["event": ["type": "card", "id": "mail", "kind": "approval", "data": ["verb": "send", "fields": ["to": "asha@example.com", "cc": "", "bcc": "", "subject": "Friday", "body": "See you at six.", "attached": "/Users/me/Plan.pdf"], "status": "waiting", "note": ""]]])
+    }
+
+    static var widgets: some View {
+        let full = Glance(events: [.init(title: "Tea with Asha", start: .now.addingTimeInterval(5400), end: .now.addingTimeInterval(9000), place: "Blue Door Café")], knowsCalendar: true, unread: 3, mailAt: .now, song: .init(title: "Midnight City", artist: "M83"), songAt: .now)
+        return VStack(spacing: 18) {
+            ForEach([full, Glance(knowsCalendar: true, unread: 0, mailAt: .now), Glance()].indices, id: \.self) { i in
+                let one = [full, Glance(knowsCalendar: true, unread: 0, mailAt: .now), Glance()][i]
+                HStack(spacing: 12) { Today(glance: one, date: .now, small: true).padding(16).frame(width: 158, height: 158).background(Color.page, in: .rect(cornerRadius: 24, style: .continuous)); Spacer(minLength: 0) }
+                Today(glance: one, date: .now).padding(16).frame(width: 338, height: 158).background(Color.page, in: .rect(cornerRadius: 24, style: .continuous))
+            }
+        }
+        .padding(26).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(red: 0.55, green: 0.6, blue: 0.75)).ignoresSafeArea()
     }
 
     static func speak(to model: PhoneModel) {

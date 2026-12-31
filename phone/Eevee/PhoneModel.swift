@@ -1,3 +1,4 @@
+import WidgetKit
 import AVFoundation
 import os
 import SwiftUI
@@ -192,6 +193,11 @@ final class PhoneModel {
     private(set) var inCloud = false
     var notice: String?
     var wantsMusic = false
+    var wantsMail = false
+    private(set) var sharedIn: SharedIn?
+    private(set) var glance = Glance.read()
+    @ObservationIgnored private var glanced = Date.distantPast
+    struct SharedIn: Equatable { let id = UUID(); let text: String, items: [Attached], asks: Bool }
     var letter: Letter?
 
     let audio = AudioIO()
@@ -356,6 +362,9 @@ final class PhoneModel {
         own.forget()
         (pairing, moments, cards, talks, here, given) = (nil, [], [:], [], nil, [])
         island.show(self)
+        glance = Glance()
+        if glance.write() { WidgetCenter.shared.reloadTimelines(ofKind: Glance.widget) }
+        glanced = .distantPast
         (track, songs, playlists, letters, opened, spending, problems, loading, cloudOn) = (nil, [], [], [], [:], nil, [:], [], nil)
     }
 
@@ -374,6 +383,62 @@ final class PhoneModel {
             AVAudioApplication.requestRecordPermission { [weak self] _ in Task { @MainActor in self?.listenForName() } }
         }
         listenForName()
+        takeShared()
+        refreshGlance()
+    }
+
+    func open(_ url: URL) -> Bool {
+        switch url {
+        case TalkActivity.talk: talk()
+        case Handed.open: takeShared()
+        case URL(string: "eevee://mail"): wantsMail = true
+        case URL(string: "eevee://music"): wantsMusic = true
+        default: return false
+        }
+        return true
+    }
+
+    func takeShared() {
+        guard pairing != nil || ownKeys != nil, let (note, files) = Handed.take() else { return }
+        let items = files.compactMap(Attached.init(copying:))
+        guard !items.isEmpty || !note.text.isEmpty else { notice = "What you shared couldn’t be opened."; return }
+        sharedIn = SharedIn(text: note.text, items: items, asks: !note.words.isEmpty)
+    }
+
+    func tookShared() { sharedIn = nil }
+
+    private func see(_ change: (inout Glance) -> Void) {
+        var new = glance
+        change(&new)
+        (new.shape, new.tint) = (Prefs.shared.shape.rawValue, Prefs.shared.tint.hex)
+        guard new != glance else { return }
+        glance = new
+        if new.write() { WidgetCenter.shared.reloadTimelines(ofKind: Glance.widget) }
+    }
+
+    private func refreshGlance() {
+        guard let google = own.google else { see { ($0.events, $0.knowsCalendar) = ([], false) }; return }
+        guard Date.now.timeIntervalSince(glanced) > 600 else { return }
+        glanced = .now
+        Task {
+            let clock = ISO8601DateFormatter(), day = Calendar.current.startOfDay(for: .now)
+            clock.timeZone = .current
+            if let found = try? await google("events", ["from": clock.string(from: day), "to": clock.string(from: day.addingTimeInterval(8 * 86_400))]) {
+                see { ($0.events, $0.knowsCalendar) = (Self.events(found), true) }
+            } else { glanced = .distantPast }
+            if let mail = try? await google("mail_find", ["query": "is:unread in:inbox", "limit": 40]) { see { ($0.unread, $0.mailAt) = ((mail["items"] as? [Any])?.count ?? 0, .now) } }
+        }
+    }
+
+    static func events(_ found: [String: Any]) -> [Glance.Event] {
+        let day = DateFormatter(), clock = ISO8601DateFormatter()
+        (day.locale, day.dateFormat) = (Locale(identifier: "en_US_POSIX"), "yyyy-MM-dd")
+        return (found["items"] as? [[String: Any]] ?? []).compactMap { e in
+            let whole = e["all_day"] as? Bool == true
+            func time(_ key: String) -> Date? { (e[key] as? String).flatMap { whole ? day.date(from: $0) : clock.date(from: $0) } }
+            guard let title = e["title"] as? String, let start = time("start") else { return nil }
+            return Glance.Event(title: String(title.prefix(120)), start: start, end: time("end") ?? start.addingTimeInterval(whole ? 86_400 : 3600), place: String((e["where"] as? String ?? "").prefix(120)), allDay: whole)
+        }.prefix(20).map { $0 }
     }
 
     func left() {
@@ -598,7 +663,7 @@ final class PhoneModel {
                 if let pairing { line.open(pairing) }
             }
         }
-        if byItself { own.open() } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
+        if byItself { own.open(called: called == "yes") } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
         island.show(self)
     }
 
@@ -1126,7 +1191,9 @@ final class PhoneModel {
         case "talks":
             talks = (e["items"] as? [[String: Any]] ?? []).compactMap(Talk.init)
             if session != .none { here = e["current"] as? Int ?? here }
-        case "now_playing": track = (e["track"] as? [String: Any]).flatMap(Track.init)
+        case "now_playing":
+            track = (e["track"] as? [String: Any]).flatMap(Track.init)
+            see { ($0.song, $0.songAt) = track?.playing == true ? (.init(title: track!.title, artist: track!.artist), $0.song?.title == track!.title && Date.now.timeIntervalSince($0.songAt ?? .distantPast) < 600 ? $0.songAt : .now) : (nil, nil) }
         case "music_found":
             loading.remove(.music)
             problems[.music] = e["problem"] as? String

@@ -341,6 +341,16 @@ final class EeveeModel {
     enum Setup: Equatable { case starting, needsKeys, ready, failed(String) }
 
     private(set) var setup = Setup.starting
+    let updates = Updates()
+    @ObservationIgnored private(set) lazy var selected: Selected = {
+        let it = Selected()
+        it.send = { [weak self] in self?.brain.send("touch_up", $0) }
+        it.report = { [weak self] in self?.report($0) }
+        return it
+    }()
+    var idle: Bool {
+        phase == .asleep && composing.isEmpty && timers.isEmpty && !phones.items.contains(where: \.on) && !cards.values.contains(where: \.waits)
+    }
     private(set) var phase = Phase.asleep
     private(set) var moments: [Moment] = []
     private(set) var cards: [String: Card] = [:]
@@ -425,7 +435,9 @@ final class EeveeModel {
     var elevenVoice = UserDefaults.own.string(forKey: "elevenVoice") ?? Voices.usual { didSet { UserDefaults.own.set(elevenVoice, forKey: "elevenVoice"); sendSpeech() } }
     var voiceHere: String { get { ring.speech == .elevenlabs ? elevenVoice : voiceName } set { if ring.speech == .elevenlabs { elevenVoice = newValue } else { voiceName = newValue } } }
 
-    private func sendSpeech() { brain.send("speech", ["name": name, "voice": voiceHere, "language": english, "expect": expectsNames]) }
+    private func sendSpeech() { brain.send("speech", ["name": name, "voice": voiceHere, "language": english, "expect": expectsNames, "answers": answersAloud, "calls_you": callsYou]) }
+    var answersAloud = UserDefaults.own.object(forKey: "answersAloud") as? Bool ?? true { didSet { UserDefaults.own.set(answersAloud, forKey: "answersAloud"); sendSpeech() } }
+    var callsYou = UserDefaults.own.string(forKey: "callsYou") ?? "boss" { didSet { UserDefaults.own.set(callsYou, forKey: "callsYou"); sendSpeech() } }
     var expectsNames = UserDefaults.own.object(forKey: "expectsNames") as? Bool ?? true { didSet { UserDefaults.own.set(expectsNames, forKey: "expectsNames"); sendSpeech() } }
     func hearVoice(_ id: String) { brain.send("voice_sample", ["voice": id]) }
     private(set) var micDenied = false
@@ -1578,6 +1590,7 @@ final class EeveeModel {
             hands.end()
             using = nil
             clearFloating(after: 0)
+        case "touched_up": selected.came(e)
         case "voice_sample":
             sample?.stop()
             sample = (e["audio"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap(NSSound.init(data:))

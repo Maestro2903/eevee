@@ -30,10 +30,12 @@ struct Root: View {
         }
         .background(Color.panel.ignoresSafeArea())
         .onChange(of: model.wantsMusic) { if model.wantsMusic { model.wantsMusic = false; sheet = .music } }
+        .onChange(of: model.wantsMail) { if model.wantsMail { model.wantsMail = false; sheet = .mail } }
+        .onChange(of: model.sharedIn, initial: true) { if model.sharedIn != nil { sheet = nil; settle(false) } }
         .onChange(of: model.home) { sheet = nil; settle(false) }
         #if DEBUG
         .task {
-            guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"] else { return }
+            guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"], show != "widget" else { return }
             while !model.canType, ProcessInfo.processInfo.environment["EEVEE_GIVEN"] == nil { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .seconds(0.6))
             if show == "sidebar" { settle(true) } else { if show == "terminal" { terminal = true; return }; sheet = ["files": .files, "mail": .mail, "music": .music, "waiting": .waiting][show] ?? .settings }
@@ -59,6 +61,9 @@ struct Root: View {
             Task { if busy { try? await Task.sleep(for: .seconds(0.55)) }; shown = file }
         }
         .environment(model)
+        #if DEBUG
+        .overlay { if ProcessInfo.processInfo.environment["EEVEE_SHOW"] == "widget" { Demo.widgets } }
+        #endif
     }
 
     private func settle(_ to: Bool) {

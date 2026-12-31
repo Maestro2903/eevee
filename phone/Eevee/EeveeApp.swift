@@ -16,7 +16,7 @@ struct EeveeApp: App {
                 .background(Color.page.ignoresSafeArea())
                 .animation(.fluid, value: model.pairing == nil)
                 .preferredColorScheme(prefs.look.scheme)
-                .onOpenURL { if $0 == TalkActivity.talk { model.talk(); return }; offered = Pairing(code: $0.absoluteString) == nil ? nil : $0.absoluteString }
+                .onOpenURL { if model.open($0) { return }; offered = Pairing(code: $0.absoluteString) == nil ? nil : $0.absoluteString }
                 .confirmationDialog("Connect to Eevee on “\(offered.flatMap(Pairing.init)?.mac ?? "this Mac")”?", isPresented: .init(get: { offered != nil }, set: { if !$0 { offered = nil } }), titleVisibility: .visible, presenting: offered) { code in
                     Button("Connect") { if model.pairing != nil { model.unpair() }; _ = model.pair(code) }
                 } message: { _ in Text(model.pairing == nil ? "Only go on if this is the code your own Mac is showing now." : "This iPhone is connected to “\(model.pairing?.mac ?? "")”, and would leave it. Only go on if this is the code your own Mac is showing now.") }

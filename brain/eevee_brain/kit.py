@@ -40,6 +40,7 @@ class Kit:
     cloud: Cloud
     pocket: Pocket
     explicit: bool = False
+    aloud: bool = False
     opened: str = ""
     said: str = ""
     words: list[dict] = field(default_factory=list)

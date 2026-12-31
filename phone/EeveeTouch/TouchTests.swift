@@ -282,3 +282,29 @@ final class VoiceTouch: Touching {
         XCTAssertTrue(app.buttons["Dictate"].waitForExistence(timeout: 4))
     }
 }
+
+final class ShareTouch: Touching {
+    func testSharingFromAnotherPlace() {
+        app.descendants(matching: .any)["Ask anything"].firstMatch.tap()
+        app.typeText("Lunch")
+        press("Send")
+        has("You said: Lunch")
+        usleep(800_000)
+        app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'You said: Lunch'")).firstMatch.press(forDuration: 1.1)
+        press("Share")
+        let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Ask Eevee' OR label == 'Eevee'")).firstMatch
+        XCTAssertTrue(mine.waitForExistence(timeout: 12), "Eevee isn’t in the share menu")
+        see("share menu")
+        mine.tap()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'What should Eevee do with it?' OR label == 'What should Eevee do with it?'")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 12), "The sheet didn’t come")
+        usleep(900_000)
+        see("share sheet")
+        box.tap()
+        box.typeText("Make it shorter")
+        app.buttons["Ask Eevee"].firstMatch.tap()
+        has("Make it shorter", within: 12)
+        usleep(900_000)
+        see("shared")
+    }
+}

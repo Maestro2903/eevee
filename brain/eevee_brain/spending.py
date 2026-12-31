@@ -42,7 +42,7 @@ _LISTED = {
     "hearing": "$0.0061 a minute, by Deepgram", "speaking": "$0.03 per 1,000 characters, by Deepgram",
     "hearing-eleven": "$0.27 an hour, by ElevenLabs", "speaking-eleven": "$0.04 per 1,000 characters, by ElevenLabs",
 }
-WORK = ("Talking", "Web search", "Background jobs", "Helpers", "Cloud agents", "Your screen", "Messages", "Using apps", "Remembering", "Other")
+WORK = ("Talking", "Web search", "Background jobs", "Helpers", "Cloud agents", "Your screen", "Selected text", "Messages", "Using apps", "Remembering", "Other")
 
 _doing: ContextVar[tuple[str, list[float] | None]] = ContextVar("doing", default=("Other", None))
 

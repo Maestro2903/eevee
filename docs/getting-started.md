@@ -16,7 +16,8 @@ That checks what your Mac needs, offers to install [uv](https://docs.astral.sh/u
 
 ## Updating
 
-- **Downloaded:** quit Eevee, replace it in Applications with the [latest version](https://github.com/Maestro2903/eevee/releases/latest), and choose **Open Anyway** again. macOS may ask for its permissions again too.
+- **Downloaded, 0.20.0 or later:** Eevee looks for a new version twice a day and installs it when you aren't using it. To choose the moment yourself, turn off **Install updates by itself** in **Settings > About**. It takes a new version only if it was signed with the same key as the one you have.
+- **Downloaded before that:** quit Eevee, replace it in Applications with the [latest version](https://github.com/Maestro2903/eevee/releases/latest), and choose **Open Anyway** again. macOS may ask for its permissions again too, this once.
 - **Built from source:** `git pull`, then `./scripts/setup.sh`.
 
 Your chats, memories, settings and keys are kept outside the app, so they stay. If you used Eevee when it was called Evie, they move across the first time you open it, and you can delete the old app.
@@ -136,7 +137,9 @@ Both are sent to Claude when you talk. **Settings > Memory** lists the files Eev
 
 - **"Where do I…?"** has Eevee point at it. **"Explain this"** has it draw. The marks go when you click after a few seconds, or when you say "clear the screen".
 - **"Teach me to…"** starts a lesson. Do the step, or press **Next**, and Eevee looks again and shows the one after. Press the cross or say "stop" to end it.
+- **To know it's listening** without looking, say "Eevee" and wait: it answers "Yeah, boss?". Or say it all at once, "Eevee, open my portfolio", and it tells you when that's done. What it calls you, and whether it answers out loud at all, is in **Settings > Voice**. An iPhone does the same as your Mac.
 - **To show Eevee something,** press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> or say "let me show you", circle it, then ask. Press Esc to cancel.
+- **To change or explain text,** select it in any app and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd>. Pick what to do or type it. Nothing in the app changes until you choose **Replace**. It needs **Accessibility**, which is in **Settings > This Mac**.
 
 Eevee reads the screen from a picture, so it can be a little off on very small buttons. Allowing Accessibility helps.
 
@@ -146,6 +149,7 @@ Eevee reads the screen from a picture, so it can be a little off on very small b
 | --- | --- |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd> | Talk or stop, from anywhere |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | Circle something to ask about, from anywhere |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | Change or explain the selected text, from anywhere |
 | <kbd>⌘</kbd><kbd>K</kbd> | Search chats and files, or jump to any page |
 | <kbd>⌘</kbd><kbd>N</kbd> | New chat |
 | <kbd>⌘</kbd><kbd>.</kbd> | Stop what Eevee is doing |

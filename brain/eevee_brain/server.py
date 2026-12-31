@@ -18,6 +18,7 @@ from . import computer, music
 from .cloud import Cloud
 from .config import Config, relay
 from .agent import Agent, JobError
+from .answers import clean_name
 from .approvals import ActionError, Approvals
 from .expect import Expect
 from .google import GoogleMail
@@ -37,6 +38,7 @@ from .pointing import Lessons
 from .spending import Spending
 from .spotify import URI, Spotify, SpotifyError
 from .tools import SOFTER, in_mood, offer, show_music
+from .touchup import touch_up
 from .tunes import Tunes
 from .voice import Memory, VoiceSession
 from .voices import known_voice, spoken
@@ -125,7 +127,8 @@ def create_app(config: Config) -> FastAPI:
         return {"mind": mind.id, "key": config.anthropic_key if mind.id == "claude" else config.mind_key, "url": config.mind_url or mind.url, "model": config.model,
                 "speech": config.speech, "speech_key": config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key,
                 "voice": config.eleven_voice if config.speech == "elevenlabs" else config.voice, "language": config.language,
-                "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:])}
+                "answers": config.answers, "calls_you": config.calls_you,
+                "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:], config.answers, config.calls_you)}
 
     async def heard_alone(turns: Any, id_: str) -> None:
         kept = [(t["who"], t["text"][:4000]) for t in turns[:MOST_ALONE] if isinstance(t, dict) and t.get("who") in ("User", "Eevee") and isinstance(t.get("text"), str) and t["text"].strip()] if isinstance(turns, list) else []
@@ -394,6 +397,12 @@ def create_app(config: Config) -> FastAPI:
         if softer:
             await hub.send("notice", message=SOFTER)
 
+    async def change_selected(id_: str, text: str, way: str, ask: str) -> None:
+        try:
+            await hub.send("touched_up", id=id_, text=await touch_up(kit.claude, kit.model, text, way, ask))
+        except ActionError as e:
+            await hub.send("touched_up", id=id_, problem=str(e))
+
     async def sample(voice: str) -> None:
         if not re.fullmatch(r"aura-2-[a-z]+-en", voice):
             return
@@ -465,6 +474,8 @@ def create_app(config: Config) -> FastAPI:
             case "news":
                 news.choose(str(message.get("how", "off")), message.get("groups") is True, message.get("instagram") is True, message.get("asks") is True)
                 kit.explicit = message.get("explicit") is True
+            case "touch_up":
+                start(change_selected(*(str(message.get(k, "")) for k in ("id", "text", "way", "ask"))))
             case "reply_mood":
                 start(reply(str(message.get("id", "")), str(message.get("mood", ""))))
             case "instagram_connect":
@@ -508,6 +519,8 @@ def create_app(config: Config) -> FastAPI:
                 if message.get("language") in ("en-IN", "en-US", "en-GB", "en-AU"):
                     config.language = message["language"]
                 expect.on = message.get("expect") is not False
+                config.answers = message.get("answers") is not False
+                config.calls_you = clean_name(str(message.get("calls_you", "boss")))
             case "mind_key":
                 config.mind_key = str(message.get("key", ""))
                 if translator := getattr(claude, "translator", None):

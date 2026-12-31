@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = EeveeModel()
     private var hotKey: HotKey?
     private var drawKey: HotKey?
+    private var selectKey: HotKey?
     private var menuBar: MenuBar?
 
     private lazy var window: NSWindow = {
@@ -122,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !UserDefaults.demo { settleIcons() }
         model.watchTimers()
         hotKey = HotKey { [weak self] in self?.model.toggleTalk() }
+        selectKey = HotKey(.select) { [weak self] in if let model = self?.model, model.setup == .ready { Task { await model.selected.begin() } } }
         drawKey = HotKey(.draw) { [weak self] in if self?.model.setup == .ready { self?.model.board.draw() } }
         let env = ProcessInfo.processInfo.environment
         Task {
@@ -130,6 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if env["EEVEE_DEMO"] == "1", let place = env["EEVEE_DEMO_PLACE"] {
                 openForDemo(place, env)
             } else if model.setup == .ready { model.greet() } else { model.openWindow() }
+            if !UserDefaults.demo {
+                if let news = model.updates.welcome() { model.report(news) }
+                model.updates.begin(idle: { [model] in model.idle && !NSApp.isActive }) { NSApp.terminate(nil) }
+            }
         }
     }
 
@@ -148,6 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func openForDemo(_ place: String, _ env: [String: String]) {
         let places: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "settings": .settings, "past": .past(1)]
         if place == "menu" { menuBar?.toggle(); return }
+        if let way = env["EEVEE_DEMO_SELECT"] {
+            model.selected.open(with: "Would you perhaps like to have lunch with me on Friday, if you happen to be free and it isn’t too much trouble?")
+            if let way = Selected.Way(rawValue: way) { model.selected.want(way) }
+        }
         if env["EEVEE_DEMO_QUIET"] == "1" {
             NSApp.setActivationPolicy(.accessory)
             model.place = places[place] ?? .chat

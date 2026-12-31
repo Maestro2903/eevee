@@ -51,6 +51,46 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         #expect(own.without("Play Midnight City", speaking: false, since: 0.8) == "Play Midnight City")
     }
 
+    private final class Drawer { var kept: [String: Data] = [:]; var full = false
+        var common: Common { Common(read: { self.kept[$0] }, write: { if self.full { return false }; self.kept[$1] = $0; return true }, drop: { self.kept[$0] = nil }, names: { Array(self.kept.keys) }) }
+    }
+
+    @Test func whatIsSharedArrivesOnce() throws {
+        let drawer = Drawer(), room = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: room) }
+        let small = room.appending(path: "Plan.txt"), big = room.appending(path: "film.mov"), huge = room.appending(path: "huge.mov")
+        let film = Data((0..<2_500_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try Data("Six o’clock".utf8).write(to: small); try film.write(to: big); try Data(count: Handed.largest + 1).write(to: huge)
+        drawer.kept["glance"] = Data([1])
+        #expect(Handed(words: "old").leave([big], in: drawer.common) && drawer.kept.count == 5)
+        #expect(Handed(words: "What time?", links: ["https://example.com/a"]).leave([small, big], in: drawer.common))
+        let (note, files) = try #require(Handed.take(in: drawer.common))
+        #expect(note.text == "What time?\nhttps://example.com/a" && files.map(\.lastPathComponent) == ["Plan.txt", "film.mov"])
+        #expect(try Data(contentsOf: files[1]) == film && String(contentsOf: files[0], encoding: .utf8) == "Six o’clock")
+        #expect(Handed.take(in: drawer.common) == nil && Array(drawer.kept.keys) == ["glance"])
+        #expect(!Handed(words: "x").leave([huge], in: drawer.common) && Array(drawer.kept.keys) == ["glance"])
+        _ = Handed(words: "late", at: .now.addingTimeInterval(-90_000)).leave([small], in: drawer.common)
+        #expect(Handed.take(in: drawer.common) == nil && Array(drawer.kept.keys) == ["glance"])
+        drawer.full = true
+        #expect(!Handed(words: "x").leave([], in: drawer.common))
+        for (wanted, made) in [("../a/b.pdf", "-a-b.pdf"), ("", "File"), ("Plan.pdf", "Plan.pdf")] { #expect(Handed.name(wanted) == made) }
+        #expect(Handed.name("a.png", beside: ["a.png"]) == "2 a.png")
+        #expect(Common.name(given: "AB12CD34EF.com.x", shared: "s") == "AB12CD34EF.s" && Common.name(given: "com.x", shared: "s") == "s")
+    }
+
+    @Test func theWidgetMovesOnByItself() throws {
+        let now = Date(timeIntervalSince1970: 1_798_700_000), hour = 3600.0
+        var g = Glance(events: [.init(title: "Later", start: now + 5 * hour, end: now + 6 * hour), .init(title: "Now", start: now - 600, end: now + hour), .init(title: "All day", start: now - 6 * hour, end: now + 18 * hour, allDay: true)], knowsCalendar: true, unread: 4, mailAt: now, song: .init(title: "A", artist: "B"), songAt: now)
+        #expect(g.next(at: now)?.title == "Now" && g.next(at: now + 2 * hour)?.title == "Later" && g.next(at: now + 7 * hour)?.title == "All day" && g.next(at: now + 19 * hour) == nil)
+        #expect(g.mail(at: now) == 4 && g.mail(at: now + 13 * hour) == nil && g.playing(at: now)?.title == "A" && g.playing(at: now + hour) == nil)
+        #expect(g.turns(from: now).first == now && g.turns(from: now).contains(now + hour) && g.turns(from: now) == g.turns(from: now).sorted())
+        let drawer = Drawer()
+        #expect(Glance.read(in: drawer.common) == Glance() && g.write(in: drawer.common) && Glance.read(in: drawer.common) == g)
+        g = Glance(events: PhoneModel.events(["items": [["title": "Tea", "start": "2026-12-31T17:00:00+05:30", "end": "2026-12-31T18:00:00+05:30", "where": "Home"], ["title": "New Year", "start": "2027-01-01", "end": "2027-01-02", "all_day": true], ["title": "Broken", "start": "soon"]]]))
+        #expect(g.events.map(\.title) == ["Tea", "New Year"] && g.events[0].end.timeIntervalSince(g.events[0].start) == hour && g.events[1].allDay)
+    }
+
     @Test func dictatedWordsJoinUp() {
         var w = Written()
         w.hear("Remind", final: false)
@@ -411,6 +451,47 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
     @Test func onlyKeysPressedByHandTap() {
         #expect(TypingTaps.isKey("he", "hel") && TypingTaps.isKey("hel", "he") && TypingTaps.isKey("a", "b"))
         #expect(!TypingTaps.isKey("a whole question", "") && !TypingTaps.isKey("", "pasted words") && !TypingTaps.isKey("a", "a"))
+    }
+
+    @Test func answersToItsNameByItself() async throws {
+        let before = Alone.afterWaking
+        defer { Alone.afterWaking = before }
+        Alone.afterWaking = 0.05
+        final class Heard: @unchecked Sendable { let lock = NSLock(); var said: [String] = [] }
+        let heard = Heard()
+        func made(_ more: [String: Any]) -> Alone {
+            let own = Alone()
+            own.session = Company.session { r, _ in
+                guard r.url.host() == "api.deepgram.com", let text = r.body["text"] as? String else { return (200, Data()) }
+                heard.lock.withLock { heard.said.append(text) }
+                return (200, Data(count: 4800))
+            }
+            own.use(OwnKeys(given("claude", more))!)
+            return own
+        }
+        func wait() async throws { for _ in 0..<150 where heard.lock.withLock({ heard.said.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) } }
+        let own = made(["answers": true, "calls_you": "boss"])
+        var sound = 0
+        own.onSound = { sound += $0.count }
+        own.open(called: true)
+        try await wait()
+        let first = try #require(heard.said.first)
+        #expect(Alone.called.map { $0 + ", boss" }.contains(String(first.dropLast())))
+        heard.lock.withLock { heard.said = [] }
+        own.type("Eevee?", spoken: true)
+        try await wait()
+        #expect(heard.said.count == 1 && heard.said.first != first && heard.said[0].hasSuffix(", boss" + String(heard.said[0].last!)))
+        for _ in 0..<150 where sound < 9600 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(sound == 9600)
+        own.shut()
+        heard.lock.withLock { heard.said = [] }
+        let still = made([:])
+        still.open(called: true)
+        still.type("Eevee", spoken: true)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(heard.said.isEmpty)
+        still.shut()
+        own.forget()
     }
 
     @Test func speaksInSentences() {

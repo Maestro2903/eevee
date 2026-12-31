@@ -198,8 +198,9 @@ async def test_a_phone_without_a_terminal_cannot_run_a_command(monkeypatch):
         await rig.open_voice()
         await asyncio.sleep(2.5)
         assert not ran
+        awake = time.monotonic()
         await rig.control.send(json.dumps({"type": "sleep"}))
-        await asyncio.sleep(0.5)
+        await rig.until(lambda e: e.get("state") == "asleep" and e["at"] > awake)
         phone.words.clear()
         await phone.say(ask={"type": "text", "text": "tidy"})
         await phone.say(voice="open")

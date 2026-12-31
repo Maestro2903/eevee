@@ -386,6 +386,8 @@ The app, in `app/Sources/Eevee`:
 | `Everywhere.swift` | Keeps those panels on every space, over full-screen apps too |
 | `Orb.swift`, `OrbShader.swift`, `Feeling.swift` | The character |
 | `Board.swift`, `Sketch.swift` | The sheet Eevee draws on, its pointer and its marks |
+| `Selected.swift` | Takes the selected text from any app, shows what to do with it, and puts the answer back |
+| `Updates.swift` | Looks for a new version on GitHub, checks who signed it and puts it in place |
 | `Root.swift` | The window's frame and sidebar |
 | `ChatPage.swift`, `HomePage.swift`, `MailPage.swift`, `MusicPage.swift`, `FilesPage.swift`, `SettingsView.swift`, `Spending.swift` | The window's pages. Memory and Spending are in Settings |
 | `Cards.swift` | What Eevee can show in a chat or over the screen |
@@ -433,6 +435,7 @@ The brain, in `brain/eevee_brain`:
 | `spending.py` | What everything costs |
 | `knowledge.py`, `learning.py` | Chats, memory and files, and noting facts after a chat |
 | `pointing.py` | Finding things on the screen, and lessons |
+| `touchup.py` | Changing or explaining the selected text |
 | `expect.py` | The names Deepgram is told to expect, by topic |
 | `work.py` | Keeps work going when the user talks over it |
 | `news.py` | Telling about new messages, and what may be said aloud |
@@ -462,6 +465,8 @@ The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the
 | `PairView.swift`, `TalkView.swift`, `CardView.swift` | Pairing, the conversation with its voice bar, and the cards |
 | `MusicPage.swift`, `MailPage.swift`, `SettingsPage.swift` | The pages opened over the chat |
 | `Island.swift`, `Shared/TalkActivity.swift`, `Island/` | The Dynamic Island, the Lock Screen and the Control Centre button. `Island/` is an extension of its own |
+| `Island/TodayWidget.swift`, `Shared/Today.swift` | The Home Screen widget |
+| `Share/`, `Shared/Common.swift` | **Share > Eevee** in other apps, and the part of the keychain that the app, the widget and the share sheet have in common |
 | `FilesPage.swift`, `MacFiles.swift` | The Mac's files, and playing a film while it comes |
 | `TerminalPage.swift` | The terminal and its row of keys. The screen itself is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) |
 | `Handover.swift` | Files on their way to or from the Mac |

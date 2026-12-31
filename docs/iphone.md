@@ -19,7 +19,7 @@ The token may only change Workers and read the account's name. Eevee remembers i
 
 ### From the .ipa
 
-Download the `.ipa` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest). It isn't signed, and an iPhone won't open it as it is. A tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) signs it with your Apple account and installs it. If the tool asks, keep the app's extension, which is the Dynamic Island. These tools aren't part of Eevee. With a free Apple account the app has to be renewed every seven days.
+Download the `.ipa` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest). It isn't signed by Apple, and an iPhone won't open it as it is. A tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) signs it with your Apple account and installs it. If the tool asks, keep the app's extensions, which are the widget, the Dynamic Island and **Share > Eevee**. These tools aren't part of Eevee. With a free Apple account the app has to be renewed every seven days.
 
 ### From the source
 
@@ -51,6 +51,8 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - **Files** has to be on for this phone, in Settings on the Mac, before Eevee finds or reads the Mac's files when you ask here. Looking at them asks for Face ID, then not again for five minutes. Turn that off in **Settings > Face ID**.
 - Eevee stays in the Dynamic Island and on the Lock Screen after you leave the app. Tap it to talk. Touch and hold it to mute or end. The microphone is off until you do. **Settings > Dynamic Island** has **While talking** and **Off** too. iOS takes it away after 8 hours, and it's back when you next open Eevee.
 - Add **Talk to Eevee** to Control Centre or the Lock Screen from their own edit screens.
+- Add the Eevee widget to your Home Screen. Touch and hold the Home Screen, choose **Edit > Add Widget** and look for Eevee. It shows what's next in your calendar, how much new email there is and what's playing. It catches up each time you open Eevee.
+- In another app, choose **Share > Eevee** to give it a photo, link, file or some text. Say what to do with it, and Eevee opens with the answer.
 - Vibration works while Eevee listens. The keyboard's own is in the iPhone's **Settings > Sounds & Haptics > Keyboard Feedback**. If you'd rather have Eevee do it, turn on **Tap on every key** in its Settings.
 - Settings on the phone has its character and colours, light and dark, Spending, and whether it listens as soon as it opens. The voice and accounts are set on the Mac.
 

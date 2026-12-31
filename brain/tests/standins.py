@@ -120,6 +120,7 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             while True:
                 message = json.loads(await ws.receive_text())
                 if message["type"] == "Speak" and message["text"].strip():
+                    app.state.spoken.append(message["text"].strip())
                     audio = await asyncio.to_thread(speak if aloud else hum, message["text"], rate)
                     for i in range(0, len(audio), 4800):
                         await ws.send_bytes(audio[i : i + 4800])
@@ -237,6 +238,11 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                 if any(t["name"] == "search_files" for t in body["tools"]):
                     return reply([{"type": "tool_use", "id": "toolu_f0", "name": "search_files", "input": {"query": "laptop"}}], "tool_use", stream, model)
             return reply([{"type": "text", "text": f"Report: {part.splitlines()[-1]}"}], "end_turn", stream, model)
+        if "The user selected some text in an app" in json.dumps(body.get("system", "")):
+            asked = body["messages"][0]["content"]
+            if "awkward" in asked:
+                return reply([], "refusal", stream, model)
+            return reply([{"type": "text", "text": json.dumps({"text": "Lunch on Friday?"})}], "end_turn", stream, model)
         if "You write one text message for the user" in json.dumps(body.get("system", "")):
             app.state.written.append(body["messages"][0]["content"])
             mood = body["messages"][0]["content"].split("Mood. ")[1].split(":")[0]

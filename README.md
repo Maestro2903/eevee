@@ -30,6 +30,7 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 | "What's this error?" | Looks at your screen once, and explains |
 | "Where do I export this?" | Flies a pointer to the button |
 | "Explain this screen" | Circles, boxes, arrows and labels, drawn over the app |
+| Select text in any app and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | Makes it shorter or clearer, fixes it, translates it or explains it, and puts it back if you choose **Replace** |
 | "Teach me to do this" | Points at one step, waits until you've done it, then shows the next |
 | "Fill in this form in Safari" | Asks first, then clicks and types in that one app. It asks again before anything is sent, bought or deleted |
 | "Who messaged me on WhatsApp?" | Reads you the chats waiting for a reply, without marking them as read |
@@ -59,6 +60,7 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
 - **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
 - **Your iPhone works without the Mac too,** if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys in its keychain.
+- **It answers when you call.** Say "Eevee" from across the room and it says "Yeah, boss?", and tells you in a few words when something is done. You choose what it calls you, or turn it off.
 - **It stays awake when you shut the Mac,** if you want it to, so music, downloads and your iPhone go on. One switch in the menu bar, no password.
 - **It leaves your microphone alone.** The moment another app uses it, Eevee stops listening, and it's back when that's done.
 - **Its eyes listen too.** They react to your voice and to what you say.

@@ -3,6 +3,7 @@ import Security
 
 struct OwnKeys: Codable, Equatable {
     let mind, key, url, model, speech, speechKey, voice, language, prompt: String
+    let answers: Bool?, callsYou: String?
 
     static let places = [
         "claude": "https://api.anthropic.com", "openrouter": "https://openrouter.ai/api/v1", "openai": "https://api.openai.com/v1", "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -14,6 +15,7 @@ struct OwnKeys: Codable, Equatable {
         func text(_ key: String) -> String { d[key] as? String ?? "" }
         (mind, key, model) = (text("mind"), text("key"), text("model"))
         (speech, speechKey, voice, language, prompt) = (text("speech"), text("speech_key"), text("voice"), text("language"), text("prompt"))
+        (answers, callsYou) = (d["answers"] as? Bool ?? false, String(text("calls_you").prefix(24)))
         if mind == "own" {
             guard let own = URL(string: text("url")), own.scheme == "https", own.host() != nil, own.user() == nil else { return nil }
             url = own.absoluteString.trimmingCharacters(in: ["/"])
