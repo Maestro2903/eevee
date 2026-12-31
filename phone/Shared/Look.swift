@@ -16,7 +16,7 @@ extension Color {
 }
 
 extension Font {
-    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", size: size, relativeTo: size > 22 ? .title : .body).weight(weight) }
+    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", size: size, relativeTo: size > 22 ? .title : .body).weight(weight).monospacedDigit() }
 }
 
 extension Animation {
@@ -127,15 +127,32 @@ extension View {
 
 struct RoundButton: View {
     let icon: String, label: String
+    let melting: (id: String, space: Namespace.ID)?
     let action: () -> Void
-    init(_ icon: String, _ label: String, action: @escaping () -> Void) { (self.icon, self.label, self.action) = (icon, label, action) }
+    init(_ icon: String, _ label: String, melting: (id: String, space: Namespace.ID)? = nil, action: @escaping () -> Void) { (self.icon, self.label, self.melting, self.action) = (icon, label, melting, action) }
     var body: some View {
-        Button(action: action) { Icon(icon).frame(width: 44, height: 44).floating(.circle).contentShape(.circle) }
+        Button(action: action) {
+            Group {
+                if let melting { Icon(icon).frame(width: 44, height: 44).floating(.circle).melts(melting.id, melting.space) } else { Icon(icon).frame(width: 44, height: 44).floating(.circle) }
+            }
+            .contentShape(.circle)
+        }
             .buttonStyle(Press()).foregroundStyle(Color.ink).accessibilityLabel(label)
     }
 }
 
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: Content
+    var body: some View { if #available(iOS 26, *) { GlassEffectContainer(spacing: spacing) { content } } else { content } }
+}
+
 extension View {
+    @ViewBuilder
+    func melts(_ id: String, _ space: Namespace.ID) -> some View {
+        if #available(iOS 26, *) { glassEffectID(id, in: space).glassEffectTransition(.matchedGeometry) } else { self }
+    }
+
     @ViewBuilder
     func floating(_ shape: some Shape) -> some View {
         if #available(iOS 26, *) { glassEffect(.regular.interactive(), in: shape) } else { background(.regularMaterial, in: shape).overlay { shape.stroke(Color.hairline) } }

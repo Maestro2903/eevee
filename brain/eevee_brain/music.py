@@ -14,10 +14,8 @@ tell application "Spotify"
 end tell
 """
 
-_PLAY = """
-if application "Spotify" is not running then
-  tell application "Spotify" to launch
-end if
+_READY = """
+if application "Spotify" is not running then return "off"
 repeat 25 times
   try
     tell application "Spotify" to get player state
@@ -27,8 +25,10 @@ repeat 25 times
     delay 0.4
   end try
 end repeat
-tell application "Spotify" to play track "%s"
+return "on"
 """
+
+_PLAY = 'tell application "Spotify" to play track "%s"'
 
 _ACTIONS = {
     "play": "play",
@@ -95,10 +95,25 @@ async def now_playing() -> dict | None:
     return parse_now_playing(await _osascript(_NOW_PLAYING))
 
 
+async def ready() -> None:
+    for _ in range(20):
+        if await _osascript(_READY, timeout=30) == "on":
+            return
+        proc = await asyncio.create_subprocess_exec("/usr/bin/open", "-g", "-j", "-a", "Spotify", stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        if await proc.wait():
+            raise MusicError("Spotify isn't installed on this Mac.")
+        await asyncio.sleep(0.5)
+    raise MusicError("Spotify didn't start.")
+
+
 async def play_uri(uri: str) -> dict | None:
     if not URI.fullmatch(uri):
         raise MusicError("That isn't something Spotify can play.")
     await _osascript(_PLAY % uri, timeout=60)
+    return await started()
+
+
+async def started() -> dict | None:
     track = None
     for _ in range(8):
         await asyncio.sleep(0.25)
@@ -123,6 +138,8 @@ async def control(action: str) -> dict | None:
         raise MusicError(f"Unknown action: {action}")
     if action != "play" and await _osascript(_NOW_PLAYING) == "off":
         raise MusicError("Spotify isn't open.")
+    if action == "play":
+        await ready()
     await _osascript(f'tell application "Spotify" to {_ACTIONS[action]}')
     await asyncio.sleep(0.35)
     return await now_playing()

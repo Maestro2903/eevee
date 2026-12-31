@@ -14,7 +14,7 @@ SONG = "spotify:track:abc123"
 def spotify() -> FastAPI:
     app = FastAPI()
     s = app.state
-    s.did, s.awake, s.scope, s.playing = [], True, True, True
+    s.did, s.awake, s.scope, s.playing, s.mac, s.premium = [], True, True, True, False, True
 
     @app.post("/api/token")
     async def token():
@@ -24,10 +24,12 @@ def spotify() -> FastAPI:
     async def devices():
         if not s.scope:
             return JSONResponse({"error": {"status": 403, "message": "Insufficient client scope"}}, 403)
-        return {"devices": [{"id": "mac", "type": "Computer"}, *([{"id": "ph", "type": "Smartphone"}] if s.awake else [])]}
+        return {"devices": [*([{"id": "mac", "type": "Computer", "name": "My Mac"}, {"id": "other", "type": "Computer", "name": "Office"}] if s.mac else []), *([{"id": "ph", "type": "Smartphone"}] if s.awake else [])]}
 
     @app.put("/v1/me/player/play")
     async def play(request: Request, device_id: str = ""):
+        if not s.premium:
+            return JSONResponse({"error": {"status": 403, "message": "Premium required"}}, 403)
         s.did.append(("play", device_id, await request.json() if await request.body() else None))
         s.playing = True
         return Response(status_code=204)
@@ -48,7 +50,10 @@ def spotify() -> FastAPI:
 
 class Phone:
     def __init__(self, app):
-        self.app, self.opened = app, []
+        self.app, self.opened, self.sent = app, [], []
+
+    async def send(self, type_, **_):
+        self.sent.append(type_)
 
     async def ask_phone(self, phone, type_, timeout, **what):
         self.opened.append((phone, what["what"]))
@@ -66,14 +71,22 @@ async def test_a_song_asked_for_on_the_phone_plays_there(monkeypatch):
         mac.append(what)
         return {"title": "On the Mac"}
 
+    async def is_ready():
+        ...
+
+    async def started():
+        return {"title": "Started from afar"}
+
     for name in ("play_uri", "control"):
         monkeypatch.setattr(music, name, on_mac)
+    monkeypatch.setattr(music, "ready", is_ready)
+    monkeypatch.setattr(music, "started", started)
 
     async def saved(_):
         ...
 
     hub = Phone(app)
-    t = tunes.Tunes(hub, Spotify(Config(token="t", spotify_client_id="x", spotify_token="r", spotify_api=base, spotify_accounts=base), saved))
+    t = tunes.Tunes(hub, Spotify(Config(token="t", spotify_client_id="x", spotify_token="r", spotify_api=base, spotify_accounts=base), saved), "My Mac")
     assert (await t.play(SONG))["title"] == "On the Mac" and mac == [SONG] and app.state.did == []
     here = from_phone.set("p1")
     try:
@@ -87,17 +100,28 @@ async def test_a_song_asked_for_on_the_phone_plays_there(monkeypatch):
         await t.adjust("seek", 12)
         assert app.state.did[1:] == [("pause", {}), ("previous", {}), ("seek", {"position_ms": "12000"})] and len(mac) == 2
         app.state.awake = False
-        await t.play("spotify:playlist:gym1")
+        with pytest.raises(tunes.Asleep):
+            await t.play("spotify:playlist:gym1")
+        assert hub.opened == [], "Spotify is never opened unless they ask"
+        await t.play("spotify:playlist:gym1", opens=True)
         assert hub.opened == [("p1", "spotify:playlist:gym1")] and app.state.did[-1] == ("play", "ph", {"context_uri": "spotify:playlist:gym1"})
         app.state.scope = False
         with pytest.raises(music.MusicError, match="Connect Spotify again"):
             await t.play(SONG)
+        assert len(hub.opened) == 1
+        with pytest.raises(music.MusicError):
+            await t.play(SONG, opens=True)
         assert hub.opened[-1] == ("p1", SONG)
+        app.state.scope = True
         with pytest.raises(music.MusicError):
             await t.play("https://example.com")
     finally:
         from_phone.reset(here)
     await t.play(SONG)
     assert app.state.did[-1][0] == "pause" and mac[-1] == SONG and not t.away
+    app.state.mac, mac[:] = True, []
+    assert (await t.play(SONG))["title"] == "Started from afar" and app.state.did[-1] == ("play", "mac", {"uris": [SONG]}) and not mac and hub.sent[-1] == "music_quietly"
+    app.state.premium = False
+    assert (await t.play(SONG))["title"] == "On the Mac" and mac == [SONG], "without Premium the Mac's own way is used"
     server.should_exit = True
     await task

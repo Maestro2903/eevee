@@ -2,16 +2,30 @@ import SwiftUI
 
 struct Model: Identifiable, Equatable {
     let id, name: String
-    var about = "", room: Int?
+    var about = "", room: Int?, weighs: Bool
 
-    init(id: String, name: String, about: String = "", room: Int? = nil) { (self.id, self.name, self.about, self.room) = (id, name, about, room.flatMap { $0 > 0 ? $0 : nil }) }
+    init(id: String, name: String, about: String = "", room: Int? = nil, weighs: Bool? = nil) {
+        (self.id, self.name, self.about, self.room) = (id, name, about, room.flatMap { $0 > 0 ? $0 : nil })
+        self.weighs = weighs ?? Self.weighs(id)
+    }
+
+    static let efforts = [("low", "Low"), ("medium", "Medium"), ("high", "High")]
+
+    static func isOlder(_ id: String) -> Bool {
+        guard let m = id.firstMatch(of: #/claude-(?:[a-z]+-)?(\d{1,2})(?:[-.](\d{1,2}))?(?!\d)/#), let big = Int(m.1) else { return false }
+        return (big, m.2.flatMap { Int($0) } ?? 0) < (4, 6)
+    }
+
+    static func weighs(_ id: String) -> Bool {
+        id.contains("claude-") ? !isOlder(id) : id.firstMatch(of: #/(?:^|\/)(?:gpt-(?:[5-9]|\d\d)|o\d|gpt-oss|gemini-(?:2\.5|[3-9]|\d\d))/#) != nil
+    }
 
     init?(_ d: [String: Any]) {
         guard let id = d["id"] as? String, !id.isEmpty else { return nil }
-        self.init(id: id, name: d["name"] as? String ?? id, about: d["about"] as? String ?? "", room: d["room"] as? Int)
+        self.init(id: id, name: d["name"] as? String ?? id, about: d["about"] as? String ?? "", room: d["room"] as? Int, weighs: d["weighs"] as? Bool)
     }
 
-    var said: [String: Any] { ["id": id, "name": name, "about": about, "room": room ?? 0] }
+    var said: [String: Any] { ["id": id, "name": name, "about": about, "room": room ?? 0, "weighs": weighs] }
 
     static func size(_ n: Int) -> String {
         n >= 950_000 ? (Double(n) / 1e6).formatted(.number.precision(.fractionLength(0...1))) + "M" : n >= 1000 ? "\(Int((Double(n) / 1000).rounded()))K" : "\(n)"
@@ -49,8 +63,10 @@ struct Company: Identifiable, Equatable {
 
 struct Chosen: Equatable {
     var company = "", model = "", auto = true
-    var firstCompany = "", firstModel = "", firstRuns = "", talk: Int?
+    var firstCompany = "", firstModel = "", firstRuns = "", talk: Int?, effort = "low"
     var isFirst: Bool { firstCompany.isEmpty || company == firstCompany && (auto ? firstModel.isEmpty : model == firstModel) }
+
+    var label: String { Model.short(model) + (effort != "low" && Model.weighs(model) ? " " + (Model.efforts.first { $0.0 == effort }?.1 ?? "") : "") }
 
     var onNewPage: Chosen {
         guard talk != nil, !firstCompany.isEmpty, !firstRuns.isEmpty else { return self }
@@ -63,6 +79,7 @@ struct Chosen: Equatable {
     init?(_ d: [String: Any]) {
         guard let company = d["service"] as? String, let model = d["model"] as? String else { return nil }
         (self.company, self.model, auto) = (company, model, d["auto"] as? Bool ?? false)
+        effort = d["effort"] as? String ?? "low"
         let first = d["default"] as? [String: Any]
         (firstCompany, firstModel) = (first?["service"] as? String ?? "", first?["model"] as? String ?? "")
         (firstRuns, talk) = (first?["runs"] as? String ?? firstModel, d["talk"] as? Int)
@@ -76,9 +93,11 @@ struct ModelBook: View {
     var offersAuto = true
     let pick: (String, String) -> Void
     var makeFirst: ((String, String) -> Void)?
+    var weigh: ((String) -> Void)?
     var add: (() -> Void)?
     @State private var tab: String?
     @State private var query = ""
+    @Namespace private var space
 
     private var open: Company? { companies.first { $0.id == tab ?? now.company } ?? companies.first }
     private var words: [String.SubSequence] { query.lowercased().split(separator: " ") }
@@ -102,6 +121,14 @@ struct ModelBook: View {
                 .padding(6)
             }
             .id(words.isEmpty ? open?.id : "found")
+            if let weigh, companies.first(where: { $0.id == now.company })?.models?.first(where: { $0.id == now.model })?.weighs ?? Model.weighs(now.model) {
+                Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 16)
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 12) { Text("Effort"); Spacer(minLength: 0); efforts(weigh) }
+                    Text("For typed answers. More takes longer and costs more.").font(.ui(Size.small)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }
             if let used, used > 0 {
                 Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 16)
                 VStack(alignment: .leading, spacing: 8) {
@@ -123,6 +150,20 @@ struct ModelBook: View {
             }
         }
         .font(.ui(Size.text))
+    }
+
+    private func efforts(_ weigh: @escaping (String) -> Void) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Model.efforts, id: \.0) { one in
+                let on = one.0 == now.effort
+                Button { weigh(one.0) } label: {
+                    Text(one.1).font(.ui(Size.small, .medium)).foregroundStyle(on ? Color.onMarker : .primary).padding(.horizontal, 13).frame(height: 32)
+                        .background { if on { Capsule().fill(Color.marker).matchedGeometryEffect(id: "effort", in: space) } }.contentShape(.capsule)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Effort, \(one.1)").accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2).background(Color.primary.opacity(0.06), in: .capsule).animation(.snappy(duration: 0.28), value: now.effort)
     }
 
     private var tabs: some View {

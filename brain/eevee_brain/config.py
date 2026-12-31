@@ -45,6 +45,7 @@ class Config:
     mind_key: str = field(default="", repr=False)
     mind_url: str = ""
     mind_talk: str = ""
+    effort: str = "low"
     mind_work: str = ""
     accounts: dict = field(default_factory=dict, repr=False)
     work_mind: str = ""
@@ -57,6 +58,7 @@ class Config:
     mail_password: str = field(default="", repr=False)
     google_key: str = field(default="", repr=False)
     vault_key: str = field(default="", repr=False)
+    chat_lock: str = field(default="", repr=False)
     google_address: str = ""
     spotify_client_id: str = field(default_factory=lambda: _spotify_client_id())
     phones: str = field(default="", repr=False)

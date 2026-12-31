@@ -242,6 +242,22 @@ final class SettingTouch: Touching {
     }
 }
 
+final class AwayCardTouch: Touching {
+    override var asks: String { "away-card" }
+
+    func testCancellingWhileTheMacIsAway() {
+        sleep(4)
+        let label = app.staticTexts.matching(NSPredicate(format: "label IN {'Mac asleep', 'On its own'}")).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 5)); see("status")
+        XCTAssertEqual(label.frame.midX, app.frame.midX, accuracy: 9, "The label isn’t in the middle")
+        openSidebar(); press("Waiting for you")
+        has("Your Mac has to be awake"); see("waiting away")
+        XCTAssertFalse(app.buttons["Send"].firstMatch.isEnabled)
+        press("Cancel")
+        has("All done"); see("cancelled away")
+    }
+}
+
 final class AwayTouch: Touching {
     override var asks: String { "away" }
 
@@ -375,12 +391,18 @@ final class ShownTouch: Touching {
     func testWatchingEeveeOnTheWeb() {
         ask("Find a flight to Kochi")
         has("Find the cheapest flight to Kochi")
-        XCTAssertTrue(app.images["The page Eevee is on"].waitForExistence(timeout: 6))
-        has("Reading the page, flights.example")
-        see("web")
+        has("Reading the page"); has("flights.example"); has("Live")
+        let window = app.buttons["The page Eevee is on. Watch it large"]
+        XCTAssertTrue(window.waitForExistence(timeout: 6))
+        for _ in 0..<40 where !window.isEnabled { usleep(150_000) }
+        XCTAssertGreaterThan(window.frame.width, 250); see("web")
+        press("Show the steps"); has("Opening flights.example"); see("web steps"); press("Hide the steps"); usleep(400_000)
+        window.tap()
+        XCTAssertTrue(app.images["The page Eevee is on"].waitForExistence(timeout: 4)); see("web large")
+        press("Close"); usleep(700_000)
         press("Stop browsing")
         has("Finished")
-        XCTAssertFalse(app.images["The page Eevee is on"].exists)
+        XCTAssertTrue(window.exists, "What it saw last stays"); see("web done")
     }
 
     func testACardToPlayWith() {
@@ -421,6 +443,10 @@ final class ModelTouch: Touching {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Claude Opus 5.6")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Model, Opus 5.6"].waitForExistence(timeout: 5))
         press("Model, Opus 5.6")
+        press("Effort, High")
+        see("effort")
+        XCTAssertTrue(app.buttons["Model, Opus 5.6 High"].waitForExistence(timeout: 5), "the box says it too")
+        press("Effort, Low")
         press("Groq")
         has("131K context")
         let search = app.textFields["Find a model"]

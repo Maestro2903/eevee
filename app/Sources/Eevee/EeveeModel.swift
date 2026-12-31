@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import LocalAuthentication
 import AVFoundation
 import EventKit
@@ -593,7 +594,10 @@ final class EeveeModel {
 
     @ObservationIgnored let audio = AudioIO()
     @ObservationIgnored var showWindow: (() -> Void)?
-    @ObservationIgnored var closeWindow: (() -> Bool)?
+    @ObservationIgnored var closeWindow: ((Bool) -> Bool)?
+    @ObservationIgnored var windowIsOpen: () -> Bool = { false }
+    @ObservationIgnored private var opened: Opened?
+    @ObservationIgnored private var pageIsNewest = false
     @ObservationIgnored var inWindow: () -> Bool = { false }
     enum News: String, CaseIterable {
         case off, who, all
@@ -604,6 +608,7 @@ final class EeveeModel {
     var newsInstagram = UserDefaults.own.bool(forKey: "newsInstagram") { didSet { UserDefaults.own.set(newsInstagram, forKey: "newsInstagram"); sendNews() } }
     var newsAsks = UserDefaults.own.bool(forKey: "newsAsks") { didSet { UserDefaults.own.set(newsAsks, forKey: "newsAsks"); sendNews() } }
     var explicit = UserDefaults.own.bool(forKey: "explicit") { didSet { UserDefaults.own.set(explicit, forKey: "explicit"); sendNews() } }
+    private func sendSpot() { brain.send("browses", ["spot": browsePlace.spot]) }
     private func sendNews() {
         brain.send("news", ["how": news.rawValue, "groups": newsGroups, "instagram": newsInstagram, "asks": newsAsks, "explicit": explicit])
     }
@@ -726,6 +731,7 @@ final class EeveeModel {
             mailAddress = mail.address
             try await brain.start(keys: demo ? ["deepgram_key": "good", "anthropic_key": "good"] : keysForBrain(), spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
             setup = .ready
+            if !demo { Task { await vault.asWished() } }
             speaksWith = ring.speech
             (draftingRoutine, savingRoutine) = (false, false)
             checkKeys()
@@ -734,6 +740,8 @@ final class EeveeModel {
             plugs.tell()
             brain.send("skills")
             sendNews()
+            browsePlace.onChange = { [weak self] in self?.sendSpot() }
+            sendSpot()
             sendSpeech()
             if spotifyConnected { brain.send("music", ["action": "refresh"]) }
         } catch {
@@ -756,11 +764,23 @@ final class EeveeModel {
         Task { await launch() }
     }
 
+    func relayIsOld() async -> Bool? {
+        guard let there = await vault.version() else { report("Your Cloudflare couldn’t be reached. Check your connection."); return nil }
+        return there < 5
+    }
+
+    static func chatLock(read: () -> String = { Keychain.here(.chats) }, write: (String) -> Bool = { Keychain.keep(.chats, $0) }) -> String {
+        let kept = read()
+        if Data(web: kept)?.count == 32 { return kept }
+        let new = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.web
+        return write(new) ? new : ""
+    }
+
     private func keysForBrain() -> [String: Any] {
         let mind = ring.mind, pick = ring.model(mind)
         return ["mind": mind.rawValue, "mind_key": mind == .claude ? "" : mind == .chatgpt ? ChatGPTPlan.read()?.access ?? "" : Keychain.read(mind.kept), "mind_url": mind == .own ? ring.own.address : "",
-                "mind_talk": pick, "accounts": ring.accounts, "work_mind": ring.work?.service.rawValue ?? "", "work_model": ring.work?.model ?? "", "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
-                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "vault_key": vault.lockForPhones, "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
+                "effort": UserDefaults.standard.string(forKey: "effort") ?? "low", "mind_talk": pick, "accounts": ring.accounts, "work_mind": ring.work?.service.rawValue ?? "", "work_model": ring.work?.model ?? "", "speech": ring.speech.rawValue, "anthropic_key": mind == .claude ? Keychain.read(.anthropic) : "",
+                "deepgram_key": ring.speech == .deepgram ? Keychain.read(.deepgram) : "", "eleven_key": ring.speech == .elevenlabs ? Keychain.read(.elevenlabs) : "", "vault_key": vault.lockForPhones, "chat_lock": Self.chatLock(), "google_key": google.access?.lock ?? "", "google_address": google.access?.address ?? ""]
     }
 
     private func renewPlan() async {
@@ -783,6 +803,7 @@ final class EeveeModel {
     }
 
     private var thinksNow = Chosen()
+    func weigh(_ effort: String) { brain.send("choose_effort", ["effort": effort]) }
     var thinksWith: Chosen { onNewPage ? thinksNow.onNewPage : thinksNow }
     private(set) var used: Int?
     @ObservationIgnored private var speaksWith: Service?
@@ -1317,6 +1338,7 @@ final class EeveeModel {
     }
 
     private func float(_ id: String) {
+        pageIsNewest = false
         if !(floating.contains(id) && cards[id]?.waits == true) {
             floating.removeAll { $0 == id }
             floating.append(id)
@@ -1414,29 +1436,100 @@ final class EeveeModel {
         endTalk()
     }
 
+    private struct Opened { let place: Place, before: Place, away: Bool }
+
+    private func opening(_ to: Place) {
+        let away = !inWindow()
+        opened = Opened(place: to, before: opened.map { $0.place == place ? $0.before : place } ?? place, away: opened.map { $0.away || away } ?? away)
+        pageIsNewest = true
+    }
+
+    private static func words(for card: Card) -> [String] {
+        switch card.content {
+        case .shown(let s): ["card"] + (s.blocks.contains { if case .videos = $0 { true } else { false } } ? ["video", "videos", "youtube", "clip"] : s.blocks.contains { if case .pictures = $0 { true } else { false } } ? ["picture", "pictures", "photo", "photos", "image", "images"] : ["chart", "table", "list"])
+        case .browse(let url): FileItem(url)?.isFolder == true ? ["folder", "files"] : ["file", "document"]
+        case .letter, .inbox: ["email", "emails", "mail", "letter"]
+        case .search: ["search", "results"]
+        case .timer: ["timer"]
+        case .agenda, .added: ["calendar"]
+        case .music, .songs: ["music", "song", "songs", "player"]
+        case .web: ["browser", "website", "page"]
+        default: ["card"]
+        }
+    }
+
+    private var openThings: [(name: String, words: [String], close: () -> String)] {
+        var all: [(name: String, words: [String], close: () -> String)] = []
+        if let url = QuickLookPanel.shared.current { all.append((url.lastPathComponent, ["preview", "file", "document", "picture", "photo", "video"], { QuickLookPanel.shared.close(); return url.lastPathComponent })) }
+        let cards = floating.reversed().compactMap { id in self.cards[id].map { card in (name: card.heading.title, words: Self.words(for: card), close: { self.close(id); return card.heading.title }) } }
+        var page: [(name: String, words: [String], close: () -> String)] = []
+        if windowIsOpen() || opened != nil {
+            switch place {
+            case .files: page = [(folder.lastPathComponent, ["folder", "files", "file", "finder", "window", "tab", "page"], { self.leavePage() })]
+            case .mail: page = [("Mail", ["mail", "email", "emails", "window", "tab", "page"], { self.leavePage() })]
+            case .music: page = [("Music", ["music", "window", "tab", "page"], { self.leavePage() })]
+            case .routines: page = [("Routines", ["routines", "window", "tab", "page"], { self.leavePage() })]
+            case .settings: page = [("Settings", ["settings", "window", "tab", "page"], { self.leavePage() })]
+            case .chat, .past: page = [("Eevee", ["window", "chat", "app", "tab"], { _ = self.putWindowAway(anywhere: true); return "Eevee's window" })]
+            }
+        }
+        all += pageIsNewest ? page + cards : cards + page
+        if !board.isEmpty { all.append(("drawings", ["drawing", "drawings", "arrow", "circle"], { self.board.clear(); return "the drawings" })) }
+        if typing { all.append(("chat box", ["box", "bubble"], { self.stopTyping(); return "the chat box" })) }
+        return all
+    }
+
+    private func leavePage() -> String {
+        let name: String, back = opened?.place == place ? opened : nil
+        switch place {
+        case .files:
+            name = folder.lastPathComponent
+            QuickLookPanel.shared.close()
+            (folder, chosen, found, finding) = (FileManager.default.homeDirectoryForCurrentUser, nil, nil, false)
+        case .mail: name = "Mail"
+        case .music: name = "Music"
+        case .routines: name = "Routines"
+        case .settings: name = "Settings"
+        case .chat, .past: name = "Eevee's window"
+        }
+        (opened, pageIsNewest) = (nil, false)
+        if back?.away ?? !inWindow() { _ = putWindowAway(anywhere: true) }
+        place = back.map { $0.before == place ? .chat : $0.before } ?? .chat
+        return name
+    }
+
+    func close(called said: String) -> (closed: String?, open: [String]) {
+        let all = openThings
+        guard let i = Named.pick(said, from: all.map { ($0.name, $0.words) }) else { return (nil, all.map(\.name)) }
+        return (all[i].close(), [])
+    }
+
     @discardableResult
-    func closeLatest() -> String? {
+    func closeLatest(anywhere: Bool = false) -> String? {
         if !board.isEmpty { board.clear(); return "the drawings" }
         if QuickLookPanel.shared.isOpen { QuickLookPanel.shared.close(); return "the preview" }
         if typing { stopTyping(); return "the chat box" }
+        if pageIsNewest, opened?.place == place, place != .chat { return leavePage() }
         if let last = floating.last {
             let title = cards[last]?.heading.title ?? "the panel"
             close(last)
             return title
         }
-        return putWindowAway() ? "Eevee's window" : nil
+        if opened?.place == place, place != .chat { return leavePage() }
+        return putWindowAway(anywhere: anywhere) ? "Eevee's window" : nil
     }
 
-    private func clearScreen() -> String? {
+    private func clearScreen(anywhere: Bool = false) -> String? {
         let any = !board.isEmpty || QuickLookPanel.shared.isOpen || typing || !floating.isEmpty
         QuickLookPanel.shared.close()
         if typing { stopTyping() }
         closeAll()
-        return putWindowAway() || any ? "everything" : nil
+        if opened?.place == place, place != .chat { _ = leavePage() }
+        return putWindowAway(anywhere: anywhere) || any ? "everything" : nil
     }
 
-    private func putWindowAway() -> Bool {
-        guard closeWindow?() == true else { return false }
+    private func putWindowAway(anywhere: Bool = false) -> Bool {
+        guard closeWindow?(anywhere) == true else { return false }
         leftWindow()
         return true
     }
@@ -1609,6 +1702,7 @@ final class EeveeModel {
                 case "shell": "let \(phone.name) run commands on this Mac"
                 case "keys": "copy your AI and voice keys to \(phone.name)"
                 case "google": "let \(phone.name) use your Gmail and calendar"
+                case "chats": "keep your chats locked on your Cloudflare, for \(phone.name) too"
                 default: "let \(phone.name) see the files on this Mac"
                 }
                 guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
@@ -1714,6 +1808,28 @@ final class EeveeModel {
         if voice == nil { endTalk() } else { moveInside() }
         NSApp.activate()
         showWindow?()
+    }
+
+    private func open(part: String) {
+        let pages: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "routines": .routines, "settings": .settings, "window": .chat]
+        let settings: [String: SettingsPart] = ["memory": .memory, "tools": .tools, "skills": .skills, "spending": .spending]
+        if let one = settings[part] { opening(.settings); showSettings(one); openWindow() } else if let page = pages[part] { opening(page); openWindow(page) } else { startTyping() }
+    }
+
+    func comeUp(_ e: [String: Any]) -> [String: Any] {
+        if let c = e["card"] as? [String: Any] {
+            guard let id = c["id"] as? String, let kind = c["kind"] as? String, let card = cards[id] ?? Card(id: id, kind: kind, data: c["data"] as? [String: Any] ?? [:]) else { return ["problem": "That can’t be shown on the Mac."] }
+            cards[id] = card
+            tucked.remove(id)
+            withAnimation(.fluid) { float(id) }
+        } else if let path = e["path"] as? String {
+            guard FileManager.default.fileExists(atPath: path) else { return ["problem": "That isn’t on the Mac any more."] }
+            opening(.files)
+            openWindow(.files)
+            show(URL(filePath: path))
+        } else { open(part: e["part"] as? String == "chat_bubble" ? "window" : e["part"] as? String ?? "window") }
+        Awake.lightUp()
+        return ["shown": true, "locked": Awake.isLocked]
     }
 
     func reveal(_ url: URL) { if floating.isEmpty && !overlaid { show(url) } else { browse(url) } }
@@ -1895,7 +2011,7 @@ final class EeveeModel {
         case "lesson_over": board.lessonOver()
         case "draw_mode": board.draw()
         case "put_away": putAway()
-        case "model_now": if let now = Chosen(e) { thinksNow = now }
+        case "model_now": if let now = Chosen(e) { thinksNow = now; UserDefaults.standard.set(now.effort, forKey: "effort") }
         case "room": used = e["used"] as? Int
         case "prices": ring.prices = e["of"] as? [String: String] ?? [:]
         case "models_wanted":
@@ -1907,8 +2023,9 @@ final class EeveeModel {
                 if ring.has(company, id) { ring.choose(company, id) }
             }
         case "close":
-            let closed = e["which"] as? String == "all" ? clearScreen() : closeLatest()
-            brain.send("answer", ["id": e["id"] ?? "", "closed": closed ?? ""])
+            let which = e["which"] as? String ?? "latest", far = e["anywhere"] as? Bool == true
+            let done = which == "all" ? (closed: clearScreen(anywhere: far), open: []) : which == "latest" ? (closed: closeLatest(anywhere: far), open: []) : close(called: which)
+            brain.send("answer", ["id": e["id"] ?? "", "closed": done.closed ?? "", "open": done.open])
         case "copy":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(e["text"] as? String ?? "", forType: .string)
@@ -1919,14 +2036,7 @@ final class EeveeModel {
                 reply["id"] = e["id"]
                 brain.send("answer", reply)
             }
-        case "open_eevee":
-            let pages: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "routines": .routines, "settings": .settings, "window": .chat]
-            let part = e["part"] as? String ?? ""
-            if part == "memory" { showSettings(.memory); openWindow() }
-            else if part == "tools" { showSettings(.tools); openWindow() }
-            else if part == "skills" { showSettings(.skills); openWindow() }
-            else if part == "spending" { showSettings(.spending); openWindow() }
-            else if let page = pages[part] { openWindow(page) } else { startTyping() }
+        case "open_eevee": open(part: e["part"] as? String ?? "")
         case "routines":
             routines = (e["items"] as? [[String: Any]] ?? []).compactMap(Routine.init)
             if let n = e["unsaved"] as? String, n != savingAs { break }
@@ -1953,7 +2063,10 @@ final class EeveeModel {
             if let made = (e["routine"] as? [String: Any]).flatMap(Routine.init) { editingRoutine = made } else { routineProblem = e["problem"] as? String }
         case "routine_talk": if let id = e["talk"] as? Int { place = .past(id) }
         case "open_path":
-            if let path = e["path"] as? String { overlaid ? browse(URL(filePath: path)) : show(URL(filePath: path)) }
+            if let path = e["path"] as? String { if overlaid { browse(URL(filePath: path)) } else { opening(.files); if !UserDefaults.demo, !NSApp.isActive { openWindow(.files) }; show(URL(filePath: path)) } }
+        case "show_here": brain.send("answer", comeUp(e).merging(["id": e["id"] ?? ""]) { $1 })
+        case "music_quietly": StayPut.shared.keep("com.spotify.client")
+        case "chat_lock_wanted": brain.send("answer", ["id": e["id"] ?? "", "lock": Self.chatLock(read: { "" })])
         case "found":
             guard e["query"] as? String == fileQuery, finding else { return }
             finding = false

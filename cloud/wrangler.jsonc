@@ -6,6 +6,6 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
-  "durable_objects": { "bindings": [{ "name": "LINK", "class_name": "Link" }, { "name": "JOBS", "class_name": "Jobs" }, { "name": "GOOGLE", "class_name": "Google" }, { "name": "KEYS", "class_name": "Keys" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Link"] }, { "tag": "v2", "new_sqlite_classes": ["Jobs"] }, { "tag": "v3", "new_sqlite_classes": ["Google"] }, { "tag": "v4", "new_sqlite_classes": ["Keys"] }]
+  "durable_objects": { "bindings": [{ "name": "LINK", "class_name": "Link" }, { "name": "JOBS", "class_name": "Jobs" }, { "name": "GOOGLE", "class_name": "Google" }, { "name": "KEYS", "class_name": "Keys" }, { "name": "CHATS", "class_name": "Chats" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Link"] }, { "tag": "v2", "new_sqlite_classes": ["Jobs"] }, { "tag": "v3", "new_sqlite_classes": ["Google"] }, { "tag": "v4", "new_sqlite_classes": ["Keys"] }, { "tag": "v5", "new_sqlite_classes": ["Chats"] }]
 }

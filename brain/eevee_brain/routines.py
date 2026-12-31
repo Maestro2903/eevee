@@ -157,10 +157,16 @@ def clearly(words: str) -> bool:
     return bool(_CLEARLY.search(words))
 
 
+BROWSERS = {
+    "cloud": "Browserbase is connected. browse runs there, in a cloud browser on their own Browserbase account, and they can watch it live on its card, on the Mac and the iPhone. So if they ask about Browserbase or the live browser: yes, you have it.",
+    "cloud_without_key": "They chose Browserbase for browse, but its key is missing. They add it in Eevee's Settings on the Mac, under Tools.",
+}
+
+
 def offered(kit: Kit) -> list[str]:
     from .persona import extras
 
-    return extras(kit.plugs.ready() if kit.plugs else [], kit.skills.ready() if kit.skills else [])
+    return [*extras(kit.plugs.ready() if kit.plugs else [], kit.skills.ready() if kit.skills else []), *(BROWSERS[spot] for spot in [getattr(getattr(kit, "browser", None), "spot", "")] if spot in BROWSERS)]
 
 
 class Muted:

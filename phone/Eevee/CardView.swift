@@ -9,7 +9,7 @@ struct CardView: View {
             switch card.content {
             case .approval(let a): ApprovalCard(approval: a, ready: model.ready || card.id.hasPrefix("own-"), approve: { model.approve(card, $0) }, cancel: { model.reject(card) }, attach: card.id.hasPrefix("own-") ? { model.attach(card, $0, $1) } : nil)
             case .job(let job): jobCard(job)
-            case .web(let web): WebCard(model: model, web: web)
+            case .web(let web): WebCard(model: model, web: web, id: card.id)
             case .music(let t): music(model.track?.title == t.title ? model.track! : t)
             case .letters(let letters): list("gmail", "Email") { ForEach(letters) { letter in Button { model.read(letter) } label: { row(letter.from, letter.subject, bold: letter.unread) }.buttonStyle(Press()) } }
             case .letter(let letter): Button { model.letter = letter } label: { HStack(spacing: 13) { badge("gmail"); row(letter.from, letter.subject) }.padding(16) }.buttonStyle(Press())
@@ -182,12 +182,13 @@ struct ApprovalCard: View {
             }
             if !approval.note.isEmpty { Text(approval.note).font(["run"].contains(verb) && !open ? .system(size: 14, design: .monospaced) : .ui(15)).foregroundStyle(open ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).textSelection(.enabled).lineLimit(14) }
             if open {
+                if !ready { Text("Your Mac has to be awake to do this.").font(.ui(14)).foregroundStyle(.secondary) }
                 HStack(spacing: 10) {
                     Button("Cancel", action: cancel).buttonStyle(QuietButton())
                     Spacer()
-                    Button(yes) { approve(fields) }.buttonStyle(InkButton())
+                    Button(yes) { approve(fields) }.buttonStyle(InkButton()).disabled(!ready)
                 }
-                .disabled(!ready).padding(.top, 2)
+                .padding(.top, 2)
             }
         }
         .padding(16)
@@ -263,40 +264,81 @@ private struct MacPicture: View {
 private struct WebCard: View {
     let model: PhoneModel
     let web: WebRun
-    @State private var seen = false
+    let id: String
+    @State private var watching = false
 
     var body: some View {
+        let picture = model.frames[id]
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 13) {
-                Group { if web.working && web.turn.isEmpty { ProgressView() } else { Icon(web.turn.isEmpty ? web.status == "done" ? "checkmark" : "error_circle" : "cursor", size: 20) } }
-                    .frame(width: 40, height: 40).background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(web.turn.isEmpty ? web.goal : web.turn).font(.ui(17, .semibold)).lineLimit(2)
-                    Text(web.says).font(.ui(14)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if web.working && model.watchesWeb || picture != nil {
+                Button { watching = true } label: { BrowserWindow(web: web, picture: picture.map(Image.init(uiImage:))) }
+                    .buttonStyle(Press()).disabled(picture == nil).accessibilityLabel("The page Eevee is on. Watch it large")
             }
-            if web.working, let picture = model.glimpse, seen {
-                Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }.accessibilityLabel("The page Eevee is on").transition(.opacity)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(web.turn.isEmpty ? web.goal : web.turn).font(.ui(17, .semibold)).lineLimit(2)
+                BrowserSteps(web: web)
             }
             if web.working, model.ready, !model.watchesWeb { Text("To watch it here, turn on Terminal for this iPhone on your Mac.").font(.ui(14)).foregroundStyle(.secondary) }
-            if web.working {
-                HStack(spacing: 10) {
-                    if !web.turn.isEmpty, !web.place.isEmpty { Button { model.takeOver() } label: { Text("Do it here").frame(maxWidth: .infinity) }.buttonStyle(InkButton()) }
-                    Button { model.stopBrowsing() } label: { Text("Stop").frame(maxWidth: .infinity) }.buttonStyle(QuietButton()).accessibilityLabel("Stop browsing")
-                }
-                .disabled(!model.ready)
-            }
+            if web.working { BrowserButtons(model: model, web: web) }
         }
-        .padding(16).animation(.fluid, value: web).animation(.fluid, value: seen)
+        .padding(16).animation(.fluid, value: web).animation(.fluid, value: picture == nil)
         .task(id: "\(web.working) \(model.ready)") {
             while web.working, !Task.isCancelled {
                 await model.lookAtBrowser()
-                if model.glimpse != nil { seen = true }
-                try? await Task.sleep(for: .milliseconds(900))
+                if let picture = model.glimpse { model.keep(picture, for: id) }
+                try? await Task.sleep(for: .milliseconds(350))
             }
         }
+        .fullScreenCover(isPresented: $watching) { WatchPage(model: model, web: web, id: id) }
+        .onChange(of: web.turn) { if !web.turn.isEmpty { watching = false } }
+    }
+}
+
+private struct BrowserButtons: View {
+    let model: PhoneModel
+    let web: WebRun
+    var body: some View {
+        HStack(spacing: 10) {
+            if !web.turn.isEmpty, !web.place.isEmpty { Button { model.takeOver() } label: { Text("Do it here").frame(maxWidth: .infinity) }.buttonStyle(InkButton()) }
+            Button { model.stopBrowsing() } label: { Text("Stop").frame(maxWidth: .infinity) }.buttonStyle(QuietButton()).accessibilityLabel("Stop browsing")
+        }
+        .disabled(!model.ready)
+    }
+}
+
+private struct WatchPage: View {
+    let model: PhoneModel
+    let web: WebRun
+    let id: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Icon("globe", size: 18).foregroundStyle(.secondary)
+                Text(web.site.isEmpty ? "New page" : web.site).font(.ui(16, .medium)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                RoundButton("dismiss", "Close") { dismiss() }
+            }
+            .padding(.leading, 20).padding(.trailing, 16).padding(.vertical, 8)
+            GeometryReader { room in
+                ScrollView([.horizontal, .vertical]) {
+                    if let picture = model.frames[id] {
+                        let wide = room.size.width * min(4, max(1, zoom * pinch))
+                        Image(uiImage: picture).resizable().scaledToFit().frame(width: wide).frame(minWidth: room.size.width, minHeight: room.size.height)
+                            .accessibilityLabel("The page Eevee is on")
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .gesture(MagnifyGesture().updating($pinch) { now, was, _ in was = now.magnification }.onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
+                .onTapGesture(count: 2) { withAnimation(.fluid) { zoom = zoom > 1 ? 1 : 2.4 } }
+            }
+            .background(Color.panel)
+            VStack(alignment: .leading, spacing: 10) { BrowserSteps(web: web); if web.working { BrowserButtons(model: model, web: web) } }.padding(16)
+        }
+        .background(Color.page)
     }
 }
 

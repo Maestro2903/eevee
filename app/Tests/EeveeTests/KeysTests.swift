@@ -56,7 +56,7 @@ private final class Cloudflare: @unchecked Sendable {
         if path.hasSuffix("/scripts/eevee-link") {
             let m = Self.metadata(r.body), steps = m["migrations"] as? [String: Any]
             if (steps?["old_tag"] as? String ?? "") != scripts["eevee-link", default: ""], steps != nil { return no(412, 10079, "Migration tag precondition failed") }
-            if steps == nil, scripts["eevee-link"] != "v4" { return no(400, 10061, "Cannot create binding for class 'Link'") }
+            if steps == nil, scripts["eevee-link"] != "v5" { return no(400, 10061, "Cannot create binding for class 'Link'") }
             scripts["eevee-link"] = steps?["new_tag"] as? String ?? scripts["eevee-link"]
             return ok([:])
         }
@@ -107,7 +107,7 @@ private final class Cloudflare: @unchecked Sendable {
         there.scripts["eevee-link"] = "v1"
         try await setup(there, file: kept).0.run { _ in }
         let steps = Cloudflare.metadata(Pretend.asked.first { $0.method == "PUT" }!.body)["migrations"] as? [String: Any]
-        #expect(steps?["old_tag"] as? String == "v1" && (steps?["steps"] as? [[String: [String]]]) == [["new_sqlite_classes": ["Jobs"]], ["new_sqlite_classes": ["Google"]], ["new_sqlite_classes": ["Keys"]]])
+        #expect(steps?["old_tag"] as? String == "v1" && (steps?["steps"] as? [[String: [String]]]) == [["new_sqlite_classes": ["Jobs"]], ["new_sqlite_classes": ["Google"]], ["new_sqlite_classes": ["Keys"]], ["new_sqlite_classes": ["Chats"]]])
     }
 
     @Test func saysWhatIsWrongWithAToken() async {

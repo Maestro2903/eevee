@@ -30,7 +30,7 @@ In **Settings > Keys** you can add as many companies to think with as you like, 
 
 - **New chats** is the model a chat starts with. **Auto** talks with a quick one and uses a stronger one for longer work.
 - **Longer work** can be another model, from another company too: talk with a fast one, and have jobs done by a strong one.
-- To switch in a chat, press the model's name in the message box. That holds for this chat. **Use for new chats too** makes it the default.
+- To switch in a chat, press the model's name in the message box. That holds for this chat. **Use for new chats too** makes it the default. **Effort**, under the list, is how long it thinks about typed answers. More takes longer and costs more. Talking stays quick.
 - What the chat's AI can't do, such as searching the web or seeing pictures, goes to another one you've added that can. Using apps always goes to Claude.
 
 | Thinks with | How | Good to know |
@@ -100,7 +100,7 @@ A work or school account may need its administrator to allow this. The app passw
 
 ## Spotify
 
-Playback uses the Spotify app on your Mac. Searching needs a free Spotify developer app of your own:
+Playback uses the Spotify app on your Mac, which stays in the background. Searching needs a free Spotify developer app of your own:
 
 1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8765/callback`.
 2. Copy its Client ID. There is no secret to copy. In Eevee, choose **Settings > Keys > Spotify > Paste**.
@@ -133,7 +133,7 @@ A skill is a way of doing something, written down: a name, when to use it, and t
 
 Ask for something on a website and Eevee does it in a window of its own. It has its own sign-ins, and never touches Chrome or Safari. When a page needs you to sign in, type a code or prove you're human, it hands you the window, and you press **Done**. Google doesn't allow signing in there.
 
-The chat shows the page live while it works. Press the picture to open the window.
+The chat shows its window live while it works, with each step under it. Press it to open the real one. What it saw last stays in the chat until Eevee is restarted.
 
 To have it browse in the cloud instead, choose **Browserbase** in **Settings > Tools** and paste a key from [browserbase.com](https://www.browserbase.com/settings). Its free plan has one hour a month. Everything asks you first in the same way, and when it's your turn you do it in the live view.
 

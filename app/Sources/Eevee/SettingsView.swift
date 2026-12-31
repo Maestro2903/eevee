@@ -582,7 +582,7 @@ private struct GoogleRow: View {
                         Text("Update your relay").fontWeight(.medium)
                         Text("The newest one can also change events and copy people into emails. Your iPhone and Google stay connected.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                     }
-                    renewal
+                    RelayRenewal(model: model)
                 }
                 .padding(.leading, 62).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
             }
@@ -618,21 +618,7 @@ private struct GoogleRow: View {
                 Text("First, update your relay").fontWeight(.medium)
                 Text("The one on your Cloudflare is from before Eevee knew Google. Your iPhone stays paired.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             }
-            renewal
-        }
-    }
-
-    @ViewBuilder private var renewal: some View {
-        Group {
-            switch model.ring.relay {
-            case .setting(let now): HStack(spacing: 8) { ProgressView().controlSize(.small); Text(now.name).foregroundStyle(.secondary) }
-            case .choosing(let all):
-                Text("Which account is it on?").foregroundStyle(.secondary)
-                ForEach(all) { one in Button(one.name) { model.ring.choose(one) }.buttonStyle(QuietButton()) }
-            default:
-                KeyField(service: .cloudflare, get: "Get a token", action: "Update it") { model.ring.setUp($0) }
-                if case .failed(let why) = model.ring.relay { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
-            }
+            RelayRenewal(model: model)
         }
     }
 

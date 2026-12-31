@@ -142,6 +142,10 @@ class Hub:
         finally:
             del self._asked[id_], self._of[id_]
 
+    def is_approval(self, id_: str, status: str = "") -> bool:
+        card = self._cards.get(id_)
+        return card is None or card.get("kind") == "approval" and (not status or card["data"].get("status") == status)
+
     def answered(self, message: dict) -> None:
         id_ = str(message.get("id"))
         future = self._asked.get(id_)

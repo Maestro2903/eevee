@@ -100,7 +100,7 @@ def test_the_same_chat_goes_on_all_day_and_after_a_restart(k, monkeypatch):
     assert len(opening) == 1 and "Plan the trip to Ooty" in opening[0]["content"] and "This is a new one" in opening[0]["content"]
     memory.begin(fresh=True)
     memory.begin()
-    assert "Ooty" not in memory.opening()[0]["content"]
+    assert "Still up" in memory.opening()[0]["content"], "a new chat still knows the one before"
 
 
 def test_what_it_did_is_remembered_but_not_private_words(k):

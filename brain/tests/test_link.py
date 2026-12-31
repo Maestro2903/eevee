@@ -12,6 +12,8 @@ import pytest
 import websockets
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from eevee_brain.thread import Memory
+from eevee_brain.voice import ON_THE_MAC
 from standins import relay, serve, speak
 from test_brain import HELLO, Rig
 
@@ -677,6 +679,87 @@ async def test_what_was_said_alone_comes_back_to_the_mac():
         assert await rig.kit.knowledge.run(rig.kit.knowledge.talk, talk["id"]) == [{"who": "User", "text": "How tall is the tower?"}, {"who": "Eevee", "text": "About 300 metres."}]
         await phone.say(ask={"type": "alone", "id": "a2", "turns": "nonsense"})
         await phone.until(lambda e: e.get("type") == "alone_kept" and e["id"] == "a2")
+
+
+async def test_a_chat_goes_on_between_the_phone_alone_and_the_mac():
+    async with paired([HELLO]) as rig, Pocket.scan(rig.code) as phone:
+        await phone.until(lambda w: w.get("ready"))
+        k = rig.kit.knowledge
+        uid, turns = "AB" * 4 + "-" + "CD" * 2 + "-4bcd-8bcd-" + "EF" * 6, [{"who": "User", "text": "Where is folder 12B?", "u": "1" * 16}, {"who": "Eevee", "text": "In your home folder.", "u": "2" * 16}]
+        await phone.say(ask={"type": "alone", "id": uid, "turns": turns})
+        kept = await phone.until(lambda e: e.get("type") == "alone_kept")
+        assert kept["talk"] == k.talks()[0]["id"] and k.talks()[0]["uid"] == uid.replace("-", "").lower()
+        await phone.say(ask={"type": "alone", "id": uid, "turns": [*turns, {"who": "User", "text": "And 12C?", "u": "3" * 16}]})
+        await phone.until(lambda e: e.get("type") == "alone_kept" and len(k.talk(kept["talk"])) == 3)
+        assert len(k.talks()) == 1 and [t["text"] for t in k.talk(kept["talk"])] == ["Where is folder 12B?", "In your home folder.", "And 12C?"], "one chat, and nothing twice"
+        memory = Memory(k)
+        memory.at(uid.replace("-", "").lower())
+        assert memory.talk == kept["talk"] and "12B" in str(memory.opening())
+        memory.at("new")
+        assert memory.talk is None and "12B" in memory.opening()[0]["content"], "a new chat knows the one before"
+
+
+async def test_asked_on_the_phone_it_comes_up_on_the_mac(monkeypatch, tmp_path):
+    home = (tmp_path / "home").resolve()
+    (home / "12B").mkdir(parents=True)
+    monkeypatch.setattr("eevee_brain.computer.HOME", home)
+    async with paired([HELLO]) as rig, Pocket.scan(rig.code) as phone:
+        await phone.until(ready)
+        given = []
+
+        class Asked:
+            async def result_callback(self, result, **_):
+                given.append(result)
+
+        tools = {t.__name__: t for t in build_tools(rig.kit, None)}
+        assert not {"open_on_mac", "open_eevee", "close_panels"} & ON_THE_MAC
+        token = from_phone.set(phone.id)
+
+        async def mac(n, **reply):
+            asked = await rig.until(lambda _: next((e for e in [x for x in rig.events if x["type"] == "show_here"][n:]), None))
+            asked = [x for x in rig.events if x["type"] == "show_here"][n]
+            await rig.control.send(json.dumps({"type": "answer", "id": asked["id"], **reply}))
+            return asked
+
+        try:
+            await tools["open_on_mac"](Asked(), str(home / "12B"), True)
+            assert "Settings" in given[-1]["error"] and not any(e["type"] == "show_here" for e in rig.events), "not without Files"
+            await rig.control.send(json.dumps({"type": "phone_give", "what": "files", "id": phone.id, "on": True}))
+            await phone.until(lambda w: w.get("given") == ["files"])
+            _, asked = await asyncio.gather(tools["open_on_mac"](Asked(), str(home / "12B"), True), mac(0, shown=True))
+            assert asked["path"] == str(home / "12B") and given[-1] == {"shown_on_the_mac": "12B"}
+            _, asked = await asyncio.gather(tools["open_eevee"](Asked(), "mail"), mac(1, locked=True))
+            assert asked["part"] == "mail" and "locked" in given[-1]["note"]
+            await tools["open_eevee"](Asked(), "what_you_showed")
+            assert "error" in given[-1]
+            talk = rig.kit.knowledge.new_talk("Lighthouse")
+            rig.kit.knowledge.add_turn(talk, "User", "Lighthouse")
+            rig.kit.knowledge.show(talk, "shown-7", "show", {"title": "A lighthouse", "blocks": []})
+            rig.kit.talk = lambda: talk
+            _, asked = await asyncio.gather(tools["open_eevee"](Asked(), "what_you_showed"), mac(2, shown=True))
+            assert asked["card"] == {"id": "shown-7", "kind": "show", "data": {"title": "A lighthouse", "blocks": []}} and given[-1] == {"shown_on_the_mac": "what_you_showed"}
+            async def there(**reply):
+                asked = await phone.until(lambda e: e.get("type") == "close_shown" and e["id"] not in seen)
+                seen.append(asked["id"])
+                await phone.say(ask={"type": "phone_reply", "id": asked["id"], **reply})
+
+            async def closes(**reply):
+                asked = await rig.until(lambda e: e["type"] == "close" and e["id"] not in seen)
+                seen.append(asked["id"])
+                await rig.control.send(json.dumps({"type": "answer", "id": asked["id"], **reply}))
+                return asked
+
+            seen = []
+            await asyncio.gather(tools["close_panels"](Asked(), "12B"), there(closed="12B"))
+            assert given[-1] == {"closed": "12B on the iPhone"} and not any(e["type"] == "close" for e in rig.events)
+            _, close = await asyncio.gather(tools["close_panels"](Asked(), "12B", True), closes(closed="12B"))
+            assert close["which"] == "12B" and close["anywhere"] is True and given[-1] == {"closed": "12B on the Mac"}
+            await asyncio.gather(tools["close_panels"](Asked(), "all"), there(closed="Mail"), closes(closed="everything"))
+            assert given[-1] == {"closed": "Mail on the iPhone and everything on the Mac"}
+            await asyncio.gather(tools["close_panels"](Asked(), "12C"), there(closed=""), closes(closed="", open=["12B", "A lighthouse"]))
+            assert given[-1]["open_now"] == ["12B", "A lighthouse"]
+        finally:
+            from_phone.reset(token)
 
 
 async def test_a_phone_chooses_a_model_but_never_gives_a_key():

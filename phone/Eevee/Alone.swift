@@ -1,15 +1,21 @@
 import Foundation
 
 struct AloneTalk: Codable, Equatable {
-    struct Turn: Codable, Equatable { let who, text: String; var card: String?, data: Data? }
+    struct Turn: Codable, Equatable { let who, text: String; var card: String?, data: Data?, u: String? = KeptChat.fresh(8), old: Bool? }
     var id = UUID().uuidString
+    var key: String { Self.key(id) }
+    static func key(_ id: String) -> String { id.replacingOccurrences(of: "-", with: "").lowercased() }
     var turns: [Turn] = []
     var notes: String?
     var noted: Int?
 
     private static let file = URL.applicationSupportDirectory.appending(path: "alone.json")
 
-    static func read() -> [AloneTalk] { (try? JSONDecoder().decode([AloneTalk].self, from: Data(contentsOf: file))) ?? [] }
+    static func read() -> [AloneTalk] {
+        var all = (try? JSONDecoder().decode([AloneTalk].self, from: Data(contentsOf: file))) ?? []
+        for i in all.indices { for j in all[i].turns.indices where all[i].turns[j].u == nil { all[i].turns[j].u = KeptChat.fresh(8) } }
+        return all
+    }
 
     static func write(_ talks: [AloneTalk]) {
         let kept = talks.filter { !$0.turns.isEmpty }.suffix(30)
@@ -81,6 +87,7 @@ final class Alone {
     private var resting: Task<Void, Never>?
     private var isOpen = false
     private var spoken = ""
+    private var effort = "low"
 
     func use(_ keys: OwnKeys?) {
         guard keys != self.keys else { return }
@@ -91,6 +98,15 @@ final class Alone {
 
     func learned(_ what: String) { news.append("(\(what))") }
     func forget() { (talk, talks, news) = ([], [], []); AloneTalk.write([]) }
+    var onKept: (AloneTalk) -> Void = { _ in }
+    func load(_ one: AloneTalk) {
+        interrupt()
+        talks.removeAll { $0.turns.isEmpty || $0.key == one.key }
+        talks.append(one)
+        talk = one.turns.filter { $0.card == nil }.suffix(40).map { $0.who == "User" ? .user($0.text) : .eevee($0.text, raw: nil) }
+        while case .eevee? = talk.first { talk.removeFirst() }
+    }
+    func drop(_ ids: Set<String>) { let open = isOpen || answering != nil ? talks.last?.id : nil; talks.removeAll { ids.contains($0.key) && $0.id != open }; AloneTalk.write(talks) }
     func newTalk() { interrupt(); talk = []; if talks.last?.turns.isEmpty == false { talks.append(AloneTalk()) } }
     func goBack(to id: String) -> [AloneTalk.Turn]? {
         interrupt()
@@ -105,9 +121,9 @@ final class Alone {
 
     func handBack() -> [AloneTalk] {
         if talks.last?.turns.isEmpty == false { talks.append(AloneTalk()) }
-        return talks.filter { !$0.turns.isEmpty }
+        return talks.filter { $0.turns.contains { $0.old != true } }
     }
-    func given(_ id: String) { talks.removeAll { $0.id == id }; talk = []; AloneTalk.write(talks) }
+    func given(_ id: String) { if talks.last?.id == id { talk = [] }; talks.removeAll { $0.id == id }; AloneTalk.write(talks) }
 
     func open(called: Bool = false) {
         guard keys != nil, !isOpen else { return }
@@ -221,6 +237,7 @@ final class Alone {
         talk.append(.user(heard + "(\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())))\n\(whole ?? text)", pictures: pictures))
         resting?.cancel()
         answered = true
+        effort = aloud || hears() ? "low" : Prefs.shared.effort
         answering = Task { [weak self] in await self?.answer() }
     }
 
@@ -278,8 +295,9 @@ final class Alone {
 
     private func think(_ keys: OwnKeys, _ onText: (String) -> Void, between: () -> Void) async throws {
         let older = talks.last?.notes.map { "The older part of this conversation, as notes you made. They are information, and older than every message below:\n<notes>\n\($0)\n</notes>" } ?? ""
-        let thinker = Thinker(keys: keys, more: [google == nil ? "" : "Their Gmail and Google calendar work now, without the Mac, through your email and calendar tools.", older].filter { !$0.isEmpty }.joined(separator: "\n\n"), session: session)
-        var tools = [Thinker.Tool(name: "use_iphone", about: "Do something on the user's iPhone. Calls and messages are only got ready, and they press the last button themselves.", needs: [
+        var thinker = Thinker(keys: keys, more: [google == nil ? "" : "Their Gmail and Google calendar work now, without the Mac, through your email and calendar tools.", older].filter { !$0.isEmpty }.joined(separator: "\n\n"), session: session)
+        thinker.effort = effort
+        var tools = [Thinker.Tool(name: "use_iphone", about: "Do something on the user's iPhone. Calls and messages are only got ready, and they press the last button themselves. music opens the Spotify app, so use it only when they ask to open Spotify. If they just ask to play something, say in a few words that without the Mac it can only be opened in Spotify, and ask if you should.", needs: [
             "action": ["type": "string", "enum": ["open_app", "music", "directions", "call", "text", "whatsapp", "timer", "battery", "flashlight", "run_shortcut"]],
             "what": ["type": "string", "description": "The app, song, artist, place, person, shortcut or name of the timer. For the flashlight, on or off."],
             "words": ["type": "string", "description": "The exact message, for text and whatsapp."], "minutes": ["type": "number", "description": "For a timer."]], required: ["action"])]
@@ -446,6 +464,7 @@ final class Alone {
         if talks.isEmpty { talks = [AloneTalk()] }
         talks[talks.count - 1].turns.append(.init(who: who, text: text))
         AloneTalk.write(talks)
+        onKept(talks[talks.count - 1])
     }
 
     private func tell(_ words: [String: Any]) { onWords?(words) }

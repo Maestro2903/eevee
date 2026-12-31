@@ -395,6 +395,7 @@ extension LivePage: UIViewRepresentable {
 
 struct WebRun: Equatable {
     let goal, site, step, turn, status, place: String
+    let steps: [String]
     var working: Bool { status == "working" }
     var says: String { working ? [turn.isEmpty ? step : site, turn.isEmpty ? site : ""].filter { !$0.isEmpty }.joined(separator: ", ") : status == "done" ? "Finished" : "Didn’t finish" }
 
@@ -402,5 +403,59 @@ struct WebRun: Equatable {
         func text(_ key: String) -> String { data[key] as? String ?? "" }
         guard !text("goal").isEmpty else { return nil }
         (goal, site, step, turn, status, place) = (text("goal"), text("site"), text("step"), text("turn"), text("status"), text("where"))
+        steps = (data["steps"] as? [String] ?? []).suffix(40)
+    }
+}
+
+struct BrowserWindow: View {
+    let web: WebRun
+    let picture: Image?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Icon("globe", size: 14).foregroundStyle(.secondary)
+                Text(web.site.isEmpty ? "New page" : web.site).font(.ui(13, .medium)).lineLimit(1).truncationMode(.middle).contentTransition(.opacity)
+                Spacer(minLength: 8)
+                if web.working { HStack(spacing: 6) { Circle().fill(Color.marker).frame(width: 7, height: 7); Text("Live").font(.ui(12, .medium)).foregroundStyle(.secondary) } }
+            }
+            .padding(.horizontal, 12).frame(height: 34).background(Color.primary.opacity(0.05))
+            Color.primary.opacity(0.03).aspectRatio(16 / 10, contentMode: .fit)
+                .overlay(alignment: .top) { if let picture { picture.resizable().scaledToFill().transition(.opacity) } }
+                .overlay { if picture == nil { ProgressView().controlSize(.small) } }
+                .clipped()
+        }
+        .clipShape(.rect(cornerRadius: 14, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
+        .contentShape(.rect).animation(.quick, value: picture == nil)
+    }
+}
+
+struct BrowserSteps: View {
+    let web: WebRun
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.fluid) { open.toggle() } } label: {
+                HStack(spacing: 9) {
+                    if web.working { ProgressView().controlSize(.mini) } else { Icon(web.status == "done" ? "checkmark" : "error_circle", size: 15).foregroundStyle(.secondary) }
+                    Text(web.working ? (web.turn.isEmpty ? web.step : web.turn) : web.says).lineLimit(1).contentTransition(.opacity)
+                    Spacer(minLength: 6)
+                    if web.steps.count > 1 { Text("\(web.steps.count) steps").foregroundStyle(.secondary); Icon("chevron_down", size: 13).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0)) }
+                }
+                .font(.ui(14)).frame(minHeight: 28).contentShape(.rect)
+            }
+            .buttonStyle(.plain).disabled(web.steps.count < 2).accessibilityLabel(open ? "Hide the steps" : "Show the steps")
+            if open {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Array(web.steps.enumerated()), id: \.offset) { n, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 9) { Text("\(n + 1)").foregroundStyle(.secondary).frame(width: 18, alignment: .trailing); Text(step).fixedSize(horizontal: false, vertical: true) }
+                    }
+                }
+                .font(.ui(13)).transition(.opacity)
+            }
+        }
+        .animation(.quick, value: web.step)
     }
 }

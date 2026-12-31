@@ -613,6 +613,54 @@ def relay(key: str, mac: str) -> FastAPI:
         app.state.allowed = (await request.json())["phones"]
         return {"ok": True}
 
+    app.state.chats, app.state.chat_phones, app.state.turn, app.state.chat_lock, app.state.born, app.state.refuses = {}, [], 0, "", "b1", set()
+
+    def sees(request: Request) -> None:
+        if request.method in app.state.refuses:
+            raise HTTPException(503)
+        if request.headers.get("authorization") != f"Bearer {mac}":
+            id_, _, sent = request.headers.get("x-eevee-phone", "").partition(".")
+            if request.headers.get("authorization") != f"Bearer {key}" or {"id": id_, "pass": sent} not in app.state.chat_phones:
+                raise HTTPException(403)
+        if request.headers.get("x-eevee-lock") != app.state.chat_lock:
+            raise HTTPException(423)
+
+    @app.get("/chats")
+    async def chats(request: Request, after: int = 0):
+        sees(request)
+        items = sorted(({"id": i, **c} for i, c in app.state.chats.items() if c["seq"] > after), key=lambda c: c["seq"])
+        return {"items": items[:3], "more": len(items) > 3, "born": app.state.born}
+
+    @app.put("/chats/phones")
+    async def see(request: Request):
+        mine(request)
+        if "phones" in app.state.refuses:
+            raise HTTPException(503)
+        app.state.chat_phones, app.state.chat_lock = (await request.json())["phones"], request.headers["x-eevee-lock"]
+        return {"ok": True}
+
+    @app.put("/chats/{id_}")
+    async def hold(request: Request, id_: str):
+        sees(request)
+        given, now = await request.json(), app.state.chats.get(id_)
+        assert len(given["sealed"]) <= 1_000_000
+        if now and now.get("gone"):
+            return {"seq": now["seq"]} if given.get("gone") else JSONResponse({"problem": "gone", "sealed": now["sealed"]}, 410)
+        if not given.get("gone") and (now["seq"] if now else 0) != given["was"]:
+            return JSONResponse({"problem": "changed"}, 409)
+        app.state.turn += 1
+        app.state.chats[id_] = {"seq": app.state.turn, "sealed": given["sealed"], **({"gone": True} if given.get("gone") else {})}
+        return {"seq": app.state.turn}
+
+    @app.delete("/chats")
+    async def wipe(request: Request):
+        mine(request)
+        if "DELETE" in app.state.refuses:
+            raise HTTPException(503)
+        app.state.chats.clear()
+        app.state.turn, app.state.born, app.state.chat_lock = 0, uuid.uuid4().hex, request.headers["x-eevee-lock"]
+        return {"ok": True, "born": app.state.born}
+
     @app.websocket("/link")
     async def link(socket: WebSocket, role: str):
         state = app.state

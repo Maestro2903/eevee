@@ -56,6 +56,7 @@ class Kit:
     words: list[dict] = field(default_factory=list)
     found: Found = field(default_factory=Found)
     computers: dict[str, str] = field(default_factory=dict)
+    talk: Any = lambda: None
 
     def going(self) -> list[str]:
         return [*(f"the background job “{title}”" for title in self.agent.titles()), *(f"a card for the user to approve ({what})" for what in self.approvals.kinds())]

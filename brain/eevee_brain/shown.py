@@ -91,10 +91,18 @@ def written(text: str, found: Found) -> str:
 
 
 def _written(text: str, found: Found) -> str:
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)", lambda m: m[0] if found.knows(m[2]) else m[1], text)
-    text = re.sub(r"(?m)^\s*\[[^\]]+\]:\s*\S+.*$", "", text)
-    text = re.sub(r"<(https?://[^>\s]+)>", lambda m: m[0] if found.knows(m[1]) else m[1].split("/")[2], text)
+    links, text = text[:text.rfind(")") + 1], text[text.rfind(")") + 1:]
+    return _rest(_links(links, found) + text, found)
+
+
+def _links(text: str, found: Found) -> str:
+    text = re.sub(r"!\[([^\[\]]*+)\]\([^)]*+\)", r"\1", text)
+    return re.sub(r"\[([^\[\]]*+)\]\(\s*+<?+([^)\s>]++)>?+[^)]*+\)", lambda m: m[0] if found.knows(m[2]) else m[1], text)
+
+
+def _rest(text: str, found: Found) -> str:
+    text = re.sub(r"(?m)^[ \t]*+\[[^\[\]]++\]:\s*+\S.*$", "", text)
+    text = re.sub(r"<(https?://[^<>\s]++)>", lambda m: m[0] if found.knows(m[1]) else m[1].split("/")[2], text)
     return _ADDRESS.sub(lambda m: m[0] if found.knows(m[0]) or found.knows(m[0].rstrip(".,;:!?*_")) else m[1], text)
 
 

@@ -318,6 +318,9 @@ func said(_ key: String) -> String { d[key] as? String ?? "" }
         await old.close()
     }
 
+    private(set) var frames: [String: NSImage] = [:]
+    func keep(_ picture: NSImage, for id: String) { if frames.count > 8, frames[id] == nil { frames = [:] }; frames[id] = picture }
+
     func glimpse() async -> Data? {
         if let cloud { return cloud.latest }
         guard working, let web, web.url != nil else { return nil }

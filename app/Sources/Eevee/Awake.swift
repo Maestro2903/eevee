@@ -148,3 +148,13 @@ final class Awake {
         }
     }
 }
+
+extension Awake {
+    static func lightUp() {
+        guard !UserDefaults.demo, NSClassFromString("XCTestCase") == nil else { return }
+        var id = IOPMAssertionID(0)
+        IOPMAssertionDeclareUserActivity("Eevee shows something" as CFString, kIOPMUserActiveLocal, &id)
+    }
+
+    static var isLocked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true }
+}

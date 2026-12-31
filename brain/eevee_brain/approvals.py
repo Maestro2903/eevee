@@ -85,6 +85,9 @@ class Approvals:
             return
         item = self._pending.pop(id_, None)
         if not item:
+            if self._hub.is_approval(id_, "waiting"):
+                await self._hub.send("card_removed", id=id_)
+                await self._hub.send("notice", message="That one has run out, because Eevee was restarted. Ask for it again.")
             return
         self._edit(item, edits)
         await self._show(item, "acting")
@@ -132,6 +135,8 @@ class Approvals:
             await self._hub.send("card_removed", id=id_)
             if item.refused:
                 item.refused()
+        elif self._hub.is_approval(id_):
+            await self._hub.send("card_removed", id=id_)
 
     async def heard(self, said: str) -> bool:
         words = re.sub(r"[^\w' ]+", " ", said.lower().replace("’", "'"))

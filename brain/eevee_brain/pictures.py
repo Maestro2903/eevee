@@ -2,6 +2,7 @@ import asyncio
 import difflib
 import html
 import ipaddress
+import json
 import re
 import socket
 from typing import Any
@@ -16,6 +17,8 @@ from . import search
 
 OPENVERSE = "https://api.openverse.org"
 WIKIPEDIA = "https://en.wikipedia.org"
+DUCK = "https://duckduckgo.com"
+BING = "https://www.bing.com"
 YOUTUBE = "https://www.youtube.com"
 WHO = {"User-Agent": "Eevee (https://github.com/Maestro2903/eevee)"}
 MOST_READ = 400_000
@@ -23,6 +26,8 @@ _META = re.compile(rb"<meta\b[^>]{0,2000}>", re.IGNORECASE)
 _NAME = re.compile(r"""(?:property|name)\s*=\s*["']?(og:image(?::secure_url|:url)?|twitter:image(?::src)?)["'\s>]""", re.IGNORECASE)
 _CONTENT = re.compile(r"""content\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 _VIDEO = re.compile(r"[\w-]{11}")
+_PASS = re.compile(r"""vqd=["']?([\d-]{10,120})""")
+_FOUND = re.compile(r'\sm="(\{[^"]{20,4000}\})"')
 
 
 def outside(address: str) -> bool:
@@ -49,6 +54,45 @@ async def _public(address: str) -> bool:
 
 def _site(address: str) -> str:
     return (urlparse(address).hostname or "").removeprefix("www.")
+
+
+def _one(url: Any, small: Any, title: Any, link: Any) -> dict | None:
+    url, small, link = str(url or ""), str(small or ""), str(link or "")
+    if not outside(url) or not outside(link) or max(len(url), len(small), len(link)) > 1500:
+        return None
+    return {"url": url, "small": small if outside(small) else "", "title": html.unescape(re.sub(r"<[^>]{0,200}>|[\ue000\ue001]", "", str(title or "")))[:120], "link": link, "by": "", "site": _site(link)}
+
+
+async def _duck(web: httpx.AsyncClient, what: str, new: bool) -> list[dict]:
+    page = await web.get(f"{DUCK}/", params={"q": what, "iax": "images", "ia": "images"})
+    page.raise_for_status()
+    if not (m := _PASS.search(page.text)):
+        return []
+    reply = await web.get(f"{DUCK}/i.js", params={"l": "wt-wt", "o": "json", "q": what, "vqd": m[1], "f": "time:Month,,,,," if new else ",,,,,", "p": "1"}, headers={"Referer": f"{DUCK}/"})
+    reply.raise_for_status()
+    return [p for r in reply.json().get("results") or [] if isinstance(r, dict) and (p := _one(r.get("image"), r.get("thumbnail"), r.get("title"), r.get("url")))]
+
+
+async def _bing(web: httpx.AsyncClient, what: str, new: bool) -> list[dict]:
+    reply = await web.get(f"{BING}/images/search", params={"q": what, "form": "HDRSC2", "adlt": "strict", **({"qft": "+filterui:age-lt43200"} if new else {})})
+    reply.raise_for_status()
+    out = []
+    for m in _FOUND.finditer(reply.text[:3_000_000]):
+        try:
+            r = json.loads(html.unescape(m[1]))
+        except ValueError:
+            continue
+        if isinstance(r, dict) and (p := _one(r.get("murl"), r.get("turl"), r.get("t"), r.get("purl"))):
+            out.append(p)
+    return out
+
+
+def _mixed(found: list[dict], many: int) -> list[dict]:
+    first, rest, of = [], [], {}
+    for p in {p["url"]: p for p in found}.values():
+        of[p["site"]] = of.get(p["site"], 0) + 1
+        (first if of[p["site"]] <= 2 else rest).append(p)
+    return [*first, *rest][:many]
 
 
 async def _openverse(web: httpx.AsyncClient, what: str, many: int) -> list[dict]:
@@ -108,21 +152,25 @@ async def of_pages(sources: list[dict], secs: float = 5) -> list[dict]:
 
 
 async def pictures(client: AsyncAnthropic, model: str, what: str, new: bool, many: int) -> list[dict]:
-    if new:
-        found = (await search.web_search(client, model, f"Find pages with a picture of: {what}"))["sources"]
-        shown = [{"url": s["picture"], "small": "", "title": s["title"][:120], "link": s["url"], "by": "", "site": s["site"]} for s in await of_pages(found) if s.get("picture")]
-        if len(shown) >= 2:
-            return shown[:many]
-    else:
-        shown = []
+    shown: list[dict] = []
     async with httpx.AsyncClient(timeout=9, headers=WHO, follow_redirects=True) as web:
+        for look, recent in ((_duck, new), (_bing, new), *(((_duck, False),) if new else ())):
+            try:
+                shown += await look(web, what, recent)
+            except (httpx.HTTPError, ValueError) as e:
+                logger.warning(f"a picture search didn't answer: {look.__name__} {type(e).__name__}")
+            if len(shown) >= min(many, 4):
+                return _mixed(shown, many)
         came = await asyncio.gather(_wikipedia(web, what, many), _openverse(web, what, many + 2), return_exceptions=True)
     for part in came:
         if isinstance(part, BaseException):
             logger.warning(f"a picture source didn't answer: {type(part).__name__}")
         else:
             shown += part
-    return list({p["url"]: p for p in shown}.values())[:many]
+    if len(shown) < 2:
+        found = (await search.web_search(client, model, f"Find pages with a picture of: {what}"))["sources"]
+        shown += [{"url": s["picture"], "small": "", "title": s["title"][:120], "link": s["url"], "by": "", "site": s["site"]} for s in await of_pages(found) if s.get("picture")]
+    return _mixed(shown, many)
 
 
 def video_id(address: str) -> str:

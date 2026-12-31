@@ -150,7 +150,7 @@ async def test_what_is_shown_stays_with_the_chat():
 
 async def test_every_way_of_showing_reaches_the_chat(monkeypatch):
     async with Rig([HELLO], idle=8.0) as rig:
-        for name in ("OPENVERSE", "WIKIPEDIA", "YOUTUBE"):
+        for name in ("OPENVERSE", "WIKIPEDIA", "YOUTUBE", "DUCK", "BING"):
             monkeypatch.setattr(pictures, name, rig.config.anthropic_url)
         await rig.open_voice()
         cards = {}
@@ -249,3 +249,38 @@ def test_only_addresses_on_youtube_are_channels():
         assert pictures._channel_path(good) == path
     for bad in ("https://evil.example/@x", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com.evil.example/@x", "not an address"):
         assert pictures._channel_path(bad) == ""
+
+
+async def test_pictures_come_from_a_real_search_and_another_when_it_fails(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse, JSONResponse
+    from standins import serve
+    app = FastAPI()
+    up, asked = {"duck": True, "bing": True}, []
+
+    @app.get("/")
+    async def page():
+        return HTMLResponse('<script>vqd="4-123456789012345"</script>' if up["duck"] else "", 200 if up["duck"] else 429)
+
+    @app.get("/i.js")
+    async def found(q: str, vqd: str, f: str):
+        asked.append((q, vqd, f))
+        many = [{"image": f"https://shop.example/{n}.jpg", "thumbnail": f"https://t.example/{n}", "title": f"Tower <b>{n}</b>", "url": "https://shop.example/r"} for n in range(5)]
+        return {"results": [{"image": "http://192.168.1.1/a.jpg", "url": "https://a.example"}, {"image": "https://10.0.0.1/a.jpg", "url": "https://a.example"}, 7, {"image": "https://a.example/a.jpg", "url": "javascript:alert(1)"}, *many,
+                            {"image": "https://coast.example/x.jpg", "thumbnail": "http://127.0.0.1/", "title": "On the coast", "url": "https://coast.example/x"}]}
+
+    @app.get("/images/search")
+    async def other():
+        import html as h
+        return HTMLResponse("".join(f'<a class="iusc" m="{h.escape(json.dumps({"murl": f"https://b{n}.example/p.jpg", "turl": "", "t": "Bing", "purl": f"https://b{n}.example/"}))}">x</a>' for n in range(6)) + '<a m="{broken}">', 200 if up["bing"] else 500)
+
+    server, port, task = await serve(app)
+    for name in ("DUCK", "BING"):
+        monkeypatch.setattr(pictures, name, f"http://127.0.0.1:{port}")
+    seen = await pictures.pictures(None, "m", "old lighthouse", False, 4)
+    assert asked == [("old lighthouse", "4-123456789012345", ",,,,,")] and [p["site"] for p in seen] == ["shop.example", "shop.example", "coast.example", "shop.example"]
+    assert seen[0] == {"url": "https://shop.example/0.jpg", "small": "https://t.example/0", "title": "Tower 0", "link": "https://shop.example/r", "by": "", "site": "shop.example"} and seen[2]["small"] == ""
+    up["duck"] = False
+    assert [p["site"] for p in await pictures.pictures(None, "m", "old lighthouse", False, 3)] == ["b0.example", "b1.example", "b2.example"]
+    server.should_exit = True
+    await task

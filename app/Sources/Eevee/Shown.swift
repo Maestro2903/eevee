@@ -969,3 +969,17 @@ private struct Links: View {
         }
     }
 }
+
+enum Named {
+    private static let filler: Set<String> = ["the", "a", "an", "my", "that", "this", "it", "one", "of", "on", "in", "for", "you", "i", "opened", "close", "please", "mac", "iphone", "phone", "named", "called"]
+
+    private static func plain(_ text: some StringProtocol) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+
+    static func pick(_ said: String, from open: [(name: String, words: [String])]) -> Int? {
+        let kinds = Set(open.flatMap(\.words)), all = said.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init).filter { !filler.contains($0) }
+        let core = plain(all.filter { !kinds.contains($0) }.joined()), whole = plain(all.joined())
+        func fits(_ name: String, _ said: String) -> Bool { let name = plain(name); return said.count > 1 && name.count > 1 && (name.contains(said) || said.contains(name)) }
+        if let i = open.firstIndex(where: { fits($0.name, core) || fits($0.name, whole) }) { return i }
+        return core.isEmpty ? open.firstIndex { !Set($0.words).isDisjoint(with: all) } : nil
+    }
+}

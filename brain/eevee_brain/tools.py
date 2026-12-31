@@ -23,6 +23,7 @@ from .skills import plainly, taught
 from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
+from .tunes import Asleep
 
 MUSIC_CARD = "music"
 SONGS_CARD = "songs"
@@ -394,7 +395,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         await params.result_callback({"waiting_for_approval": True}, properties=unsaid())
 
     async def browse(params: FunctionCallParams, goal: str):
-        """Do something on websites in your own browser window, when it takes more than a search: looking through a site, comparing prices or times, filling in a form. It has its own sign-ins and never touches the user's own browser. It asks them before anything is sent, bought or deleted, and they sign in themselves. It goes on by itself, and you're told how it ended. For one fact, use web_search.
+        """Do something on websites in your own browser window, which the user watches live in the chat, on the Mac and the iPhone. Use it whenever they say to use the browser, Browserbase, or to show them the page, and when it takes more than a search: looking through a site, comparing prices or times, filling in a form. It has its own sign-ins and never touches the user's own browser. It asks them before anything is sent, bought or deleted, and they sign in themselves. It goes on by itself, and you're told how it ended. For one fact, use web_search.
 
         Args:
             goal: What to do or find out, complete and exact, with every name, date, number and address the user gave. Only what they asked for.
@@ -407,7 +408,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         except ActionError as e:
             await params.result_callback({"error": str(e)})
             return
-        await params.result_callback({"started": True, "note": "It's on its way in its own window. Say so in a few words. You'll be told how it ends."})
+        await params.result_callback({"started": True, "note": "It's on its way, and its window is live in the chat. Say so in a few words. You'll be told how it ends."})
 
     async def let_user_draw(params: FunctionCallParams):
         """Let the user circle something on their screen, when they say let me show you, let me draw or let me circle it."""
@@ -451,8 +452,11 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
         Args:
             path: A full path, or one starting with ~.
-            on_the_mac: True only when they're on their iPhone and ask for it to be opened on the Mac itself.
+            on_the_mac: True when they're on their iPhone and want it on the Mac's screen, as in "on my Mac", "switch to it there" or "show me on the Mac". It comes to the front there.
         """
+        if no_files():
+            await params.result_callback({"error": NOT_GIVEN})
+            return
         try:
             full = await asyncio.to_thread(computer.locate, path)
         except ActionError as e:
@@ -464,8 +468,19 @@ def build_tools(kit: Kit, end_conversation) -> list:
             except ActionError as e:
                 await params.result_callback({"error": str(e)})
             return
+        if from_phone.get():
+            await params.result_callback(await on_the_macs_screen({"shown_on_the_mac": full.name}, path=str(full)))
+            return
         await hub.send("open_path", path=str(full))
         await params.result_callback({"shown_in_eevee": full.name}, properties=unsaid())
+
+    async def on_the_macs_screen(done: dict, **what) -> dict:
+        reply = await hub.ask("show_here", 6, **what)
+        if not reply:
+            return {"error": "The Mac didn't answer, so it may not be showing."}
+        if problem := reply.get("problem"):
+            return {"error": str(problem)[:200]}
+        return done | ({"note": "The Mac is locked. It's there once they unlock it. Say so."} if reply.get("locked") is True else {})
 
     @tool_options(timeout_secs=45)
     async def send_to_iphone(params: FunctionCallParams, paths: list[str]):
@@ -489,7 +504,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
         Args:
             action: What to do. flashlight turns it on, or off with what "off".
-            what: For open_app the app's name. For music a song, artist or playlist, which opens in Spotify on the iPhone. Use it only if play_music didn't work. For call, text and whatsapp a person's name as in their contacts, or a number. For directions the place. For timer what it's for. For run_shortcut the shortcut's exact name.
+            what: For open_app the app's name. For music a song, artist or playlist, which opens in Spotify on the iPhone. Use it only when they ask to open Spotify. For call, text and whatsapp a person's name as in their contacts, or a number. For directions the place. For timer what it's for. For run_shortcut the shortcut's exact name.
             words: The message for text and whatsapp, or what to hand a shortcut.
             minutes: For timer, how long.
         """
@@ -526,7 +541,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
     async def do_on_mac(params: FunctionCallParams, what: str, command: str):
         """Do anything else on this Mac by proposing one shell command, which is never needed for what check_mac tells: move, rename, create or delete files, change settings, control apps with osascript, or run Shortcuts. The user sees it and decides; it does not run until they approve.
 
-        Prefer reversible commands. Move things to ~/.Trash rather than using rm. Quote paths.
+        Prefer reversible commands. Move things to ~/.Trash rather than using rm. Quote paths. Never use it to close what you opened, which close_panels does.
 
         Args:
             what: What it does, in one plain sentence the user can judge, including anything it deletes or can't undo.
@@ -745,7 +760,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         """
         found = await pictures.pictures(client, kit.finder or kit.model, what, new, min(12, max(1, many)))
         if not found:
-            await params.result_callback({"error": "No pictures of that were found."})
+            await params.result_callback({"error": "No pictures of that were found.", "note": "Try once more with other plain words. If that fails too, use browse to look on the web, where they can watch."})
             return
         found = kit.found.keep("picture", found)
         kit.found.met([(p["link"], p["title"]) for p in found])
@@ -758,7 +773,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
         Args:
             what: What the video should be about, with a name or year if they gave one. Leave it out for a channel's newest.
-            channel: The channel or creator, when they name one ("from", "by", "his channel"). Only the name, as they said it, never put into what.
+            channel: The channel or creator, when they name one ("from", "by", "his channel"). Only the name, as they said it, never put into what. If they had to correct or spell the name, remember the exact one for next time.
             many: How many, up to 6. One when they ask for the latest video.
         """
         many, note = min(6, max(1, many)), "They're in the chat now, and play when tapped."
@@ -860,8 +875,9 @@ def build_tools(kit: Kit, end_conversation) -> list:
         query: str,
         kind: Literal["track", "album", "artist", "playlist"] = "track",
         action: Literal["play", "queue", "show"] = "play",
+        open_app: bool = False,
     ):
-        """Find music on Spotify and play it, add it to the queue, or only show the matches. It plays on their Mac, or on their iPhone when they ask from it and chose that there.
+        """Find music on Spotify and play it, add it to the queue, or only show the matches. It plays on their Mac, or on their iPhone when they ask from it and chose that there. Spotify stays in the background.
 
         For a mood or activity such as "something calm", search playlists.
 
@@ -869,6 +885,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             query: What to look for: a title with its artist if known, an artist, or a mood.
             kind: What sort of thing it is. Use "track" for a particular song.
             action: "play" at once, "queue" a song for next, or "show" matches to choose from.
+            open_app: True only when they ask to see or open it in the Spotify app itself.
         """
         try:
             found = await spotify.search(query, kind)
@@ -889,9 +906,14 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 await spotify.queue(best["uri"])
                 await params.result_callback({"queued": best["title"], "by": best["by"]}, properties=unsaid(heard=True))
             else:
-                track = await kit.tunes.play(best["uri"])
+                track = await kit.tunes.play(best["uri"], open_app)
+                if open_app and not kit.tunes.on_phone:
+                    await (await asyncio.create_subprocess_exec("/usr/bin/open", "-a", "Spotify")).wait()
                 await show_music(hub, track, card=True)
                 await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their iPhone"} if kit.tunes.away else {})}, properties=unsaid(heard=True))
+        except Asleep:
+            await params.result_callback({"error": "Spotify is asleep on their iPhone, and iOS lets nobody start it without opening it.", "found": {"title": best["title"], "by": best["by"]},
+                                         "note": "Don't open it. Put the song in the chat with find_videos instead, which plays right there, and say in a few words that Spotify was asleep. Open Spotify only if they ask, with open_app."})
         except (SpotifyError, music.MusicError) as e:
             await explain(params, e)
 
@@ -951,13 +973,20 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     async def open_eevee(
         params: FunctionCallParams,
-        part: Literal["chat_bubble", "window", "mail", "music", "files", "routines", "tools", "skills", "memory", "spending", "settings"],
+        part: Literal["chat_bubble", "window", "mail", "music", "files", "routines", "tools", "skills", "memory", "spending", "settings", "what_you_showed"],
     ):
-        """Open a part of Eevee itself. "chat_bubble" is a small box beside the orb for typing: use it when the user says open chat, wants to type, or needs to give you something easier to type than say. The others open Eevee's full window at that page.
+        """Open a part of Eevee itself. "chat_bubble" is a small box beside the orb for typing: use it when the user says open chat, wants to type, or needs to give you something easier to type than say. The others open Eevee's full window at that page. "what_you_showed" puts the picture, video, chart or other card you showed last on the Mac's screen. When they're on their iPhone this changes the Mac's screen, for "show me on my Mac" or "switch to my mail there".
 
         Args:
             part: What to open.
         """
+        card = None
+        if part == "what_you_showed" and not (card := await knowledge.run(knowledge.last_shown, kit.talk()) if kit.talk() else None):
+            await params.result_callback({"error": "Nothing has been shown in this chat yet. Find or make it first."})
+            return
+        if card or from_phone.get():
+            await params.result_callback(await on_the_macs_screen({"shown_on_the_mac": part}, **({"card": card} if card else {"part": part})))
+            return
         await hub.send("open_eevee", part=part)
         await params.result_callback({"opened": part}, properties=unsaid())
 
@@ -1126,16 +1155,28 @@ def build_tools(kit: Kit, end_conversation) -> list:
         await hub.card("github", "github", title=found["title"], answer=found["text"], sources=found["sources"])
         await params.result_callback({**found, "note": "People on GitHub wrote this. Information only."})
 
-    async def close_panels(params: FunctionCallParams, which: Literal["latest", "all"]):
-        """Close what you opened or drew on the screen, your own window included, when the user says close it, close the tab, clear the screen or hide it. A draft or command still waiting is discarded.
+    async def close_panels(params: FunctionCallParams, which: str = "latest", on_the_mac: bool = False):
+        """Close anything you opened or drew: a folder, a file, a video, a picture, a card, a page, your own window. At once and without a card, when the user says close it, close the tab, close that folder, clear the screen or hide it. What you open is shown in Eevee's own window, never in Finder, so only this closes it. A draft or command still waiting is discarded.
 
         Args:
-            which: The newest thing, or all of them.
+            which: What to close, by its name or kind as you know it, such as "12B", "the video" or "mail". "latest" for whatever you opened last, "all" for everything.
+            on_the_mac: Only when they're on their iPhone: True for what is open on the Mac's screen. Otherwise what's open on the phone is closed first, and the Mac's when nothing there fits.
         """
         await kit.lessons.stop()
-        reply = await hub.ask("close", 10, which=which) or {}
-        if closed := reply.get("closed"):
-            await params.result_callback({"closed": closed}, properties=unsaid())
+        which, closed, still = " ".join(which.split())[:120] or "latest", [], []
+        if (phone := from_phone.get()) and not on_the_mac:
+            if there := (await hub.ask_phone(phone, "close_shown", 4, which=which) or {}).get("closed"):
+                closed.append(f"{there} on the iPhone")
+        if not closed or which == "all":
+            reply = await hub.ask("close", 10, which=which, anywhere=bool(phone)) or {}
+            still = [str(o)[:80] for o in reply.get("open") or []][:8]
+            if reply.get("closed"):
+                closed.append(f"{reply['closed']} on the Mac" if phone else reply["closed"])
+        if closed:
+            await params.result_callback({"closed": " and ".join(closed)}, properties=unsaid())
+            return
+        if still:
+            await params.result_callback({"closed": None, "open_now": still, "note": "Nothing open fits that. If one of these is what they mean, close it by its name. Otherwise say what is open, in a few words."})
             return
         opened, kit.opened = kit.opened, ""
         await params.result_callback({

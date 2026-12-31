@@ -31,7 +31,7 @@ extension Keychain.Key {
         switch self {
         case .deepgram, .elevenlabs, .anthropic, .openrouter, .openai, .gemini, .nvidia, .groq, .opencode, .own: .ai
         case .spotify, .gmail, .plugs, .browserbase, .chatgpt, .google: .mac
-        case .phones, .vault: nil
+        case .phones, .vault, .chats: nil
         }
     }
     static func inside(_ box: Box) -> [Self] { allCases.filter { $0.box == box } }
@@ -107,7 +107,7 @@ final class KeyVault {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 
-    private func version() async -> Int? {
+    func version() async -> Int? {
         guard let relay = relay(), let url = URL(string: relay.url + "/health") else { return nil }
         guard let (data, _) = try? await session.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)) else { return nil }
         return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["version"] as? Int
@@ -154,9 +154,15 @@ final class KeyVault {
         if !new.isEmpty { save() }
     }
 
+    func asWished() async {
+        guard !on, state != .busy, store.bool(forKey: "keysWanted"), relay() != nil else { return }
+        await turnOn()
+    }
+
     func turnOn(replacing: Bool = false) async {
         guard !on, state != .busy else { return }
         wanted = true
+        store.set(true, forKey: "keysWanted")
         state = .busy
         do {
             guard let there = await version() else { throw Trouble(words: "Your Cloudflare couldn’t be reached. Check your connection.") }
@@ -193,6 +199,7 @@ final class KeyVault {
             let all = values.all
             for (key, value) in all { guard device.write(key, value), device.read(key) == value else { throw Trouble(words: "The keychain didn’t take every key. Unlock it, then try again.") } }
             store.removeObject(forKey: "keysInCloud")
+            store.removeObject(forKey: "keysWanted")
             values.set(on: false, [:])
             (on, isOpen, gone, turns) = (false, false, [], [:])
             state = .still
@@ -218,7 +225,7 @@ final class KeyVault {
 
     func relayUpdated() {
         if on { if isOpen { fillAgain() }; return }
-        guard wanted else { return }
+        guard wanted || store.bool(forKey: "keysWanted") else { return }
         state = .busy
         Task {
             for _ in 0..<30 {

@@ -12,6 +12,14 @@ def is_older(model: str) -> bool:
     return bool(m) and (int(m[1]), int(m[2] or 0)) < (4, 6)
 
 
+EFFORTS = ("low", "medium", "high")
+_WEIGHS = re.compile(r"(?:^|/)(?:gpt-(?:[5-9]|\d\d)|o\d|gpt-oss|gemini-(?:2\.5|[3-9]|\d\d))")
+
+
+def takes_effort(model: str) -> bool:
+    return not is_older(model) if "claude-" in model else bool(_WEIGHS.search(model))
+
+
 def fitted(body: dict[str, Any]) -> dict[str, Any]:
     if not is_older(str(body.get("model", ""))):
         return body

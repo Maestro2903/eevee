@@ -9,5 +9,5 @@ def nothing_from_the_internet(monkeypatch):
         return False
 
     monkeypatch.setattr(pictures, "_public", nowhere)
-    for name in ("OPENVERSE", "WIKIPEDIA", "YOUTUBE"):
+    for name in ("OPENVERSE", "WIKIPEDIA", "YOUTUBE", "DUCK", "BING"):
         monkeypatch.setattr(pictures, name, "http://127.0.0.1:9")

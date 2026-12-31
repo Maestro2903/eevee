@@ -24,13 +24,9 @@ struct Thinker {
     let keys: OwnKeys
     var more = ""
     var instead: String?
+    var effort = "low"
     var session = Straight.session()
     private static let floor = 4096
-
-    static func isOlder(_ model: String) -> Bool {
-        guard let m = model.firstMatch(of: #/claude-(?:[a-z]+-)?(\d{1,2})(?:[-.](\d{1,2}))?(?!\d)/#), let big = Int(m.1) else { return false }
-        return (big, m.2.flatMap { Int($0) } ?? 0) < (4, 6)
-    }
 
     private var prompt: String { if let instead { return instead }; return more.isEmpty ? keys.prompt : keys.prompt + "\n\n" + more }
     var searches: Bool { ["claude", "openrouter", "openai", "groq", "gemini"].contains(keys.mind) }
@@ -87,10 +83,10 @@ struct Thinker {
             case .results(let all): ["role": "user", "content": all.map { ["type": "tool_result", "tool_use_id": $0.id, "content": $0.text] }]
             }
         }
-        var body: [String: Any] = ["model": keys.model, "max_tokens": Self.floor, "stream": true, "messages": messages, "output_config": ["effort": "low"],
+        var body: [String: Any] = ["model": keys.model, "max_tokens": Self.floor, "stream": true, "messages": messages, "output_config": ["effort": effort],
                                    "system": [["type": "text", "text": prompt, "cache_control": ["type": "ephemeral"]]],
                                    "tools": [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] + tools.map { ["name": $0.name, "description": $0.about, "input_schema": Self.schema($0)] }]
-        if Self.isOlder(keys.model) {
+        if Model.isOlder(keys.model) {
             body["output_config"] = nil
             body["tools"] = (body["tools"] as? [[String: Any]])?.map { ($0["type"] as? String)?.hasPrefix("web_search") == true ? $0.merging(["type": "web_search_20250305"]) { $1 } : $0 }
         }
@@ -140,9 +136,9 @@ struct Thinker {
         var body: [String: Any] = ["model": keys.model, "max_tokens": Self.floor, "stream": true, "messages": messages]
         var given: [[String: Any]] = tools.map { ["type": "function", "function": ["name": $0.name, "description": $0.about, "parameters": Self.schema($0)]] }
         switch keys.mind {
-        case "openrouter": given.append(["type": "openrouter:web_search", "parameters": ["max_results": 5]]); body["reasoning"] = ["effort": "low"]
-        case "groq": if keys.model.hasPrefix("openai/gpt-oss") { given.append(["type": "browser_search"]) }; body["reasoning_effort"] = "low"
-        case "gemini": body["reasoning_effort"] = "low"
+        case "openrouter": given.append(["type": "openrouter:web_search", "parameters": ["max_results": 5]]); body["reasoning"] = ["effort": effort]
+        case "groq": if keys.model.hasPrefix("openai/gpt-oss") { given.append(["type": "browser_search"]) }; if Model.weighs(keys.model) { body["reasoning_effort"] = effort }
+        case "gemini": if Model.weighs(keys.model) { body["reasoning_effort"] = effort }
         default: break
         }
         if !given.isEmpty { body["tools"] = given }
@@ -179,8 +175,9 @@ struct Thinker {
             case .results(let all): all.map { ["type": "function_call_output", "call_id": $0.id, "output": $0.text] }
             }
         }
-        let body: [String: Any] = ["model": keys.model, "instructions": prompt, "input": items, "store": false, "stream": true, "max_output_tokens": Self.floor, "reasoning": ["effort": "low"], "include": ["reasoning.encrypted_content"],
+        var body: [String: Any] = ["model": keys.model, "instructions": prompt, "input": items, "store": false, "stream": true, "max_output_tokens": Self.floor, "include": ["reasoning.encrypted_content"],
                                    "tools": [["type": "web_search", "search_context_size": "low"]] + tools.map { ["type": "function", "name": $0.name, "description": $0.about, "parameters": Self.schema($0), "strict": false] }]
+        if Model.weighs(keys.model) { body["reasoning"] = ["effort": effort] }
         var turn = Turn(), kept: [[String: Any]] = []
         try await events(request("/responses", body)) { e in
             switch e["type"] as? String {

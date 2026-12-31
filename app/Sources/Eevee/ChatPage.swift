@@ -230,13 +230,13 @@ struct Composer: View {
 
     private var modelButton: some View {
         Button { switching = true } label: {
-            HStack(spacing: 5) { Text(Model.short(model.thinksWith.model)).lineLimit(1); Icon("chevron_down", size: 12) }
+            HStack(spacing: 5) { Text(model.thinksWith.label).lineLimit(1); Icon("chevron_down", size: 12) }
                 .font(.ui(13)).foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 32).contentShape(.capsule)
         }
         .buttonStyle(Press()).fixedSize().help("Change the model").accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
         .popover(isPresented: $switching, arrowEdge: .top) {
-            ModelBook(companies: model.ring.companies, now: model.thinksWith, used: model.used, pick: { model.think($0, $1); switching = false }, makeFirst: { model.ring.choose($0, $1); switching = false }, add: { switching = false; model.settingsPart = .keys; model.openWindow(.settings) })
-                .frame(width: 360, height: 440).task { await model.ring.stock() }
+            ModelBook(companies: model.ring.companies, now: model.thinksWith, used: model.used, pick: { model.think($0, $1); switching = false }, makeFirst: { model.ring.choose($0, $1); switching = false }, weigh: model.weigh, add: { switching = false; model.settingsPart = .keys; model.openWindow(.settings) })
+                .frame(width: 360, height: 500).task { await model.ring.stock() }
         }
     }
 

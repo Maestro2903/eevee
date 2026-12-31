@@ -334,7 +334,7 @@ struct NotchView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
-                    round(model.phase == .asleep ? "mic" : "stop_filled", model.phase == .asleep ? "Talk" : "Stop") { model.toggleTalk() }
+                    round(model.phase == .asleep ? "mic_filled" : "stop_filled", model.phase == .asleep ? "Talk" : "Stop") { model.toggleTalk() }
                     round("chat", "Type to Eevee") { model.startTyping() }
                 }
                 GridRow {

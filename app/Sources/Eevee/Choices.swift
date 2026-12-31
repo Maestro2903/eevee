@@ -59,7 +59,9 @@ extension Model {
             let id = raw.hasPrefix("models/") ? String(raw.dropFirst(7)) : raw
             if raw.contains(":batch") || notForTalking.contains(where: { raw.lowercased().contains($0) }) { return nil }
             if let can = m["supported_parameters"] as? [String], !can.contains("tools") { return nil }
-            return Model(id: id, name: m["name"] as? String ?? m["display_name"] as? String ?? id, about: price(m["pricing"] as? [String: Any]) + perMillion(m["cost"] as? [String: Any]), room: ["max_input_tokens", "context_length", "context_window"].lazy.compactMap { m[$0] as? Int }.first ?? (m["limit"] as? [String: Any])?["context"] as? Int)
+            let can = (m["capabilities"] as? [String: Any])?["effort"] as? [String: Any]
+            let weighs = can?["supported"] as? Bool ?? (m["supported_parameters"] as? [String]).map { $0.contains("reasoning") && !Model.isOlder(id) }
+            return Model(id: id, name: m["name"] as? String ?? m["display_name"] as? String ?? id, about: price(m["pricing"] as? [String: Any]) + perMillion(m["cost"] as? [String: Any]), room: ["max_input_tokens", "context_length", "context_window"].lazy.compactMap { m[$0] as? Int }.first ?? (m["limit"] as? [String: Any])?["context"] as? Int, weighs: weighs)
         }
     }
 

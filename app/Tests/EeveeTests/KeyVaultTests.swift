@@ -65,6 +65,26 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
         #expect(!later.on && k.kept[.anthropic] == "made-up-claude" && k.kept[.gmail] == "me@example.com\nword" && PretendVault.held.isEmpty)
     }
 
+    @Test func whoWantsThemThereGetsThatAsSoonAsItWorks() async throws {
+        PretendVault.empty()
+        let k = PretendKeychain()
+        k.kept = [.anthropic: "made-up-claude"]
+        let never = made(k)
+        await never.asWished()
+        #expect(!never.on && PretendVault.held.isEmpty, "only if they chose it")
+        PretendVault.down = true
+        await never.turnOn()
+        #expect(!never.on && k.kept[.anthropic] == "made-up-claude")
+        PretendVault.down = false
+        let next = made(k)
+        await next.asWished()
+        #expect(next.on && k.kept[.anthropic] == nil && next.values.read(.anthropic) == "made-up-claude", "the next start finishes it")
+        await next.turnOff()
+        let after = made(k)
+        await after.asWished()
+        #expect(!after.on, "and going back holds")
+    }
+
     @Test func nothingIsLostWhenItDoesntWork() async throws {
         let k = PretendKeychain()
         let ways: [() -> Void] = [{ PretendVault.down = true }, { PretendVault.version = 3 }, { PretendVault.spoils = true }, { k.full = true }]

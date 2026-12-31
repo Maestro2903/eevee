@@ -42,6 +42,7 @@ final class Prefs {
     var typing: Bool { didSet { keep(typing, "typing") } }
     var staysOn: Bool { didSet { keep(staysOn, "staysOn") } }
     var readsAloud: Bool { didSet { keep(readsAloud, "readsAloud") } }
+    var effort: String { didSet { keep(effort, "effort") } }
     var startsListening: Bool { didSet { keep(startsListening, "startsListening") } }
 
     private init() {
@@ -49,6 +50,7 @@ final class Prefs {
         func number(_ key: String, _ usual: Int) -> Int { d.object(forKey: key) as? Int ?? usual }
         func on(_ key: String, _ usual: Bool) -> Bool { d.object(forKey: key) as? Bool ?? usual }
         look = Look(rawValue: number("look", 0)) ?? .system
+        effort = d.string(forKey: "effort") ?? "low"
         shape = BodyShape(rawValue: number("shape", BodyShape.flower.rawValue)) ?? .flower
         tint = BodyColor(rawValue: number("tint", BodyColor.lavender.rawValue)) ?? .lavender
         check = Check(rawValue: number("check", 1)) ?? .commands

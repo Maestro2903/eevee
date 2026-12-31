@@ -121,8 +121,8 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
     }
 
     @Test func anOlderClaudeIsAskedInItsOwnWay() {
-        for old in ["claude-haiku-4-5-20251001", "claude-opus-4-20250514", "claude-3-5-haiku-20241022"] { #expect(Thinker.isOlder(old), "\(old)") }
-        for new in ["claude-haiku-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "gpt-6.2", "small"] { #expect(!Thinker.isOlder(new), "\(new)") }
+        for old in ["claude-haiku-4-5-20251001", "claude-opus-4-20250514", "claude-3-5-haiku-20241022"] { #expect(Model.isOlder(old), "\(old)") }
+        for new in ["claude-haiku-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "gpt-6.2", "small"] { #expect(!Model.isOlder(new), "\(new)") }
         #expect(Thinker.Problem(status: 429, who: "OpenRouter", isFreeLimit: true).errorDescription?.contains("another model") == true)
     }
 
@@ -133,6 +133,188 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         #expect(router.key == "made-up-router" && router.isWhole && router.model == "free/one" && router.url == "https://openrouter.ai/api/v1")
         #expect(router.thinking(with: "claude", "a-model")?.key == "made-up-claude", "and back again")
         #expect(try JSONDecoder().decode(OwnKeys.self, from: JSONEncoder().encode(router)) == router)
+    }
+
+    private static let chatLock = Data((0..<32).map { UInt8($0) }).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+
+    @Test func aChatLockedOnTheMacOpensHere() throws {
+        let uid = String(repeating: "ab", count: 16), key = try #require(KeptChat.lock(Self.chatLock))
+        let sealed = "JKLTiGDgnBTHG3wbQV6LEazDXe4nXoHb0Wpgl63jI6sGz1DL3hPm3xzz4nNPmKgEl81vU2oAATeGLl0KP-fzTq8weQj1rNOlP5DDMZPae4pUJVK3ohWULY5v4gUEqpnR84JbxJKAVsrdmshsZ1-RXKeWfifbT6wY7Xx7wrZLy_3DnwMsNPPEshqhBVlf7J1BXk-pbNLh4e2fxCg2RQeyyjN4LcOZbHJXqsFhvIg_N_nPOeOs_CUJoXeZa0mf-T2XJGqxdVsAuQZzuSpL2x9h6eGSIZcpEEqe7Gw0x_sv9IYwczU11C6E3kSHSeGokeyKLDv0JlZ0UfgM2RWIGaNdpIByhKdLcdtOyzZU70HUGpa3Kx2rGaM0HFfIdXTVa4QWVS9Ju7Zi3v9DQuiJrVE-APqmVQS_oA7Mh_oRmrVr9Ezg9KdOOb35S-rc3g6ls3-X5nF4fKtYQjxIETM2JrqMa3ecimH7pZFG2IUn_hVAN2o_rY3LPYKFAlmKiFJzaRR1vvdH7TpDoLF6HFFHZWcgUk2q9Ld2dJj0TZoC7WkbMGLC_F3Da3-w_4EEKqxNCY0NFIUjwede6emqKLd26lNDDw31OKKSlLRgQLu9tcuGpGx21szAHEG3obw86Kn6Q1bZQ3OjUrzUGihquyZYHiIO4UglAWPw9_WvGULyxJRUCXIJv61Oe1a9emdmuaOXiP8-Isn5X7g5BknvA6Z90an54E5IXMtlhNOB"
+        let chat = try #require(KeptChat.open(sealed, uid, key))
+        #expect(chat.title == "Der Turm ü" && chat.turns.map(\.text) == ["Remember the lighthouse 🌊", "I will."] && chat.pinned && chat.n == 3 && chat.cards.count == 1)
+        #expect(KeptChat.open(sealed, String(repeating: "cd", count: 16), key) == nil, "one chat can't be passed off as another")
+        #expect(KeptChat.open(String(sealed.dropLast(3)) + "AAA", uid, key) == nil && KeptChat.open(sealed, uid, .init(size: .bits256)) == nil)
+        #expect(KeptChat.open(try #require(chat.sealed(key)), uid, key) == chat, "and what is locked here opens again")
+        #expect(KeptChat.tag(key) == "9a55a1e8b8b20756da0f99e70b89e45c", "the Mac calls this lock the same")
+        #expect(chat.sealed(key)?.contains("lighthouse") == false && KeptChat.lock("short") == nil)
+    }
+
+    private final class Shelf: @unchecked Sendable { var seq = 0, held: [String: (seq: Int, sealed: String, gone: Bool)] = [:], down = false, born = "b1", lock = "" }
+
+    private func shelf(_ s: Shelf) -> URLSession {
+        s.lock = KeptChat.lock(Self.chatLock).map(KeptChat.tag) ?? ""
+        return Company.session { r, _ in
+            func say(_ code: Int, _ d: [String: Any]) -> (Int, Data) { (code, try! JSONSerialization.data(withJSONObject: d)) }
+            let id = r.url.lastPathComponent
+            if s.down { return say(503, [:]) }
+            if r.url.path == "/chats" {
+                let after = Int(r.url.query?.split(separator: "=").last ?? "0") ?? 0, all = s.held.filter { $0.value.seq > after }.sorted { $0.value.seq < $1.value.seq }
+                return say(200, ["items": all.prefix(2).map { ["id": $0.key, "seq": $0.value.seq, "sealed": $0.value.sealed] as [String: Any] }, "more": all.count > 2, "born": s.born])
+            }
+            guard let sealed = r.body["sealed"] as? String else { return say(404, [:]) }
+            let gone = r.body["gone"] as? Bool == true
+            if let now = s.held[id], now.gone { return gone ? say(200, ["seq": now.seq]) : say(410, ["sealed": now.sealed]) }
+            guard gone || s.held[id]?.seq ?? 0 == r.body["was"] as? Int else { return say(409, [:]) }
+            s.seq += 1
+            s.held[id] = (s.seq, sealed, gone)
+            return say(200, ["seq": s.seq])
+        }
+    }
+
+    @Test func theRelayCanNeitherDeleteNorStopAnything() async throws {
+        let s = Shelf(), session = shelf(s), a = chats(session), key = try #require(KeptChat.lock(Self.chatLock))
+        defer { a.forget() }
+        var talk = AloneTalk()
+        talk.turns = [.init(who: "User", text: "Stay")]
+        a.take(talk)
+        #expect(await a.sync())
+        let id = talk.key
+        s.seq += 1; s.held[id] = (s.seq, "A" + String(repeating: "B", count: 80), true)
+        for _ in 0..<3 { _ = await a.sync() }
+        #expect(a.chat(id)?.turns.map(\.text) == ["Stay"], "only one who has the lock can delete")
+
+        func plant(_ n: Int, _ more: [String: Any]) {
+            let uid = String(format: "%032x", n), d = ["v": 1, "id": uid, "n": 1, "title": "T\(n)", "started": 1.0, "touched": 2.0, "turns": [["u": "0000000000000001", "who": "User", "text": "Hi", "at": 1.0]]].merging(more) { $1 } as [String: Any]
+            let sealed = try! AES.GCM.seal(JSONSerialization.data(withJSONObject: d), using: key, authenticating: Data("eevee chat 1 \(uid)".utf8)).combined!.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            s.seq += 1; s.held[uid] = (s.seq, sealed, false)
+        }
+        plant(1, ["cards": [["id": "shown-1", "after": "0000000000000001", "kind": "show", "data": "a string"], 7]]); plant(2, ["n": Int.max]); plant(3, ["touched": 9e15]); plant(4, ["turns": 5]); plant(5, ["title": 7]); plant(6, [:])
+        #expect(await a.sync())
+        #expect(a.chats[String(format: "%032x", 6)] != nil && a.chats.values.allSatisfy { $0.touched <= Date.now.timeIntervalSince1970 })
+        a.change(String(format: "%032x", 2)) { $0.title = "Still fine" }
+        #expect(await a.sync())
+    }
+
+    @Test func aLongChatIsCutToFitButKeptHere() throws {
+        var chat = KeptChat(id: String(repeating: "ab", count: 16), title: "Code", started: 1, touched: 2)
+        chat.turns = (0..<90).map { .init(u: String(format: "%016x", $0), who: "User", text: "\($0)" + String(repeating: "\"\n\\", count: 5000), at: Double($0)) }
+        let key = try #require(KeptChat.lock(Self.chatLock)), sealed = try #require(chat.sealed(key)), back = try #require(KeptChat.open(sealed, chat.id, key))
+        #expect(sealed.count <= 1_000_000 && back.turns.count > 5 && back.turns.last == chat.turns.last.map { .init(u: $0.u, who: $0.who, text: String($0.text.prefix(20_000)), at: $0.at) })
+        var joined = back
+        joined.join(chat)
+        #expect(joined.turns.map(\.u) == chat.turns.map(\.u), "in the right order, with nothing missing")
+    }
+
+    @Test func aChatGoesOnWhenTheMacFallsAsleepAndWakes() throws {
+        let model = PhoneModel()
+        defer { model.unpair() }
+        model.told(["event": ["type": "talks", "items": [["id": 7, "title": "Folders", "uid": String(repeating: "ef", count: 16)]]]])
+        model.told(["event": ["type": "talk_now", "id": 7, "turns": 2]])
+        model.told(["event": ["type": "talk", "id": 7, "turns": [["who": "User", "text": "Where is 12B?"], ["who": "Eevee", "text": "In your home folder."]]]])
+        #expect(model.here == 7)
+        model.bringAlong()
+        #expect(model.here == nil && model.hereOwn.map(AloneTalk.key) == String(repeating: "ef", count: 16) && model.shows == String(repeating: "ef", count: 16))
+        #expect(model.own.talks.last?.turns.map(\.text) == ["Where is 12B?", "In your home folder."] && model.own.handBack().isEmpty, "what the Mac has isn't sent back to it")
+        model.told(["event": ["type": "alone_kept", "id": model.hereOwn!, "talk": 7]])
+        #expect(model.here == 7 && model.hereOwn == nil)
+    }
+
+    @Test func theNewestWordsAreTheLastOnesBroughtAlong() {
+        let model = PhoneModel()
+        defer { model.unpair() }
+        model.told(["event": ["type": "talk_now", "id": 7, "turns": 40]])
+        model.told(["event": ["type": "talk", "id": 7, "turns": (0..<40).map { ["who": $0 % 2 == 0 ? "User" : "Eevee", "text": "line \($0)"] }]])
+        model.bringAlong()
+        #expect(model.own.talks.last?.turns.map(\.text) == (0..<40).map { "line \($0)" } && model.hereOwn != nil)
+        let mine = model.hereOwn
+        model.bringAlong()
+        #expect(model.hereOwn == mine && model.own.talks.last?.turns.count == 40, "once is enough")
+        model.newTalk()
+        #expect(model.hereOwn == nil)
+        var begun = AloneTalk()
+        begun.turns = [.init(who: "User", text: "Begun here")]
+        model.own.onKept(begun)
+        #expect(model.hereOwn == begun.id && model.shows == begun.key, "a chat begun here has a name at once")
+    }
+
+    @Test func aChatThatWasCutDoesNotAskForItsOldPartAgain() {
+        var whole = KeptChat(id: String(repeating: "ab", count: 16), title: "Long", started: 1, touched: 9)
+        whole.turns = (0..<10).map { .init(u: String(format: "%016x", $0), who: "User", text: "t", at: Double($0)) }
+        whole.cards = [.init(id: "shown-1", after: whole.turns[0].u, kind: "show", data: Data("{}".utf8))]
+        var part = whole
+        (part.turns, part.cards, part.cut) = (Array(whole.turns.suffix(4)), [], true)
+        #expect(!whole.isMore(than: part))
+        whole.turns.append(.init(u: String(format: "%016x", 99), who: "User", text: "new", at: 20))
+        #expect(whole.isMore(than: part))
+        part.cut = nil
+        #expect(whole.isMore(than: part))
+    }
+
+    private func chats(_ session: URLSession) -> CloudChats {
+        let c = CloudChats(folder: FileManager.default.temporaryDirectory.appending(path: "eevee-chats-\(UUID().uuidString)"))
+        let pairing = Pairing(code: "eevee://pair?u=http%3A%2F%2F127.0.0.1%3A9&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(Data(repeating: 9, count: 32).base64EncodedString().replacingOccurrences(of: "=", with: ""))&n=Mac")!
+        c.session = session
+        c.place = { (pairing, Self.chatLock) }
+        return c
+    }
+
+    @Test func chatsGoBothWaysAndNothingIsLost() async throws {
+        let s = Shelf(), session = shelf(s), a = chats(session), b = chats(session)
+        defer { a.forget(); b.forget() }
+        var talk = AloneTalk()
+        talk.turns = [.init(who: "User", text: "Remember the lighthouse"), .init(who: "Eevee", text: "I will.")]
+        a.take(talk)
+        #expect(await a.sync())
+        #expect(await b.sync())
+        let id = try #require(b.chats.keys.first)
+        #expect(b.chats.count == 1 && b.chat(id)?.turns.map(\.text) == ["Remember the lighthouse", "I will."] && a.holds(talk))
+        #expect(s.held.values.allSatisfy { !$0.sealed.contains("lighthouse") })
+        let before = s.seq
+        _ = await a.sync(); _ = await b.sync()
+        #expect(s.seq == before, "nothing new, nothing sent")
+
+        talk.turns.append(.init(who: "User", text: "from one"))
+        a.take(talk)
+        var other = AloneTalk(); other.id = id; other.turns = [.init(who: "User", text: "from the other")]
+        b.take(other)
+        for one in [a, b, a, b] { #expect(await one.sync()) }
+        #expect(Set(a.chat(id)!.turns.map(\.text)) == Set(b.chat(id)!.turns.map(\.text)) && a.chat(id)!.turns.count == 4, "both parts are kept")
+
+        s.down = true
+        a.change(id) { $0.title = "The sea" }
+        #expect(await a.sync() == false && a.chats[id]?.waits == true)
+        s.down = false
+        #expect(await a.sync()); _ = await b.sync()
+        #expect(b.chats[id]?.title == "The sea")
+
+        a.delete([id])
+        b.change(id) { $0.pinned = true }
+        for one in [a, b, a, b] { _ = await one.sync() }
+        #expect(a.chats.isEmpty && b.chats.isEmpty && s.held[id]?.gone == true, "deleted once, gone everywhere")
+        a.take(talk)
+        _ = await a.sync()
+        #expect(s.held[id]?.gone == true, "and it stays gone")
+
+        for n in 0..<5 { var t = AloneTalk(); t.turns = [.init(who: "User", text: "Chat \(n)")]; a.take(t) }
+        _ = await a.sync(); _ = await b.sync()
+        #expect(b.chats.count == 5, "all parts of a long answer")
+        s.held = [:]; s.seq = 0; s.born = "b2"
+        _ = await a.sync()
+        #expect(s.held.values.filter { !$0.gone }.count == 5 && s.held[id]?.gone == true, "a new relay gets everything again, and knows what was deleted")
+        a.forget()
+        #expect(a.chats.isEmpty && a.chat(id) == nil)
+    }
+
+    @Test func theMacDecidesWhoGetsTheChats() {
+        let model = PhoneModel()
+        defer { model.unpair() }
+        model.told(["chats": Self.chatLock])
+        #expect(Keep.readChatLock() == nil, "not without the right")
+        model.pretendToBeGiven(["chats"])
+        model.told(["chats": Self.chatLock])
+        #expect(Keep.readChatLock() == Self.chatLock)
+        model.unpair()
+        #expect(Keep.readChatLock() == nil && model.kept.chats.isEmpty)
     }
 
     @Test func comingBackLaterOpensANewChat() {

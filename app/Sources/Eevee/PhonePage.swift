@@ -5,7 +5,7 @@ struct Phones: Equatable {
     struct One: Equatable, Identifiable {
         let id, name: String
         let on: Bool
-        var shell = false, files = false, keys = false, google = false, open = false
+        var shell = false, files = false, keys = false, google = false, chats = false, open = false
     }
     var ready = false, connected = false, agents = false, problem = "", items: [One] = []
 
@@ -14,7 +14,7 @@ struct Phones: Equatable {
         agents = e["agents"] as? Bool ?? false
         items = (e["items"] as? [[String: Any]] ?? []).compactMap {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
-            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
+            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, chats: $0["chats"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
         }
     }
 }
@@ -25,6 +25,7 @@ struct PhonePage<Group: View, Line: View>: View {
     let line: (_ icon: String, _ title: String, _ detail: String, _ lit: Bool, _ control: AnyView) -> Line
     @State private var removing: Phones.One?
     @State private var asking = false
+    @State private var relayIsOld: Bool?
 
     var body: some View {
         let phones = model.phones
@@ -34,12 +35,17 @@ struct PhonePage<Group: View, Line: View>: View {
                     group("", note(phone), AnyView(VStack(spacing: 0) {
                         line("phone", phone.name, phone.on ? "Connected now" : "Not connected", phone.on, AnyView(Button("Remove") { removing = phone }.buttonStyle(QuietButton())))
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
-                        line("power", "Works without this Mac", phone.keys ? "Has a copy of your \(model.ring.mind.name) and \(model.ring.speech.name) keys" : "", phone.keys, given(phone, "keys", phone.keys))
+                        line("power", "Works without this Mac", phone.keys ? "Has a copy of your AI and voice keys" : "", phone.keys, given(phone, "keys", phone.keys))
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         if model.google.access != nil {
                             line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
                             Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         }
+                        line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, AnyView(Toggle("Chats", isOn: .init(get: { phone.chats }, set: { on in
+                            if on, relayIsOld != false { Task { relayIsOld = await model.relayIsOld(); if relayIsOld == false { model.give(phone, "chats", true) } } } else { model.give(phone, "chats", on) }
+                        })).labelsHidden().toggleStyle(InkToggle())))
+                        if relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token once. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
+                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         line("folder", "Files", "To look at, not to change", phone.files, given(phone, "files", phone.files))
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         line("window_console", "Terminal", phone.open ? "Open now" : "", phone.shell, given(phone, "shell", phone.shell))
@@ -64,6 +70,7 @@ struct PhonePage<Group: View, Line: View>: View {
             }
         }
         .onDisappear { model.dropCode() }
+        .onChange(of: model.ring.relay) { if model.ring.relay == .ready, relayIsOld == true { Task { for _ in 0..<20 { relayIsOld = await model.relayIsOld() ?? true; if relayIsOld == false { return }; try? await Task.sleep(for: .seconds(2)) } } } }
         .confirmationDialog("Remove \(removing?.name ?? "this iPhone")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { phone in
             Button("Remove", role: .destructive) { model.removePhone(phone.id) }
         } message: { _ in Text("It can’t reach Eevee any more until you add it again.") }
@@ -75,7 +82,7 @@ struct PhonePage<Group: View, Line: View>: View {
     }
 
     private func given(_ phone: Phones.One, _ what: String, _ on: Bool) -> AnyView {
-        AnyView(Toggle(what == "shell" ? "Terminal" : what == "keys" ? "Works without this Mac" : what == "google" ? "Google" : "Files", isOn: .init(get: { on }, set: { model.give(phone, what, $0) })).labelsHidden().toggleStyle(InkToggle()))
+        AnyView(Toggle(what == "shell" ? "Terminal" : what == "keys" ? "Works without this Mac" : what == "google" ? "Google" : what == "chats" ? "Chats" : "Files", isOn: .init(get: { on }, set: { model.give(phone, what, $0) })).labelsHidden().toggleStyle(InkToggle()))
     }
 
     private var setUp: some View { group("", "", AnyView(PhoneSetup(model: model))) }
@@ -124,5 +131,26 @@ struct PhonePage<Group: View, Line: View>: View {
         maker.correctionLevel = "M"
         guard let made = maker.outputImage, let image = CIContext().createCGImage(made, from: made.extent) else { return nil }
         return NSImage(cgImage: image, size: made.extent.size)
+    }
+}
+
+struct RelayRenewal: View {
+    let model: EeveeModel
+    var why = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !why.isEmpty { Text(why).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+            switch model.ring.relay {
+            case .setting(let now): HStack(spacing: 8) { ProgressView().controlSize(.small); Text(now.name).foregroundStyle(.secondary) }
+            case .choosing(let all):
+                Text("Which account is it on?").foregroundStyle(.secondary)
+                ForEach(all) { one in Button(one.name) { model.ring.choose(one) }.buttonStyle(QuietButton()) }
+            default:
+                KeyField(service: .cloudflare, get: "Get a token", action: "Update it") { model.ring.setUp($0) }
+                if case .failed(let why) = model.ring.relay { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

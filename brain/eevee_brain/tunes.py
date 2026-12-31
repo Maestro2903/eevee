@@ -7,9 +7,17 @@ from .hub import Hub, from_phone
 from .spotify import ASK_AGAIN, NeedsAgain, Spotify, SpotifyError
 
 
+class Asleep(music.MusicError):
+    pass
+
+
+ASLEEP = "Spotify is asleep on this iPhone. Open it once, and songs start from here."
+
+
 class Tunes:
-    def __init__(self, hub: Hub, spotify: Spotify):
-        self._hub, self._spotify = hub, spotify
+    def __init__(self, hub: Hub, spotify: Spotify, mac: str = ""):
+        self._hub, self._spotify, self._mac = hub, spotify, mac
+        self._from_afar = True
         self.here: set[str] = set()
         self.away = False
 
@@ -20,31 +28,51 @@ class Tunes:
     def on_phone(self) -> bool:
         return from_phone.get() in self.here
 
-    async def play(self, uri: str) -> dict | None:
+    async def _on_the_mac(self, uri: str) -> dict | None:
+        if not music.URI.fullmatch(uri):
+            raise music.MusicError("That isn't something Spotify can play.")
+        await self._hub.send("music_quietly")
+        await music.ready()
+        if self._from_afar and self._spotify.connected:
+            try:
+                if await self._spotify.play_on("Computer", uri, self._mac):
+                    return await music.started()
+            except SpotifyError:
+                self._from_afar = False
+        return await music.play_uri(uri)
+
+    async def play(self, uri: str, opens: bool = False) -> dict | None:
         if not self.on_phone:
             if self.away:
                 with contextlib.suppress(SpotifyError):
                     await self._spotify.steer("pause")
             self.away = False
-            return await music.play_uri(uri)
+            return await self._on_the_mac(uri)
         if not music.URI.fullmatch(uri):
             raise music.MusicError("That isn't something Spotify can play.")
         try:
-            if await self._start(uri):
+            if await self._start(uri, opens):
                 self.away = True
                 await asyncio.sleep(0.6)
                 return await self._spotify.playing()
         except NeedsAgain:
-            await self._open(uri)
+            if opens:
+                await self._open(uri)
             raise music.MusicError(ASK_AGAIN) from None
         except SpotifyError as e:
+            if not opens:
+                raise music.MusicError(str(e)) from None
             await self._open(uri)
             raise music.MusicError(f"{e} The song is open in Spotify on the iPhone, so it can be started there.") from None
+        if not opens:
+            raise Asleep(ASLEEP)
         raise music.MusicError("Spotify on the iPhone didn't answer. The song is open there, so it can be started there.")
 
-    async def _start(self, uri: str) -> bool:
+    async def _start(self, uri: str, opens: bool) -> bool:
         if await self._spotify.play_on("Smartphone", uri):
             return True
+        if not opens:
+            return False
         await self._open(uri)
         end = time.monotonic() + 9
         while time.monotonic() < end:

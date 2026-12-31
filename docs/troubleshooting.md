@@ -36,6 +36,8 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **"Spotify needs a client ID first."** Follow [the Spotify steps](getting-started.md#spotify).
 
+**"Spotify is asleep on this iPhone."** iOS lets no app start Spotify in the background. Open Spotify once, and songs start from Eevee until iOS puts it to sleep again. Or choose **Music > Play on > On your Mac**.
+
 **Spotify sign-in fails.** It waits five minutes for you to finish in the browser, then you have to choose **Connect** again. Another app may also be using port 8765. The redirect URI must be exactly `http://127.0.0.1:8765/callback`.
 
 **It can't see my screen.** Allow Eevee under **System Settings > Privacy & Security > Screen Recording**, then reopen it.

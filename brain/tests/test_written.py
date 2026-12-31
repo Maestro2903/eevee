@@ -199,7 +199,8 @@ async def test_a_device_talks_in_the_chat_it_shows():
 
         first = await write("new", "Remember the lighthouse")
         second = await write("new", "Tell me about boats")
-        assert second != first and "lighthouse" not in json.dumps(rig.fake.state.requests[-1], default=str)
+        sent = rig.fake.state.requests[-1]
+        assert second != first and "last_conversation" in json.dumps(sent, default=str), "a new chat, which still knows the one before"
         assert await write(str(first), "What did I say?") == first and "lighthouse" in json.dumps(rig.fake.state.requests[-1], default=str)
         assert await write("", "And now?") == first, "a device that says nothing goes on where it was"
         rig.kit.knowledge.delete_talk(second)
@@ -240,3 +241,32 @@ def test_excel_and_powerpoint_are_read(tmp_path):
     assert read_text(book) == "Sheet Rent\nAsha | 4200"
     assert read_text(slides) == "Slide 1\nPage 2\n\nSlide 2\nPage 10"
     assert read_text(bomb) == ""
+
+
+async def test_effort_is_for_typed_answers_and_models_that_take_it():
+    async with Rig([HELLO]) as rig:
+        await rig.open_voice(**{"x-eevee-mode": "written"})
+        await ask(rig, "One")
+        assert rig.fake.state.requests[-1]["output_config"]["effort"] == "low"
+        await tell(rig, type="choose_effort", effort="wild")
+        await tell(rig, type="choose_effort", effort="high")
+        await rig.until(lambda e: e["type"] == "model_now" and e["effort"] == "high", 5)
+        await ask(rig, "Two")
+        assert rig.fake.state.requests[-1]["output_config"]["effort"] == "high", "in the chat that's open too"
+        await rig.open_voice()
+        await rig.until(lambda _: rig.brain.state.current["session"] and not rig.brain.state.current["session"].written, 10)
+        await rig.say(HELLO)
+        await rig.until(lambda _: any(not e.get("written") for e in told(rig, "eevee_done")), 20)
+        assert rig.fake.state.requests[-1]["output_config"]["effort"] == "low", "talking stays quick"
+    for yes in ("claude-opus-5-6", "anthropic/claude-sonnet-5.6", "gpt-5.2", "gpt-6.2-sol", "o4-mini", "openai/gpt-oss-120b", "gemini-3-flash", "gemini-2.5-pro"):
+        assert older.takes_effort(yes), yes
+    for no in ("claude-haiku-4-5", "gpt-4.1", "llama-3.3-70b", "gemini-2.0-flash", "turbo3-mini"):
+        assert not older.takes_effort(no), no
+
+
+async def test_it_knows_which_browser_it_has():
+    async with Rig([HELLO]) as rig:
+        await tell(rig, type="browses", spot="cloud")
+        await rig.open_voice(**{"x-eevee-mode": "written"})
+        await ask(rig, "Can you use Browserbase?")
+        assert "Browserbase is connected" in json.dumps(rig.fake.state.requests[-1]["system"])

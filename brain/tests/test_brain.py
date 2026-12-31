@@ -2194,7 +2194,7 @@ def test_older_databases_gain_the_new_columns(tmp_path):
     db.close()
     for _ in range(2):
         k = Knowledge(tmp_path / "data", tmp_path / "Eevee", embedder=lambda *_a, **_k: None)
-        assert k.talks() == [{"id": 1, "title": "Old one", "started": 5, "pinned": False, "last": ""}]
+        assert k.talks() == [{"id": 1, "title": "Old one", "started": 5, "pinned": False, "last": "", "uid": k.talks()[0]["uid"]}]
 
 
 async def test_a_past_chat_carries_on():

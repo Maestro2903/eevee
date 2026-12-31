@@ -33,6 +33,9 @@ struct Root: View {
         .onChange(of: model.wantsMail) { if model.wantsMail { model.wantsMail = false; sheet = .mail } }
         .onChange(of: model.sharedIn, initial: true) { if model.sharedIn != nil { sheet = nil; settle(false) } }
         .onChange(of: model.home) { sheet = nil; settle(false) }
+        .onChange(of: model.closings) { (sheet, shown) = (nil, nil) }
+        .onChange(of: shown) { tellWhatIsOpen() }
+        .onChange(of: sheet) { tellWhatIsOpen() }
         #if DEBUG
         .task {
             guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"], show != "widget" else { return }
@@ -66,6 +69,11 @@ struct Root: View {
         #if DEBUG
         .overlay { if ProcessInfo.processInfo.environment["EEVEE_SHOW"] == "widget" { Demo.widgets } }
         #endif
+    }
+
+    private func tellWhatIsOpen() {
+        let pages: [Sheet: (String, [String])] = [.mail: ("Mail", ["mail", "email"]), .music: ("Music", ["music"]), .files: ("Files", ["files", "folder"]), .routines: ("Routines", ["routines"]), .settings: ("Settings", ["settings"]), .waiting: ("What’s waiting", ["waiting"])]
+        model.onScreen = (shown.map { [($0.name, ["folder", "file", "tab", "window", "document", "picture", "video"])] } ?? []) + (sheet.flatMap { pages[$0] }.map { [($0.0, $0.1 + ["page", "tab", "window"])] } ?? [])
     }
 
     private func settle(_ to: Bool) {
@@ -108,9 +116,9 @@ struct Sidebar: View {
                         line("routine", "Routines", count: model.routines.count(where: \.unread)) { show(.routines) }
                         if model.given.contains("shell") { line("window_console", "Terminal") { show(.terminal) } }
                     }
-                    let found = model.talks.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.last.localizedCaseInsensitiveContains(search) }
+                    let found = model.chatsInReach.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.last.localizedCaseInsensitiveContains(search) }
                     let own = model.ownTalks.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }
-                    if search.isEmpty, !model.talks.isEmpty || !own.isEmpty {
+                    if search.isEmpty, !found.isEmpty || !own.isEmpty {
                         HStack {
                             Text("Chats").font(.ui(17, .semibold))
                             Spacer()
@@ -181,7 +189,7 @@ struct Sidebar: View {
 
     private func talk(_ talk: Talk) -> some View {
         Button { model.open(talk); close() } label: {
-            name(talk.title, here: model.here == talk.id)
+            name(talk.title, here: talk.isKept ? model.hereOwn.map(AloneTalk.key) == talk.uid : model.here == talk.id)
         }
         .buttonStyle(RowPress())
         .contextMenu {

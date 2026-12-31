@@ -37,6 +37,7 @@ flowchart TB
     subgraph Flare["Your Cloudflare account"]
         Relay["Relay<br/>passes sealed messages"]
         Agents["Cloud agents<br/>off until you turn them on"]
+        Boxes[("Your keys and chats<br/>locked on your devices")]
     end
 
     subgraph Cloud["Other services"]
@@ -45,6 +46,7 @@ flowchart TB
         Sonnet["Your AI, a stronger model<br/>jobs and clicking"]
         Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
         More["Services you connect<br/>Notion, Todoist, LinkedIn and others"]
+        Base["Browserbase<br/>a browser in the cloud,<br/>if you choose it"]
     end
 
     Audio <-->|"/voice"| Server
@@ -74,6 +76,10 @@ flowchart TB
     Link <-->|"/voice and /control"| Server
     Link <--> Given
     Phone -->|"when the Mac<br/>can't be reached"| Agents
+    App <-->|"locked keys"| Boxes
+    Brain <-->|"locked chats"| Boxes
+    Phone <-->|"what you allow it,<br/>also while the Mac is off"| Boxes
+    Web -.->|"or there"| Base
     Server <-->|"jobs and results"| Agents
     Agents <--> Sonnet
 ```
@@ -279,9 +285,33 @@ flowchart LR
 `KeyVault.swift` moves everything in the keychain into two boxes, `ai` and `mac`, each with a lock of its own. `cloud/src/keys.ts` stores them in a Durable Object. Unlike Google's sign-in, nothing is opened there: the devices fetch a box, open it in memory, and call the companies themselves. So a voice conversation isn't slower, and the relay holds nothing it could read.
 
 - **One door:** every part of the app reads keys with `Keychain.read`. With the vault on, that answers from memory.
+- **Kept to:** once you chose your Cloudflare, every new key and sign-in goes there too. If it can't be reached at that moment, the next start finishes the move.
 - **Never lost:** the Mac's copies are deleted only after the boxes were read back and compared. A new key waits in the keychain until it's saved.
 - **In turn:** each save says which version it changes. If that isn't the newest, the relay refuses, and the Mac fetches and joins them first.
 - **Who gets in:** the Mac to both boxes. A phone needs its pass and **Works without this Mac**, and only gets `ai`.
+
+## Chats on both devices
+
+```mermaid
+sequenceDiagram
+    participant M as Mac (carried.py)
+    participant R as Relay (chats.ts)
+    participant P as iPhone (CloudChats.swift)
+    M->>P: the lock, over the sealed link, if this phone may
+    M->>R: chat 7, sealed, "I had change 41"
+    R-->>M: change 42
+    P->>R: what's new after 41?
+    R-->>P: chat 7, sealed, change 42
+    P->>R: chat 7 with more in it, "I had change 42"
+```
+
+- **Off until an iPhone is given `chats`** on the Mac with Touch ID. Until then nothing is sent. When a phone loses it, the relay shuts it out, the Mac fetches what's there, wipes the relay and starts again under a new lock, which the other phones get over the sealed link. Each step is written down first, so it's finished after a restart too.
+- **The relay holds sealed text and a number for each change.** AES-256-GCM with the chat's own id bound in, so a chat can't be passed off as another. A count inside the seal means an older copy is never taken for a newer one.
+- **A write says which change it is based on.** If there's a newer one, the device fetches it, joins the two by the ids of their messages, and writes again. So both can add at once and nothing is lost.
+- **Deleting wins, and is sealed too.** A device deletes a chat only when the lock proves that another of the user's devices did. The relay's word isn't enough.
+- **Each relay has a mark of its own.** After it was set up again the mark is another one, so every device sends its chats again. Nothing is lost, because messages are always joined, never replaced.
+- **The lock has a name.** Each request carries it, and the relay answers 423 to a device that still has the old lock.
+- Cards with files on the Mac are taken out before sealing (`without_files`). What comes back is checked as what a phone sends: only the user's and Eevee's words, cards it could have made itself, and no links that no search found.
 
 ## Google
 
@@ -376,6 +406,10 @@ A lesson is a loop in the brain: look, give one step, wait for a click or **Next
 `Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first, and again at the moment it clicks, so a page can't swap a button in between. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
 
 With Browserbase, `CloudBrowser.swift` drives Chrome there over its DevTools protocol, in place of the window's WebKit. `Browser.swift` runs the same scripts and the same checks on it, and each address is looked at before it's requested. The key stays in the app. When it's the user's turn, the window shows Browserbase's live view, and an iPhone with **Terminal** can be given its address. The page's picture on the chat's card comes from Chrome's screencast or a snapshot of the window. The iPhone asks for the next one when it has shown the last, so a slow line only makes it change less often.
+
+The brain is told which browser it has (`browses`), so Eevee can say so and use it when you ask.
+
+**In the chat** the browser is a card (`BrowserWindow` and `BrowserSteps`, the same in both apps): its window from the first moment, the site, whether it's live, the step it's on, and the list of steps to open. On the iPhone a tap shows it large. The picture is asked for about twice a second and kept only in memory, so the last page stays until the app is restarted.
 
 ## Connected services
 
@@ -473,6 +507,11 @@ This is put together from what others publish: [OpenClaw](https://github.com/ope
 
 `learning.py` notes facts after a chat, and every 12 turns in a long one. It gets the facts already known, so it can correct one instead of adding a second that says otherwise. Each fact keeps the chat it came from. It only looks at what you said, never at what Eevee read.
 
+### Across chats and devices
+
+- A new chat gets the end of the last one, whichever device it was on, and the titles from the last two days. `recall_conversations` finds the rest.
+- Chats and messages have names (`uid`) that are the same everywhere. When the Mac falls asleep, the iPhone goes on with the chat on its screen (`bringAlong`), and hands the new part back under the same name.
+
 ## Showing things
 
 What Eevee says stays short and speakable. What has a shape goes in the chat, through four tools:
@@ -480,7 +519,9 @@ What Eevee says stays short and speakable. What has a shape goes in the chat, th
 | Tool | What it shows |
 | --- | --- |
 | `show_in_chat` | Up to a few blocks from a fixed list: text, table, chart, facts, steps, places, pictures, video, choices, code, links |
-| `find_pictures`, `find_videos` | What a search found |
+| `find_pictures`, `find_videos` | What a search found. Pictures: DuckDuckGo, then Bing, then Openverse and Wikipedia, whichever answers first |
+| `open_eevee`, `open_on_mac` | A page, a folder or what was shown last, on the Mac's screen, also when asked from the iPhone (`show_here`) |
+| `close_panels` | Closes any of these again, by its name, on the Mac or the iPhone. `Named.pick` finds what was meant |
 | `make_interactive` | A small page of its own, for what the list can't do |
 
 `shown.py` checks each block and says what was wrong with one it leaves out, so the AI can mend it. The apps draw the blocks themselves, in `Shown.swift`, with Swift Charts and MapKit. A list of native parts is safer and looks at home, as in [A2UI](https://github.com/a2ui-project/a2ui).
@@ -523,6 +564,7 @@ The app, in `app/Sources/Eevee`:
 | `Cards.swift` | What Eevee can show in a chat or over the screen |
 | `Models.swift` | The list of models, in a chat and in Settings. Shared with the iPhone |
 | `Shown.swift` | The blocks: text, tables, charts, pictures, maps and the rest |
+| `carried.py`, `CloudChats.swift` | Chats, locked and matched through the relay |
 | `Interactive.swift` | The sealed page for an interactive card, and the YouTube player |
 | `Palette.swift` | Search, from <kbd>⌘</kbd><kbd>K</kbd> |
 | `MenuPanel.swift`, `MenuBarIcon.swift` | The menu bar |

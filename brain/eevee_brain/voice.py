@@ -74,7 +74,7 @@ from .work import STOP as LEAVE_IT
 
 MIC_RATE = 16000
 SPEAKER_RATE = 24000
-ON_THE_MAC = {"teach", "lesson", "let_user_draw", "close_panels", "open_eevee"}
+ON_THE_MAC = {"teach", "lesson", "let_user_draw"}
 IN_THE_HAND = {"use_iphone"}
 CROWDED = 90_000
 _TOO_LONG = re.compile(r"prompt is too long|context[ _](?:length|window|limit)|maximum context|too many (?:input )?tokens|input is too long|request_too_large|request too large", re.IGNORECASE)
@@ -320,7 +320,9 @@ class WindowObserver(BaseObserver):
         elif isinstance(frame, FunctionCallResultFrame):
             s.touch()
             s.answers.ended(frame.function_name, frame.result)
-            s.memory.did(frame.function_name, frame.arguments if isinstance(frame.arguments, dict) else None, frame.result)
+            if frame.tool_call_id not in s.noted:
+                s.noted.add(frame.tool_call_id)
+                s.memory.did(frame.function_name, frame.arguments if isinstance(frame.arguments, dict) else None, frame.result)
             quiet = frame.properties is not None and frame.properties.run_llm is False
             await s.hub.set_state(s.resting if quiet and not s.bot_speaking else "thinking")
         elif isinstance(frame, ErrorFrame) and "no audio" in str(frame.error):
@@ -375,6 +377,7 @@ class VoiceSession:
         self.said: list[str] = []
         self.typed, self.written = False, written
         self.pieces: list[str] = []
+        self.noted: set[str] = set()
         self.bot_speaking = False
         self.own = OwnVoice(far=phone)
         self.answers = Answers(self)
@@ -419,7 +422,7 @@ class VoiceSession:
                                                [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit), written),
                 max_tokens=8192,
                 enable_prompt_caching=True,
-                effort="low",
+                effort=config.effort if written else "low",
                 extra={
                     "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
                     "extra_headers": {"anthropic-beta": "interleaved-thinking-2025-05-14,thinking-binding-controls-2026-08-01"},
@@ -562,6 +565,10 @@ class VoiceSession:
         self._minds[self.config.model] = self.config.mind
         self.llm._settings.model = self.config.model
         self.make_room(always=True)
+
+    def weigh(self) -> None:
+        if self.written:
+            self.llm._settings.effort = self.config.effort
 
     def new_key(self, key: str) -> None:
         if translator := getattr(self._claude, "translator", None):

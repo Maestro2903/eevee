@@ -218,9 +218,12 @@ class Spotify:
         found = [p for p in tidy(data.get("items")) if want and want in _plain(p["title"])]
         return sorted(found, key=lambda p: len(p["title"]))[:5]
 
-    async def play_on(self, kind: str, uri: str) -> bool:
+    async def play_on(self, kind: str, uri: str, named: str = "") -> bool:
         there = (await self._call("GET", "/v1/me/player/devices")).get("devices") or []
-        device = next((d["id"] for d in there if d.get("type") == kind and d.get("id") and not d.get("is_restricted")), None)
+        fit = [d for d in there if d.get("type") == kind and d.get("id") and not d.get("is_restricted")]
+        if kind == "Computer":
+            fit = [d for d in fit if _plain(str(d.get("name", ""))) == _plain(named)] or (fit if len(fit) == 1 else [])
+        device = fit[0]["id"] if fit else None
         if not device:
             return False
         await self._call("PUT", "/v1/me/player/play", {"uris": [uri]} if uri.startswith("spotify:track:") else {"context_uri": uri}, device_id=device)

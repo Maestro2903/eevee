@@ -32,12 +32,13 @@ from .persona import alone_prompt
 from .pocket import Pocket
 from .instagram import Instagram
 from .kit import Kit
+from .carried import LOCK, MOST_TEXT, TALK, TURN, Chats
 from .knowledge import Knowledge
 from .learning import learn
 from .link import Link
 from .mail import Mail
 from .minds import AT, MINDS, PRICES, Switch, client
-from .older import is_older
+from .older import EFFORTS, is_older
 from .news import News
 from .plugs import Plugs
 from .pointing import Lessons
@@ -100,12 +101,12 @@ async def open_in_browser(url: str) -> None:
 
 FROM_PHONE = {
     "text", "interrupt", "sleep", "approve", "reject", "cancel_job", "new_talk", "continue_talk", "talk", "find_talks", "rename_talk", "pin_talk", "delete_talk", "delete_talks",
-    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone", "routines", "routine_save", "routine_turn", "routine_remove", "routine_run", "routine_seen", "routine_draft", "models", "choose_model", "default_model", "routine_talk", "widget_failed", "browse_stop", "browse_look", "browse_take",
+    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone", "routines", "routine_save", "routine_turn", "routine_remove", "routine_run", "routine_seen", "routine_draft", "models", "choose_model", "choose_effort", "chats_changed", "default_model", "routine_talk", "widget_failed", "browse_stop", "browse_look", "browse_take",
 }
 
 MOST_PICTURE = 1_000_000
 LIVE = re.compile(r"https://(?:[a-z0-9-]+\.)*browserbase\.com/")
-MOST_ALONE = 200
+MOST_ALONE = 500
 LEARN_EVERY = 12
 KEPT_CARDS = {"search", "songs", "files", "github", "task", "place", "show", "widget"}
 
@@ -134,6 +135,25 @@ def create_app(config: Config) -> FastAPI:
                 await google.allow(link.passes("google"))
             if config.vault_key and far.url:
                 await vault.allow(far.url, far.mac, link.passes("keys"))
+            await match_chats()
+
+    async def match_chats() -> None:
+        if not chats:
+            return
+        await chats.match(link.passes("chats"))
+
+    async def new_chat_lock() -> str:
+        reply = await hub.ask("chat_lock_wanted", 10)
+        return str((reply or {}).get("lock", ""))
+
+    async def hand_chat_lock(lock: str) -> None:
+        link.chats = lock
+        await link.hand_chats()
+
+    async def chats_came(talks: list[int]) -> None:
+        await send_talks()
+        for talk in talks:
+            start(learn_from(talk))
 
     async def code_ended() -> None:
         await hub.send("phone_code", code="")
@@ -157,25 +177,33 @@ def create_app(config: Config) -> FastAPI:
                 "answers": config.answers, "calls_you": config.calls_you,
                 "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:], config.answers, config.calls_you)}
 
+    handing = asyncio.Lock()
+
     async def heard_alone(turns: Any, id_: str) -> None:
-        kept = []
-        for t in (turns if isinstance(turns, list) else [])[:MOST_ALONE]:
+        kept, uid = [], id_.replace("-", "").lower()
+        for t in (turns if isinstance(turns, list) else [])[-MOST_ALONE:]:
             if not isinstance(t, dict) or t.get("who") not in ("User", "Eevee"):
                 continue
             if data := from_phone_card(t.get("data")) if str(t.get("card") or "").startswith("shown-") else None:
                 kept.append(("Card", str(t["card"])[:60], data))
             elif isinstance(t.get("text"), str) and t["text"].strip():
-                kept.append((t["who"], plain_links(t["text"][:4000], kit.found) if t["who"] == "Eevee" else t["text"][:4000], None))
-        if first := next((text for who, text, _ in kept if who == "User"), None):
-            talk = await knowledge.run(knowledge.new_talk, first)
-            for who, text, data in kept:
-                if who == "Card":
-                    await knowledge.run(knowledge.show, talk, text, "show", data)
-                else:
-                    await knowledge.run(knowledge.add_turn, talk, who, text)
+                text = t["text"][:MOST_TEXT].encode("utf-8", "replace").decode()
+                kept.append((t["who"], plain_links(text, kit.found) if t["who"] == "Eevee" else text, u if TURN.fullmatch(u := str(t.get("u"))) else None))
+        talk = None
+        async with handing:
+            talk = await knowledge.run(knowledge.talk_named, uid) if TALK.fullmatch(uid) else None
+            if talk or (first := next((text for who, text, _ in kept if who == "User"), None)):
+                talk = talk or await knowledge.run(knowledge.new_talk, first, uid if TALK.fullmatch(uid) else None)
+                known = await knowledge.run(knowledge.turns_named, talk)
+                for who, text, more in kept:
+                    if who == "Card":
+                        await knowledge.run(knowledge.show, talk, text, "show", more)
+                    elif more not in known:
+                        await knowledge.run(knowledge.add_turn, talk, who, text, False, more)
+        if talk:
             await send_talks()
             start(learn_from(talk))
-        await hub.send("alone_kept", id=id_)
+        await hub.send("alone_kept", id=id_, talk=talk)
 
     far = config.relay or relay(config.data_dir)
     pocket = Pocket(hub, Path(config.data_dir))
@@ -248,6 +276,8 @@ def create_app(config: Config) -> FastAPI:
     agent = Agent(claude, config.agent_model, config.best_model, knowledge, hub, job_done, helper=config.model, spending=spending, thinks=MINDS[config.mind].name)
     google = GoogleMail(far.url, far.mac, config.google_key, config.google_address) if config.google_key and far.url else None
     mail = google or Mail(config.mail_address, config.mail_password)
+    chats = Chats(far.url, far.mac, config.chat_lock, knowledge, lambda text: plain_links(text, kit.found), from_phone_card, chats_came, new_chat_lock, hand_chat_lock) if far.url and LOCK.fullmatch(config.chat_lock) else None
+    link.chats = config.chat_lock if chats else ""
     link.google = {"key": config.google_key, "address": config.google_address} if google else None
     approvals = Approvals(hub, approval_result)
     approvals.may = link.may
@@ -279,7 +309,8 @@ def create_app(config: Config) -> FastAPI:
     work = Work(work_note, work_done)
     expect = Expect(config.data_dir)
     kit = Kit(hub, claude, config.model, config.agent_model, knowledge, agent, spotify, mail, approvals, lessons, hands, whatsapp, instagram, work, expect, spending, clouds, pocket)
-    kit.tunes = tunes = Tunes(hub, spotify)
+    kit.tunes = tunes = Tunes(hub, spotify, config.mac_name)
+    kit.talk = lambda: memory.talk
 
     async def connect_mail(address: str, password: str) -> None:
         try:
@@ -333,6 +364,8 @@ def create_app(config: Config) -> FastAPI:
 
     async def send_talks() -> None:
         await hub.send("talks", items=await knowledge.run(knowledge.talks), current=memory.talk)
+        if chats:
+            chats.soon()
 
     async def finish(session: VoiceSession) -> None:
         await session.stop()
@@ -410,6 +443,8 @@ def create_app(config: Config) -> FastAPI:
     async def lifespan(_app):
         yield
         await link.close()
+        if chats:
+            await chats.close()
         await clouds.close()
         await news.close()
         await routines.close()
@@ -606,7 +641,7 @@ def create_app(config: Config) -> FastAPI:
 
     def model_now() -> dict:
         mind = MINDS[config.mind]
-        return {"service": mind.id, "company": mind.name, "model": config.model, "auto": not config.mind_talk, "talk": memory.talk,
+        return {"service": mind.id, "company": mind.name, "model": config.model, "auto": not config.mind_talk, "talk": memory.talk, "effort": config.effort,
                 "default": {"service": first["mind"], "model": first["model"], "runs": first["model"] or MINDS[first["mind"]].talk}}
 
     def settle_models(again: bool = False) -> bool:
@@ -730,6 +765,8 @@ def create_app(config: Config) -> FastAPI:
             case "news":
                 news.choose(str(message.get("how", "off")), message.get("groups") is True, message.get("instagram") is True, message.get("asks") is True)
                 kit.explicit = message.get("explicit") is True
+            case "browses":
+                browser.spot = str(message.get("spot", "mac"))
             case "touch_up":
                 start(change_selected(*(str(message.get(k, "")) for k in ("id", "text", "way", "ask"))))
             case "reply_mood":
@@ -783,6 +820,11 @@ def create_app(config: Config) -> FastAPI:
                 start(tell_models())
             case "choose_model":
                 await choose(message)
+            case "choose_effort" if message.get("effort") in EFFORTS:
+                config.effort = message["effort"]
+                if session:
+                    session.weigh()
+                await hub.send("model_now", **model_now())
             case "default_model" if str(message.get("service")) in config.having:
                 await hub.send("default_wanted", service=str(message["service"]), model=str(message.get("model", ""))[:160])
             case "mind_key":
@@ -934,10 +976,15 @@ def create_app(config: Config) -> FastAPI:
                 start(link.sleeps())
             case "mac_wakes":
                 start(link.wakes())
+                if chats:
+                    chats.soon(3)
             case "phone_pair_end":
                 await link.unpair()
             case "phone_give":
                 await link.give(str(message.get("id", "")), str(message.get("what", "")), message.get("on") is True)
+            case "chats_changed":
+                if chats:
+                    chats.soon(0.2)
             case "phone_remove":
                 await link.remove(str(message.get("id", "")))
             case "check_keys":
@@ -985,6 +1032,7 @@ def create_app(config: Config) -> FastAPI:
             start(google.allow(link.passes("google")))
         if config.vault_key and far.url:
             start(vault.allow(far.url, far.mac, link.passes("keys")))
+        start(match_chats())
         start(whatsapp.begin())
         start(instagram.begin())
         try:
@@ -1014,7 +1062,8 @@ def create_app(config: Config) -> FastAPI:
             if current["session"]:
                 await socket.close(code=1013)
                 return
-            memory.at(socket.headers.get("x-eevee-talk", "")[:20], phone)
+            async with handing:
+                memory.at(socket.headers.get("x-eevee-talk", "")[:40], phone)
             await models_settled()
             if expect.on:
                 with contextlib.suppress(Exception):

@@ -40,7 +40,7 @@ struct Icon: View {
 }
 
 extension Font {
-    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", fixedSize: size).weight(weight) }
+    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", fixedSize: size).weight(weight).monospacedDigit() }
 }
 
 extension Color {

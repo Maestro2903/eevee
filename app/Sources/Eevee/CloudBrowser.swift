@@ -293,7 +293,9 @@ final class BrowsePlace {
 
     private(set) var state = State.none
     private(set) var trouble: String?
-    var cloud: Bool { didSet { store.set(cloud, forKey: "browsesInCloud") } }
+    var cloud: Bool { didSet { store.set(cloud, forKey: "browsesInCloud"); onChange?() } }
+    @ObservationIgnored var onChange: (() -> Void)?
+    var spot: String { !cloud ? "mac" : key.isEmpty ? "cloud_without_key" : "cloud" }
     var stays: Bool { didSet { store.set(stays, forKey: "browseStays"); if !stays { Task { await forget() } } } }
     @ObservationIgnored private var key: String
     @ObservationIgnored private let store: UserDefaults
@@ -316,12 +318,13 @@ final class BrowsePlace {
             if new != old { store.removeObject(forKey: "browseContext"); write(new) }
             key = new
             state = .on(used)
+            onChange?()
         } catch { state = .problem(error.localizedDescription) }
     }
 
     func look() async { if !key.isEmpty, let used = try? await CloudBrowser(key: key, base: base).minutes(), !key.isEmpty { state = .on(used) } }
 
-    func again(_ key: String) { self.key = key; state = key.isEmpty ? .none : .on(nil) }
+    func again(_ key: String) { self.key = key; state = key.isEmpty ? .none : .on(nil); onChange?() }
 
     func remove() async {
         guard await forget() else { return }

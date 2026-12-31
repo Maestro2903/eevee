@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -236,6 +237,33 @@ class Knowledge:
                 self._db.execute("ALTER TABLE memories ADD COLUMN changed REAL")
                 self._db.execute("UPDATE memories SET changed = created")
             self._db.execute("UPDATE turns SET who = 'Eevee' WHERE who = 'Evie'")
+            if "uid" not in columns:
+                self._db.commit()
+                self._db.create_function("named", -1, lambda most, *of: hashlib.sha256(json.dumps(of).encode()).hexdigest()[:most], deterministic=True)
+                try:
+                    self._db.executescript("""
+                    BEGIN IMMEDIATE;
+                    ALTER TABLE talks ADD COLUMN uid TEXT;
+                    ALTER TABLE talks ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE talks ADD COLUMN turned INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE talks ADD COLUMN sent TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE turns ADD COLUMN uid TEXT;
+                    UPDATE talks SET uid = named(32, id, started, (SELECT text || at FROM turns WHERE talk = talks.id ORDER BY id LIMIT 1));
+                    UPDATE turns SET uid = named(16, id, at, text, (SELECT uid FROM talks WHERE id = turns.talk));
+                    CREATE UNIQUE INDEX talk_uid ON talks(uid);
+                    CREATE TABLE gone(uid TEXT PRIMARY KEY, sent INTEGER NOT NULL DEFAULT 0);
+                    CREATE TABLE carried(name TEXT PRIMARY KEY, value TEXT);
+                    CREATE TRIGGER talk_named AFTER INSERT ON talks WHEN new.uid IS NULL BEGIN
+                        UPDATE talks SET uid = lower(hex(randomblob(16))) WHERE id = new.id; END;
+                    CREATE TRIGGER turn_named AFTER INSERT ON turns WHEN new.uid IS NULL BEGIN
+                        UPDATE turns SET uid = lower(hex(randomblob(8))) WHERE id = new.id; END;
+                    CREATE TRIGGER talk_gone AFTER DELETE ON talks BEGIN
+                        INSERT OR IGNORE INTO gone(uid) VALUES (old.uid); END;
+                    COMMIT;
+                    """)
+                except sqlite3.Error:
+                    self._db.rollback()
+                    raise
 
     def memories(self) -> list[dict]:
         with self._lock:
@@ -296,24 +324,47 @@ class Knowledge:
         found = self._present().get(name)
         return found[0] if found else None
 
-    def new_talk(self, first_words: str) -> int:
+    def new_talk(self, first_words: str, uid: str | None = None) -> int:
         title = _title(first_words)
         with self._lock, self._db:
+            if uid and self._db.execute("SELECT 1 FROM gone WHERE uid = ?", (uid,)).fetchone():
+                uid = None
             return self._db.execute(
-                "INSERT INTO talks(title, started, touched) VALUES (?, ?, ?)", (title, time.time(), time.time())
+                "INSERT INTO talks(title, started, touched, uid) VALUES (?, ?, ?, ?)", (title, time.time(), time.time(), uid)
             ).lastrowid
 
-    def add_turn(self, talk: int, who: str, text: str, join: bool = False) -> None:
+    def talk_named(self, uid: str) -> int | None:
+        with self._lock:
+            found = self._db.execute("SELECT id FROM talks WHERE uid = ?", (uid,)).fetchone()
+        return found[0] if found else None
+
+    def turns_named(self, talk: int) -> set[str]:
+        with self._lock:
+            return {u for (u,) in self._db.execute("SELECT uid FROM turns WHERE talk = ?", (talk,))}
+
+    def last_shown(self, talk: int) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT card, kind, data FROM shown WHERE talk = ? ORDER BY after DESC, id DESC LIMIT 1", (talk,)).fetchone()
+        return {"id": row[0], "kind": row[1], "data": json.loads(row[2])} if row else None
+
+    def lately(self, since: float, most: int = 6) -> list[tuple[int, str, float]]:
+        with self._lock:
+            return self._db.execute("SELECT id, title, touched FROM talks WHERE touched >= ? AND title != '' ORDER BY touched DESC, id DESC LIMIT ?", (since, most)).fetchall()
+
+    def add_turn(self, talk: int, who: str, text: str, join: bool = False, uid: str | None = None) -> None:
         with self._lock, self._db:
+            if uid and self._db.execute("SELECT 1 FROM turns WHERE talk = ? AND uid = ?", (talk, uid)).fetchone():
+                return
             if row := self._db.execute("SELECT title FROM talks WHERE id = ?", (talk,)).fetchone():
-                last = self._db.execute("SELECT id, who, text FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone() if join else None
+                last = self._db.execute("SELECT id, who, text, uid FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone() if join else None
+                kept = uid
                 if last and last[1] == who:
-                    text = f"{last[2]} {text}"
+                    text, kept = f"{last[2]} {text}", last[3]
                     self._db.execute("DELETE FROM turns WHERE id = ?", (last[0],))
                     if row[0] == _title(last[2]):
                         self._db.execute("UPDATE talks SET title = ? WHERE id = ?", (_title(text), talk))
                 new = self._db.execute(
-                    "INSERT INTO turns(talk, who, text, at) VALUES (?, ?, ?, ?)", (talk, who, text, time.time())
+                    "INSERT INTO turns(talk, who, text, at, uid) VALUES (?, ?, ?, ?, ?)", (talk, who, text, time.time(), kept)
                 ).lastrowid
                 if last and last[1] == who:
                     for table in ("deeds", "shown"):
@@ -331,30 +382,30 @@ class Knowledge:
 
     def slip_in(self, talk: int, who: str, text: str) -> None:
         with self._lock, self._db:
-            last = self._db.execute("SELECT id, who, text, at FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone()
+            last = self._db.execute("SELECT id, who, text, at, uid FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone()
             if not last or last[1] != "User":
                 last = None
             if last:
                 self._db.execute("DELETE FROM turns WHERE id = ?", (last[0],))
             self._db.execute("INSERT INTO turns(talk, who, text, at) VALUES (?, ?, ?, ?)", (talk, who, text, last[3] if last else time.time()))
             if last:
-                new = self._db.execute("INSERT INTO turns(talk, who, text, at) VALUES (?, ?, ?, ?)", (talk, *last[1:])).lastrowid
+                new = self._db.execute("INSERT INTO turns(talk, who, text, at, uid) VALUES (?, ?, ?, ?, ?)", (talk, *last[1:])).lastrowid
                 for table in ("deeds", "shown"):
                     self._db.execute(f"UPDATE {table} SET after = ? WHERE talk = ? AND after = ?", (new, talk, last[0]))
 
     def talks(self, limit: int = 200) -> list[dict]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, title, touched, pinned, (SELECT text FROM turns WHERE talk = talks.id AND who = 'Eevee' ORDER BY id DESC LIMIT 1) "
+                "SELECT id, title, touched, pinned, (SELECT text FROM turns WHERE talk = talks.id AND who = 'Eevee' ORDER BY id DESC LIMIT 1), uid "
                 "FROM talks ORDER BY pinned DESC, touched DESC, id DESC LIMIT ?", (limit,)
             ).fetchall()
             named = []
-            for id_, title, touched, pinned, last in rows:
+            for id_, title, touched, pinned, last, uid in rows:
                 if not _title(title):
                     said = self._db.execute("SELECT text FROM turns WHERE talk = ? AND who != 'Eevee' ORDER BY id", (id_,))
                     title = next((t for (text,) in said if (t := _title(text))), "")
                 if title:
-                    named.append({"id": id_, "title": title, "started": touched, "pinned": bool(pinned), "last": (last or "")[:160]})
+                    named.append({"id": id_, "title": title, "started": touched, "pinned": bool(pinned), "last": (last or "")[:160], "uid": uid})
         return named
 
     def has_talk(self, id_: int) -> bool:

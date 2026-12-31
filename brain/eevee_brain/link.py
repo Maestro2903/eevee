@@ -24,7 +24,7 @@ from .shell import Shell
 
 HELLO, REPLY, SEALED, UNKNOWN = 1, 2, 3, 4
 WORDS, SOUND, SHELL, FILE = 0, 1, 2, 3
-GIVEN = ("shell", "files", "keys", "google")
+GIVEN = ("shell", "files", "keys", "google", "chats")
 PAIR_SECS = 300
 MOST_PHONES = 4
 _URL = re.compile(r"https://[a-z0-9.-]+\.[a-z]{2,}|http://127\.0\.0\.1:\d+")
@@ -201,6 +201,7 @@ class Link:
         self._late: asyncio.Task | None = None
         self.problem = ""
         self.google: dict[str, str] | None = None
+        self.chats = ""
 
     @property
     def ready(self) -> bool:
@@ -461,6 +462,13 @@ class Link:
             await phone.say(keys=await self._keys())
         if self.google and self.may(phone.id, "google"):
             await phone.say(google=self.google)
+        if self.chats and self.may(phone.id, "chats"):
+            await phone.say(chats=self.chats)
+
+    async def hand_chats(self) -> None:
+        for phone in list(self._here.values()):
+            if phone.begun and self.may(phone.id, "chats"):
+                await phone.say(chats=self.chats)
 
     async def _settle(self, phone: Phone) -> None:
         made, self._pairing = self._pairing, None

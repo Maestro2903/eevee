@@ -104,6 +104,47 @@ final class Dictation: @unchecked Sendable {
     }
 }
 
+struct Level: View {
+    let level: () -> Float
+    @State private var ease = Ease()
+
+    @MainActor final class Ease {
+        private var now: CGFloat = 0
+        func to(_ next: Float) -> CGFloat {
+            let next = CGFloat(min(1, max(0, next))).squareRoot()
+            now += (next - now) * (next > now ? 0.45 : 0.16)
+            return now
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { at in
+            Canvas { context, size in
+                let loud = ease.to(level()), t = at.date.timeIntervalSinceReferenceDate, wide: CGFloat = 6, gap: CGFloat = 6
+                for (i, share) in [0.45, 0.8, 1, 0.8, 0.45].enumerated() {
+                    let sway = 0.8 + 0.2 * sin(t * 9 + Double(i) * 1.7), tall = max(wide, size.height * loud * share * sway)
+                    let x = size.width / 2 + (CGFloat(i) - 2) * (wide + gap) - wide / 2
+                    context.fill(Capsule().path(in: CGRect(x: x, y: (size.height - tall) / 2, width: wide, height: tall)), with: .color(.marker.opacity(0.4 + 0.6 * min(1, loud * 2))))
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct Halo: View {
+    let level: () -> Float
+    @State private var ease = Level.Ease()
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { _ in
+            Circle().fill(Color.marker.opacity(0.28)).scaleEffect(still ? 1 : 1 + 0.22 * ease.to(level()))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct Waves: View {
     let level: () -> Float
     @State private var trace = Trace()

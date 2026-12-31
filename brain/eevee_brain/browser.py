@@ -96,6 +96,7 @@ class Browser:
     def __init__(self, hub: Hub, client: AsyncAnthropic, model: str, approvals: Approvals, told: Callable[[str, str], Awaitable[None]],
                  seek: Callable[[str], Awaitable[dict]] | None = None):
         self._seek = seek
+        self.spot = "mac"
         self._hub, self._client, self.model, self._approvals, self._told = hub, client, model, approvals, told
         self._task: asyncio.Task | None = None
         self._changing = asyncio.Lock()
@@ -144,6 +145,8 @@ class Browser:
 
     async def _show(self, status: str = "working", **now: Any) -> None:
         self._now |= now
+        if now.get("step") and (not self._now["steps"] or self._now["steps"][-1] != now["step"]):
+            self._now["steps"] = [*self._now["steps"], str(now["step"])[:120]][-40:]
         await self._hub.card(self._card, "web", goal=self._goal[:200], status=status, **self._now)
 
     def _step(self, name: str, what: dict) -> str:
@@ -166,7 +169,7 @@ class Browser:
 
     async def _work(self, goal: str) -> None:
         said, ended = "", "failed"
-        self._card, self._now = self._hub.new_card_id(), {"site": "", "step": "Opening the browser", "turn": "", "where": ""}
+        self._card, self._now = self._hub.new_card_id(), {"site": "", "step": "Opening the browser", "turn": "", "where": "", "steps": []}
         try:
             await self._show()
             began = await self._ask("begin", goal=goal)

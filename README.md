@@ -61,6 +61,8 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 - **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac. A fact that changes is corrected, not kept twice, and **Settings > Memory** shows the chat each one came from.
 - **Long conversations.** By voice, a chat carries on through the day without starting over. Opening the app starts a new one, and the old ones are a click away. When it gets long, Eevee keeps notes of what you decided and what's still open. 
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
+- **The Mac's screen from your iPhone.** "Show that on my Mac", "open the Trip folder on my Mac", "close it".
+- **Your chats on both.** Go on with a chat on your iPhone while the Mac is off. They're kept locked on your own Cloudflare, where nobody can read them.
 - **You choose what it thinks with, and can use several at once.** Claude, OpenRouter, OpenAI, Gemini, NVIDIA, Groq, OpenCode, your ChatGPT plan, or Ollama on your own Mac. Switch models in the middle of a chat, from the box on the Mac or the top of the iPhone. The list shows each one's context, price where it's known, and how full the chat is. It speaks with Deepgram or ElevenLabs.
 - **It shows what it costs.** Every call is counted on your Mac, and a finished job tells you its price.
 - **Type or talk.** Type, and the answer is written, with the microphone and the voice left alone. Press the voice button or say "Eevee", and it's a conversation out loud. Both are the same chat, and any answer can be read aloud.

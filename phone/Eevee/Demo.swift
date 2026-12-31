@@ -7,13 +7,14 @@ enum Demo {
     static let on = ProcessInfo.processInfo.environment["EEVEE_DEMO"] != nil
     private(set) static var asked: [String] = []
     private static var track: [String: Any] = ["title": "Midnight City", "artist": "M83", "album": "Hurry Up", "playing": true, "position": 60.0, "duration": 243.0, "volume": 60.0, "artwork": cover()]
-    private static func web(_ step: String, status: String = "working") -> [String: Any] { ["goal": "Find the cheapest flight to Kochi", "site": "flights.example", "step": step, "turn": "", "status": status, "where": "Browserbase"] }
+    private static func web(_ step: String, status: String = "working") -> [String: Any] { ["goal": "Find the cheapest flight to Kochi", "site": "flights.example", "step": step, "turn": "", "status": status, "where": "Browserbase", "steps": ["Searching for “Chennai to Kochi”", "Opening flights.example", "Typing in “From”", "Reading the page"]] }
     static let shown: [String: Any] = ["title": "Two phones", "blocks": [
         ["type": "facts", "items": [["name": "Cheaper", "value": "₹12,000", "note": "Phone B"], ["name": "Longer battery", "value": "4 hours", "note": "Phone A"]]],
         ["type": "table", "columns": ["", "Phone A", "Phone B"], "rows": [["Price", "₹62,000", "₹50,000"], ["Battery", "29 hours", "25 hours"], ["Weight", "171 g", "187 g"]]],
         ["type": "chart", "kind": "line", "unit": "%", "labels": ["8 AM", "11 AM", "2 PM", "5 PM", "8 PM", "11 PM"], "series": [["name": "Phone A", "values": [100, 88, 74, 61, 45, 33]], ["name": "Phone B", "values": [100, 83, 65, 49, 30, 14]]]],
         ["type": "choices", "text": "Which matters most?", "items": [["title": "Battery"], ["title": "Price"], ["title": "Camera"]]],
     ]]
+    private static var effort = "low"
     private static var first: [String: Any] = ["service": "claude", "model": ""]
     static let companies: [[String: Any]] = [
         ["id": "claude", "name": "Claude", "models": [["id": "claude-opus-5-6", "name": "Claude Opus 5.6", "about": "$4 in, $20 out", "room": 1_000_000], ["id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "about": "$2 in, $10 out", "room": 1_000_000], ["id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "about": "$0.1 in, $0.5 out", "room": 1_000_000]]],
@@ -40,7 +41,7 @@ enum Demo {
     }
 
     static func begin(_ model: PhoneModel) {
-        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "away" { Task { try? await Task.sleep(for: .seconds(ProcessInfo.processInfo.environment["EEVEE_LEAVES"].flatMap(Double.init) ?? 2)); model.pretendMacLeft() } }
+        if ProcessInfo.processInfo.environment["EEVEE_DEMO"]?.hasPrefix("away") == true { Task { try? await Task.sleep(for: .seconds(ProcessInfo.processInfo.environment["EEVEE_LEAVES"].flatMap(Double.init) ?? 2)); model.pretendMacLeft() } }
         model.told(["event": ["type": "talks", "items": talks]])
         model.told(["event": ["type": "now_playing", "track": track]])
         model.told(["event": ["type": "model_now", "service": "claude", "model": "claude-haiku-5-5", "auto": true]])
@@ -50,7 +51,7 @@ enum Demo {
             model.told(["event": ["type": "eevee_text", "text": "Playing it on your iPhone."]])
             model.told(["event": ["type": "card", "id": "music", "kind": "music", "data": track]])
         }
-        if ProcessInfo.processInfo.environment["EEVEE_DEMO"] != "card" { return }
+        if !["card", "away-card"].contains(ProcessInfo.processInfo.environment["EEVEE_DEMO"]) { return }
         model.told(["event": ["type": "card", "id": "mail", "kind": "approval", "data": ["verb": "send", "fields": ["to": "asha@example.com", "cc": "", "bcc": "", "subject": "Friday", "body": "See you at six.", "attached": "/Users/me/Plan.pdf"], "status": "waiting", "note": ""]]])
     }
 
@@ -92,10 +93,11 @@ enum Demo {
         case "routine_draft": tell(["type": "routine_drafted", "routine": ["name": "Week summary", "what": "Sum up my week.", "when": ["kind": "days", "days": [4], "at": "17:00"]]])
         case "routine_talk": tell(["type": "routine_talk", "talk": 1])
         case "models": tell(["type": "models", "companies": Self.companies])
+        case "choose_effort": effort = more["effort"] as? String ?? "low"
         case "choose_model":
             let id = more["model"] as? String ?? ""
-            tell(["type": "model_now", "service": more["service"] ?? "", "model": id.isEmpty ? "claude-haiku-5-5" : id, "auto": id.isEmpty, "default": first])
-        case "default_model": first = more; tell(["type": "model_now", "service": more["service"] ?? "", "model": more["model"] ?? "", "auto": false, "default": more])
+            tell(["type": "model_now", "service": more["service"] ?? "", "model": id.isEmpty ? "claude-haiku-5-5" : id, "auto": id.isEmpty, "effort": effort, "default": first])
+        case "default_model": first = more; tell(["type": "model_now", "service": more["service"] ?? "", "model": more["model"] ?? "", "auto": false, "effort": effort, "default": more])
         case "talk" where more["id"] as? Int == 2:
             tell(["type": "talk", "id": 2, "turns": [["who": "User", "text": "Compare the two phones"], ["who": "Eevee", "text": "The second is cheaper."]], "shown": [["id": "old-1", "after": 1, "kind": "show", "data": Self.shown]]])
         case "talk":

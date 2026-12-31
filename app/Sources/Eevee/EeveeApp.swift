@@ -107,10 +107,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.home = Notch(model: model)
         model.showWindow = { [weak self] in
             self?.window.makeKeyAndOrderFront(nil)
-            if NSApp.activationPolicy() == .accessory && !UserDefaults.demo { self?.window.orderFrontRegardless() }
+            if !UserDefaults.demo { self?.window.orderFrontRegardless() }
         }
-        model.closeWindow = { [weak self] in
-            guard let window = self?.window, window.isVisible, !window.isMiniaturized, window.isOnActiveSpace else { return false }
+        model.windowIsOpen = { [weak self] in self.map { $0.window.isVisible && !$0.window.isMiniaturized } ?? false }
+        model.closeWindow = { [weak self] anywhere in
+            guard let window = self?.window, window.isVisible, !window.isMiniaturized, anywhere || window.isOnActiveSpace else { return false }
             window.orderOut(nil)
             NSApp.deactivate()
             return true

@@ -11,7 +11,7 @@ import httpx2
 from anthropic import AsyncAnthropic
 from loguru import logger
 
-from .older import Fitted
+from .older import Fitted, takes_effort
 
 FLOOR = 4096
 LOOKS = 4
@@ -340,7 +340,7 @@ class Translator(httpx2.AsyncBaseTransport):
         effort = (body.get("output_config") or {}).get("effort")
         if effort and self.mind.id == "openrouter":
             sent["reasoning"] = {"effort": effort}
-        elif effort and self.mind.id in ("gemini", "groq"):
+        elif effort and self.mind.id in ("gemini", "groq") and takes_effort(body["model"]):
             sent["reasoning_effort"] = effort if effort in ("low", "medium", "high") else "high"
         if schema:
             sent["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}}
@@ -409,7 +409,7 @@ class Translator(httpx2.AsyncBaseTransport):
             sent["tools"] = [{"type": "namespace", "name": "eevee", "description": "What Eevee can do.", "tools": tools}] if self.mind.id == "chatgpt" else tools
         if self.mind.id != "chatgpt":
             sent["max_output_tokens"] = max(FLOOR, body["max_tokens"])
-        if effort := (body.get("output_config") or {}).get("effort"):
+        if (effort := (body.get("output_config") or {}).get("effort")) and takes_effort(body["model"]):
             sent["reasoning"] = {"effort": effort}
         if schema:
             sent["text"] = {"format": {"type": "json_schema", "name": "answer", "strict": True, "schema": schema}}

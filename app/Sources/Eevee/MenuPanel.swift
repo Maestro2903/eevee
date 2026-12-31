@@ -78,7 +78,7 @@ struct MenuPanel: View {
             }
 
             HStack(spacing: 8) {
-                tile(model.phase == .asleep ? "mic" : "stop_filled", model.phase == .asleep ? "Talk" : "Stop", main: true) { model.toggleTalk() }
+                tile(model.phase == .asleep ? "mic_filled" : "stop_filled", model.phase == .asleep ? "Talk" : "Stop", main: true) { model.toggleTalk() }
                 tile("chat", "Type") { model.startTyping() }
             }
             .disabled(model.setup != .ready)

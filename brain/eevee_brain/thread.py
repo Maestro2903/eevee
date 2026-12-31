@@ -19,6 +19,7 @@ GIST = 6_000
 ONE = 16_000
 DEED = 700
 BEFORE = 2_400
+LATELY = 48 * 3600
 
 _NOT_KEPT = {"go_to_sleep", "lesson", "close_panels", "let_user_draw", "set_volume", "check_spending", "check_mac", "learn_word"}
 _PRIVATE = {"read_email", "check_whatsapp", "check_instagram", "look_at", "see_screen", "recall_conversations", "copy_text", "use_service", "unsend_message", "search_my_files"}
@@ -41,7 +42,7 @@ When there are earlier notes, bring them up to date: keep what still matters, mo
 
 
 def started_day(at: float) -> datetime:
-    return (datetime.fromtimestamp(at) - timedelta(hours=NEW_DAY)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return (datetime.fromtimestamp(min(max(at, 100_000), 4e9)) - timedelta(hours=NEW_DAY)).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def a_new_day(last: float, now: float) -> bool:
@@ -121,6 +122,8 @@ class Memory:
         self._who = ""
 
     def at(self, where: str, shown: bool = True) -> None:
+        if len(where) == 32:
+            where = str(self._k.talk_named(where) or "new")
         if where.isdecimal() and int(where) != self._talk:
             touched = self._k.touched(int(where))
             if (shown or not a_new_day(touched, time.time())) and self.carry_on(int(where)):
@@ -185,14 +188,18 @@ class Memory:
         return notes, rows
 
     def _before(self, now: float) -> str:
-        if self._asked_fresh or not (found := self._k.newest_talk()):
+        if not (found := self._k.newest_talk()):
             return ""
         talk, at = found
         upto, notes = self._k.gist(talk)
         rows = [r for r in self._k.story(talk, upto) if r["who"] != "Did"]
         end = "\n".join(_line({**r, "text": r["text"][:400]}) for r in rows[newest(rows, BEFORE):] or rows[-2:])
-        return (f"Their last conversation with you was {_when(at, now)}. This is a new one, so bring it up only when it helps.\n<last_conversation>\n"
-                + "\n\n".join(p for p in (notes[:BEFORE], end) if p) + "\n</last_conversation>")
+        return (f"Their last conversation with you was {_when(at, now)}. This is a new one, so don't bring it up yourself. When they mean something from it, such as \"it\", \"that folder\" or \"the one from before\", you know what it is.\n<last_conversation>\n"
+                + "\n\n".join(p for p in (notes[:BEFORE], end) if p) + "\n</last_conversation>" + self._lately(talk, now))
+
+    def _lately(self, last: int, now: float) -> str:
+        others = [f"“{title}” ({_when(at, now)})" for id_, title, at in self._k.lately(now - LATELY) if id_ != last]
+        return "\nBefore that, in the last two days: " + ", ".join(others) + ". recall_conversations finds what was said in them." if others else ""
 
     def opening(self, most: int = MOST, going: list[str] | None = None) -> list[dict]:
         now = time.time()

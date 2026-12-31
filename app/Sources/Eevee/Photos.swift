@@ -224,7 +224,7 @@ final class QuickLookPanel: NSObject, @preconcurrency QLPreviewPanelDataSource, 
 
     var isOpen: Bool { current != nil }
 
-    private var current: URL? {
+    var current: URL? {
         guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible, urls.indices.contains(panel.currentPreviewItemIndex) else { return nil }
         return urls[panel.currentPreviewItemIndex]
     }

@@ -7,6 +7,7 @@ struct TalkView: View {
     let menu: () -> Void
     let show: (Root.Sheet) -> Void
     @State private var text = ""
+    @Namespace private var space
     @State private var atEnd = true
     @State private var jump = 0
     @FocusState private var writing: Bool
@@ -24,6 +25,7 @@ struct TalkView: View {
             .safeAreaInset(edge: .top, spacing: 0) { bar }
             .safeAreaInset(edge: .bottom, spacing: 0) { foot }
             .animation(.fluid, value: empty)
+            .onChange(of: model.browsing) { if model.browsing { writing = false } }
             .sheet(item: $model.letter) { letter in Page(title: "Email") { LetterPage(model: model, letter: letter) } }
             .overlay(alignment: .top) { NoticeView(model: model) }
             .alert("Run your shortcut?", isPresented: .init(get: { model.shortcut != nil }, set: { if !$0, model.shortcut != nil { model.answer(shortcut: false) } }), presenting: model.shortcut) { _ in
@@ -37,19 +39,28 @@ struct TalkView: View {
             RoundButton("panel_left", "Chats and settings", action: menu)
                 .overlay(alignment: .topTrailing) { if !model.waiting.isEmpty { Circle().fill(Color.marker).frame(width: 12, height: 12).overlay { Circle().stroke(Color.page, lineWidth: 2) }.offset(x: -1, y: 1) } }
             Spacer(minLength: 0)
+            GlassGroup {
+                HStack(spacing: 8) {
+                    if !model.talking { RoundButton("device_eq", "Talk to Eevee", melting: ("voice", space)) { writing = false; model.talk() }.disabled(!model.canTalk).transition(.scale(scale: 0.6).combined(with: .opacity)) }
+                    if !empty { RoundButton("compose", "New chat", melting: ("new", space)) { writing = false; Haptic.picked.play(); model.newTalk() }.transition(.scale(scale: 0.6).combined(with: .opacity)) }
+                }
+            }
+            .animation(.fluid, value: empty).animation(.fluid, value: model.talking)
+        }
+        .overlay { middle.padding(.horizontal, model.talking || empty ? 56 : 108) }
+        .padding(.horizontal, 16).padding(.vertical, 6).background { fade(.top) }.animation(.fluid, value: model.link).animation(.fluid, value: title)
+    }
+
+    private var middle: some View {
+        Group {
             if !model.ready {
                 HStack(spacing: 8) {
                     if model.link == .connecting || model.link == .off { ProgressView().controlSize(.mini) } else { Circle().fill(model.alone ? Color.allowed : .secondary.opacity(0.6)).frame(width: 7, height: 7) }
-                    Text(model.status.title).font(.ui(14, .medium)).contentTransition(.opacity)
+                    Text(model.status.title).font(.ui(14, .medium)).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
                 }
-                .padding(.horizontal, 14).frame(height: 36).floating(.capsule).transition(.scale(scale: 0.9).combined(with: .opacity))
-            } else {
-                if let title { Text(title).font(.ui(16, .medium)).lineLimit(1).transition(.opacity) }
-            }
-            Spacer(minLength: 0)
-            RoundButton("compose", "New chat") { writing = false; Haptic.picked.play(); model.newTalk() }.opacity(empty ? 0 : 1).disabled(empty)
+                .padding(.horizontal, 12).frame(height: 36).floating(.capsule).transition(.scale(scale: 0.9).combined(with: .opacity))
+            } else if let title { Text(title).font(.ui(16, .medium)).lineLimit(1).transition(.opacity) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 6).background { fade(.top) }.animation(.fluid, value: model.link).animation(.fluid, value: title)
     }
 
     private var title: String? { empty ? nil : model.talks.first { $0.id == model.here }?.title }
@@ -234,7 +245,6 @@ private struct Composer: View {
     @State private var canPaste = UIPasteboard.general.hasImages
     @State private var picked: [PhotosPickerItem] = []
     @State private var items: [Attached] = []
-    @State private var stopped = Date.distantPast
     @State private var before: String?
     @State private var ending = false
     let browse: () -> Void
@@ -272,9 +282,8 @@ private struct Composer: View {
                 }
                 if model.busy { round("stop_filled", "Stop", 17, main: !typed) { model.interrupt() }.modifier(Settled()).transition(.scale(scale: 0.6).combined(with: .opacity)) }
                 if typed { round("arrow_up", "Send", 22, main: true, action: send).transition(.scale(scale: 0.6).combined(with: .opacity)) }
-                if !typed, !model.busy { round("device_eq", "Talk to Eevee", 22, main: true) { model.talk() }.modifier(Settled(after: stopped)).transition(.scale(scale: 0.6).combined(with: .opacity)) }
             }
-            .animation(.quick, value: model.busy).onChange(of: model.busy) { if !model.busy { stopped = .now } }
+            .animation(.quick, value: model.busy)
         }
         }
         }
@@ -352,12 +361,12 @@ private struct Composer: View {
 
     private var modelButton: some View {
         Button { writing.wrappedValue = false; switching = true } label: {
-            HStack(spacing: 4) { Text(Model.short(model.thinksWith.model)).lineLimit(1); Icon("chevron_down", size: 12) }
+            HStack(spacing: 4) { Text(model.thinksWith.label).lineLimit(1).contentTransition(.opacity); Icon("chevron_down", size: 12) }
                 .font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 44).contentShape(.rect)
         }
-        .buttonStyle(Press()).accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
+        .buttonStyle(Press()).accessibilityLabel("Model, \(model.thinksWith.label)")
         .sheet(isPresented: $switching) {
-            ModelBook(companies: model.shelves, now: model.thinksWith, used: model.used, offersAuto: !model.alone, pick: { model.choose($0, $1); switching = false }, makeFirst: model.alone ? nil : { model.makeDefault($0, $1); switching = false })
+            ModelBook(companies: model.shelves, now: model.thinksWith, used: model.used, offersAuto: !model.alone, pick: { model.choose($0, $1); switching = false }, makeFirst: model.alone ? nil : { model.makeDefault($0, $1); switching = false }, weigh: model.weigh)
                 .padding(.top, 14).background(Color.page).presentationDetents([.fraction(0.82)]).presentationDragIndicator(.visible).task { model.lookUpModels() }
         }
     }
@@ -436,12 +445,12 @@ private struct VoiceBar: View {
                 Orb(phase: model.phase, audio: model.audio, shape: prefs.shape, tint: prefs.tint, feeling: model.feeling).frame(width: 84, height: 84).accessibilityHidden(true)
                 Text(model.muted ? "Muted" : model.phase.words).font(.ui(15, .medium)).foregroundStyle(.secondary).contentTransition(.opacity).padding(.top, 10)
             }
-            sound.frame(width: 156, height: 28).padding(.top, big ? 0 : 10).padding(.bottom, 20)
+            sound.frame(width: 72, height: 28).padding(.top, big ? 0 : 10).padding(.bottom, 20)
             HStack(alignment: .top, spacing: 0) {
                 button("keyboard", "Type", says: "Type instead", action: type)
-                button(model.muted ? "mic_off" : "mic", model.muted ? "Unmute" : "Mute", fill: model.muted ? .soft : nil, ink: model.muted ? .marker : .ink) { model.mute() }
-                button("stop_filled", "Stop", size: 20, fill: model.busy ? .marker : nil, ink: model.busy ? .onMarker : .ink) { model.interrupt() }
-                    .disabled(!model.busy).opacity(model.busy ? 1 : 0.4)
+                button(model.muted ? "mic_off_filled" : "mic_filled", model.muted ? "Unmute" : "Mute", size: 26, fill: model.muted ? .soft : .marker, ink: model.muted ? .marker : .onMarker, level: model.muted ? nil : { model.loudness }) { model.mute() }
+                button("stop_filled", "Stop", ink: model.busy ? .marker : .ink) { model.interrupt() }
+                    .disabled(!model.busy).opacity(model.busy ? 1 : 0.35)
                 button("dismiss", "End", says: "End the conversation", fill: .ink, ink: .page) { model.stop() }
             }
             .frame(maxWidth: 380)
@@ -453,17 +462,18 @@ private struct VoiceBar: View {
         ZStack {
             switch model.phase {
             case .thinking, .working: Thinking().transition(.opacity)
-            case .speaking: Waves { model.voice }.transition(.opacity)
-            default: Waves { model.muted ? 0 : model.loudness }.opacity(model.muted ? 0.4 : 1).transition(.opacity)
+            case .speaking: Level { model.voice }.transition(.opacity)
+            default: Level { model.muted ? 0 : model.loudness }.opacity(model.muted ? 0.4 : 1).transition(.opacity)
             }
         }
     }
 
-    private func button(_ icon: String, _ word: String, says: String? = nil, size: CGFloat = 24, fill: Color? = nil, ink: Color = .ink, action: @escaping () -> Void) -> some View {
+    private func button(_ icon: String, _ word: String, says: String? = nil, size: CGFloat = 24, fill: Color? = nil, ink: Color = .ink, level: (() -> Float)? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Swap(name: icon, size: size).foregroundStyle(ink).frame(width: 60, height: 60)
                     .background { if let fill { Circle().fill(fill) } else { Color.clear.floating(.circle) } }
+                    .background { if let level { Halo(level: level) } }
                 Text(word).font(.ui(13, .medium)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
             }
             .frame(maxWidth: .infinity).contentShape(.rect)
