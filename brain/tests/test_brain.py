@@ -1110,6 +1110,28 @@ async def test_a_waiting_card_keeps_it_awake_and_a_stop_ends_work(monkeypatch, t
         assert not [e for e in rig.events if e["type"] == "card" and e["data"].get("verb") == "unsend"]
 
 
+async def test_the_stop_button_ends_the_work_too(monkeypatch, tmp_path):
+    from eevee_brain import instagram
+
+    fake = tmp_path / "link.py"
+    fake.write_text(FAKE_INSTAGRAM.replace('    answer = {"ask"', '    if what["do"] == "inbox": time.sleep(3)\n    answer = {"ask"'))
+    monkeypatch.setattr(instagram, "LINK", [sys.executable, str(fake)])
+    async with Rig([HELLO], idle=5) as rig:
+        await rig.control.send(json.dumps({"type": "instagram_connect", "session": "123456789%3AmadeUpSession%3A12%3AAYcMadeUp"}))
+        await rig.until(lambda e: e["type"] == "instagram" and e["connected"])
+        await rig.control.send(json.dumps({"type": "text", "text": "who wrote on instagram"}))
+        await rig.open_voice()
+        await rig.until(lambda e: e.get("state") == "working")
+        await asyncio.sleep(0.3)
+        await rig.control.send(json.dumps({"type": "interrupt"}))
+        await rig.until(lambda e: e.get("state") == "listening" and e["at"] > rig.events[-1]["at"] - 1)
+        await asyncio.sleep(4)
+        asked = json.dumps(rig.fake.state.requests)
+        assert "Coming tonight?" not in asked and "which you began" not in asked and rig.states()[-1] in ("listening", "asleep")
+        await rig.control.send(json.dumps({"type": "text", "text": "hello there"}))
+        await rig.sent("The user pressed Stop")
+
+
 async def test_a_request_said_again_replaces_the_one_cut_short():
     from eevee_brain.work import Work
 

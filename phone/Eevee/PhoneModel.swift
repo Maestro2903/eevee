@@ -302,6 +302,7 @@ final class PhoneModel {
             line.pretend()
             (link, given, cloudOn) = (.on, ["files", "google", "shell"], true)
             Demo.begin(self)
+            if let act = env["EEVEE_ACT"].flatMap(Phase.init) { pretendToTalk(act) }
             return
         }
         if let code = env["EEVEE_PAIR"] { unpair(); _ = pair(code) }
@@ -612,7 +613,17 @@ final class PhoneModel {
 
     private func hear(_ sound: Data) { if byItself { own.hear(sound) } else { line.hear(sound) } }
 
-    func interrupt() { audio.hush(); if byItself { own.interrupt() } else { line.ask("interrupt") } }
+    var busy: Bool { [.thinking, .working, .speaking].contains(phase) }
+    var running: [Card] { cards.values.filter { if case .job(let j) = $0.content { j.status == "working" } else { false } }.sorted { $0.id > $1.id } }
+
+    func interrupt() {
+        audio.hush()
+        if byItself { own.interrupt() } else { line.ask("interrupt") }
+        guard busy else { return }
+        phase = .listening
+        Haptic.ended.play()
+        island.show(self)
+    }
 
     private func giveBack() {
         guard ready, !byItself else { return }

@@ -150,7 +150,7 @@ struct Composer: View {
                 if !model.composing.isEmpty {
                     round("arrow_up", "Send", send)
                 } else if awake {
-                    if model.phase == .speaking { Button("Interrupt") { model.interrupt() }.buttonStyle(QuietButton()) }
+                    if [.thinking, .working, .speaking].contains(model.phase) { Button(model.phase == .speaking ? "Interrupt" : "Stop") { model.interrupt() }.buttonStyle(QuietButton()).transition(.opacity) }
                     round("stop_filled", "Stop talking", talk)
                 } else {
                     round("device_eq", "Talk to Eevee", talk)

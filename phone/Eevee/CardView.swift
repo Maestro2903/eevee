@@ -93,7 +93,7 @@ struct CardView: View {
             if working {
                 HStack(spacing: 10) { ProgressView(); Text(job.step.isEmpty ? "Working on it" : job.step).foregroundStyle(.secondary).lineLimit(2) }
                 ForEach(Array(job.helpers.enumerated()), id: \.offset) { Text($1).font(.ui(14)).foregroundStyle(.secondary).lineLimit(1) }
-                Button("Stop") { model.cancelJob(card) }.buttonStyle(QuietButton())
+                Button("Stop") { model.cancelJob(card) }.buttonStyle(QuietButton()).accessibilityLabel("Stop \(job.title)")
             } else {
                 if !job.summary.isEmpty { Text(job.summary).lineSpacing(4).textSelection(.enabled) }
                 if !job.body.isEmpty { DisclosureGroup("Read it all") { Text(Self.styled(job.body)).lineSpacing(4).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) } }

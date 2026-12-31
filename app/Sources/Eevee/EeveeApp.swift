@@ -36,7 +36,7 @@ struct EeveeApp: App {
             CommandMenu("Talk") {
                 Button(model.phase == .asleep ? "Talk to Eevee" : "Stop talking") { model.toggleTalk() }.keyboardShortcut("t")
                 Button("Circle something on the screen") { model.board.draw() }.disabled(model.setup != .ready)
-                Button("Interrupt Eevee") { model.interrupt() }.keyboardShortcut(".").disabled(model.phase != .speaking)
+                Button("Stop what Eevee’s doing") { model.interrupt() }.keyboardShortcut(".").disabled(![.thinking, .working, .speaking].contains(model.phase))
             }
         }
     }

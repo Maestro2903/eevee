@@ -98,6 +98,27 @@ final class ChatTouch: Touching {
         see("cleared")
     }
 
+    func testStoppingWhatItsDoing() {
+        app.descendants(matching: .any)["Ask anything"].firstMatch.tap()
+        app.typeText("a long job")
+        press("Send")
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5)); usleep(600_000)
+        see("busy")
+        XCTAssertTrue(app.buttons["Stop Compare three laptops"].firstMatch.waitForExistence(timeout: 5)); usleep(1_800_000)
+        see("busy later")
+        app.descendants(matching: .any)["Ask anything"].firstMatch.tap()
+        app.typeText("wait")
+        XCTAssertTrue(app.buttons["Send"].exists && app.buttons["Stop"].exists, "Typing hid Stop")
+        see("busy typing")
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        press("Stop")
+        XCTAssertTrue(app.buttons["Talk to Eevee"].firstMatch.waitForExistence(timeout: 3))
+        press("Stop Compare three laptops")
+        usleep(900_000)
+        XCTAssertFalse(app.buttons["Stop Compare three laptops"].exists)
+        see("stopped")
+    }
+
     func testTheWholeBoxTakesTyping() {
         let box = app.descendants(matching: .any)["Ask anything"].firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 5))

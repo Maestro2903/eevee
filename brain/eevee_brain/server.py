@@ -447,7 +447,12 @@ def create_app(config: Config) -> FastAPI:
                 elif text:
                     pending_text.append((from_phone.get(), time.monotonic(), text))
             case "interrupt" if session:
+                if kit.hands.going:
+                    await kit.hands.stop()
+                ended = await work.stop()
                 await session.interrupt()
+                if ended:
+                    await session.note("The user pressed Stop, so what you were doing has ended. Don't start it again unless they ask.")
             case "sleep" if session:
                 await work.stop()
                 await session.stop()

@@ -148,12 +148,20 @@ struct TalkView: View {
         Button { UIPasteboard.general.string = words; Haptic.picked.play() } label: { Label { Text("Copy") } icon: { Image("copy") } }
     }
 
+    private var away: [Card] {
+        let near: [String] = atEnd ? model.moments.suffix(3).compactMap { (m: Moment) -> String? in if case .card(let id) = m.kind { id } else { nil } } : []
+        return Array(model.running.filter { !near.contains($0.id) }.prefix(2))
+    }
+
     private var foot: some View {
+        VStack(spacing: 8) {
+        ForEach(away, id: \.id) { RunningJob(model: model, card: $0).transition(.offset(y: 10).combined(with: .opacity)) }
         ZStack(alignment: .bottom) {
             if model.talking { VoiceBar(model: model, big: empty) { model.stop(); writing = true }.transition(.scale(scale: 0.96).combined(with: .opacity)) }
             else { Composer(model: model, text: $text, writing: $writing, browse: { show(.files) }).transition(.scale(scale: 0.96).combined(with: .opacity)) }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8).background { fade(.bottom) }.animation(.fluid, value: model.talking)
+        }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8).background { fade(.bottom) }.animation(.fluid, value: model.talking).animation(.fluid, value: away.map(\.id))
     }
 }
 
@@ -174,6 +182,42 @@ private struct Thinking: View {
     }
 }
 
+private struct Settled: ViewModifier {
+    var after: Date?
+    @State private var ready = false
+
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(ready).task(id: after) {
+            ready = false
+            if after.map({ Date.now.timeIntervalSince($0) < 0.6 }) ?? true { try? await Task.sleep(for: .milliseconds(600)) }
+            ready = !Task.isCancelled
+        }
+    }
+}
+
+private struct RunningJob: View {
+    let model: PhoneModel
+    let card: Card
+
+    var body: some View {
+        if case .job(let job) = card.content {
+            HStack(spacing: 12) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(job.title).font(.ui(15, .medium)).lineLimit(1)
+                    Text(job.step.isEmpty ? "Working on it" : job.step).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
+                }
+                Spacer(minLength: 8)
+                Button { model.cancelJob(card) } label: {
+                    Icon("stop_filled", size: 14).foregroundStyle(Color.marker).frame(width: 34, height: 34).background(Color.soft, in: .circle).frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .buttonStyle(Press()).accessibilityLabel("Stop \(job.title)")
+            }
+            .padding(.leading, 16).padding(.trailing, 6).frame(minHeight: 54).background(Color.panel, in: .rect(cornerRadius: 20, style: .continuous))
+        }
+    }
+}
+
 private struct Composer: View {
     let model: PhoneModel
     @Binding var text: String
@@ -183,6 +227,7 @@ private struct Composer: View {
     @State private var filing = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var items: [Attached] = []
+    @State private var stopped = Date.distantPast
     let browse: () -> Void
 
     private var typed: Bool { !items.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -206,14 +251,12 @@ private struct Composer: View {
             TextField(model.inCloud && !model.alone ? "Something to look up" : "Ask anything", text: $text, axis: .vertical).lineLimit(1...6).taps(text).focused(writing).font(.ui(17))
                 .padding(.vertical, 15).frame(maxWidth: .infinity, minHeight: 52)
                 .background { Color.clear.contentShape(.rect).onTapGesture { writing.wrappedValue = true } }
-            Button { typed ? send() : model.talk() } label: {
-                ZStack {
-                    Circle().fill(Color.marker)
-                    Icon(typed ? "arrow_up" : "mic_filled", size: 21).foregroundStyle(Color.onMarker).id(typed).transition(.scale(scale: 0.5).combined(with: .opacity))
-                }
-                .frame(width: 42, height: 42).padding(5).contentShape(.circle)
+            HStack(spacing: -4) {
+                if model.busy { round("stop_filled", "Stop", 18, main: !typed) { model.interrupt() }.modifier(Settled()).transition(.scale(scale: 0.6).combined(with: .opacity)) }
+                if typed { round("arrow_up", "Send", 21, main: true, action: send).transition(.scale(scale: 0.6).combined(with: .opacity)) }
+                if !typed, !model.busy { round("mic_filled", "Talk to Eevee", 21, main: true) { model.talk() }.modifier(Settled(after: stopped)).transition(.scale(scale: 0.6).combined(with: .opacity)) }
             }
-            .buttonStyle(Press()).accessibilityLabel(typed ? "Send" : "Talk to Eevee")
+            .animation(.quick, value: model.busy).onChange(of: model.busy) { if !model.busy { stopped = .now } }
         }
         }
         .floating(.rect(cornerRadius: Space.field)).animation(.quick, value: typed).animation(.fluid, value: items)
@@ -225,6 +268,14 @@ private struct Composer: View {
             picked = []
             Task { for one in chosen { if let data = try? await one.loadTransferable(type: Data.self), let picture = UIImage(data: data) { give(picture) } else { model.notice = "That picture couldn’t be opened." } } }
         }
+    }
+
+    private func round(_ icon: String, _ label: String, _ size: CGFloat, main: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Icon(icon, size: size).foregroundStyle(main ? Color.onMarker : .marker).frame(width: 42, height: 42)
+                .background(main ? Color.marker : .soft, in: .circle).padding(5).contentShape(.circle)
+        }
+        .buttonStyle(Press()).accessibilityLabel(label)
     }
 
     private func send() {
@@ -278,16 +329,23 @@ private struct VoiceBar: View {
                 .buttonStyle(Press()).accessibilityLabel(model.phase == .speaking ? "Interrupt" : model.phase.words)
                 Text(model.muted ? "Muted" : model.phase.words).font(.ui(15, .medium)).foregroundStyle(.secondary).contentTransition(.opacity).animation(.quick, value: model.phase)
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 button(model.muted ? "mic_off" : "mic", model.muted ? "Unmute" : "Mute", on: model.muted) { model.mute() }
-                Button { model.stop() } label: {
-                    HStack(spacing: 10) { Icon("stop_filled", size: 19); Text("End").font(.ui(17, .semibold)) }
-                        .foregroundStyle(Color.onMarker).frame(maxWidth: .infinity, minHeight: 58).background(Color.marker, in: .capsule).contentShape(.capsule)
-                }
-                .buttonStyle(Press()).accessibilityLabel("End the conversation")
                 button("keyboard", "Type instead", on: false, action: type)
+                ZStack {
+                    if model.busy {
+                        Button { model.interrupt() } label: {
+                            HStack(spacing: 10) { Icon("stop_filled", size: 17); Text(model.phase == .speaking ? "Interrupt" : "Stop").font(.ui(17, .semibold)).lineLimit(1).contentTransition(.opacity) }
+                                .foregroundStyle(Color.onMarker).frame(maxWidth: .infinity, minHeight: 58).background(Color.marker, in: .capsule).contentShape(.capsule)
+                        }
+                        .buttonStyle(Press()).modifier(Settled()).transition(.scale(scale: 0.8).combined(with: .opacity))
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 58)
+                button("dismiss", "End the conversation", on: false) { model.stop() }
             }
         }
+        .animation(.fluid, value: model.busy)
     }
 
     private func button(_ icon: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {

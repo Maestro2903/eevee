@@ -148,7 +148,7 @@ Eevee reads the screen from a picture, so it can be a little off on very small b
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | Circle something to ask about, from anywhere |
 | <kbd>⌘</kbd><kbd>K</kbd> | Search chats and files, or jump to any page |
 | <kbd>⌘</kbd><kbd>N</kbd> | New chat |
-| <kbd>⌘</kbd><kbd>.</kbd> | Interrupt |
+| <kbd>⌘</kbd><kbd>.</kbd> | Stop what Eevee is doing |
 | <kbd>⌘</kbd><kbd>1</kbd> to <kbd>4</kbd> | Home, Mail, Music, Files |
 | <kbd>⌃</kbd><kbd>⌘</kbd><kbd>S</kbd> | Show or hide the sidebar |
 | Arrow keys | Move through files, pictures and emails, with Quick Look open or not |

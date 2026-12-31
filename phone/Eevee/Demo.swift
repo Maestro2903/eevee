@@ -40,6 +40,19 @@ enum Demo {
         case "talk":
             let id = more["id"] as? Int ?? 0
             tell(["type": "talk", "id": id, "turns": (1...16).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
+        case "text" where (more["text"] as? String ?? "").contains("long"):
+            model.told(["voice": "open"])
+            tell(["type": "user_text", "text": more["text"] ?? "", "final": true]); tell(["type": "state", "state": "thinking"])
+            if (more["text"] as? String ?? "").contains("job") { tell(["type": "card", "id": "job", "kind": "task", "data": ["id": "job", "title": "Compare three laptops", "status": "working", "step": "Reading reviews", "summary": "", "body": ""]])
+                Task {
+                    for (who, words) in [("eevee_text", "I’ve started on it."), ("user_text", "Thanks"), ("eevee_text", "I’ll say when it’s done."), ("user_text", "And the weather?")] {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        model.told(["event": ["type": who, "text": words, "final": true]])
+                    }
+                }
+            }
+        case "interrupt": tell(["type": "state", "state": "listening"])
+        case "cancel_job": tell(["type": "card_removed", "id": "job"])
         case "text":
             tell(["type": "user_text", "text": more["text"] ?? "", "final": true])
             Task { try? await Task.sleep(for: .seconds(0.7)); model.told(["event": ["type": "eevee_text", "text": "You said: \(more["text"] ?? "")"]]) }
