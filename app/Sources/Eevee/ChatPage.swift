@@ -42,9 +42,10 @@ struct ChatPage: View {
                         case .user(let text): UserBubble(text: text) { model.correct(text) }
                         case .eevee(let text): EeveeText(model: model, text: text, old: moment.old)
                         case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
+                        case .given(let urls): GivenRow(urls: urls)
                         }
                     }
-                    .transition({ if moment.old { AnyTransition(.identity) } else if case .user = moment.kind { AnyTransition(.sent) } else { AnyTransition(.came) } }())
+                    .transition({ if moment.old { AnyTransition(.identity) } else if moment.mine { AnyTransition(.sent) } else { AnyTransition(.came) } }())
                 }
                 if !model.talking { Presence(model: model, slide: slide).transition(.opacity) }
             }
@@ -126,11 +127,46 @@ struct EeveeText: View {
     }
 }
 
+struct GivenRow: View {
+    let urls: [URL]
+    var remove: ((URL) -> Void)?
+
+    var body: some View {
+        FlowRow(trailing: remove == nil) {
+            ForEach(urls, id: \.self) { url in
+                Group {
+                    if EeveeModel.isPicture(url) { Thumb(url: url, points: 160).frame(width: remove == nil ? 132 : 64, height: remove == nil ? 132 : 64) } else {
+                        HStack(spacing: 9) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 28, height: 28)
+                            Text(url.lastPathComponent).font(.ui(13, .medium)).lineLimit(2)
+                        }
+                        .padding(.leading, 12).padding(.trailing, remove == nil ? 14 : 30).frame(maxWidth: 220).frame(height: 64).background(Color.soft)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if let remove {
+                        Button { remove(url) } label: {
+                            Icon("dismiss", size: 10).foregroundStyle(.white).frame(width: 20, height: 20).background(.black.opacity(0.65), in: .circle).padding(4).contentShape(.rect)
+                        }
+                        .buttonStyle(Press()).accessibilityLabel("Take off \(url.lastPathComponent)")
+                    }
+                }
+                .onTapGesture { if remove == nil { QuickLookPanel.shared.toggle(url, among: urls) } }
+                .accessibilityLabel(url.lastPathComponent)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: remove == nil ? .trailing : .leading)
+    }
+}
+
 struct Composer: View {
     @Bindable var model: EeveeModel
     let talk: () -> Void
     @Environment(\.column) private var column
     @State private var choosing = false
+    @State private var pasting: Any?
     @State private var switching = ProcessInfo.processInfo.environment["EEVEE_DEMO_MODELS"] == "open"
     @FocusState private var focused: Bool
 
@@ -147,17 +183,16 @@ struct Composer: View {
                 }
                 .font(.ui(13)).foregroundStyle(.secondary).padding(.leading, 18).padding(.trailing, 10).padding(.top, 8)
             }
+            if !model.giving.isEmpty { GivenRow(urls: model.giving) { url in withAnimation(.quick) { model.giving.removeAll { $0 == url } } }.padding(.horizontal, 12).padding(.top, 12) }
             HStack(spacing: 6) {
-                IconButton("add", "Give Eevee files") { choosing = true }
-                    .fileImporter(isPresented: $choosing,
-                                  allowedContentTypes: EeveeModel.readable.sorted().compactMap { UTType(filenameExtension: $0) },
-                                  allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.add(urls) } }
+                IconButton("add", "Add a picture or file") { choosing = true }
+                    .fileImporter(isPresented: $choosing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.give(urls); focused = true } }
                 TextField(prompt, text: $model.composing, axis: .vertical)
                     .textFieldStyle(.plain).font(.ui(16)).lineLimit(1...8)
                     .focused($focused).onSubmit(send)
                     .accessibilityLabel("Message Eevee")
                 if !model.thinksWith.model.isEmpty { modelButton }
-                if !model.composing.isEmpty {
+                if !model.composing.isEmpty || !model.giving.isEmpty {
                     round("arrow_up", "Send", send)
                 } else if awake {
                     if [.thinking, .working, .speaking].contains(model.phase) { Button { model.interrupt() } label: { HStack(spacing: 7) { Icon("stop_filled", size: 12); Text(model.phase == .speaking ? "Interrupt" : "Stop") } }.buttonStyle(QuietButton()).transition(.opacity) }
@@ -176,7 +211,8 @@ struct Composer: View {
         .onTapGesture { focused = true }
         .frame(maxWidth: column).padding(.horizontal, 24)
         .animation(.fluid, value: awake).animation(.fluid, value: model.correcting)
-        .animation(.quick, value: model.composing.isEmpty)
+        .animation(.quick, value: model.composing.isEmpty).animation(.fluid, value: model.giving)
+        .onAppear(perform: watchPaste).onDisappear { if let pasting { NSEvent.removeMonitor(pasting) }; pasting = nil }
         .onChange(of: model.correcting) { if model.correcting != nil { focused = true } }
         .safeAreaInset(edge: .bottom, spacing: 8) {
             if model.micDenied {
@@ -214,9 +250,17 @@ struct Composer: View {
         .buttonStyle(Press()).accessibilityLabel(label).help(label)
     }
 
+    private func watchPaste() {
+        guard pasting == nil else { return }
+        pasting = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard focused, e.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command, e.charactersIgnoringModifiers == "v" else { return e }
+            return model.paste() ? nil : e
+        }
+    }
+
     private func send() {
-        let text = model.composing
-        model.composing = ""
-        model.type(text)
+        let text = model.composing, given = model.giving
+        (model.composing, model.giving) = ("", [])
+        model.type(text, with: given)
     }
 }

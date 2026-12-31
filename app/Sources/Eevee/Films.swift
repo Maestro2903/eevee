@@ -75,20 +75,32 @@ final class Cutter: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     var lastUsed: Date { lock.withLock { used } }
     func covers(_ n: Int) -> Bool { lock.withLock { !stopped && !(stuck && !over) && trouble == nil && (n < 0 ? start != nil || !over : n >= first && n <= made + Self.ahead + 2 && (n > made || pieces[n] != nil) && !(over && n > made)) } }
 
-    func ask(_ n: Int, _ tell: @escaping (Result<Data, Trouble>) -> Void) {
+    func ask(_ n: Int, _ tell: @escaping (Result<Data, Trouble>) -> Void) -> Bool {
         lock.lock()
         used = .now
         if n >= 0 { wanted = max(wanted, n) }
-        if let known = n < 0 ? start : pieces[n] { lock.unlock(); tell(.success(known)); return }
-        if over || stopped { let text = trouble ?? "That part isn’t there."; lock.unlock(); tell(.failure(Trouble(text: text))); return }
+        if let known = n < 0 ? start : pieces[n] { lock.unlock(); tell(.success(known)); return true }
+        if stopped { lock.unlock(); return false }
+        if over { let text = trouble ?? "That part isn’t there."; lock.unlock(); tell(.failure(Trouble(text: text))); return true }
         if waiting.isEmpty { moved = .now }
         waiting.append((n, tell))
         lock.unlock()
+        return true
     }
 
     private var stuck: Bool { !waiting.isEmpty && Date.now.timeIntervalSince(moved) > Self.patience }
 
     func stop() { end("Stopped.", stopped: true) }
+
+    func stop(for next: Cutter) -> [(n: Int, tell: (Result<Data, Trouble>) -> Void)] {
+        let going = lock.withLock {
+            let going = waiting.filter { next.covers($0.n) }
+            waiting.removeAll { next.covers($0.n) }
+            return going
+        }
+        stop()
+        return going
+    }
 
     private func end(_ text: String?, stopped: Bool = false) {
         lock.lock()
@@ -273,18 +285,22 @@ final class Films: @unchecked Sendable {
         lock.lock()
         if let known = kept[key] { kept[key]?.used = .now; lock.unlock(); tell(.success(known.data)); return }
         let cutter: Cutter
+        var moved: [(n: Int, tell: (Result<Data, Trouble>) -> Void)] = []
         if let going = cutters.first(where: { $0.path == path && $0.changed == changed && $0.tier.id == tier.id && $0.covers(n) }) { cutter = going } else {
-            for old in cutters where old.path == path && old.tier.id == tier.id { old.stop() }
+            let before = cutters.filter { $0.path == path && $0.tier.id == tier.id }
             cutters.removeAll { $0.path == path && $0.tier.id == tier.id }
             while cutters.count >= Self.most, let old = cutters.min(by: { $0.lastUsed < $1.lastUsed }) { old.stop(); cutters.removeAll { $0 === old } }
             cutter = Cutter(path: path, changed: changed, tier: tier, from: n < 0 ? near : n, hevc: hevc) { [weak self] in self?.keep(Self.key(path, changed, tier, $0), $1) }
             cutters.append(cutter)
+            moved = before.flatMap { $0.stop(for: cutter) }
         }
         lock.unlock()
-        cutter.ask(n) { [weak self] in
+        for one in moved where !cutter.ask(one.n, one.tell) { piece(path, tier, one.n, near: near, one.tell) }
+        let asked = cutter.ask(n) { [weak self] in
             if n < 0, case .success(let data) = $0 { self?.keep(key, data) }
             tell($0)
         }
+        if !asked { piece(path, tier, n, near: near, tell) }
     }
 
     func leave(_ path: String) {

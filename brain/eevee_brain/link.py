@@ -107,12 +107,15 @@ class Phone:
                 async for event in socket:
                     await self.tell(WORDS, b'{"event":' + event.encode() + b"}")
 
-    async def _run_voice(self, called: str, over: asyncio.Event, last: asyncio.Task | None = None) -> None:
+    async def _run_voice(self, called: str, over: asyncio.Event, last: asyncio.Task | None = None, talk: str = "") -> None:
         busy = False
         try:
             if last:
                 await asyncio.wait([last])
-            async with self._open("voice", self.id, {"X-Eevee-Woke": called} if called in ("yes", "maybe") else {"X-Eevee-Mode": "written"} if called == "written" else {}) as socket:
+            about = {"X-Eevee-Woke": called} if called in ("yes", "maybe") else {"X-Eevee-Mode": "written"} if called == "written" else {}
+            if talk == "new" or talk.isdecimal():
+                about["X-Eevee-Talk"] = talk[:20]
+            async with self._open("voice", self.id, about) as socket:
                 if over.is_set():
                     return
                 self._to_voice = socket
@@ -145,7 +148,7 @@ class Phone:
             case "open" if self._voice is None or self._voice.done() or self._over.is_set():
                 going = self._voice if self._voice and not self._voice.done() else None
                 self._over = asyncio.Event()
-                self._voice = asyncio.create_task(self._run_voice(str(words.get("called", "")), self._over, going))
+                self._voice = asyncio.create_task(self._run_voice(str(words.get("called", "")), self._over, going, str(words.get("talk", ""))))
             case "close" if self._voice and not self._voice.done() and not self._over.is_set():
                 self._over.set()
                 if self._to_voice:

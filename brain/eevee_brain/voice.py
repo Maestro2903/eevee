@@ -62,6 +62,7 @@ from .hub import Hub
 from .kit import Kit
 from .minds import MINDS, client
 from .persona import system_prompt
+from .redact import redact
 from .tools import build_tools
 from .voices import SPEECH, ears, mouth
 from .answers import Answers
@@ -245,12 +246,19 @@ def explain_error(error: str, thinks: str = "Claude", speaks: str = "Deepgram") 
     if "401" in low or "403" in low or "authentication" in low or "invalid_auth" in low:
         who = thinks if any(w in low for w in ("anthropic", "x-api-key", "'type': 'error'", f"{thinks.lower()}:")) else speaks
         return f"{who} didn't accept its key. Check it in Settings."
+    if "free-models-per-day" in low:
+        return f"Today's free requests on {thinks} are used up. Pick another model, or go on tomorrow."
+    if "free-models-per-min" in low:
+        return f"{thinks} allows only a few free requests a minute. Try again in a minute, or pick another model."
     if "credit" in low or "402" in low or "billing" in low:
         return f"An account is out of credit. Check {thinks} and {speaks} billing."
     if "429" in low or "rate" in low and "limit" in low or "overloaded" in low or "529" in low:
         return "The service is busy. Try again in a moment."
     if any(w in low for w in ("connect", "network", "timeout", "timed out", "getaddrinfo")):
         return "Eevee can't reach the internet right now."
+    if m := re.search(r"""['"]message['"]: (?:'([^']{3,})'|"([^"]{3,})")""", error):
+        said = " ".join(redact(m[1] or m[2]).split()).removeprefix(f"{thinks}: ")
+        return f"{thinks} couldn't answer: {said[:140].rstrip('.')}. Try another model."
     return "Something went wrong. Try saying that again."
 
 
@@ -321,7 +329,10 @@ class WindowObserver(BaseObserver):
             logger.warning(f"pipeline error: {frame.error}")
             if await s.shorten(str(frame.error)):
                 return
-            await s.hub.send("error", message=s.explain(str(frame.error)))
+            problem = s.explain(str(frame.error))
+            await s.hub.send("error", message=problem)
+            if frame.processor is s.llm:
+                await s.aside(problem)
             if not s.bot_speaking:
                 await s.hub.set_state("asleep" if s.written else "listening")
 

@@ -359,7 +359,7 @@ These are for Claude. `minds.py` has the three for each other company. `settle_m
 
 ## Window or overlay
 
-There is one conversation, and two places to show it. If the user is in Eevee's window when it wakes, `Presence.swift` puts the character in the chat. Otherwise it's over the screen: in the camera's notch on a display that has one (`Notch.swift`), and floating on one that doesn't (`Overlay.swift`). Panels hang from whichever it is. Leaving the window mid-conversation moves it out, and coming back moves it in. `EeveeModel.startTalking`, `leftWindow` and `enteredWindow` decide.
+There is one conversation, and two places to show it. If the user is in Eevee's window when it wakes, `Presence.swift` puts the character in the chat. Otherwise it's over the screen: in the camera's notch on a display that has one (`Notch.swift`), and floating on one that doesn't (`Overlay.swift`). Panels hang from whichever it is. What is looked at (`Card.isLookedAt`) or playing stays until it's closed, and the rest goes 20 seconds after a conversation, or at once after a goodbye. Leaving the window mid-conversation moves it out, and coming back moves it in. `EeveeModel.startTalking`, `leftWindow` and `enteredWindow` decide.
 
 ## Pointing and drawing
 
@@ -459,6 +459,7 @@ flowchart LR
 - **The newest part stays word for word,** about 2,000 words. Notes come from the notes before them and the turns since, and the turns themselves are never deleted. `recall` still finds them.
 - **What was done is kept too,** with keys taken out. For emails, messages and files that is the question and names, never what was in them.
 - If the AI says a request is too long, it's shortened once and tried again, and only if that made it smaller.
+- **Each device says which chat it shows** when it opens a conversation (`X-Eevee-Talk`), and `new` when its page is empty. `Memory.at` follows that, so words never land in a chat that isn't on the screen.
 - After the night, the new chat gets the notes of the last one. After **New chat** it doesn't.
 - The prompt at the front never changes during a chat, so the AI's cache pays for most of it. The time and new facts come as messages at the end.
 

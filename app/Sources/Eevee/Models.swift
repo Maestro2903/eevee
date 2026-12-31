@@ -49,8 +49,15 @@ struct Company: Identifiable, Equatable {
 
 struct Chosen: Equatable {
     var company = "", model = "", auto = true
-    var firstCompany = "", firstModel = ""
+    var firstCompany = "", firstModel = "", firstRuns = "", talk: Int?
     var isFirst: Bool { firstCompany.isEmpty || company == firstCompany && (auto ? firstModel.isEmpty : model == firstModel) }
+
+    var onNewPage: Chosen {
+        guard talk != nil, !firstCompany.isEmpty, !firstRuns.isEmpty else { return self }
+        var new = self
+        (new.company, new.model, new.auto, new.talk) = (firstCompany, firstRuns, firstModel.isEmpty, nil)
+        return new
+    }
 
     init() {}
     init?(_ d: [String: Any]) {
@@ -58,6 +65,7 @@ struct Chosen: Equatable {
         (self.company, self.model, auto) = (company, model, d["auto"] as? Bool ?? false)
         let first = d["default"] as? [String: Any]
         (firstCompany, firstModel) = (first?["service"] as? String ?? "", first?["model"] as? String ?? "")
+        (firstRuns, talk) = (first?["runs"] as? String ?? firstModel, d["talk"] as? Int)
     }
 }
 

@@ -146,7 +146,10 @@ struct Showing {
     var broke: (String, String) -> Void = { _, _ in }
 }
 
-extension EnvironmentValues { @Entry var showing = Showing() }
+extension EnvironmentValues {
+    @Entry var showing = Showing()
+    @Entry var place = Tube.chat
+}
 
 enum Size {
     #if os(macOS)
@@ -446,15 +449,19 @@ private struct VideoTiles: View {
 
 private struct VideoTile: View {
     let video: Exhibit.Video
-    @State private var playing = false
+    @State private var id = UUID()
     @Environment(\.showing) private var showing
+    @Environment(\.place) private var place
+    private let tube = Tube.shared
+
+    private var playing: Bool { tube.isMine(video.code, place, id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Color.black.aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    if playing, let code = video.code { TubePlayer(code: code) } else {
-                        Button { if video.code == nil, let path = video.path { showing.openFile(path) } else { playing = true } } label: {
+                    if playing { TubePlayer() } else {
+                        Button { if let code = video.code { tube.play(code, in: place, id) } else if let path = video.path { showing.openFile(path) } } label: {
                             ZStack {
                                 if let path = video.path { showing.thumb(path) } else { WebPicture(url: video.picture) }
                                 Icon("play_filled", size: 22).foregroundStyle(.white).offset(x: 1.5).frame(width: 56, height: 56).background(.black.opacity(0.55), in: .circle)
@@ -465,20 +472,84 @@ private struct VideoTile: View {
                     }
                 }
                 .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .onChange(of: tube.isFree(video.code, place), initial: true) { _, free in if free, let code = video.code { tube.play(code, in: place, id) } }
+                .onDisappear { tube.stop(id) }
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(video.title).font(.ui(Size.text, .medium)).lineLimit(2)
                     if !video.by.isEmpty { Text(video.by).font(.ui(Size.small)).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
-                if let code = video.code, let link = URL(string: "https://www.youtube.com/watch?v=\(code)") {
-                    SwiftUI.Link(destination: link) { Icon("arrow_up_right", size: 16).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect) }.buttonStyle(Press()).padding(.vertical, -6).accessibilityLabel("Open on YouTube")
-                }
+                if let code = video.code { outside(code) }
             }
             .padding(.horizontal, 8)
         }
     }
+
+    private func leave(_ code: String, _ open: @escaping (URL) -> Void) {
+        Task {
+            let at = playing ? await tube.seconds() : 0
+            tube.stop(id)
+            open(Tube.link(code, at: at))
+        }
+    }
+
+    @ViewBuilder private func outside(_ code: String) -> some View {
+        #if os(macOS)
+        BrowserMenu { app in leave(code) { url in NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) } }
+        #else
+        Button { leave(code) { UIApplication.shared.open($0) } } label: { Icon("arrow_up_right", size: 16).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityLabel("Open on YouTube")
+        #endif
+    }
 }
+
+#if os(macOS)
+enum Browsers {
+    static func all(_ own: String? = Bundle.main.bundleIdentifier) -> [URL] {
+        let work = NSWorkspace.shared, page = URL(string: "https://www.youtube.com")!, usual = work.urlForApplication(toOpen: page)
+        let pages = Set(work.urlsForApplications(toOpen: .html).map(\.standardizedFileURL))
+        var seen: Set<String> = []
+        return ([usual].compactMap { $0 } + work.urlsForApplications(toOpen: page).filter { pages.contains($0.standardizedFileURL) && opensPages($0) })
+            .filter { app in Bundle(url: app)?.bundleIdentifier.map { $0 != own && seen.insert($0).inserted } ?? false }
+    }
+
+    private static func opensPages(_ app: URL) -> Bool {
+        let all = Bundle(url: app)?.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] ?? []
+        let schemes = Set(all.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] })
+        return schemes.isSuperset(of: ["http", "https"]) && ["/Applications/", "/System/", FileManager.default.homeDirectoryForCurrentUser.path + "/Applications/"].contains { app.path.hasPrefix($0) }
+    }
+
+    static func name(_ app: URL) -> String { FileManager.default.displayName(atPath: app.path).replacing(#/\.app$/#, with: "") }
+}
+
+private struct BrowserMenu: View {
+    let open: (URL) -> Void
+    @State private var all: [URL] = []
+
+    var body: some View {
+        Group {
+            if all.count == 1, let only = all.first { Button { open(only) } label: { icon }.buttonStyle(Press()) } else {
+                Menu {
+                    ForEach(all, id: \.self) { app in
+                        Button { open(app) } label: { Label { Text(Browsers.name(app)) } icon: { Image(nsImage: Self.small(app)) } }
+                    }
+                } label: { icon }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().disabled(all.isEmpty)
+            }
+        }
+        .help("Open in a browser").accessibilityLabel("Open in a browser").task { all = Browsers.all() }
+    }
+
+    private var icon: some View { Icon("globe", size: 16).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect) }
+
+    private static func small(_ app: URL) -> NSImage {
+        let image = NSWorkspace.shared.icon(forFile: app.path)
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }
+}
+#endif
 
 enum Ink {
     static let series: [Color] = [of(0x6E4FC6, 0x8B68E6), of(0x2A9BC9, 0x38A8DE), of(0xC2408F, 0xD9569B), of(0x4A6FD8, 0x4C78E8), of(0xB98A00, 0xB39128), .gray]

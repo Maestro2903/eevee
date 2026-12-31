@@ -252,6 +252,8 @@ final class PhoneModel {
     private(set) var earProblem: String?
     @ObservationIgnored private var ear: AnyObject?
     @ObservationIgnored private var away = false
+    @ObservationIgnored var leftAt: Date?
+    @ObservationIgnored private var expected = false
     @ObservationIgnored private var lent = false
     @ObservationIgnored private(set) var leaving = false
     @ObservationIgnored private var mutedBefore = false
@@ -297,6 +299,7 @@ final class PhoneModel {
             if !$0.contains("keys") { self?.takeKeys(nil) }
             if !$0.contains("google") { self?.takeGoogle(nil) }
         }
+        own.newTalk()
         if ownKeys?.vault == nil { own.use(ownKeys) } else { Task { await fillKeys() } }
         own.onWords = { [weak self] in self?.told($0) }
         own.onSound = { [weak self] in if let self, !self.dictating { self.clear(); self.audio.play($0) } }
@@ -397,7 +400,11 @@ final class PhoneModel {
         (track, songs, playlists, letters, opened, spending, problems, loading, cloudOn) = (nil, [], [], [], [:], nil, [:], [], nil)
     }
 
+    static let newAfter: TimeInterval = 300
+
     func appeared() {
+        if let leftAt, Date.now.timeIntervalSince(leftAt) > Self.newAfter, !talking, !expected, waiting.isEmpty, !onNewPage { freshPage() }
+        leftAt = nil
         (away, lent) = (false, false)
         lingering?.cancel()
         island.appeared(self)
@@ -472,6 +479,7 @@ final class PhoneModel {
 
     func left() {
         away = true
+        (leftAt, expected) = (.now, expects)
         eager = false
         cutDictation()
         trying?.cancel()
@@ -693,7 +701,7 @@ final class PhoneModel {
                 if let pairing { line.open(pairing) }
             }
         }
-        if byItself { let how = called; whenKeysAreHere { [weak self] in if self?.session == .opening { self?.own.open(called: how == "yes") } } } else { line.say(called.isEmpty ? ["voice": "open"] : ["voice": "open", "called": called]) }
+        if byItself { let how = called; whenKeysAreHere { [weak self] in if self?.session == .opening { self?.own.open(called: how == "yes") } } } else { line.say(["voice": "open", "called": called, "talk": shows].filter { !$0.value.isEmpty }) }
         island.show(self)
     }
 
@@ -929,7 +937,11 @@ final class PhoneModel {
     private func fillKeys(fresh: Bool = false) async -> Bool {
         guard let keys = ownKeys, let lock = keys.vault, let pairing else { return ownKeys != nil }
         if !fresh, let whole = box.flatMap(keys.filled), Date.now.timeIntervalSince(boxAt) < 3600 { own.use(whole); return true }
-        if let filling { return await filling.value }
+        if let going = filling {
+            if await going.value { return true }
+            if filling == going { filling = nil }
+            return await fillKeys(fresh: fresh)
+        }
         let work = Task { () -> Bool in
             do {
                 let found = try await CloudKeys(pairing: pairing, lock: lock, session: keySession).fetch()
@@ -945,7 +957,7 @@ final class PhoneModel {
             }
         }
         filling = work
-        defer { filling = nil }
+        defer { if filling == work { filling = nil } }
         return await work.value
     }
 
@@ -1004,7 +1016,7 @@ final class PhoneModel {
             notice = "Your Mac didn’t answer. Try again in a moment."
             if let pairing { line.open(pairing) }
         }
-        line.say(["voice": "open", "called": "written"])
+        line.say(["voice": "open", "called": "written", "talk": shows].filter { !$0.value.isEmpty })
     }
 
     func type(_ text: String) {
@@ -1036,7 +1048,7 @@ final class PhoneModel {
     }
 
     var thinksWith: Chosen {
-        guard alone, let ownKeys else { return chosen }
+        guard alone, let ownKeys else { return onNewPage ? chosen.onNewPage : chosen }
         var now = Chosen()
         (now.company, now.model, now.auto) = (ownKeys.mind, ownKeys.model, false)
         return now
@@ -1048,7 +1060,7 @@ final class PhoneModel {
 
     func choose(_ company: String, _ id: String) {
         Haptic.picked.play()
-        guard alone else { line.ask("choose_model", ["service": company, "model": id]); return }
+        guard alone else { line.ask("choose_model", ["service": company, "model": id, "fresh": onNewPage]); return }
         guard let keys = ownKeys?.thinking(with: company, id) else { return }
         takeKeys(keys)
         if ready { line.ask("choose_model", ["service": company, "model": id]) } else { laterModel = (company, id) }
@@ -1112,7 +1124,9 @@ final class PhoneModel {
         allowing = nil
     }
 
-    func newTalk() {
+    func newTalk() { freshPage(); line.ask("new_talk") }
+
+    private func freshPage() {
         stop()
         cleared.formUnion(cards.filter { $0.key.hasPrefix("cloud-") && !$0.value.unfinished }.keys)
         moments = standing
@@ -1120,7 +1134,6 @@ final class PhoneModel {
         (here, hereOwn, turning) = (nil, nil, false)
         page += 1
         own.newTalk()
-        line.ask("new_talk")
     }
 
     @ObservationIgnored private var joining: (Int, Int, Set<UUID>)?
@@ -1144,6 +1157,9 @@ final class PhoneModel {
         place(.max)
         return out
     }
+
+    var onNewPage: Bool { here == nil && hereOwn == nil && !moments.contains { switch $0.kind { case .user, .eevee: true; default: false } } }
+    private var shows: String { onNewPage ? "new" : here.map(String.init) ?? "" }
 
     private var standing: [Moment] {
         moments.filter {

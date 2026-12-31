@@ -103,6 +103,15 @@ import Testing
         async let one = piece(films, url, "v1", 0), two = piece(films, url, "v1", 1), three = piece(films, url, "v2", 1), start = piece(films, url, "v1", -1)
         #expect(try await [one, two, three, start].allSatisfy { !$0.isEmpty })
         films.leave(url.path)
+        let again = Films()
+        try await withThrowingTaskGroup(of: Bool.self) { all in
+            for n in [1, 0] {
+                let tell = AsyncThrowingStream<Data, any Error> { out in again.piece(url.path, Tier.named("v1")!, n) { out.yield(with: $0.mapError { $0 as any Error }); out.finish() } }
+                all.addTask { for try await data in tell { return !data.isEmpty }; return false }
+            }
+            for try await came in all { #expect(came, "a piece asked for just before an earlier one still comes") }
+        }
+        again.leave(url.path)
         for heic in [true, false] {
             let data = try await Films.picture(url.path, size: 200, heic: heic), source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
             let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))

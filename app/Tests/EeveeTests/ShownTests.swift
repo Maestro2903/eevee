@@ -131,7 +131,7 @@ private let everything: [String: Any] = ["title": "Two phones", "blocks": [
     }
 
     @Test func aFilmFromYouTubeIsOnlyThatFilm() {
-        #expect(TubePlayer.page("aqz-KE-bpKQ").contains("https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?"))
+        #expect(Tube.page("aqz-KE-bpKQ").contains("https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?"))
         #expect(Interactive(["title": "x"]) == nil && Interactive(["html": String(repeating: "x", count: 300_000)]) == nil && Interactive(["html": "<p>", "status": "loading"])?.busy == true)
     }
 

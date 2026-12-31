@@ -1,10 +1,12 @@
 import asyncio
+import difflib
 import html
 import ipaddress
 import re
 import socket
 from typing import Any
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
+from xml.etree import ElementTree
 
 import httpx
 from anthropic import AsyncAnthropic
@@ -142,7 +144,108 @@ async def about_video(web: httpx.AsyncClient, id_: str) -> dict | None:
         about: dict[str, Any] = reply.json()
     except (httpx.HTTPError, ValueError):
         return None
-    return {"id": id_, "title": str(about.get("title", ""))[:160], "by": str(about.get("author_name", ""))[:80], "picture": f"https://i.ytimg.com/vi/{id_}/hqdefault.jpg"}
+    return {"id": id_, "title": str(about.get("title", ""))[:160], "by": str(about.get("author_name", ""))[:80], "channel": str(about.get("author_url", ""))[:300], "picture": f"https://i.ytimg.com/vi/{id_}/hqdefault.jpg"}
+
+
+_CHANNEL = re.compile(rb'<link rel="canonical" href="https://www\.youtube\.com/channel/(UC[\w-]{22})"')
+_CALLED = re.compile(rb'<meta property="og:title" content="([^"]{1,200})"')
+MOST_CHANNEL = 4_000_000
+CLOSE = 0.8
+_ANY = set("a an and any about can do does have he her his i is it its like that they this want what which you your by channel clip clips for from get give in last latest me most new newest of on one play please put recent recently s show some the their to upload uploaded uploads us video videos vlog watch with youtube".split())
+
+
+def _tight(name: str) -> str:
+    return "".join(c for c in name.casefold() if c.isalnum())
+
+
+def alike(a: str, b: str) -> float:
+    a, b = _tight(a), _tight(b)
+    if not a or not b:
+        return 0.0
+    if a == b or a.rstrip("s") == b.rstrip("s"):
+        return 1.0
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+async def _channel_page(web: httpx.AsyncClient, path: str) -> dict | None:
+    read = b""
+    try:
+        async with web.stream("GET", f"{YOUTUBE}/{path}") as reply:
+            if reply.status_code != 200:
+                return None
+            async for piece in reply.aiter_bytes():
+                read += piece
+                if len(read) > MOST_CHANNEL or _CHANNEL.search(read) and _CALLED.search(read):
+                    break
+    except httpx.HTTPError:
+        return None
+    id_, name = _CHANNEL.search(read), _CALLED.search(read)
+    return {"id": id_[1].decode(), "name": html.unescape(name[1].decode("utf-8", "replace"))[:80]} if id_ and name else None
+
+
+def _channel_path(address: str) -> str:
+    at = urlparse(address)
+    if (at.hostname or "").removeprefix("www.").removeprefix("m.") != "youtube.com":
+        return ""
+    m = re.match(r"/(@[^/?#]{1,100}|channel/UC[\w-]{22}|c/[^/?#]{1,100}|user/[^/?#]{1,100})", unquote(at.path))
+    return quote(m[1], safe="/@") if m else ""
+
+
+async def find_channel(client: AsyncAnthropic, model: str, name: str) -> tuple[dict | None, list[str]]:
+    async with httpx.AsyncClient(timeout=9, headers=WHO, follow_redirects=True) as web:
+        bare = _tight(name)
+        guesses = [g for g in dict.fromkeys((bare, bare.removesuffix("s"), bare + "s")) if g]
+        met = [c for c in await asyncio.gather(*(_channel_page(web, "@" + quote(g)) for g in guesses)) if c]
+        if best := next((c for c in met if alike(c["name"], name) >= CLOSE), None):
+            return best, []
+        found = (await search.web_search(client, model, f"Find the YouTube channel called “{name}”. The name was heard by ear, so it may be written as one word or spelled a little differently. "
+                                         "Search youtube.com and look for the channel's own page.", only=["youtube.com"], most=20))["sources"]
+        paths = [p for f in found if (p := _channel_path(f["url"]))]
+        ids = list(dict.fromkeys(i for f in found if (i := video_id(f["url"]))))[:8]
+        paths += [p for about in await asyncio.gather(*(about_video(web, i) for i in ids)) if about and (p := _channel_path(about["channel"]))]
+        met += [c for c in await asyncio.gather(*(_channel_page(web, p) for p in list(dict.fromkeys(paths))[:6])) if c]
+    ranked = sorted({c["id"]: c for c in met}.values(), key=lambda c: -alike(c["name"], name))
+    if ranked and alike(ranked[0]["name"], name) >= CLOSE:
+        return ranked[0], []
+    return None, [c["name"] for c in ranked[:3]]
+
+
+async def newest_of(channel: dict) -> list[dict]:
+    async with httpx.AsyncClient(timeout=9, headers=WHO, follow_redirects=True) as web:
+        reply = await web.get(f"{YOUTUBE}/feeds/videos.xml", params={"channel_id": channel["id"]})
+        reply.raise_for_status()
+    if b"<!DOCTYPE" in reply.content or b"<!ENTITY" in reply.content:
+        return []
+    out = []
+    for entry in ElementTree.fromstring(reply.content).iter("{http://www.w3.org/2005/Atom}entry"):
+        id_ = entry.findtext("{http://www.youtube.com/xml/schemas/2015}videoId") or ""
+        link = entry.find("{http://www.w3.org/2005/Atom}link")
+        if _VIDEO.fullmatch(id_):
+            out.append({"id": id_, "title": (entry.findtext("{http://www.w3.org/2005/Atom}title") or "")[:160], "by": channel["name"], "picture": f"https://i.ytimg.com/vi/{id_}/hqdefault.jpg",
+                        "published": (entry.findtext("{http://www.w3.org/2005/Atom}published") or "")[:10], "short": "/shorts/" in (link.get("href", "") if link is not None else "")})
+    return sorted(out, key=lambda v: v["published"], reverse=True)
+
+
+async def of_channel(client: AsyncAnthropic, model: str, name: str, what: str, many: int) -> dict:
+    channel, near = await find_channel(client, model, name)
+    if not channel:
+        return {"near": near}
+    try:
+        new = await newest_of(channel)
+    except (httpx.HTTPError, ElementTree.ParseError):
+        new = []
+    wanted = set(re.findall(r"\w+", what.casefold()))
+    shorts = bool(wanted & {"short", "shorts"})
+    about = wanted - _ANY - {"short", "shorts"} - set(re.findall(r"\w+", f"{name} {channel['name']}".casefold()))
+    fit = [v for v in new if v["short"] == shorts] or new
+    if about:
+        scored = [(len(about & set(re.findall(r"\w+", v["title"].casefold()))), v) for v in new]
+        fit = [v for n, v in sorted(scored, key=lambda x: -x[0]) if n]
+        if not fit:
+            fit = [v for v in await videos(client, model, f"{what} from the channel {channel['name']}", 6) if alike(v["by"], channel["name"]) == 1.0]
+        if not fit:
+            return {"channel": channel["name"], "videos": [v for v in new if not v["short"]][:many], "about": False, "missed": True}
+    return {"channel": channel["name"], "videos": fit[:many], "about": bool(about)}
 
 
 async def videos(client: AsyncAnthropic, model: str, what: str, many: int) -> list[dict]:
@@ -150,4 +253,4 @@ async def videos(client: AsyncAnthropic, model: str, what: str, many: int) -> li
     ids = list(dict.fromkeys(i for s in found["sources"] if (i := video_id(s["url"]))))[:many + 3]
     async with httpx.AsyncClient(timeout=7, headers=WHO) as web:
         about = await asyncio.gather(*(about_video(web, i) for i in ids))
-    return [a for a in about if a][:many]
+    return [{k: v for k, v in a.items() if k != "channel"} for a in about if a][:many]

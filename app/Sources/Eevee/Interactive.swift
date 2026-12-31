@@ -221,8 +221,89 @@ struct InteractiveView: View {
     }
 }
 
-struct TubePlayer: Native {
-    let code: String
+@MainActor @Observable final class Tube {
+    static let shared = Tube()
+    static let chat = "chat"
+    private static let silent = ProcessInfo.processInfo.environment["EEVEE_DEMO_QUIET"] == "1"
+    static let home = URL(string: "https://com.eevee.app/")!
+
+    private(set) var code: String?
+    private(set) var place = ""
+    private(set) var tile: UUID?
+    @ObservationIgnored private(set) var web: WKWebView?
+    @ObservationIgnored private let keeper = Keeper()
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+
+    func play(_ code: String, in place: String, _ tile: UUID) {
+        guard code.wholeMatch(of: #/[\w-]{11}/#) != nil else { return }
+        waiting?.cancel()
+        if self.code != code { stop(); web = made(code) }
+        (self.code, self.place, self.tile) = (code, place, tile)
+    }
+
+    func move(to place: String) {
+        guard code != nil, self.place != place else { return }
+        (self.place, tile) = (place, nil)
+        waiting?.cancel()
+        waiting = Task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled, tile == nil { stop() } }
+    }
+
+    func isMine(_ code: String?, _ place: String, _ tile: UUID) -> Bool { code != nil && self.code == code && self.place == place && self.tile == tile }
+    func isFree(_ code: String?, _ place: String) -> Bool { code != nil && self.code == code && self.place == place && tile == nil }
+
+    func stop() {
+        waiting?.cancel()
+        (code, place, tile) = (nil, "", nil)
+        guard let old = web else { return }
+        web = nil
+        old.setAllMediaPlaybackSuspended(true)
+        old.stopLoading()
+        old.loadHTMLString("", baseURL: nil)
+        old.removeFromSuperview()
+    }
+
+    func stop(in place: String) { if self.place == place { stop() } }
+    func stop(_ tile: UUID) { if self.tile == tile { stop() } }
+
+    func seconds() async -> Int {
+        guard let web, let at = try? await web.evaluateJavaScript("window.at || 0") as? Double, at.isFinite else { return 0 }
+        return Int(at)
+    }
+
+    static func link(_ code: String, at seconds: Int = 0) -> URL { URL(string: "https://www.youtube.com/watch?v=\(code)" + (seconds > 5 ? "&t=\(seconds)s" : ""))! }
+
+    static func page(_ code: String) -> String {
+        """
+        <!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style>
+        <iframe id="f" src="https://www.youtube-nocookie.com/embed/\(code)?playsinline=1&autoplay=1&rel=0&enablejsapi=1\(silent ? "&mute=1" : "")&origin=https://com.eevee.app" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <script>
+        const from = "https://www.youtube-nocookie.com", f = document.getElementById("f")
+        f.onload = () => f.contentWindow.postMessage(JSON.stringify({event: "listening", id: 1, channel: "widget"}), from)
+        addEventListener("message", e => {
+          if (e.origin !== from || typeof e.data !== "string") return
+          try { const at = JSON.parse(e.data).info?.currentTime; if (typeof at === "number") window.at = at } catch {}
+        })
+        </script>
+        """
+    }
+
+    private func made(_ code: String) -> WKWebView {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        c.mediaTypesRequiringUserActionForPlayback = []
+        c.preferences.isElementFullscreenEnabled = true
+        #if os(iOS)
+        c.allowsInlineMediaPlayback = true
+        #endif
+        let web = StillWeb(frame: .zero, configuration: c)
+        (web.navigationDelegate, web.uiDelegate) = (keeper, keeper)
+        #if os(iOS)
+        (web.isOpaque, web.backgroundColor, web.scrollView.isScrollEnabled) = (false, .black, false)
+        #endif
+        web.loadHTMLString(Self.page(code), baseURL: Self.home)
+        return web
+    }
 
     @MainActor final class Keeper: NSObject, WKNavigationDelegate, WKUIDelegate {
         private static func ours(_ host: String?) -> Bool { ["youtube-nocookie.com", "youtube.com", "google.com", "gstatic.com", "doubleclick.net"].contains { host == $0 || host?.hasSuffix("." + $0) == true } }
@@ -230,7 +311,7 @@ struct TubePlayer: Native {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let frame = action.targetFrame else { return .cancel }
             if frame.isMainFrame {
-                if action.navigationType == .other, action.request.url == TubePlayer.home || action.request.url?.scheme == "about" { return .allow }
+                if action.navigationType == .other, action.request.url == Tube.home || action.request.url?.scheme == "about" { return .allow }
                 leave(action.request.url)
                 return .cancel
             }
@@ -247,45 +328,29 @@ struct TubePlayer: Native {
             #endif
         }
     }
+}
 
-    static let home = URL(string: "https://com.eevee.app/")!
-
-    static func page(_ code: String) -> String {
-        """
-        <!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style>
-        <iframe src="https://www.youtube-nocookie.com/embed/\(code)?playsinline=1&autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        """
-    }
-
-    func makeCoordinator() -> Keeper { Keeper() }
-
-    private func made(_ keeper: Keeper) -> WKWebView {
-        let c = WKWebViewConfiguration()
-        c.websiteDataStore = .nonPersistent()
-        c.mediaTypesRequiringUserActionForPlayback = []
-        c.preferences.isElementFullscreenEnabled = true
-        #if os(iOS)
-        c.allowsInlineMediaPlayback = true
-        #endif
-        let web = StillWeb(frame: .zero, configuration: c)
-        (web.navigationDelegate, web.uiDelegate) = (keeper, keeper)
-        #if os(iOS)
-        (web.isOpaque, web.backgroundColor, web.scrollView.isScrollEnabled) = (false, .black, false)
-        #endif
-        if code.wholeMatch(of: #/[\w-]{11}/#) != nil { web.loadHTMLString(Self.page(code), baseURL: Self.home) }
-        return web
-    }
-
+struct TubePlayer: Native {
     #if os(macOS)
-    func makeNSView(context: Context) -> WKWebView { made(context.coordinator) }
-    func updateNSView(_ view: WKWebView, context: Context) {}
-    static func dismantleNSView(_ view: WKWebView, coordinator: Keeper) { view.loadHTMLString("", baseURL: nil) }
+    typealias Box = NSView
+    func makeNSView(context: Context) -> Box { let box = Box(); hold(box); return box }
+    func updateNSView(_ box: Box, context: Context) { hold(box) }
     #else
-    func makeUIView(context: Context) -> WKWebView { made(context.coordinator) }
-    func updateUIView(_ view: WKWebView, context: Context) {}
-    static func dismantleUIView(_ view: WKWebView, coordinator: Keeper) { view.loadHTMLString("", baseURL: nil) }
+    typealias Box = UIView
+    func makeUIView(context: Context) -> Box { let box = Box(); hold(box); return box }
+    func updateUIView(_ box: Box, context: Context) { hold(box) }
     #endif
+
+    private func hold(_ box: Box) {
+        guard let web = Tube.shared.web, web.superview !== box else { return }
+        web.frame = box.bounds
+        #if os(macOS)
+        web.autoresizingMask = [.width, .height]
+        #else
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        #endif
+        box.addSubview(web)
+    }
 }
 
 @MainActor struct LivePage {

@@ -126,6 +126,7 @@ async def test_with_the_keys_on_cloudflare_an_iphone_gets_only_what_opens_them(m
             await rig.control.send(json.dumps({"type": "phone_give", "what": "keys", "id": phone.id, "on": True}))
             keys = (await phone.until(lambda w: "keys" in w))["keys"]
             assert keys["vault"] == LOCK and keys["key"] == keys["speech_key"] == "" and "good" not in json.dumps({k: v for k, v in keys.items() if k != "prompt"})
+            assert all(not one["key"] for one in keys["all"]), "with the keys on Cloudflare none is sent"
             assert keys["all"][0]["id"] == keys["mind"] and "claude-haiku-5-5" in keys["all"][0]["models"]
             await rig.until(lambda _: allowed and [p["id"] for p in allowed[-1][1]] == [phone.id], 5)
             await rig.control.send(json.dumps({"type": "phone_give", "what": "keys", "id": phone.id, "on": False}))
@@ -153,3 +154,17 @@ async def test_an_iphone_watches_and_takes_over_the_browser_only_with_terminal()
             there = await phone.until(lambda w: w.get("type") == "browse_live")
             await phone.say(ask={"type": "phone_reply", "id": there["id"], "done": True})
             assert (await rig.until(lambda e: e["type"] == "browse" and e.get("do") == "done", 5))["turn"] == 3
+
+
+async def test_an_iphone_by_itself_gets_the_key_of_every_ai():
+    both = {"claude": {"key": "good"}, "openrouter": {"key": "made-up-router"}, "chatgpt": {"key": "made-up-plan"}, "own": {"key": "x", "url": "http://localhost:11434/v1"}}
+    async with paired([], accounts=both) as rig:
+        async with Pocket.scan(rig.code) as phone:
+            await phone.until(ready)
+            await asyncio.sleep(0.3)
+            assert not any("keys" in w and w["keys"] for w in phone.words), "nothing goes before it's allowed at the Mac"
+            await rig.control.send(json.dumps({"type": "phone_give", "what": "keys", "id": phone.id, "on": True}))
+            keys = (await phone.until(lambda w: "keys" in w))["keys"]
+            assert {one["id"]: one["key"] for one in keys["all"]} == {"claude": "good", "openrouter": "made-up-router"} and "vault" not in keys
+            assert all(one["models"] for one in keys["all"])
+            assert b"made-up-router" not in b"".join(p if isinstance(p, bytes) else str(p).encode() for p in rig.far.state.passed), "the relay only passes on what's sealed"

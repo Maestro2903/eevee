@@ -283,7 +283,7 @@ private struct ChatBubble: View {
             switch $0.kind {
             case .user(let t): Line(id: $0.id, text: t, mine: true)
             case .eevee(let t): Line(id: $0.id, text: t, mine: false, old: $0.old)
-            case .card: nil
+            case .card, .given: nil
             }
         }
     }
@@ -403,13 +403,14 @@ private struct FloatingCard: View {
                         model.show(url)
                     }
                 }
+                if card.isShown { IconButton("chat", "Open in the chat", size: 15) { model.openInChat(card.id) } }
                 IconButton(pinned ? "pin_off" : "pin", pinned ? "Unpin" : "Keep on screen", size: 15) { model.pin(card.id) }
                 IconButton("dismiss", "Close", size: 16) { model.close(card.id) }
             }
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 44)
             .accessibilityElement(children: .contain)
             ScrollView {
-                CardView(model: model, card: card, floating: true)
+                CardView(model: model, card: card, floating: true).environment(\.place, card.id)
                     .padding(.top, -6)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
             }

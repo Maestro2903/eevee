@@ -120,6 +120,15 @@ class Memory:
             self._asked_fresh = fresh
         self._who = ""
 
+    def at(self, where: str, shown: bool = True) -> None:
+        if where.isdecimal() and int(where) != self._talk:
+            touched = self._k.touched(int(where))
+            if (shown or not a_new_day(touched, time.time())) and self.carry_on(int(where)):
+                self._who = ""
+                return
+            where = "new"
+        self.begin(fresh=where == "new" and self._talk is not None)
+
     def carry_on(self, talk: int) -> bool:
         if not self._k.has_talk(talk):
             return False

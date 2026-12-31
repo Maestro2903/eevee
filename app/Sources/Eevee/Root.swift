@@ -38,7 +38,7 @@ struct ContentView: View {
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard model.setup == .ready else { return false }
-            model.add(urls)
+            if model.place == .chat { model.give(urls) } else { model.add(urls) }
             return true
         } isTargeted: { dropping = $0 && model.setup == .ready }
         .frame(minWidth: 400, maxWidth: .infinity, minHeight: 540, maxHeight: .infinity)
@@ -532,6 +532,7 @@ private struct PastView: View {
                         case .user(let text): UserBubble(text: text)
                         case .eevee(let text): EeveeText(model: model, text: text, old: true)
                         case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
+                        case .given(let urls): GivenRow(urls: urls)
                         }
                     }
                     if !model.pastMoments.isEmpty {

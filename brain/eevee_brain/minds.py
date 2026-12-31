@@ -11,6 +11,8 @@ import httpx2
 from anthropic import AsyncAnthropic
 from loguru import logger
 
+from .older import Fitted
+
 FLOOR = 4096
 LOOKS = 4
 REMEMBERED = 400
@@ -539,7 +541,7 @@ def client(config: Any, spending: Any, work: str | None = None, company: str = "
     key, url = config.account(mind.id)
     if mind.id == CLAUDE:
         given = {"api_key": key or "none", "base_url": config.anthropic_url}
-        return AsyncAnthropic(**given) if work else spending.counted(**given)
+        return Fitted(**given) if work else spending.counted(**given)
     through = Translator(mind, key, lambda *what: spending.minded(*what, work), config.mind_test_url or url)
     made = AsyncAnthropic(api_key="not-used", base_url="https://mind.invalid", http_client=httpx2.AsyncClient(transport=through, timeout=300))
     made.translator = through

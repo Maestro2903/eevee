@@ -190,6 +190,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if let part = env["EEVEE_DEMO_PART"].flatMap(SettingsPart.init) { model.settingsPart = part }
             if env["EEVEE_DEMO_TALK"] == "1" { Task { try? await Task.sleep(for: .seconds(2)); model.toggleTalk() } }
             if env["EEVEE_DEMO_NEWS"] == "1" { Task { try? await Task.sleep(for: .seconds(4)); model.demoNews() } }
+            if env["EEVEE_DEMO_STAY"] == "1" { Task { try? await Task.sleep(for: .seconds(4)); await model.demoStay() } }
+            if let given = env["EEVEE_DEMO_GIVE"] { Task { try? await Task.sleep(for: .seconds(6)); model.give(given.split(separator: "|").map { URL(filePath: String($0)) }); if env["EEVEE_DEMO_SENDS"] == "1" { model.type("What do you see?", with: model.giving); model.giving = Array(model.giving.prefix(2)) } } }
             if env["EEVEE_DEMO_NEWS"] == "offer" { Task { try? await Task.sleep(for: .seconds(4)); model.demoOffer() } }
             if env["EEVEE_DEMO_NEWS"] == "unsend" { Task { try? await Task.sleep(for: .seconds(4)); model.demoUnsend() } }
             if env["EEVEE_DEMO_NEWS"] == "settings" { model.news = .all; model.newsAsks = true; model.explicit = true }
@@ -287,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidResignActive(_ notification: Notification) { model.leftWindow() }
     func applicationDidBecomeActive(_ notification: Notification) { if model.inWindow() { model.enteredWindow() } }
     func windowDidBecomeKey(_ notification: Notification) { if model.inWindow() { model.enteredWindow() } }
-    func windowWillClose(_ notification: Notification) { model.leftWindow() }
+    func windowWillClose(_ notification: Notification) { Tube.shared.stop(in: Tube.chat); model.leftWindow() }
     func windowWillStartLiveResize(_ notification: Notification) { Dragging.on = true }
     func windowDidEndLiveResize(_ notification: Notification) { Dragging.on = false }
     func windowDidMiniaturize(_ notification: Notification) { model.leftWindow() }

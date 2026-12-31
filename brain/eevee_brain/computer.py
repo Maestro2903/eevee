@@ -9,7 +9,9 @@ import signal
 import subprocess
 import tempfile
 import time
+import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 from .approvals import ActionError
 from .knowledge import READABLE, read_text
@@ -91,6 +93,8 @@ def look(path: Path) -> dict:
             if b"\0" in raw[:4096]:
                 raise ActionError("That isn't a text file, so Eevee can only open it.")
             text = raw.decode("utf-8", "replace")
+    except (zipfile.BadZipFile, ElementTree.ParseError):
+        raise ActionError("Eevee couldn't read that file. It may be damaged or locked with a password.") from None
     except PermissionError:
         raise ActionError(
             "macOS is keeping Eevee out of there. Turn Eevee on in System Settings, Privacy & Security, "

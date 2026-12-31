@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import VisionKit
 
 struct TalkView: View {
     @Bindable var model: PhoneModel
@@ -8,7 +9,6 @@ struct TalkView: View {
     @State private var text = ""
     @State private var atEnd = true
     @State private var jump = 0
-    @State private var switching = false
     @FocusState private var writing: Bool
     private let prefs = Prefs.shared
 
@@ -43,29 +43,13 @@ struct TalkView: View {
                     Text(model.status.title).font(.ui(14, .medium)).contentTransition(.opacity)
                 }
                 .padding(.horizontal, 14).frame(height: 36).floating(.capsule).transition(.scale(scale: 0.9).combined(with: .opacity))
-                if model.alone, !model.thinksWith.model.isEmpty { modelButton }
             } else {
-                VStack(spacing: 0) {
-                    if let title { Text(title).font(.ui(16, .medium)).lineLimit(1).transition(.opacity) }
-                    if !model.thinksWith.model.isEmpty { modelButton }
-                }
+                if let title { Text(title).font(.ui(16, .medium)).lineLimit(1).transition(.opacity) }
             }
             Spacer(minLength: 0)
             RoundButton("compose", "New chat") { writing = false; Haptic.picked.play(); model.newTalk() }.opacity(empty ? 0 : 1).disabled(empty)
         }
         .padding(.horizontal, 16).padding(.vertical, 6).background { fade(.top) }.animation(.fluid, value: model.link).animation(.fluid, value: title)
-    }
-
-    private var modelButton: some View {
-        Button { writing = false; switching = true } label: {
-            HStack(spacing: 4) { Text(Model.short(model.thinksWith.model)).lineLimit(1); Icon("chevron_down", size: 12) }
-                .font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 12).frame(minHeight: title == nil ? 44 : 24).contentShape(.rect)
-        }
-        .buttonStyle(Press()).accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
-        .sheet(isPresented: $switching) {
-            ModelBook(companies: model.shelves, now: model.thinksWith, used: model.used, offersAuto: !model.alone, pick: { model.choose($0, $1); switching = false }, makeFirst: model.alone ? nil : { model.makeDefault($0, $1); switching = false })
-                .padding(.top, 14).background(Color.page).presentationDetents([.fraction(0.82)]).presentationDragIndicator(.visible).task { model.lookUpModels() }
-        }
     }
 
     private var title: String? { empty ? nil : model.talks.first { $0.id == model.here }?.title }
@@ -245,6 +229,9 @@ private struct Composer: View {
     @State private var choosing = false
     @State private var camera = false
     @State private var filing = false
+    @State private var switching = false
+    @State private var scanning = false
+    @State private var canPaste = UIPasteboard.general.hasImages
     @State private var picked: [PhotosPickerItem] = []
     @State private var items: [Attached] = []
     @State private var stopped = Date.distantPast
@@ -259,21 +246,25 @@ private struct Composer: View {
         VStack(alignment: .leading, spacing: 0) {
         if !items.isEmpty { AttachedRow(items: $items) }
         if model.dictating { dictation.transition(.opacity) } else {
-        HStack(alignment: .bottom, spacing: 0) {
+        TextField(model.inCloud && !model.alone ? "Something to look up" : "Ask anything", text: $text, axis: .vertical).lineLimit(1...6).taps(text).focused(writing).font(.ui(17))
+            .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 6).frame(maxWidth: .infinity, minHeight: 46)
+            .background { Color.clear.contentShape(.rect).onTapGesture { writing.wrappedValue = true } }
+        HStack(spacing: 0) {
             Menu {
                 Button { camera = true } label: { Label { Text("Camera") } icon: { Image("camera") } }
                 Button { choosing = true } label: { Label { Text("Photos") } icon: { Image("image") } }
+                if canPaste { Button(action: paste) { Label { Text("Paste picture") } icon: { Image("paste") } } }
+                if VNDocumentCameraViewController.isSupported { Button { scanning = true } label: { Label { Text("Scan a document") } icon: { Image("scan") } } }
                 Button { filing = true } label: { Label { Text("Files on this iPhone") } icon: { Image("document") } }
                 if model.ready, model.given.contains("files") {
                     Divider()
                     Button(action: browse) { Label { Text("Your Mac’s files") } icon: { Image("desktop") } }
                 }
-            } label: { Icon("add", size: 23).frame(width: 46, height: 52).contentShape(.rect) }
+            } label: { Icon("add", size: 23).frame(width: 48, height: 48).contentShape(.rect) }
                 .disabled(!mayAttach).opacity(mayAttach ? 1 : 0.35).accessibilityLabel("Add a photo or file")
                 .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { take(urls) } }
-            TextField(model.inCloud && !model.alone ? "Something to look up" : "Ask anything", text: $text, axis: .vertical).lineLimit(1...6).taps(text).focused(writing).font(.ui(17))
-                .padding(.vertical, 15).frame(maxWidth: .infinity, minHeight: 52)
-                .background { Color.clear.contentShape(.rect).onTapGesture { writing.wrappedValue = true } }
+            if !model.inCloud || model.alone, !model.thinksWith.model.isEmpty { modelButton }
+            Spacer(minLength: 0)
             HStack(spacing: -4) {
                 if PhoneModel.canDictate, !(typed && model.busy) {
                     Button(action: dictate) { Icon("mic", size: 22).foregroundStyle(.secondary).frame(width: 42, height: 42).padding(5).contentShape(.circle) }
@@ -303,6 +294,8 @@ private struct Composer: View {
             if !now.on { before = nil }
         }.animation(.fluid, value: items)
         .photosPicker(isPresented: $choosing, selection: $picked, maxSelectionCount: Attached.most, matching: .images)
+        .fullScreenCover(isPresented: $scanning) { Scan { pages, more in pages.forEach(give); if more { model.notice = "Only the first \(Attached.most) could be added." }; scanning = false }.ignoresSafeArea() }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification).merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in canPaste = UIPasteboard.general.hasImages }
         .fullScreenCover(isPresented: $camera) { Shot { if let picture = $0 { give(picture) }; camera = false }.ignoresSafeArea() }
         .onChange(of: picked) {
             let chosen = picked
@@ -357,11 +350,29 @@ private struct Composer: View {
         .buttonStyle(Press()).accessibilityLabel(label)
     }
 
+    private var modelButton: some View {
+        Button { writing.wrappedValue = false; switching = true } label: {
+            HStack(spacing: 4) { Text(Model.short(model.thinksWith.model)).lineLimit(1); Icon("chevron_down", size: 12) }
+                .font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 44).contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel("Model, \(Model.short(model.thinksWith.model))")
+        .sheet(isPresented: $switching) {
+            ModelBook(companies: model.shelves, now: model.thinksWith, used: model.used, offersAuto: !model.alone, pick: { model.choose($0, $1); switching = false }, makeFirst: model.alone ? nil : { model.makeDefault($0, $1); switching = false })
+                .padding(.top, 14).background(Color.page).presentationDetents([.fraction(0.82)]).presentationDragIndicator(.visible).task { model.lookUpModels() }
+        }
+    }
+
     private func send() {
         guard typed else { return }
         guard model.canType else { model.notice = model.link == .waitingForMac ? PhoneModel.howAlone : "Still connecting to your Mac. Try again in a moment."; return }
         if items.isEmpty { model.type(text) } else { model.type(text, with: items) }
         (text, items) = ("", [])
+    }
+
+    private func paste() {
+        let pictures = UIPasteboard.general.images ?? []
+        if pictures.isEmpty { model.notice = "There’s no picture to paste." }
+        pictures.prefix(Attached.most).forEach(give)
     }
 
     private func give(_ picture: UIImage) {
@@ -372,6 +383,26 @@ private struct Composer: View {
     private func take(_ urls: [URL]) {
         for url in urls where items.count < Attached.most { if let one = Attached(copying: url) { items.append(one) } else { model.notice = "\(url.lastPathComponent) couldn’t be opened." } }
         writing.wrappedValue = true
+    }
+}
+
+private struct Scan: UIViewControllerRepresentable {
+    let done: ([UIImage], Bool) -> Void
+    func makeCoordinator() -> Taker { Taker(done) }
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let c = VNDocumentCameraViewController()
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ c: VNDocumentCameraViewController, context: Context) {}
+    final class Taker: NSObject, VNDocumentCameraViewControllerDelegate {
+        let done: ([UIImage], Bool) -> Void
+        init(_ done: @escaping ([UIImage], Bool) -> Void) { self.done = done }
+        func documentCameraViewController(_ c: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            done((0..<min(scan.pageCount, Attached.most)).map(scan.imageOfPage), scan.pageCount > Attached.most)
+        }
+        func documentCameraViewControllerDidCancel(_ c: VNDocumentCameraViewController) { done([], false) }
+        func documentCameraViewController(_ c: VNDocumentCameraViewController, didFailWithError error: any Error) { done([], false) }
     }
 }
 

@@ -213,6 +213,7 @@ struct SelectedView: View {
 
 struct FlowRow: Layout {
     var gap: CGFloat = 8
+    var trailing = false
     private func rows(_ width: CGFloat, _ parts: Subviews) -> [(at: CGPoint, size: CGSize)] {
         var x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0
         return parts.map { p in
@@ -227,6 +228,10 @@ struct FlowRow: Layout {
         return CGSize(width: proposal.width ?? r.map { $0.at.x + $0.size.width }.max() ?? 0, height: r.map { $0.at.y + $0.size.height }.max() ?? 0)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (p, r) in zip(subviews, rows(bounds.width, subviews)) { p.place(at: CGPoint(x: bounds.minX + r.at.x, y: bounds.minY + r.at.y), proposal: .init(r.size)) }
+        let all = rows(bounds.width, subviews)
+        for (p, r) in zip(subviews, all) {
+            let room = trailing ? bounds.width - (all.filter { $0.at.y == r.at.y }.map { $0.at.x + $0.size.width }.max() ?? 0) : 0
+            p.place(at: CGPoint(x: bounds.minX + room + r.at.x, y: bounds.minY + r.at.y), proposal: .init(r.size))
+        }
     }
 }

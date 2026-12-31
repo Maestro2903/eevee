@@ -3,6 +3,7 @@ import LocalAuthentication
 import AVFoundation
 import EventKit
 import SwiftUI
+import UniformTypeIdentifiers
 import Observation
 
 enum Place: Hashable {
@@ -11,10 +12,11 @@ enum Place: Hashable {
 }
 
 struct Moment: Identifiable, Equatable {
-    enum Kind: Equatable { case user(String), eevee(String), card(String) }
+    enum Kind: Equatable { case user(String), eevee(String), card(String), given([URL]) }
     let id: Int
     var kind: Kind
     var old = false
+    var mine: Bool { switch kind { case .user, .given: true; default: false } }
 }
 
 struct Talk: Identifiable, Equatable {
@@ -256,6 +258,15 @@ struct Card: Identifiable, Equatable {
         }
     }
 
+    var isShown: Bool { switch content { case .shown, .widget: true; default: false } }
+
+    var isLookedAt: Bool {
+        switch content {
+        case .shown, .widget, .browse, .letter: true
+        default: false
+        }
+    }
+
     var heading: (icon: String, title: String) {
         switch content {
         case .search: ("globe", "Web search")
@@ -430,7 +441,7 @@ final class EeveeModel {
     @ObservationIgnored private var readingID = ""
     @ObservationIgnored private var aloud: [NSSound] = []
     @ObservationIgnored private var readOut: Task<Void, Never>?
-    private(set) var floating: [String] = []
+    private(set) var floating: [String] = [] { didSet { for id in oldValue where !floating.contains(id) { Tube.shared.stop(in: id) } } }
     private(set) var turnsOf: Int?
     var deleting: Talk?
     private(set) var page = 0
@@ -534,6 +545,7 @@ final class EeveeModel {
     private(set) var foundTalks: [(talk: Talk, text: String)] = []
     private(set) var vocabulary: [Word] = []
     var composing = ""
+    var giving: [URL] = []
     var correcting: String?
     @ObservationIgnored private var resuming: Int?
     @ObservationIgnored private var endedAt = Date.distantPast
@@ -770,11 +782,15 @@ final class EeveeModel {
         Task { await launch() }
     }
 
-    private(set) var thinksWith = Chosen()
+    private var thinksNow = Chosen()
+    var thinksWith: Chosen { onNewPage ? thinksNow.onNewPage : thinksNow }
     private(set) var used: Int?
     @ObservationIgnored private var speaksWith: Service?
 
-    func think(_ company: String, _ id: String) { brain.send("choose_model", ["service": company, "model": id]) }
+    func think(_ company: String, _ id: String) { brain.send("choose_model", ["service": company, "model": id, "fresh": onNewPage]) }
+
+    var onNewPage: Bool { currentTalk == nil && !moments.contains { switch $0.kind { case .user, .eevee: true; default: false } } }
+    private var shows: String { onNewPage ? "new" : currentTalk.map(String.init) ?? "" }
 
     private func choiceChanged() {
         keyStatus = nil
@@ -933,6 +949,34 @@ final class EeveeModel {
         present(Card(id: "unsend", content: .approval(Approval(verb: "unsend", fields: ["on": "Instagram", "to": "Nachos (@nachos)", "at": "Wed 30 Dec, 1:08 AM", "text": "See you at six, I'll bring the tickets."], status: .waiting, note: ""))))
     }
 
+    func demoStay() async {
+        let video = Exhibit(["title": "Paper Boat", "blocks": [["type": "video", "items": [["id": "aqz-KE-bpKQ", "title": "Winter slop", "by": "Paper Boat"]]]]])!
+        func now(_ what: String) { print("STAY \(what): \(floating.joined(separator: ", "))"); fflush(stdout) }
+        for card in [Card(id: "video", content: .shown(video)), Card(id: "agenda", content: .agenda([]))] { cards[card.id] = card; float(card.id) }
+        now("shown")
+        clearFloating(after: 0.2)
+        try? await Task.sleep(for: .seconds(1))
+        now("after the wait")
+        float("agenda")
+        Tube.shared.play("aqz-KE-bpKQ", in: "video", UUID())
+        putAway()
+        now("after bye, while it plays")
+        makeWay()
+        now("after another app opened")
+        try? await Task.sleep(for: .seconds(9))
+        print("STAY played \(await Tube.shared.seconds()) seconds in \(Tube.shared.place)")
+        let player = Tube.shared.web
+        openInChat("video")
+        try? await Task.sleep(for: .seconds(4))
+        print("STAY moved: \(await Tube.shared.seconds()) seconds in \(Tube.shared.place), same player \(Tube.shared.web === player), on screen \(player?.window != nil)")
+        cards["video"].map { float($0.id) }
+        Tube.shared.move(to: "video")
+        close("video")
+        let left = player.map { p in p }, playing = try? await left?.evaluateJavaScript("document.querySelector('iframe') ? 1 : 0") as? Int
+        now("after closing it")
+        print("STAY after closing: playing \(Tube.shared.code ?? "nothing"), page left \(playing ?? -1), browsers \(Browsers.all().map(Browsers.name).joined(separator: ", "))"); fflush(stdout)
+    }
+
     func demoNews() {
         greeting = true
         caption = "Asha on WhatsApp: Are we still on for six?"
@@ -1043,13 +1087,45 @@ final class EeveeModel {
 
     func broke(_ id: String, _ error: String) { brain.send("widget_failed", ["id": id, "error": error]) }
 
-    func type(_ text: String, overScreen: Bool = false, tapped: Bool = false) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    static let mostGiven = 8
+    static func isPicture(_ url: URL) -> Bool { UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true }
+
+    func give(_ urls: [URL]) {
+        let new = urls.filter { $0.isFileURL && !giving.contains($0) }
+        if giving.count + new.count > Self.mostGiven { report("Up to \(Self.mostGiven) at a time.") }
+        giving = Array((giving + new).prefix(Self.mostGiven))
+    }
+
+    func paste() -> Bool {
+        do {
+            guard let found = try Self.pasted(from: .general, into: Self.folder.appending(path: "Pasted")) else { return false }
+            give(found)
+        } catch { report("That picture couldn’t be kept. \(error.localizedDescription)") }
+        return true
+    }
+
+    static func pasted(from board: NSPasteboard, into folder: URL) throws -> [URL]? {
+        let files = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        if !files.isEmpty { return files }
+        guard board.string(forType: .string) == nil, let picture = NSImage(pasteboard: board)?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) else { return nil }
+        let url = folder.appending(path: "Pasted \(Date.now.formatted(.iso8601.year().month().day())) \(UUID().uuidString.prefix(6)).png")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try picture.write(to: url)
+        return [url]
+    }
+
+    func type(_ text: String, overScreen: Bool = false, tapped: Bool = false, with given: [URL] = []) {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty, !given.isEmpty { text = given.allSatisfy(Self.isPicture) ? "Look at this." : "Look at this file." }
         guard !text.isEmpty, setup == .ready else { return }
         audio.hush()
         if !overScreen {
             if case .past(let id) = place { carryOn(id) }
             place = .chat
+        }
+        if !given.isEmpty {
+            brain.send("handed", ["paths": given.map { $0.path(percentEncoded: false) }])
+            add(.given(given))
         }
         var message: [String: Any] = ["text": text]
         if tapped { message["tapped"] = true } else if let correcting { message["instead_of"] = correcting }
@@ -1065,7 +1141,7 @@ final class EeveeModel {
         overlaid = overScreen
         if overScreen { clearing?.cancel(); overlay?.show() }
         guard pen == nil else { return }
-        let socket = brain.openVoice(written: true)
+        let socket = brain.openVoice(written: true, talk: shows)
         pen = socket
         Task { [weak self] in
             while (try? await socket.receive()) != nil {}
@@ -1148,6 +1224,7 @@ final class EeveeModel {
         case .user(let text): "You: " + text
         case .eevee(let text): "Eevee: " + text
         case .card(let id): if case .shown(let shown)? = cards[id]?.content { "\(shown.title)\n\(shown.plain)" } else { nil }
+        case .given: nil
         }
     }
 
@@ -1163,7 +1240,7 @@ final class EeveeModel {
             audio.mayHear = true
             Task { do { try await audio.wait() } catch { audioRunning = false; report("Eevee can't use the microphone. \(error.localizedDescription)") } }
         }
-        let socket = brain.openVoice(unsure: unsure, called: withWhatWasJustSaid)
+        let socket = brain.openVoice(unsure: unsure, called: withWhatWasJustSaid, talk: shows)
         voice = socket
         wakeReady = false
         liveUser = nil
@@ -1248,7 +1325,18 @@ final class EeveeModel {
         overlay?.show()
     }
 
-    private func stays(_ id: String) -> Bool { pinned.contains(id) || cards[id]?.waits == true }
+    private func stays(_ id: String) -> Bool { pinned.contains(id) || Tube.shared.place == id || cards[id]?.waits == true }
+
+    private func lasts(_ id: String) -> Bool { stays(id) || cards[id]?.isLookedAt == true }
+
+    func openInChat(_ id: String) {
+        guard cards[id] != nil else { return }
+        if !moments.contains(where: { $0.kind == .card(id) }) { add(.card(id)) }
+        if Tube.shared.place == id { Tube.shared.move(to: Tube.chat) }
+        pinned.remove(id)
+        withAnimation(.fluid) { floating.removeAll { $0 == id } }
+        openWindow(.chat)
+    }
 
     func pin(_ id: String) {
         if pinned.remove(id) == nil { pinned.insert(id) }
@@ -1281,8 +1369,9 @@ final class EeveeModel {
         held = false
         board.clear()
         QuickLookPanel.shared.close()
-        for id in floating where !pinned.contains(id) && cards[id]?.waits == true { tucked.insert(id) }
-        withAnimation(.fluid) { floating.removeAll { !pinned.contains($0) } }
+        let keeps = floating.filter { pinned.contains($0) || cards[$0]?.waits != true && lasts($0) }
+        for id in floating where !keeps.contains(id) && cards[id]?.waits == true { tucked.insert(id) }
+        withAnimation(.fluid) { floating = keeps }
     }
 
     func makeWay() {
@@ -1362,7 +1451,7 @@ final class EeveeModel {
         clearing = Task { [weak self] in
             if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
             guard let self, !Task.isCancelled, !self.held else { return }
-            self.floating.removeAll { !self.stays($0) }
+            self.floating.removeAll { !self.lasts($0) }
             try? await Task.sleep(for: .seconds(0.5))
             if !Task.isCancelled, self.voice == nil || !self.overlaid, self.floating.isEmpty, !self.greeting, !self.perked, self.using == nil, !self.typing { self.overlay?.hide() }
         }
@@ -1806,7 +1895,7 @@ final class EeveeModel {
         case "lesson_over": board.lessonOver()
         case "draw_mode": board.draw()
         case "put_away": putAway()
-        case "model_now": if let now = Chosen(e) { thinksWith = now }
+        case "model_now": if let now = Chosen(e) { thinksNow = now }
         case "room": used = e["used"] as? Int
         case "prices": ring.prices = e["of"] as? [String: String] ?? [:]
         case "models_wanted":
@@ -2096,7 +2185,7 @@ final class EeveeModel {
     func deleteAllTalks() { brain.send("delete_talks"); newChat() }
 
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Eevee/Files")
-    static let readable: Set<String> = ["pdf", "docx", "md", "txt", "rtf", "csv"]
+    static let readable: Set<String> = ["pdf", "docx", "xlsx", "pptx", "md", "txt", "rtf", "csv"]
 
     func add(_ urls: [URL]) {
         let fm = FileManager.default
@@ -2118,7 +2207,7 @@ final class EeveeModel {
         }
         if added > 0 { brain.send("files_changed") }
         if !refused.isEmpty {
-            report("Eevee can’t read \(refused.formatted()). It reads PDF, Word, text, Markdown and CSV files.")
+            report("Eevee can’t read \(refused.formatted()). It reads PDF, Word, Excel, PowerPoint, text, Markdown and CSV files.")
         } else if added > 0 {
             say(added == 1 ? "Added. Eevee can use this file now." : "Added \(added) files. Eevee can use them now.")
         }

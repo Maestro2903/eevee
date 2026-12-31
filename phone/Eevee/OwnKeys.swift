@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 struct OwnKeys: Codable, Equatable {
-    struct Other: Codable, Equatable { let id, url: String, models: [String] }
+    struct Other: Codable, Equatable { let id, url: String, models: [String]; var key: String? }
     let speech, voice, language, prompt: String
     private(set) var mind, key, url, speechKey: String
     var model: String
@@ -24,10 +24,11 @@ struct OwnKeys: Codable, Equatable {
         (answers, callsYou) = (d["answers"] as? Bool ?? false, String(text("calls_you").prefix(24)))
         let lock = text("vault")
         vault = lock.wholeMatch(of: #/[A-Za-z0-9_-]{43}/#) != nil ? lock : nil
-        all = vault == nil ? nil : (d["all"] as? [[String: Any]] ?? []).compactMap { one in
+        let locked = vault != nil, every = (d["all"] as? [[String: Any]] ?? []).compactMap { one -> Other? in
             guard let id = one["id"] as? String, Self.places[id] != nil || id == "own" && Self.safe(one["url"] as? String ?? "") != nil else { return nil }
-            return Other(id: id, url: Self.places[id] ?? Self.safe(one["url"] as? String ?? "")!, models: (one["models"] as? [String] ?? []).filter { !$0.isEmpty })
+            return Other(id: id, url: Self.places[id] ?? Self.safe(one["url"] as? String ?? "")!, models: (one["models"] as? [String] ?? []).filter { !$0.isEmpty }, key: locked ? nil : one["key"] as? String)
         }
+        all = every.isEmpty ? nil : every.filter { locked || $0.id == "own" || $0.key?.isEmpty == false }
         if mind == "own" {
             guard let own = Self.safe(text("url")) else { return nil }
             url = own
@@ -57,7 +58,7 @@ struct OwnKeys: Codable, Equatable {
         if company == mind, !id.isEmpty { var new = self; new.model = id; return new }
         guard let one = all?.first(where: { $0.id == company }), let model = id.isEmpty ? one.models.first : id else { return nil }
         var new = self
-        (new.mind, new.url, new.model, new.key) = (one.id, one.url, model, "")
+        (new.mind, new.url, new.model, new.key) = (one.id, one.url, model, one.key ?? "")
         return new
     }
 

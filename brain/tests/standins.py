@@ -1,3 +1,4 @@
+import re
 import asyncio
 import contextlib
 import functools
@@ -13,6 +14,18 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response, JSONResponse, StreamingResponse
+
+
+def refused_by_older(body: dict) -> str:
+    if not re.search(r"claude-(?:[a-z]+-)?(?:3|4)-[0-5](?!\d)", body.get("model", "")):
+        return ""
+    if (body.get("thinking") or {}).get("type") == "adaptive":
+        return "adaptive thinking is not supported on this model"
+    if (body.get("output_config") or {}).get("effort"):
+        return "This model does not support the effort parameter."
+    if any(str(x.get("type", "")).startswith(("web_search_2026", "web_fetch_2026")) for x in body.get("tools") or []):
+        return "tool type is not supported on this model"
+    return ""
 
 
 @functools.lru_cache
@@ -240,6 +253,20 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
         return {"query": {"pages": {"1": {"index": 1, "title": gsrsearch.capitalize(), "fullurl": "https://en.wikipedia.org/wiki/x", "thumbnail": {"source": "https://upload.wikimedia.org/x.jpg"}},
                                     "2": {"index": 2, "title": "Something else", "thumbnail": {"source": "https://upload.wikimedia.org/y.jpg"}}}}}
 
+    @app.get("/@{name}")
+    async def channel(name: str):
+        ids = {"paperboat": ("UC" + "a" * 22, "PaperBoat"), "paperlock": ("UC" + "b" * 22, "Paper Lock")}
+        if name.lower() not in ids:
+            return Response("", 404)
+        id_, title = ids[name.lower()]
+        return Response("x" * 300_000 + f'<link rel="canonical" href="https://www.youtube.com/channel/{id_}"><meta property="og:title" content="{title}">')
+
+    @app.get("/feeds/videos.xml")
+    async def feed(channel_id: str):
+        made = [("aaaaaaaaaaa", "Merch is unhinged", "2026-12-19", "watch?v="), ("bbbbbbbbbbb", "A quick one", "2026-12-28", "shorts/"), ("ccccccccccc", "Winter slop", "2026-12-24", "watch?v="), ("ddddddddddd", "The season was really funny", "2026-12-11", "watch?v=")]
+        return Response('<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom"><title>x</title>' + "".join(
+            f'<entry><yt:videoId>{i}</yt:videoId><title>{t}</title><link rel="alternate" href="https://www.youtube.com/{k}{i}"/><published>{d}T10:00:00+00:00</published></entry>' for i, t, d, k in made) + "</feed>", media_type="text/xml")
+
     @app.get("/oembed")
     async def oembed(url: str):
         if "aqz-KE-bpKQ" not in url:
@@ -249,6 +276,8 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
     @app.post("/v1/messages")
     async def messages(request: Request):
         body = await request.json()
+        if too_new := refused_by_older(body):
+            return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": too_new}}, status_code=400)
         app.state.requests.append(body)
         stream, model = body.get("stream", False), body["model"]
         if request.headers.get("x-api-key") != good_key:

@@ -72,6 +72,8 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It doesn't tell me about a message.** It leaves out groups unless you include them, muted and archived chats, and anything older than two minutes. While your Mac is locked or you're talking to Eevee it waits. While another app uses the microphone it shows the message and says nothing.
 
+**It says today's free requests are used up.** OpenRouter allows 50 requests a day to its free models, all of them together, and 1,000 once you've bought $10 of credit there. One question can take several. Pick another model in the message box, or wait for the next day. [Their limits](https://openrouter.ai/docs/api-reference/limits).
+
 **It says the AI can't search the web, see pictures or use an app.** Not every AI can. Add a second one that can, and Eevee uses it for that. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Keys > Thinks with**.
 
 **The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > iPhone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.

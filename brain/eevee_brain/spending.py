@@ -6,12 +6,12 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from anthropic import AsyncAnthropic
 from anthropic.types import Message
 from anthropic.types.beta import BetaMessage
 from loguru import logger
 
 from . import minds
+from .older import Fitted
 
 PRICED = "2026-12-30"
 DAYS = 30
@@ -152,8 +152,7 @@ class Spending:
         self._db.close()
 
 
-class Counted(AsyncAnthropic):
-
+class Counted(Fitted):
     def __init__(self, spending: Spending, **given: Any):
         self._spending = spending
         super().__init__(**given)

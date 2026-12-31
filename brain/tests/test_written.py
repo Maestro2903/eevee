@@ -1,10 +1,12 @@
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
+from eevee_brain import older
 from eevee_brain.shown import Found
 from eevee_brain.shown import written as plain_links
-from eevee_brain.voice import Pen
+from eevee_brain.voice import Pen, explain_error
 from eevee_brain.persona import system_prompt
 from standins import *
 from test_brain import HELLO, Rig
@@ -134,3 +136,107 @@ def test_no_way_of_writing_a_link_gets_through():
         assert "://evil" not in out.lower() and "?d=" not in out and "://run" not in out, out
     for good in ("[this](https://good.example/a)", "See https://good.example/a.", "```\ncurl https://anything.example/x?y=1\n```", "It's 5:30, at http"):
         assert plain_links(good, found) == good
+
+
+OLD = {"mind_talk": "claude-haiku-4-5-20251001"}
+
+
+async def test_an_older_model_answers_out_loud_and_in_writing():
+    async with Rig([HELLO], **OLD) as rig:
+        await rig.open_voice()
+        await rig.say(HELLO)
+        await rig.until(lambda _: told(rig, "eevee_done"), 20)
+        assert len(rig.audio) > 4000 and not told(rig, "error")
+        sent = rig.fake.state.requests[-1]
+        assert sent["model"] == OLD["mind_talk"] and "thinking" not in sent and "output_config" not in sent
+
+
+def test_only_what_an_older_model_refuses_is_left_out():
+    whole = {"model": "claude-haiku-5-5", "thinking": {"type": "adaptive"}, "output_config": {"effort": "low", "format": {"type": "json_schema"}}, "fallbacks": "default",
+             "tools": [{"type": "web_search_20260318", "name": "web_search", "max_uses": 3, "allowed_callers": ["direct"]}, {"name": "mine", "input_schema": {}}]}
+    for new in ("claude-haiku-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-fable-5-2", "someone-else"):
+        assert older.fitted({**whole, "model": new}) == {**whole, "model": new}, new
+    for old in ("claude-haiku-4-5-20251001", "claude-haiku-4-5", "claude-opus-4-20250514", "claude-3-5-haiku-20241022", "claude-sonnet-4-5"):
+        assert older.fitted({**whole, "model": old}) == {
+            "model": old, "output_config": {"format": {"type": "json_schema"}},
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}, {"name": "mine", "input_schema": {}}]}, old
+    assert whole["tools"][0]["type"] == "web_search_20260318", "the asker's own request isn't changed"
+
+
+async def test_a_spoken_question_that_fails_is_answered_out_loud(monkeypatch):
+    import standins
+    monkeypatch.setattr(standins, "refused_by_older", lambda body: "OpenRouter: Rate limit exceeded: free-models-per-day. Add 10 credits")
+    async with Rig([HELLO]) as rig:
+        await rig.open_voice()
+        await rig.say(HELLO)
+        problem = (await rig.until(lambda e: e["type"] == "error", 20))["message"]
+        assert "used up" in problem and "another model" in problem
+        end = time.monotonic() + 10
+        while "used up" not in " ".join(rig.fake.state.spoken) and time.monotonic() < end:
+            await asyncio.sleep(0.05)
+        assert "used up" in " ".join(rig.fake.state.spoken) and len(rig.audio) > 4000
+
+
+def test_a_problem_says_what_it_is():
+    real = "Unknown error occurred: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'adaptive thinking is not supported on this model'}, 'request_id': 'req_1'}"
+    assert explain_error(real) == "Claude couldn't answer: adaptive thinking is not supported on this model. Try another model."
+    assert "a minute" in explain_error("429 free-models-per-min", "OpenRouter") and "busy" in explain_error("Error code: 429 - rate_limit_error")
+    key = "sk-" + "ant-api03-" + "a1B2" * 12
+    assert key not in explain_error("Error code: 400 - {'error': {'message': 'bad thing " + key + "'}}")
+
+
+async def test_a_device_talks_in_the_chat_it_shows():
+    async with Rig([HELLO]) as rig:
+        chats = lambda: rig.kit.knowledge.talks()
+
+        async def write(where, text):
+            if session := rig.brain.state.current["session"]:
+                await session.stop()
+                await rig.until(lambda _: rig.brain.state.current["session"] is None, 10)
+            await rig.open_voice(**{"x-eevee-mode": "written", **({"x-eevee-talk": where} if where else {})})
+            await ask(rig, text)
+            return rig.kit.knowledge.newest_talk()[0]
+
+        first = await write("new", "Remember the lighthouse")
+        second = await write("new", "Tell me about boats")
+        assert second != first and "lighthouse" not in json.dumps(rig.fake.state.requests[-1], default=str)
+        assert await write(str(first), "What did I say?") == first and "lighthouse" in json.dumps(rig.fake.state.requests[-1], default=str)
+        assert await write("", "And now?") == first, "a device that says nothing goes on where it was"
+        rig.kit.knowledge.delete_talk(second)
+        assert await write(str(second), "Hello again") not in (first, second), "a chat that is gone doesn't come back"
+        assert len(chats()) == 2
+
+
+async def test_a_model_picked_on_an_empty_page_is_for_the_new_chat():
+    async with Rig([HELLO]) as rig:
+        await rig.open_voice(**{"x-eevee-mode": "written"})
+        await ask(rig, "Remember the lighthouse")
+        first = rig.kit.knowledge.newest_talk()[0]
+        await rig.brain.state.current["session"].stop()
+        await rig.until(lambda _: rig.brain.state.current["session"] is None, 10)
+        await tell(rig, type="choose_model", service="claude", model="claude-opus-5-6", fresh=True)
+        await rig.until(lambda e: e["type"] == "model_now" and e["model"] == "claude-opus-5-6" and e["talk"] is None, 5)
+        await rig.open_voice(**{"x-eevee-mode": "written", "x-eevee-talk": "new"})
+        await ask(rig, "Tell me about boats")
+        assert rig.fake.state.requests[-1]["model"] == "claude-opus-5-6"
+        assert not rig.kit.knowledge.mind_of(first) and rig.kit.knowledge.mind_of(rig.kit.knowledge.newest_talk()[0]).endswith("claude-opus-5-6")
+
+
+def test_excel_and_powerpoint_are_read(tmp_path):
+    import zipfile
+
+    from eevee_brain.knowledge import read_text
+    book, slides, bomb = tmp_path / "a.xlsx", tmp_path / "b.pptx", tmp_path / "c.pptx"
+    x, a = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    with zipfile.ZipFile(book, "w") as z:
+        z.writestr("xl/workbook.xml", f'<workbook {x}><sheets><sheet name="Rent"/></sheets></workbook>')
+        z.writestr("xl/sharedStrings.xml", f"<sst {x}><si><t>Asha</t></si></sst>")
+        z.writestr("xl/worksheets/sheet1.xml", f'<worksheet {x}><sheetData><row><c t="s"><v>0</v></c><c><v>4200</v></c></row></sheetData></worksheet>')
+    with zipfile.ZipFile(slides, "w") as z:
+        for n in (10, 2):
+            z.writestr(f"ppt/slides/slide{n}.xml", f"<p:sld xmlns:p='p' {a}><a:p><a:r><a:t>Page </a:t></a:r><a:r><a:t>{n}</a:t></a:r></a:p></p:sld>")
+    with zipfile.ZipFile(bomb, "w") as z:
+        z.writestr("ppt/slides/slide1.xml", '<!DOCTYPE x [<!ENTITY a "aaaa">]><x><p><t>&a;</t></p></x>')
+    assert read_text(book) == "Sheet Rent\nAsha | 4200"
+    assert read_text(slides) == "Slide 1\nPage 2\n\nSlide 2\nPage 10"
+    assert read_text(bomb) == ""

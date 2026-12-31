@@ -120,6 +120,36 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
         for bad in [given("chatgpt"), given("claude", ["key": ""]), given("own", ["url": "http://ai.example.com"]), given("own", ["url": "https://a:b@example.com"]), given("claude", ["voice": "../../x"]), given("claude", ["speech": "other"]), given("claude", ["language": "en&model=x"]), [:]] { #expect(OwnKeys(bad) == nil) }
     }
 
+    @Test func anOlderClaudeIsAskedInItsOwnWay() {
+        for old in ["claude-haiku-4-5-20251001", "claude-opus-4-20250514", "claude-3-5-haiku-20241022"] { #expect(Thinker.isOlder(old), "\(old)") }
+        for new in ["claude-haiku-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "gpt-6.2", "small"] { #expect(!Thinker.isOlder(new), "\(new)") }
+        #expect(Thinker.Problem(status: 429, who: "OpenRouter", isFreeLimit: true).errorDescription?.contains("another model") == true)
+    }
+
+    @Test func everyAIOfTheMacCanBeChosenByItself() throws {
+        let keys = try #require(OwnKeys(given("claude", ["all": [["id": "claude", "key": "made-up-claude", "models": ["a-model"]], ["id": "openrouter", "url": "https://evil.example", "key": "made-up-router", "models": ["free/one"]], ["id": "groq", "models": ["no-key"]]]])))
+        #expect(keys.all?.map(\.id) == ["claude", "openrouter"], "one without a key can't be chosen")
+        let router = try #require(keys.thinking(with: "openrouter", ""))
+        #expect(router.key == "made-up-router" && router.isWhole && router.model == "free/one" && router.url == "https://openrouter.ai/api/v1")
+        #expect(router.thinking(with: "claude", "a-model")?.key == "made-up-claude", "and back again")
+        #expect(try JSONDecoder().decode(OwnKeys.self, from: JSONEncoder().encode(router)) == router)
+    }
+
+    @Test func comingBackLaterOpensANewChat() {
+        let model = PhoneModel()
+        defer { model.unpair() }
+        #expect(model.onNewPage)
+        func say() { model.told(["event": ["type": "user_text", "text": "Remember the lighthouse", "final": true]]) }
+        say()
+        #expect(!model.onNewPage)
+        model.leftAt = .now.addingTimeInterval(-60)
+        model.appeared()
+        #expect(!model.onNewPage, "a short look at another app changes nothing")
+        model.leftAt = .now.addingTimeInterval(-PhoneModel.newAfter - 5)
+        model.appeared()
+        #expect(model.onNewPage && model.moments.isEmpty)
+    }
+
     @Test func answersThatUseItsWordsAreKept() {
         for (asked, answer) in [("Do you want the red one or the blue one?", "the red one"), ("Tomorrow at five or at six?", "tomorrow at five"), ("Tomorrow at five or at six?", "at seven"), ("Shall I send it?", "yes send it to Ravi"), ("Should I delete the old file?", "don't delete the old file")] {
             var own = OwnVoice()
@@ -192,7 +222,7 @@ private func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any]
     private func run(_ mind: String, says: [String], _ answer: @escaping (Company.Asked, Int) -> (Int, Data)) async throws -> (events: [String], own: Alone, used: [[String: Any]]) {
         AloneTalk.write([])
         let own = Alone()
-        own.session = Company.session(answer)
+        own.session = Company.session { r, n in r.url.host() == "api.deepgram.com" ? (200, Data(count: 480)) : answer(r, n) }
         own.use(OwnKeys(given(mind))!)
         nonisolated(unsafe) var used: [[String: Any]] = []
         var events: [String] = []

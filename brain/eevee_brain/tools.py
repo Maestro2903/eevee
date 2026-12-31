@@ -753,20 +753,39 @@ def build_tools(kit: Kit, end_conversation) -> list:
         await params.result_callback({"shown": [{"ref": p["ref"], "title": p["title"], "site": p["site"]} for p in found], "note": "They're in the chat now. You haven't seen them, so don't describe them."})
 
     @tool_options(timeout_secs=60)
-    async def find_videos(params: FunctionCallParams, what: str, many: int = 3):
-        """Find YouTube videos and show them in the chat, where they play in place: trailers, how-tos, talks, highlights.
+    async def find_videos(params: FunctionCallParams, what: str = "", channel: str = "", many: int = 3):
+        """Find YouTube videos and show them in the chat, where they play in place: trailers, how-tos, talks, highlights, or the newest from a channel.
 
         Args:
-            what: What the video should be about, with a name or year if they gave one.
-            many: How many, up to 6.
+            what: What the video should be about, with a name or year if they gave one. Leave it out for a channel's newest.
+            channel: The channel or creator, when they name one ("from", "by", "his channel"). Only the name, as they said it, never put into what.
+            many: How many, up to 6. One when they ask for the latest video.
         """
-        found = await pictures.videos(client, kit.finder or kit.model, what, min(6, max(1, many)))
+        many, note = min(6, max(1, many)), "They're in the chat now, and play when tapped."
+        dates: dict[str, str] = {}
+        if channel.strip():
+            came = await pictures.of_channel(client, kit.finder or kit.model, channel.strip()[:80], what[:200], many)
+            if "channel" not in came:
+                await params.result_callback({"error": "No channel with that name was found. Nothing is shown. Ask how it's spelled, or whether they mean one of the nearest.", "nearest": came["near"]})
+                return
+            found, dates = came["videos"], {v["id"]: v.get("published", "") for v in came["videos"]}
+            note += " They're in order of how well they fit." if came["about"] else " Newest first, from the channel's own list."
+            if came.get("missed"):
+                note += " None of its videos was about what they asked, so say that these are only its newest."
+            what = what if came["about"] else came["channel"]
+            found = [{k: v[k] for k in ("id", "title", "by", "picture")} for v in found]
+        elif what.strip():
+            found = await pictures.videos(client, kit.finder or kit.model, what, many)
+            note += " YouTube gave no dates, so never call one of these the latest."
+        else:
+            await params.result_callback({"error": "Say what the video is about, or whose channel."})
+            return
         if not found:
             await params.result_callback({"error": "No video of that was found."})
             return
         found = kit.found.keep("video", found)
         await hub.card(hub.new_card_id(), "show", title=what[:1].upper() + what[1:], blocks=[{"type": "video", "items": found}])
-        await params.result_callback({"shown": [{"ref": v["ref"], "title": v["title"], "by": v["by"]} for v in found], "note": "They're in the chat now, and play when tapped."})
+        await params.result_callback({"shown": [{"ref": v["ref"], "title": v["title"], "by": v["by"], **({"published": day} if (day := dates.get(v["id"])) else {})} for v in found], "note": note})
 
     def on_disk(path: str) -> Path:
         if no_files():

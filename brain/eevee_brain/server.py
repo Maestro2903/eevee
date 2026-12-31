@@ -37,6 +37,7 @@ from .learning import learn
 from .link import Link
 from .mail import Mail
 from .minds import AT, MINDS, PRICES, Switch, client
+from .older import is_older
 from .news import News
 from .plugs import Plugs
 from .pointing import Lessons
@@ -146,11 +147,12 @@ def create_app(config: Config) -> FastAPI:
             return {"why": "Your own AI's address only works at home. Add another AI in Eevee's Settings on your Mac, under Keys."}
         mind = MINDS[goes[0]]
         key, url = having[mind.id]
-        locked = {"vault": config.vault_key, "all": [
-            {"id": c, "url": having[c][1] or MINDS[c].url, "models": list(dict.fromkeys(m for m in (MINDS[c].talk, MINDS[c].work, MINDS[c].best) if m))} for c in goes]} if config.vault_key else {}
+        every = [{"id": c, "url": having[c][1] or MINDS[c].url, "key": "" if config.vault_key else having[c][0],
+                  "models": list(dict.fromkeys(m for m in (MINDS[c].talk, MINDS[c].work, MINDS[c].best) if m))} for c in goes]
+        locked = {"vault": config.vault_key} if config.vault_key else {}
         facts = await knowledge.run(knowledge.memories)
         return {"mind": mind.id, "key": "" if locked else key, "url": url or mind.url, "model": (first["model"] if mind.id == first["mind"] else "") or mind.talk,
-                "speech": config.speech, "speech_key": "" if locked else config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key, **locked,
+                "speech": config.speech, "speech_key": "" if locked else config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key, "all": every, **locked,
                 "voice": config.eleven_voice if config.speech == "elevenlabs" else config.voice, "language": config.language,
                 "answers": config.answers, "calls_you": config.calls_you,
                 "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:], config.answers, config.calls_you)}
@@ -604,7 +606,8 @@ def create_app(config: Config) -> FastAPI:
 
     def model_now() -> dict:
         mind = MINDS[config.mind]
-        return {"service": mind.id, "company": mind.name, "model": config.model, "auto": not config.mind_talk, "default": {"service": first["mind"], "model": first["model"]}}
+        return {"service": mind.id, "company": mind.name, "model": config.model, "auto": not config.mind_talk, "talk": memory.talk,
+                "default": {"service": first["mind"], "model": first["model"], "runs": first["model"] or MINDS[first["mind"]].talk}}
 
     def settle_models(again: bool = False) -> bool:
         having = config.having
@@ -637,7 +640,7 @@ def create_app(config: Config) -> FastAPI:
         claude.now = company
         kit.model, kit.strong, kit.finder, kit.eyes = quick, longer, able("finds"), able("sees")
         agent.choose(longer, best, kit.finder, MINDS[worker].name)
-        clicks = longer if worker == "claude" else f"claude{AT}{MINDS['claude'].work}"
+        clicks = longer if worker == "claude" and not is_older(longer) else f"claude{AT}{MINDS['claude'].work}"
         hands.choose(clicks, f"claude{AT}{MINDS['claude'].talk}", "claude" in having)
         lessons.model, plugs.model, routines.model, browser.model = kit.eyes, quick, quick, longer
         return True
@@ -655,6 +658,8 @@ def create_app(config: Config) -> FastAPI:
         company, model = str(new.get("service", "")), str(new.get("model", ""))
         if company not in config.having or not re.fullmatch(r"[\w.:/@+~-]{0,160}", model) or AT in model or not (model or MINDS[company].talk):
             return
+        if new.get("fresh") is True and memory.talk and not current["session"]:
+            memory.begin(fresh=True)
         memory.mind = f"{company}{AT}{model}"
         await models_settled(again=True)
 
@@ -1009,7 +1014,7 @@ def create_app(config: Config) -> FastAPI:
             if current["session"]:
                 await socket.close(code=1013)
                 return
-            memory.begin()
+            memory.at(socket.headers.get("x-eevee-talk", "")[:20], phone)
             await models_settled()
             if expect.on:
                 with contextlib.suppress(Exception):

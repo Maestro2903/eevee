@@ -223,3 +223,29 @@ async def test_a_phone_without_files_never_gets_the_macs_files():
     assert [e["type"] for e in trusted.got] == ["card", "card", "card", "talk"] and len(trusted.got[3]["shown"]) == 3
     assert [e["type"] for e in other.got] == ["card", "talk"] and "/Users/me" not in json.dumps(other.got)
     assert other.got[0]["data"]["blocks"][1]["items"] == [{"url": "https://good.example/a.jpg", "title": "web"}] and [c["id"] for c in other.got[1]["shown"]] == ["s"]
+
+
+async def test_a_channel_is_found_by_ear_and_its_newest_really_are(monkeypatch):
+    async with Rig([HELLO]) as rig:
+        monkeypatch.setattr(pictures, "YOUTUBE", rig.config.anthropic_url)
+        asked = []
+
+        async def web_search(_client, _model, query, **_):
+            asked.append(query)
+            return {"sources": [{"url": "https://www.youtube.com/@PaperLock", "title": "Paper Lock"}, {"url": "https://www.youtube.com/@PaperBoat/videos", "title": "x"}, {"url": "https://evil.example/@PaperBoat", "title": "x"}]}
+
+        monkeypatch.setattr(pictures.search, "web_search", web_search)
+        came = await pictures.of_channel(None, "m", "Paper Boats", "the latest video", 2)
+        assert came["channel"] == "PaperBoat" and [v["title"] for v in came["videos"]] == ["Winter slop", "Merch is unhinged"] and not asked, "a short isn't the latest video"
+        assert (await pictures.of_channel(None, "m", "Paper Boats", "his newest short", 1))["videos"][0]["title"] == "A quick one"
+        assert (await pictures.of_channel(None, "m", "PaperBoat", "the funny season one", 3))["videos"][0]["title"] == "The season was really funny"
+        assert (await pictures.of_channel(None, "m", "Papper Bote", "", 1))["channel"] == "PaperBoat" and len(asked) == 1
+        nobody = await pictures.of_channel(None, "m", "Kitchen Garden Queen", "", 1)
+        assert "channel" not in nobody and "Paper Lock" in nobody["near"], "another channel is never shown as if it were the right one"
+
+
+def test_only_addresses_on_youtube_are_channels():
+    for good, path in (("https://www.youtube.com/@PaperBoat/videos", "@PaperBoat"), ("https://m.youtube.com/channel/UC" + "a" * 22, "channel/UC" + "a" * 22), ("https://youtube.com/c/Some%20one", "c/Some%20one")):
+        assert pictures._channel_path(good) == path
+    for bad in ("https://evil.example/@x", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com.evil.example/@x", "not an address"):
+        assert pictures._channel_path(bad) == ""

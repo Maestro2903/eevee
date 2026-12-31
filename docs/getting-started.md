@@ -30,7 +30,7 @@ In **Settings > Keys** you can add as many companies to think with as you like, 
 
 - **New chats** is the model a chat starts with. **Auto** talks with a quick one and uses a stronger one for longer work.
 - **Longer work** can be another model, from another company too: talk with a fast one, and have jobs done by a strong one.
-- To switch in a chat, press the model's name in the message box, or at the top on the iPhone. That holds for this chat. **Use for new chats too** makes it the default.
+- To switch in a chat, press the model's name in the message box. That holds for this chat. **Use for new chats too** makes it the default.
 - What the chat's AI can't do, such as searching the web or seeing pictures, goes to another one you've added that can. Using apps always goes to Claude.
 
 | Thinks with | How | Good to know |
@@ -149,7 +149,7 @@ Eevee also has an iPhone app that talks to your Mac from anywhere. [On your iPho
 
 ## Teach it your style
 
-Drop files on Eevee's window, or put them in `~/Eevee/Files`. Two names are special:
+Drop files on Eevee's window outside a chat, or put them in `~/Eevee/Files`. Two names are special:
 
 - `How I write.md`: how you write. Eevee follows it in every email and document.
 - `About me.md`: links and facts it can use, so drafts have no blanks.
@@ -158,6 +158,9 @@ Both are sent to Claude when you talk. **Settings > Memory** lists the files Eev
 
 ## Talking to it
 
+- To ask about a picture or file, press **+** in the box, drop it on the chat, or paste it. It reads pictures, PDF, Word, Excel, PowerPoint and text. Up to eight wait above the box until you send.
+- Ask for a channel's videos by name: "the latest from NASA".
+- Pictures, videos, charts and emails that float over the screen stay until you close them. The chat button on a card goes on with it in the chat, also in the middle of a video. The globe under a video opens it in a browser you choose, at the same place. Smaller news goes by itself.
 - Type in the box for a written answer. The microphone and the voice stay out of it. Point at an answer to have it read aloud.
 - For a conversation, say "Eevee", press the voice button in the box, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd>.
 - To shut your Mac and have it go on, for music, downloads or your iPhone, turn on **Awake with lid closed** in the menu bar, or in **Settings > This Mac**. The screen turns off. Don't put it in a bag like that, because it stays warm.

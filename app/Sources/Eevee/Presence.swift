@@ -36,7 +36,7 @@ struct PresencePill: View {
         for moment in model.moments.reversed() {
             switch moment.kind {
             case .user(let text), .eevee(let text): return text
-            case .card: continue
+            case .card, .given: continue
             }
         }
         return ""

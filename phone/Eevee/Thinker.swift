@@ -8,10 +8,12 @@ struct Thinker {
 
     struct Problem: LocalizedError, Equatable {
         let status: Int, who: String
+        var isFreeLimit = false
         var errorDescription: String? {
             switch status {
             case 401, 403: "\(who) didn’t accept its key. Open Eevee on your Mac to send this iPhone a new one."
             case 402: "Your \(who) account is out of credit."
+            case 429 where isFreeLimit: "Today’s free requests on \(who) are used up. Pick another model, or go on tomorrow."
             case 429: "\(who) is busy, or your limit there is reached. Try again in a moment."
             case 0: "Eevee can’t reach \(who). Check your connection."
             default: "\(who) couldn’t answer that. Try again."
@@ -24,6 +26,11 @@ struct Thinker {
     var instead: String?
     var session = Straight.session()
     private static let floor = 4096
+
+    static func isOlder(_ model: String) -> Bool {
+        guard let m = model.firstMatch(of: #/claude-(?:[a-z]+-)?(\d{1,2})(?:[-.](\d{1,2}))?(?!\d)/#), let big = Int(m.1) else { return false }
+        return (big, m.2.flatMap { Int($0) } ?? 0) < (4, 6)
+    }
 
     private var prompt: String { if let instead { return instead }; return more.isEmpty ? keys.prompt : keys.prompt + "\n\n" + more }
     var searches: Bool { ["claude", "openrouter", "openai", "groq", "gemini"].contains(keys.mind) }
@@ -50,7 +57,11 @@ struct Thinker {
         do {
             let (bytes, reply) = try await session.bytes(for: r)
             let status = (reply as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200 else { throw Problem(status: status == 0 ? 1 : status, who: keys.thinks) }
+            guard status == 200 else {
+                var said = ""
+                if status == 429 { for try await line in bytes.lines { said += line; if said.count > 4_000 { break } } }
+                throw Problem(status: status == 0 ? 1 : status, who: keys.thinks, isFreeLimit: said.contains("free-models-per-day"))
+            }
             for try await line in bytes.lines where line.hasPrefix("data:") {
                 try Task.checkCancellation()
                 let data = Data(line.dropFirst(5).utf8)
@@ -79,6 +90,10 @@ struct Thinker {
         var body: [String: Any] = ["model": keys.model, "max_tokens": Self.floor, "stream": true, "messages": messages, "output_config": ["effort": "low"],
                                    "system": [["type": "text", "text": prompt, "cache_control": ["type": "ephemeral"]]],
                                    "tools": [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] + tools.map { ["name": $0.name, "description": $0.about, "input_schema": Self.schema($0)] }]
+        if Self.isOlder(keys.model) {
+            body["output_config"] = nil
+            body["tools"] = (body["tools"] as? [[String: Any]])?.map { ($0["type"] as? String)?.hasPrefix("web_search") == true ? $0.merging(["type": "web_search_20250305"]) { $1 } : $0 }
+        }
         if let box { body["container"] = box }
         var turn = Turn(), blocks: [Int: [String: Any]] = [:], given: [Int: String] = [:], stop = "", kept = box
         try await events(request("/v1/messages", body, headers: ["x-api-key": keys.key, "anthropic-version": "2023-06-01"])) { e in

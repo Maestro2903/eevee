@@ -5,7 +5,9 @@ import re
 import sqlite3
 import threading
 import time
+import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 import numpy as np
 from loguru import logger
@@ -14,7 +16,8 @@ from . import words
 from .redact import redact
 
 MODEL = "BAAI/bge-small-en-v1.5"
-READABLE = {".pdf", ".docx", ".md", ".txt", ".rtf", ".csv"}
+READABLE = {".pdf", ".docx", ".xlsx", ".pptx", ".md", ".txt", ".rtf", ".csv"}
+MOST_PART, MOST_PARTS = 20_000_000, 200
 MAX_BYTES = 25_000_000
 CHUNK, OVERLAP = 900, 150
 MAX_MEMORIES = 300
@@ -57,6 +60,55 @@ class Embedder:
             return np.array(list(run(texts)), dtype=np.float32)
 
 
+def _office(path: Path) -> str:
+    with zipfile.ZipFile(path) as z:
+        sizes, left = {i.filename: i.file_size for i in z.infolist()}, 3 * MOST_PART
+
+        def part(name: str) -> ElementTree.Element | None:
+            nonlocal left
+            if not 0 < sizes.get(name, 0) <= min(MOST_PART, left):
+                return None
+            left -= sizes[name]
+            raw = z.read(name)
+            if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+                return None
+            root = ElementTree.fromstring(raw)
+            for one in root.iter():
+                one.tag = one.tag.rpartition("}")[2]
+            return root
+
+        def numbered(start: str) -> list[str]:
+            found = [(int(m[1]), n) for n in sizes if (m := re.fullmatch(re.escape(start) + r"(\d{1,4})\.xml", n))]
+            return [n for _, n in sorted(found)][:MOST_PARTS]
+
+        out: list[str] = []
+        if path.suffix.lower() == ".pptx":
+            for n, name in enumerate(numbered("ppt/slides/slide"), 1):
+                if (slide := part(name)) is not None:
+                    lines = ["".join(t.text or "" for t in p.iter("t")) for p in slide.iter("p")]
+                    out.append(f"Slide {n}\n" + "\n".join(line for line in lines if line.strip()))
+            return "\n\n".join(out)
+        shared = part("xl/sharedStrings.xml")
+        words = ["".join(t.text or "" for t in one.iter("t")) for one in shared.iter("si")] if shared is not None else []
+        book = part("xl/workbook.xml")
+        names = [one.get("name", "") for one in book.iter("sheet")] if book is not None else []
+        for n, name in enumerate(numbered("xl/worksheets/sheet")):
+            if (sheet := part(name)) is None:
+                continue
+            rows = []
+            for row in sheet.iter("row"):
+                cells = []
+                for c in row.iter("c"):
+                    value = c.findtext("v") or "".join(t.text or "" for t in c.iter("t"))
+                    if c.get("t") == "s" and value.isdecimal() and int(value) < len(words):
+                        value = words[int(value)]
+                    cells.append(value)
+                if any(cells):
+                    rows.append(" | ".join(cells))
+            out.append(f"Sheet {names[n] if n < len(names) else n + 1}\n" + "\n".join(rows))
+        return "\n\n".join(out)
+
+
 def read_text(path: Path) -> str:
     match path.suffix.lower():
         case ".pdf":
@@ -69,6 +121,8 @@ def read_text(path: Path) -> str:
             doc = Document(str(path))
             rows = [" | ".join(c.text for c in r.cells) for t in doc.tables for r in t.rows]
             return "\n".join([p.text for p in doc.paragraphs] + rows)
+        case ".xlsx" | ".pptx":
+            return _office(path)
         case ".rtf":
             import subprocess
 
@@ -311,6 +365,11 @@ class Knowledge:
         with self._lock:
             rows = self._db.execute("SELECT who, text FROM turns WHERE talk = ? ORDER BY id", (id_,)).fetchall()
         return [{"who": w, "text": t} for w, t in rows]
+
+    def touched(self, talk: int) -> float:
+        with self._lock:
+            found = self._db.execute("SELECT touched FROM talks WHERE id = ?", (talk,)).fetchone()
+        return found[0] if found else 0.0
 
     def newest_turn(self, talk: int) -> int:
         return self._db.execute("SELECT COALESCE(MAX(id), 0) FROM turns WHERE talk = ?", (talk,)).fetchone()[0]

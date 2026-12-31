@@ -12,7 +12,7 @@
 | Remembered facts, `How I write.md` and `About me.md` | Your AI | With each conversation |
 | Eevee's replies | Your voice service | To be spoken |
 | A picture of your screen, or of the part you circled | Your AI | When you ask about your screen, and in a lesson once at the start and once after each click or **Next**, until it ends |
-| Files you drop on the notch, and pictures you ask about | Your AI | When you ask about them. Dropping a file only tells Eevee where it is |
+| Files you drop on the notch or add in the message box, and pictures you ask about | Your AI | When you ask about them. Dropping a file only tells Eevee where it is |
 | Pictures of the one app you let Eevee use, and nothing else on the screen | Your AI | From when you choose **Allow** until it's done or you stop it |
 | Text you select, when you press ⌃⌥S | Your AI | When you choose what to do with it. If it looks like it has a password or key in it, it isn't sent. What was on your clipboard is put back |
 | A question to GitHub about the newest version, and the download | GitHub | Twice a day. GitHub sees your internet address, as any site does. Turn off **Install updates by itself** in **Settings > About** and Eevee only tells you |
@@ -23,7 +23,7 @@
 | Names of people you've lately messaged, artists and songs you play, and your folders | Your voice service and your AI | When you talk, so names are heard right. Up to 50 at a time, and Deepgram is asked to leave them out of its usage records. The names are kept on your Mac, and people's are erased when you disconnect WhatsApp or Instagram. Turn it off in **Settings > Voice > Expect names I use** |
 | What you want to see a picture of, such as "red panda" | Openverse and Wikipedia | When you ask for pictures. The pictures then come from the sites they're on, and those see your internet address, as in a browser |
 | The address of a page a search found | That page's own site | After a web search, for the picture beside the first four results |
-| A video you ask for | YouTube | Its title and picture when it's shown, and the video when you press play. It plays from youtube-nocookie.com |
+| A video you ask for | YouTube | The channel's name if you gave one, its title and picture when it's shown, and the video when you press play. It plays from youtube-nocookie.com |
 | Places Eevee shows on a map | Apple Maps | When a map is shown |
 | What an interactive card should do, and its data | Your AI | When you ask for one |
 | Battery, memory, disk space, Wi-Fi and Bluetooth on or off, and the names of connected Bluetooth devices | Your AI | When you ask how your Mac is doing |

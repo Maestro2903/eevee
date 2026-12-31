@@ -55,6 +55,10 @@ final class Alone {
         guard let keys, keys.answers == true, isOpen, let line = lines.filter({ $0 != lastLine }).randomElement() else { return }
         lastLine = line
         let text = line + (keys.callsYou.map { $0.isEmpty ? "" : ", " + $0 } ?? "") + (asks && line == "Yeah" ? "?" : ".")
+        utter(text, keys)
+    }
+
+    private func utter(_ text: String, _ keys: OwnKeys) {
         let mouth = OwnMouth(keys: keys, session: session)
         calling?.cancel()
         calling = Task { [weak self] in
@@ -260,7 +264,9 @@ final class Alone {
             saying.cancel()
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             settle("(This answer failed.)")
-            event("error", ["message": (error as? Thinker.Problem)?.errorDescription ?? "That didn’t work. Try again."])
+            let problem = (error as? Thinker.Problem)?.errorDescription ?? "That didn’t work. Try again."
+            event("error", ["message": problem])
+            if isOpen { utter(problem, keys) }
         }
         spoken = ""
         answering = nil
