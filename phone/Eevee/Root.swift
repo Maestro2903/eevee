@@ -11,7 +11,7 @@ struct Root: View {
     @State private var shown: MacFile?
     @Environment(\.accessibilityReduceMotion) private var still
 
-    enum Sheet: Int, Identifiable { case waiting, mail, music, files, terminal, settings; var id: Int { rawValue } }
+    enum Sheet: Int, Identifiable { case waiting, mail, music, files, routines, terminal, settings; var id: Int { rawValue } }
 
     var body: some View {
         GeometryReader { room in
@@ -38,7 +38,7 @@ struct Root: View {
             guard let show = ProcessInfo.processInfo.environment["EEVEE_SHOW"], show != "widget" else { return }
             while !model.canType, ProcessInfo.processInfo.environment["EEVEE_GIVEN"] == nil { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .seconds(0.6))
-            if show == "sidebar" { settle(true) } else { if show == "terminal" { terminal = true; return }; sheet = ["files": .files, "mail": .mail, "music": .music, "waiting": .waiting][show] ?? .settings }
+            if show == "sidebar" { settle(true) } else { if show == "terminal" { terminal = true; return }; sheet = ["files": .files, "mail": .mail, "music": .music, "routines": .routines, "waiting": .waiting][show] ?? .settings }
         }
         #endif
         .sheet(item: $sheet) { which in
@@ -47,6 +47,7 @@ struct Root: View {
             case .mail: MailPage(model: model)
             case .music: MusicPage(model: model)
             case .files: FilesPage(model: model)
+            case .routines: RoutinesPage(model: model)
             case .settings: SettingsPage(model: model)
             case .terminal: EmptyView()
             }
@@ -103,6 +104,7 @@ struct Sidebar: View {
                         line("mail", "Mail") { show(.mail) }
                         line("music_note_2", "Music") { show(.music) }
                         if model.given.contains("files") { line("folder", "Files") { show(.files) } }
+                        line("routine", "Routines", count: model.routines.count(where: \.unread)) { show(.routines) }
                         if model.given.contains("shell") { line("window_console", "Terminal") { show(.terminal) } }
                     }
                     let found = model.talks.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.last.localizedCaseInsensitiveContains(search) }

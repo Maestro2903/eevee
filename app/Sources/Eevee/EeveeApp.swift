@@ -152,11 +152,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func openForDemo(_ place: String, _ env: [String: String]) {
-        let places: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "settings": .settings, "past": .past(1)]
+        let places: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "routines": .routines, "settings": .settings, "past": .past(1)]
         if place == "menu" { menuBar?.toggle(); return }
         if let way = env["EEVEE_DEMO_SELECT"] {
             model.selected.open(with: "Would you perhaps like to have lunch with me on Friday, if you happen to be free and it isn’t too much trouble?")
             if let way = Selected.Way(rawValue: way) { model.selected.want(way) }
+        }
+        if let command = env["EEVEE_DEMO_TOOLS"] {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if let made = try? Plug.read(command, name: "LinkedIn") { model.plugs.add(made) }
+                for one in Skill.ideas.prefix(2) { model.save(skill: one); try? await Task.sleep(for: .seconds(0.3)) }
+            }
+        }
+        if let what = env["EEVEE_DEMO_ROUTINES"] {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if what != "none" { for one in Routine.examples.prefix(3) where !model.routines.contains(where: { $0.name == one.routine.name }) { model.save(routine: one.routine); try? await Task.sleep(for: .seconds(0.4)) } }
+                if ["run", "open"].contains(what), let one = model.routines.first { model.run(routine: one) }
+                if what == "edit" { model.editingRoutine = Routine(name: "Week ahead", what: Routine.examples[4].routine.what, kind: .chosen, days: [6], at: 19) }
+            }
         }
         if env["EEVEE_DEMO_QUIET"] == "1" {
             NSApp.setActivationPolicy(.accessory)

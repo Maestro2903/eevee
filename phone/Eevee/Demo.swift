@@ -58,10 +58,19 @@ enum Demo {
         }
     }
 
+    static var routines: [[String: Any]] = []
     static func answer(_ type: String, _ more: [String: Any], _ model: PhoneModel) {
         asked.append(type)
         func tell(_ e: [String: Any]) { Task { try? await Task.sleep(for: .milliseconds(180)); model.told(["event": e]) } }
         switch type {
+        case "routines", "routine_save", "routine_turn", "routine_remove", "routine_run":
+            if let new = more["routine"] as? [String: Any] { let id = (new["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString; routines.removeAll { $0["id"] as? String == id }; routines.append(new.merging(["id": id, "said": "Every day at 8:00 AM", "next": Date.now.addingTimeInterval(9000).timeIntervalSince1970]) { $1 }) }
+            if let id = more["id"] as? String, let i = routines.firstIndex(where: { $0["id"] as? String == id }) {
+                if type == "routine_remove" { routines.remove(at: i) } else if type == "routine_turn" { routines[i]["on"] = more["on"] } else if type == "routine_run" { routines[i]["runs"] = [["at": Date.now.timeIntervalSince1970, "how": "done", "line": "You have tea with Asha at four, and Ravi is waiting for the notes.", "body": "**Today**\n- 4:00 PM, Tea with Asha\n- 6:30 PM, Gym"]] }
+            }
+            tell(["type": "routines", "items": routines])
+        case "routine_draft": tell(["type": "routine_drafted", "routine": ["name": "Week summary", "what": "Sum up my week.", "when": ["kind": "days", "days": [4], "at": "17:00"]]])
+        case "routine_talk": tell(["type": "routine_talk", "talk": 1])
         case "talk":
             let id = more["id"] as? Int ?? 0
             tell(["type": "talk", "id": id, "turns": (1...16).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
@@ -76,6 +85,7 @@ enum Demo {
                     }
                 }
             }
+        case "voice_open": Task { try? await Task.sleep(for: .milliseconds(180)); model.told(["voice": "open"]) }
         case "interrupt": tell(["type": "state", "state": "listening"])
         case "cancel_job": tell(["type": "card_removed", "id": "job"])
         case "text":

@@ -45,6 +45,16 @@ Never put `marker` on a large area, and never put `ink` on `marker`.
 
 A dialog never opens by itself to report something, and never has only **OK**.
 
+## Words
+
+A label is enough. Text under it is the exception, as in [Apple's guidelines](https://developer.apple.com/design/human-interface-guidelines/writing), and it has to say one of these:
+
+- What it costs or risks: a key that leaves the Mac, an account that could be banned, a battery that empties sooner.
+- What has to be done first.
+- What the label can't say and nobody would guess.
+
+One short sentence, never two that say the same. No introduction under a page's title, no text that says what a button does, and nothing about how Eevee works inside.
+
 ## Spacing
 
 | | Mac | iPhone |

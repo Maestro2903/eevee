@@ -6,7 +6,7 @@ import SwiftUI
 import Observation
 
 enum Place: Hashable {
-    case chat, mail, music, files, settings
+    case chat, mail, music, files, routines, settings
     case past(Int)
 }
 
@@ -342,6 +342,38 @@ final class EeveeModel {
 
     private(set) var setup = Setup.starting
     let updates = Updates()
+    @ObservationIgnored private(set) lazy var browser: Browser = {
+        let it = Browser()
+        it.stop = { [weak self] in self?.brain.send("browse_stop") }
+        return it
+    }()
+    @ObservationIgnored private(set) lazy var plugs: Plugs = {
+        let it = Plugs(kept: UserDefaults.demo ? "" : Keychain.read(.plugs)) { Keychain.write(.plugs, $0) }
+        it.send = { [weak self] in self?.brain.send($0, $1) }
+        return it
+    }()
+    private(set) var skills: [Skill] = []
+    var editingSkill: Skill? { didSet { skillProblem = nil } }
+    private(set) var skillProblem: String?
+    @ObservationIgnored private var savingSkill = false
+    func save(skill: Skill) { savingSkill = true; brain.send("skill_save", ["id": skill.id, "name": skill.name, "about": skill.about, "how": skill.how]) }
+    func turn(skill: Skill, _ on: Bool) { brain.send("skill_turn", ["id": skill.id, "on": on]) }
+    func remove(skill: Skill) { brain.send("skill_remove", ["id": skill.id]) }
+    func bring(skill url: URL) { brain.send("skill_bring", ["path": url.path(percentEncoded: false)]) }
+    func fetch(skill link: String) { skillProblem = nil; brain.send("skill_fetch", ["address": link]) }
+    private(set) var routines: [Routine] = []
+    var editingRoutine: Routine? { didSet { routineProblem = nil } }
+    private(set) var routineProblem: String?
+    @ObservationIgnored private var savingRoutine = false
+    private(set) var draftingRoutine = false
+    func askRoutines() { brain.send("routines") }
+    func draft(routine words: String) { (draftingRoutine, routineProblem) = (true, nil); brain.send("routine_draft", ["text": words]) }
+    func saw(routine: Routine) { brain.send("routine_seen", ["id": routine.id]) }
+    func talk(about routine: Routine, _ run: Routine.Run) { brain.send("routine_talk", ["id": routine.id, "at": run.at.timeIntervalSince1970]) }
+    func save(routine: Routine) { savingRoutine = true; brain.send("routine_save", ["routine": routine.sent]) }
+    func turn(routine: Routine, _ on: Bool) { brain.send("routine_turn", ["id": routine.id, "on": on]) }
+    func remove(routine: Routine) { brain.send("routine_remove", ["id": routine.id]) }
+    func run(routine: Routine) { brain.send("routine_run", ["id": routine.id]) }
     @ObservationIgnored private(set) lazy var selected: Selected = {
         let it = Selected()
         it.send = { [weak self] in self?.brain.send("touch_up", $0) }
@@ -628,6 +660,8 @@ final class EeveeModel {
             checkKeys()
             askPhones()
             sendComputers()
+            plugs.tell()
+            brain.send("skills")
             sendNews()
             sendSpeech()
             if spotifyConnected { brain.send("music", ["action": "refresh"]) }
@@ -1626,11 +1660,36 @@ final class EeveeModel {
                 brain.send("answer", reply)
             }
         case "open_eevee":
-            let pages: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "settings": .settings, "window": .chat]
+            let pages: [String: Place] = ["mail": .mail, "music": .music, "files": .files, "routines": .routines, "settings": .settings, "window": .chat]
             let part = e["part"] as? String ?? ""
             if part == "memory" { showSettings(.memory); openWindow() }
+            else if part == "tools" { showSettings(.tools); openWindow() }
+            else if part == "skills" { showSettings(.skills); openWindow() }
             else if part == "spending" { showSettings(.spending); openWindow() }
             else if let page = pages[part] { openWindow(page) } else { startTyping() }
+        case "routines":
+            routines = (e["items"] as? [[String: Any]] ?? []).compactMap(Routine.init)
+            routineProblem = e["problem"] as? String
+            if routineProblem == nil, savingRoutine { editingRoutine = nil }
+            savingRoutine = false
+        case "browse":
+            Task {
+                let reply = await browser.act(e)
+                if let id = e["id"] as? String, !id.isEmpty { brain.send("answer", ["id": id].merging(reply) { $1 }) }
+            }
+        case "plugs": plugs.came(e)
+        case "plug_secret": plugs.secret(e)
+        case "open_link": if let url = (e["url"] as? String).flatMap(URL.init(string:)), Plug.safe(url.absoluteString) { NSWorkspace.shared.open(url) }
+        case "skills":
+            skills = (e["items"] as? [[String: Any]] ?? []).compactMap(Skill.init)
+            skillProblem = e["problem"] as? String
+            if skillProblem == nil, savingSkill { editingSkill = nil }
+            savingSkill = false
+        case "skill_found": if let one = (e["skill"] as? [String: Any]).flatMap(Skill.init) { editingSkill = one } else { skillProblem = e["problem"] as? String }
+        case "routine_drafted":
+            draftingRoutine = false
+            if let made = (e["routine"] as? [String: Any]).flatMap(Routine.init) { editingRoutine = made } else { routineProblem = e["problem"] as? String }
+        case "routine_talk": if let id = e["talk"] as? Int { place = .past(id) }
         case "open_path":
             if let path = e["path"] as? String { overlaid ? browse(URL(filePath: path)) : show(URL(filePath: path)) }
         case "found":

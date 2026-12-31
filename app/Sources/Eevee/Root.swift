@@ -116,6 +116,7 @@ struct Shell: View {
         case .mail: MailPage(model: model)
         case .music: MusicPage(model: model)
         case .files: FilesPage(model: model)
+        case .routines: RoutinesPage(model: model)
         case .settings: SettingsView(model: model)
         case .past(let id):
             if let talk = model.talks.first(where: { $0.id == id }) { PastView(model: model, talk: talk) }
@@ -193,7 +194,7 @@ private struct Sidebar: View {
 
     private static let places: [(Place, String, String)] = [
         (.chat, "home", "Home"), (.mail, "mail", "Mail"), (.music, "music_note_2", "Music"),
-        (.files, "folder", "Files"),
+        (.files, "folder", "Files"), (.routines, "routine", "Routines"),
     ]
 
     var body: some View {
@@ -299,8 +300,9 @@ private struct Sidebar: View {
             Icon(here ? icon + "_filled" : icon, size: 18).foregroundStyle(here ? Color.marker : .ink)
             Text(name).fontWeight(here ? .medium : .regular)
             Spacer(minLength: 0)
-            if place == .mail && model.unread > 0 {
-                Text(model.unread, format: .number).font(.ui(12.5).monospacedDigit()).opacity(0.65).accessibilityLabel("\(model.unread) unread")
+            let count = place == .mail ? model.unread : place == .routines ? model.routines.count(where: \.unread) : 0
+            if count > 0 {
+                Text(count, format: .number).font(.ui(12.5).monospacedDigit()).opacity(0.65).accessibilityLabel("\(count) unread")
             }
         }
         .accessibilityAddTraits(here ? .isSelected : [])

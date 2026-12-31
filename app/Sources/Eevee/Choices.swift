@@ -69,17 +69,14 @@ struct Voices: Identifiable, Equatable {
 }
 
 struct Choose: View {
-    let title: String, about: String
+    let title: String
     let all: [Service]
     let chosen: Service
     let choose: (Service) -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).fontWeight(.medium)
-                Text(about).font(.ui(12.5)).foregroundStyle(.secondary)
-            }
+            Text(title).fontWeight(.medium)
             Spacer(minLength: 8)
             Choice(title, .init(get: { chosen }, set: { choose($0) }), all.map { ($0, $0.name) }, breaks: [.chatgpt, .groq])
         }
@@ -98,7 +95,7 @@ struct ModelRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Model")
-                Text(picked.isEmpty ? "Chosen for you: a quick one to talk, a stronger one for longer work" : picked).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+                Text(picked.isEmpty ? "Chosen for you" : picked).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
             }
             Spacer(minLength: 8)
             Button("Choose") { open = true }.buttonStyle(QuietButton())

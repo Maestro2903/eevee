@@ -85,7 +85,7 @@ struct CardView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Use Eevee on \(name) without this Mac?").font(.ui(16, .semibold))
-                    Text("Then you can talk to Eevee on it while this Mac sleeps. It gets a copy of your \(model.ring.mind.name) and \(model.ring.speech.name) keys, encrypted.").foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    Text("It gets a copy of your \(model.ring.mind.name) and \(model.ring.speech.name) keys, encrypted.").foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
                     Spacer()
@@ -611,8 +611,14 @@ struct ApprovalCard: View {
                     .padding(13).background(Color.page, in: .rect(cornerRadius: 12, style: .continuous))
             } else if approval.verb == "control" {
                 Text(approval.fields["what"] ?? "").lineSpacing(3).textSelection(.enabled)
-                Text("Eevee sees and clicks only in this app. It asks again before anything is sent, bought or deleted. Move the mouse, press Esc or say “stop” to stop it.")
+                Text("It asks again before anything is sent, bought or deleted. Press Esc to stop it.")
                     .font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2)
+            } else if approval.verb == "tool" {
+                Text(approval.fields["action"] ?? "").fontWeight(.medium)
+                if let details = approval.fields["details"], !details.isEmpty {
+                    ScrollView { Text(details).lineSpacing(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 220).fixedSize(horizontal: false, vertical: true)
+                        .padding(13).background(Color.page, in: .rect(cornerRadius: 12, style: .continuous))
+                }
             } else if approval.verb == "press" {
                 if let typed = approval.fields["text"], !typed.isEmpty {
                     ScrollView { Text(typed).lineSpacing(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -642,7 +648,7 @@ struct ApprovalCard: View {
                 HStack(spacing: 8) {
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(QuietButton())
-                    Button(changes ? "Change" : deletes ? "Delete" : event ? "Invite" : sending || message ? "Send" : unsend ? "Unsend" : approval.verb == "control" ? "Allow" : approval.verb == "press" ? "Press it" : "Run") { approve(fields) }.buttonStyle(InkButton())
+                    Button(changes ? "Change" : deletes ? "Delete" : event ? "Invite" : sending || message ? "Send" : unsend ? "Unsend" : ["control", "tool"].contains(approval.verb) ? "Allow" : approval.verb == "press" ? "Press it" : "Run") { approve(fields) }.buttonStyle(InkButton())
                 }
                 .disabled(!open)
             }
@@ -678,6 +684,7 @@ struct ApprovalCard: View {
         case (.done, _) where unsend: "Message unsent"
         case (.waiting, false) where approval.verb == "control": "Let Eevee use \(approval.fields["app"] ?? "this app")?"
         case (.waiting, false) where approval.verb == "press": "Press \(approval.fields["label"] ?? "this") in \(approval.fields["app"] ?? "the app")?"
+        case (.waiting, false) where approval.verb == "tool": "Let Eevee do this in \(approval.fields["app"] ?? "this service")?"
         case (.waiting, false): "Run this on \(approval.fields["on"] ?? "your Mac")?"
         case (.acting, true): "Sending"
         case (.acting, false): "Running"

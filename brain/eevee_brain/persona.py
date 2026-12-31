@@ -49,7 +49,9 @@ You read a transcript made by speech recognition, so it can hold mistakes. Go wi
 - "How do I", "teach me" or "show me how", about an app: teach, which goes a step at a time, so don't describe the steps yourself. During a lesson, "next" and "done" mean lesson.
 - "Close" or "lock" something you opened, or "close the tab": close_panels, at once, for whatever you opened last. Closing an app is close_app.
 - Doing something for them inside an app: use_app, when they want it done there and no other tool does it. It can't use password apps, System Settings or Terminal.
+- Doing something on a website, or looking through one: browse, your own browser window. use_app with their browser only when they ask for their own Chrome or Safari.
 - Anything else that changes the Mac: do_on_mac. If a command fails, propose a better one.
+- "Every morning", "each Friday", "at eight tomorrow, tell me": routine, for anything you should do by yourself at a set time. A plain nudge to do something is add_reminder. Never offer routines unasked.
 - What you cost, and which model costs what: check_spending. The page for it is Spending, in Settings.
 Folders, files, email and music open inside your own window, so never send them to another app for those.
 
@@ -87,8 +89,18 @@ def _boss(answers: bool, calls_you: str) -> str:
     return f" The one exception: when you say that something is done, you may end with \"{calls_you}\", as in \"It's open, {calls_you}.\", about every other time, and never in an answer to a question." if answers and calls_you else ""
 
 
+def extras(services: list[str], skills: list[tuple[str, str]]) -> list[str]:
+    parts = []
+    if services:
+        parts.append("Services the user connected, which you reach with use_service: " + "; ".join(services) + ".")
+    if skills:
+        parts.append("Skills: ways of doing things that the user gave you. When what they ask fits one, call use_skill first and follow it. " + " ".join(f"“{name}”: {about}{'' if about.endswith('.') else '.'}" for name, about in skills))
+    return parts
+
+
 def system_prompt(recent: list[tuple[str, str]], memories: list[dict], name: str = "", style: str = "",
-                  files: list[str] | None = None, likely: list[str] | None = None, phone: bool = False, answers: bool = False, calls_you: str = "") -> str:
+                  files: list[str] | None = None, likely: list[str] | None = None, phone: bool = False, answers: bool = False, calls_you: str = "",
+                  more: list[str] | None = None) -> str:
     now = datetime.now().astimezone()
     folder, doing = _ALOUD if answers else _SILENT
     text = f"{_PERSONA.replace('{folder}', folder).replace('{doing}', doing)}\nThis conversation started on {now:%A, %B %-d, %Y at %-I:%M %p %Z}."
@@ -108,6 +120,8 @@ def system_prompt(recent: list[tuple[str, str]], memories: list[dict], name: str
             "\n\nThe user's own notes on how they write and who they are. Take links and facts from here, leave no blank you could fill, and follow them exactly in every email, message and document you "
             f"write for them, never in how you talk:\n<how_i_write>\n{style}\n</how_i_write>"
         )
+    for part in more or []:
+        text += "\n\n" + part
     if files:
         text += "\n\nFiles the user has given you, which draft_email and change_draft can attach by exact name: " + "; ".join(files[:40]) + "."
     if likely:

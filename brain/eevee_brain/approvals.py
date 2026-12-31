@@ -25,6 +25,7 @@ _YES = {
     "change_event": _said("change it", "change that", "change the event", "move it", "save it", "do it", "go ahead"),
     "delete_event": _said("delete" + _ONE, "delete (?:them|both|all of them|the events?|those|the duplicates)", "do it", "go ahead"),
     "run": _said("run it", "run that", "run the command", "do it", "go ahead"),
+    "tool": _said("allow it", "allow", "do it", "go ahead", "send" + _ONE, "run it"),
     "control": _said("allow it", "allow", "do it", "go ahead"),
     "press": _said("press it", "send" + _ONE, "do it", "go ahead"),
 }

@@ -48,9 +48,12 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 | Any of these, from your iPhone | Does it on your Mac, and shows the answer and whatever needs a yes on your phone |
 | "Find the best trains to Goa, in the cloud" | An agent on your own Cloudflare account does it, even while your Mac sleeps, and the result is in your files when it wakes. You turn this on yourself |
 | "How much have I spent on you?" | Tells you, by model and by kind of work. **Settings > Spending** has the chart |
+| "Every Friday at 5, sum up my week" | Makes a routine, which you see and change under **Routines**. It runs only the ones you add |
+| "Find the cheapest desk lamp on Amazon" | Looks through the site in a browser window of its own. It asks before it sends or buys, and you do any signing in |
+| "Add this to my Notion" | Uses a service you connected. Notion, Todoist, Linear, LinkedIn and anything else with an MCP server work |
+| "Learn this as a skill" | Keeps your way of doing something, and follows it next time |
 | "Check my home server" | Proposes an SSH command and runs it when you agree |
 
-- **It acts quietly.** Tell it to do something and it does it. It talks when you ask a question, when something fails, or when it can't tell what you want.
 - **It asks before anything that matters.** Emails and commands wait on a card for your approval. The model has no tool that can approve them.
 - **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac.
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
@@ -96,6 +99,12 @@ Open the window and Eevee moves into the chat. It comes forward while you talk a
 </tr>
 </table>
 
+### By itself, when you ask it to
+
+Describe a routine and it runs at that time: a morning briefing, the messages you haven't answered, the news on a topic. Connect Notion, Todoist, LinkedIn or any other MCP server under **Settings > Tools**, and teach it your way of doing things under **Skills**.
+
+<img src="docs/routines.webp" width="100%" alt="Routines: a box to describe a new one, three that run by themselves, and ideas for more" />
+
 ### On your iPhone
 
 The iPhone app talks to the Eevee on your Mac, on any network. It has the same chats, cards and approvals, with your mail and music a swipe away. Take a photo and ask about it. Ask for a file and it opens on the phone, or have it copied there. Send one to the Mac the same way. Look through your Mac's files, watch a film that's on it, or open a terminal. It can open your iPhone's apps and get calls and texts ready, as far as iOS allows. Say "Eevee", or use the Action button, Control Centre or Siri. It stays in the Dynamic Island, also after you leave the app. Pick up the phone in the middle of a conversation with your Mac, and it carries on there.
@@ -104,7 +113,7 @@ The iPhone app talks to the Eevee on your Mac, on any network. It has the same c
 
 <img src="docs/phone-more.webp" width="100%" alt="Eevee on an iPhone: in the Dynamic Island over the home screen, a folder of photos that are on the Mac, and a terminal" />
 
-<img src="docs/phone-look.webp" width="100%" alt="Eevee on an iPhone: Music in the colours of the album cover, Settings, and Spending in dark mode" />
+<img src="docs/phone-look.webp" width="100%" alt="Eevee on an iPhone: Music in the colours of the album cover, Settings, and Routines in dark mode" />
 
 Files and the terminal are off until you turn them on, on the Mac, with Touch ID.
 
@@ -164,12 +173,14 @@ flowchart LR
             Wake["Wake word<br/>on device"]
             UI["Window, notch, overlay,<br/>character"]
             Audio["Microphone and speaker"]
+            Web["Its own browser<br/>WebKit"]
         end
         subgraph Brain["Brain · Python"]
             Voice["Voice loop<br/>Pipecat"]
             Tools["Tools and approvals"]
             Jobs["Background jobs<br/>LangGraph"]
             Know["Memory and files<br/>SQLite, local embeddings"]
+            Clock["Routines and skills"]
             Link["Encrypted link<br/>to your iPhone"]
         end
     end
@@ -177,6 +188,9 @@ flowchart LR
     Audio <-->|"WebSocket"| Voice
     UI <-->|"WebSocket"| Tools
     Voice --> Tools --> Jobs
+    Clock --> Tools
+    Tools --> Web
+    Tools <--> Plugs["Services you connect<br/>MCP"]
     Voice --> Know
     Voice <--> DG["Your voice service<br/>Deepgram or ElevenLabs"]
     Voice <--> Claude["Your AI<br/>a quick model"]
@@ -216,7 +230,7 @@ You pay those companies directly. **Settings > Spending** shows how much, on whi
 
 ## Not built yet
 
-- Meeting notes, and LinkedIn
+- Meeting notes
 - The iPhone app in the App Store
 
 ## Credits

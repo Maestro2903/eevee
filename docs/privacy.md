@@ -22,6 +22,10 @@
 | The chat, and up to 25 messages you've sent before | Your AI | When you ask for a reply in a mood, so it sounds like you |
 | Names of people you've lately messaged, artists and songs you play, and your folders | Your voice service and your AI | When you talk, so names are heard right. Up to 50 at a time, and Deepgram is asked to leave them out of its usage records. The names are kept on your Mac, and people's are erased when you disconnect WhatsApp or Instagram. Turn it off in **Settings > Voice > Expect names I use** |
 | Battery, memory, disk space, Wi-Fi and Bluetooth on or off, and the names of connected Bluetooth devices | Your AI | When you ask how your Mac is doing |
+| What a routine looks at, such as your calendar or email | Your AI | When it runs, and only for routines you added |
+| What you ask of a service you connected under **Tools**, and what it answers | That service, and your AI | When you ask, or when a routine of yours needs it |
+| Pages Eevee opens in its own browser, and what it searches for | The sites, DuckDuckGo, and your AI | When you ask it to do something on the web |
+| Your skills' names, and the steps of one that is used | Your AI | While you talk |
 | Mail you read, search or send | Gmail | If you connect it |
 | Email and calendar events you ask about, and what you send or add | Google, through your own Cloudflare account, then your AI to answer you | If you connect Google. They pass through your relay's memory and aren't stored there |
 | Songs you search for or play | Spotify | If you connect it |
@@ -54,12 +58,17 @@ With Claude, a job you ask to be done with the most care uses Claude Opus 5.6, w
 - An iPhone gets in only with a secret made when you scan the code. The secret is kept in the two keychains and never goes to Cloudflare. The code works once, for five minutes. **Remove** in **Settings > iPhone** shuts that phone out at once.
 - The iPhone's widget reads a small note in the iPhone's keychain that only Eevee's own parts can open: your next events, how many new emails there are, and the song. What you share from another app waits there too, until Eevee opens it. Disconnecting the Mac clears the widget.
 - Cloud agents need a Claude key on your Cloudflare account. When you turn on **Research in the cloud** in Settings, Eevee puts the Claude key from your keychain there, as a secret. It's never sent there otherwise, and **Turn off** takes it away. `scripts/cloud.sh --agents` lets you use another key.
+- Services you connect are in your login keychain, with their sign-ins. **Remove** in **Settings > Tools** forgets both. One that runs as a program on your Mac can do what you can, so add only what you trust.
+- Eevee's browser keeps its sign-ins and history apart from every other browser. **Clear** in **Settings > Privacy** empties it.
+- Routines and what they found are in `~/Library/Application Support/Eevee`, and skills in `~/Eevee/Skills`.
 - What Eevee costs is counted in `~/Library/Application Support/Eevee/spending.db`. It holds only totals, never anything you said. If you ask Eevee about it, those totals go to your AI so it can answer.
 - The log is `~/Library/Logs/Eevee.log`.
 
 ## What Eevee can't do
 
 - **Click or type without asking.** It uses one app at a time, and only after you choose **Allow**. It asks again before anything that looks like Send, Buy, Pay, Delete or Submit, before Return where that might send, and before a button it can't name. This is checked in `Hands.swift`, not left to the AI. Labels it can't read, such as some web pages and other languages, are checked by looking, so watch what it does.
+- **Buy or send on a website by itself.** The browser asks before a button that looks like Buy, Send or Delete, before a form is sent, and before one it can't name. It never types passwords, codes or card details. It can't reach your home network or files on your Mac. `Browser.swift` checks this, not the AI.
+- **Change something in a connected service by itself.** Tools that don't say they only read wait for your yes, until you allow one. In a routine they're refused unless you did.
 - **Send a WhatsApp message by itself.** The same goes for Instagram. Each one goes to one chat and waits for your yes. There's no way to send to many at once, and a limit that nothing can lift: 30 an hour and 100 a day on WhatsApp, 10 an hour and 40 a day on Instagram.
 - **Read your texts by itself.** It has no access to them. When you ask, it opens the chat in the app you're already signed in to, and what's on show there goes to your AI. The other person may see that it was read.
 - **Use some apps at all.** Password apps, System Settings, Terminal and password fields are always refused.

@@ -76,6 +76,7 @@ private struct NativeField: NSViewRepresentable {
     let clean: (String, String) -> String?
     let submit: () -> Void
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -102,7 +103,7 @@ private struct NativeField: NSViewRepresentable {
         if field.font != font { field.font = font }
         if field.stringValue != text { field.stringValue = text; context.coordinator.last = text }
         field.isEnabled = enabled
-        field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: NSFont(name: "Geist", size: 14) ?? .systemFont(ofSize: 14), .foregroundColor: NSColor.placeholderTextColor])
+        field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: NSFont(name: "Geist", size: 14) ?? .systemFont(ofSize: 14), .foregroundColor: scheme == .dark ? NSColor.white.withAlphaComponent(0.36) : NSColor.black.withAlphaComponent(0.36)])
         if focused, field.currentEditor() == nil {
             Task { @MainActor in
                 guard context.coordinator.now.focused, field.currentEditor() == nil, let window = field.window else { return }

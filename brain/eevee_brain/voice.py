@@ -64,6 +64,7 @@ from .tools import build_tools
 from .voices import SPEECH, ears, mouth
 from .answers import Answers
 from .echo import OwnVoice
+from .routines import offered
 from .work import STOP as LEAVE_IT
 
 MIC_RATE = 16000
@@ -383,7 +384,7 @@ class VoiceSession:
                 model=config.model,
                 system_instruction=system_prompt(memory.recent(), kit.knowledge.memories(), config.name, kit.knowledge.style(),
                                                [f["name"] for f in kit.knowledge.list_files()],
-                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you),
+                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit)),
                 max_tokens=2048,
                 enable_prompt_caching=True,
                 effort="low",
@@ -394,7 +395,7 @@ class VoiceSession:
             ),
         )
         context = LLMContext(
-            tools=[t for t in build_tools(kit, self.end_after_reply) if t.__name__ not in (ON_THE_MAC if phone else IN_THE_HAND)]
+            tools=[t for t in build_tools(kit, self.end_after_reply) if t.__name__ not in (ON_THE_MAC if phone else IN_THE_HAND) and (t.__name__ != "use_service" or kit.plugs.ready()) and (t.__name__ != "use_skill" or kit.skills.ready())]
         )
         user, assistant = LLMContextAggregatorPair(
             context,
@@ -508,6 +509,8 @@ class VoiceSession:
     async def _act_on(self, text: str) -> None:
         if self.kit.hands.going and STOP.fullmatch(text):
             await self.kit.hands.stop()
+        elif self.kit.browser.going and STOP.fullmatch(text):
+            await self.kit.browser.stop()
         elif not await self.kit.approvals.heard(text) and LEAVE_IT.fullmatch(text) and await self.kit.work.stop():
             await self.note("The user stopped what you were doing. Nothing came of it.")
 
@@ -610,7 +613,7 @@ class VoiceSession:
             waiting = self.hub.state in ("thinking", "working") and not self._ending
             if self._ending:
                 limit = 6.0
-            elif self.kit.work.going or self.kit.hands.going:
+            elif self.kit.work.going or self.kit.hands.going or self.kit.browser.going:
                 limit = 200.0
             elif waiting or self.kit.lessons.going:
                 limit = max(60.0, self.config.idle_secs)

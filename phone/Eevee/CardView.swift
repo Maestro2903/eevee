@@ -25,7 +25,7 @@ struct CardView: View {
         .background(Color.panel).clipShape(.rect(cornerRadius: 24, style: .continuous)).animation(.fluid, value: card)
     }
 
-    private static func styled(_ text: String) -> AttributedString {
+    static func styled(_ text: String) -> AttributedString {
         let plain = text.replacingOccurrences(of: "(?m)^#{1,6} +(.+)$", with: "**$1**", options: .regularExpression)
         return (try? AttributedString(markdown: plain, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }
@@ -160,7 +160,10 @@ struct ApprovalCard: View {
                 shown(approval.fields["text"] ?? "")
             case "control":
                 Text(approval.fields["what"] ?? "").lineSpacing(3)
-                Text("Eevee sees and clicks only in this app. It asks again before anything is sent, bought or deleted.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2)
+                Text("It asks again before anything is sent, bought or deleted.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2)
+            case "tool":
+                Text(approval.fields["action"] ?? "").font(.ui(16, .medium))
+                if let details = approval.fields["details"], !details.isEmpty { shown(details) }
             case "press": if let typed = approval.fields["text"], !typed.isEmpty { shown(typed) }
             default:
                 Text(approval.fields["what"] ?? "").lineSpacing(3)
@@ -203,7 +206,7 @@ struct ApprovalCard: View {
     private var icon: String {
         switch approval.status { case "done": "checkmark"; case "failed": "error_circle"; default: ["send": "gmail", "event": "calendar_ltr", "change_event": "calendar_ltr", "delete_event": "calendar_ltr", "message": Logo.of(approval.fields["on"] ?? "WhatsApp") ?? "chat", "unsend": Logo.of(approval.fields["on"] ?? "WhatsApp") ?? "chat", "control": "cursor", "press": "cursor"][verb] ?? "window_console" }
     }
-    private var yes: String { ["send": "Send", "event": "Add", "change_event": "Change", "delete_event": "Delete", "message": "Send", "unsend": "Unsend", "control": "Allow", "press": "Press it"][verb] ?? "Run" }
+    private var yes: String { ["send": "Send", "event": "Add", "change_event": "Change", "delete_event": "Delete", "message": "Send", "unsend": "Unsend", "control": "Allow", "tool": "Allow", "press": "Press it"][verb] ?? "Run" }
     private var title: String {
         let on = approval.fields["on"], app = approval.fields["app"]
         return switch (approval.status, verb) {
@@ -217,6 +220,7 @@ struct ApprovalCard: View {
         case ("waiting", "unsend"): "Unsend this on \(on ?? "WhatsApp")?"
         case ("waiting", "control"): "Let Eevee use \(app ?? "this app") on your Mac?"
         case ("waiting", "press"): "Press \(approval.fields["label"] ?? "this") in \(app ?? "the app")?"
+        case ("waiting", "tool"): "Let Eevee do this in \(app ?? "this service")?"
         case ("waiting", _): "Run this on \(on ?? "your Mac")?"
         case ("acting", "send"), ("acting", "message"): "Sending"
         case ("acting", _): "Working"

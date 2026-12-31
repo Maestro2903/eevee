@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from typing import Any
 
 from anthropic import AsyncAnthropic
 
@@ -39,6 +40,10 @@ class Kit:
     spending: Spending
     cloud: Cloud
     pocket: Pocket
+    routines: Any = None
+    plugs: Any = None
+    browser: Any = None
+    skills: Any = None
     explicit: bool = False
     aloud: bool = False
     opened: str = ""

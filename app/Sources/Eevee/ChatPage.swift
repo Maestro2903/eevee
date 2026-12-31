@@ -132,7 +132,7 @@ struct Composer: View {
             if model.correcting != nil {
                 HStack(spacing: 8) {
                     Icon("edit", size: 14)
-                    Text("Fix what Eevee misheard. A corrected name is remembered.").lineLimit(1)
+                    Text("Fix what Eevee misheard").lineLimit(1)
                     Spacer(minLength: 0)
                     IconButton("dismiss", "Stop editing", size: 13) { model.correcting = nil; model.composing = "" }
                 }

@@ -78,7 +78,7 @@ struct MusicPage: View {
                 VStack(alignment: .leading, spacing: 26) {
                     if model.ready {
                         Picker("Play on", selection: $prefs.playsHere) { Text("On your Mac").tag(false); Text("On this iPhone").tag(true) }.pickerStyle(.segmented).onChange(of: prefs.playsHere) { model.tellWhereMusicPlays() }
-                        if prefs.playsHere { Text("Songs you choose play in Spotify on this iPhone. If Spotify is asleep, it opens for a moment. This needs Spotify Premium.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
+                        if prefs.playsHere { Text("Needs Spotify Premium.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
                     }
                     if !model.ready { inSpotify }
                     if query.isEmpty {
@@ -130,7 +130,7 @@ struct MusicPage: View {
                 Icon("spotify", size: 26).frame(width: 48, height: 48).background(Color.soft, in: .rect(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Playing from Spotify").font(.ui(17, .semibold))
-                    Text("Your Mac is away, so songs open in Spotify on this iPhone.").font(.ui(14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("Your Mac is away").font(.ui(14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }

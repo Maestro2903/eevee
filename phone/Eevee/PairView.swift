@@ -12,8 +12,6 @@ struct PairView: View {
             Spacer(minLength: 12)
             Orb(phase: .listening, audio: model.audio, resting: true).frame(width: 168, height: 168)
             Text("Eevee, wherever you are").font(.ui(30, .semibold)).multilineTextAlignment(.center).padding(.top, 26)
-            Text("Eevee on your Mac does the work, with the keys you gave it there. Nothing to type here, just one code to scan.")
-                .foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(3).padding(.top, 10).frame(maxWidth: 330)
             VStack(alignment: .leading, spacing: 18) {
                 step(1, "Open Eevee on your Mac")
                 step(2, "Go to Settings, then iPhone")

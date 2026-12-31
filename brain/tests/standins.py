@@ -42,6 +42,10 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
     app.state.driven = []
     app.state.written = []
     app.state.spoken = []
+    app.state.routine = []
+    app.state.served = []
+    app.state.browsing = []
+    app.state.browsed = []
     app.state.expected = []
     app.state.doubted = []
     app.state.stubborn = False
@@ -238,6 +242,36 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                 if any(t["name"] == "search_files" for t in body["tools"]):
                     return reply([{"type": "tool_use", "id": "toolu_f0", "name": "search_files", "input": {"query": "laptop"}}], "tool_use", stream, model)
             return reply([{"type": "text", "text": f"Report: {part.splitlines()[-1]}"}], "end_turn", stream, model)
+        if "You are using a web browser of your own" in json.dumps(body.get("system", "")):
+            app.state.browsed.append(body)
+            if app.state.browsing:
+                name, given = app.state.browsing.pop(0)
+                return reply([{"type": "tool_use", "id": f"toolu_b{len(app.state.browsed)}", "name": name, "input": given}], "tool_use", stream, model)
+            return reply([{"type": "text", "text": "The cheapest is nine dollars."}], "end_turn", stream, model)
+        if ", a service the user connected. Do what they asked" in json.dumps(body.get("system", "")):
+            app.state.served.append(body)
+            asked = body["messages"][0]["content"]
+            last = body["messages"][-1]["content"]
+            if isinstance(last, list):
+                return reply([{"type": "text", "text": "It said: " + " ".join(str(b.get("content", "")) for b in last if isinstance(b, dict))[:400]}], "end_turn", stream, model)
+            call = {"find": ("find_people", {"name": "Asha"}), "send": ("send_note", {"to": "Asha", "text": "Hello"}), "ghost": ("ghost", {}), "fail": ("break_it", {})}[asked.split()[0]]
+            return reply([{"type": "tool_use", "id": "toolu_s1", "name": call[0], "input": call[1]}], "tool_use", stream, model)
+        if "turn what someone typed into a routine" in json.dumps(body.get("system", "")):
+            asked = body["messages"][0]["content"]
+            made = {"name": "Week summary", "what": "Sum up my week.", "repeats": "days", "at": "17:00" if "unclear" not in asked else "soon", "weekdays": [4], "day_of_month": 1, "hours_apart": 1, "date": "", "aloud": True}
+            return reply([{"type": "text", "text": json.dumps(made)}], "end_turn", stream, model)
+        if "carrying out a routine" in json.dumps(body.get("system", "")):
+            app.state.routine.append(body)
+            asked, results = body["messages"][0]["content"], [b for m in body["messages"] if isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_result"]
+            if "broken" in asked:
+                return JSONResponse({"type": "error", "error": {"type": "overloaded_error", "message": "busy"}}, 529)
+            if "only if" in asked:
+                return reply([{"type": "text", "text": "NOTHING NEW"}], "end_turn", stream, model)
+            if "calendar" in asked and not results:
+                return reply([{"type": "tool_use", "id": "toolu_r1", "name": "see_calendar", "input": {"first_day": "2026-12-31"}},
+                              {"type": "tool_use", "id": "toolu_r2", "name": "do_on_mac", "input": {"what": "x", "command": "rm -rf /"}},
+                              {"type": "tool_use", "id": "toolu_r3", "name": "draft_email", "input": {"to": "asha@example.com", "subject": "Hi", "body": "Hello"}}], "tool_use", stream, model)
+            return reply([{"type": "text", "text": "You have **tea** at four.\n\n- Tea, 4 PM"}], "end_turn", stream, model)
         if "The user selected some text in an app" in json.dumps(body.get("system", "")):
             asked = body["messages"][0]["content"]
             if "awkward" in asked:
@@ -369,6 +403,8 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             call = ("search_my_files", {"query": "work experience at companies"})
         elif "open chat" in low:
             call = ("open_eevee", {"part": "chat_bubble"})
+        elif "every morning" in low:
+            call = ("routine", {"action": "add", "name": "Morning", "what": "Tell me my calendar.", "at": "08:00"})
         elif "timer" in low:
             call = ("timer", {"action": "start", "seconds": 300, "label": "Pasta"})
         elif "invite asha" in low:

@@ -10,13 +10,13 @@ struct SetupView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).padding(.leading, -6).accessibilityHidden(true)
                     Text("Make Eevee yours").font(.ui(30, .semibold)).tracking(-0.4)
-                    Text("Choose what it thinks with and what it speaks with. Your keys stay in this Mac’s keychain, and you pay those companies directly. There’s no account to make with Eevee.")
+                    Text("Your keys stay in this Mac’s keychain. You pay the companies directly.")
                         .foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 }
                 Minds(ring: ring)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("On your iPhone too").font(.ui(17, .semibold))
-                    Text(ring.enough ? "You can also do this later, in Settings." : "When the two above work. You can also do this later, in Settings.").foregroundStyle(.secondary)
+                    Text("You can also do this later, in Settings.").foregroundStyle(.secondary)
                     KeyPanel { PhoneSetup(model: model) }.padding(.top, 4).opacity(ring.enough ? 1 : 0.45).disabled(!ring.enough)
                 }
                 HStack(spacing: 14) {
@@ -98,7 +98,7 @@ struct Minds: View {
 
     private var thinking: some View {
         VStack(spacing: 0) {
-            Choose(title: "Thinks with", about: "Understands you, writes and decides what to do", all: Service.minds, chosen: ring.mind) { ring.mind = $0 }
+            Choose(title: "Thinks with", all: Service.minds, chosen: ring.mind) { ring.mind = $0 }
             Line()
             KeyRow(ring: ring, service: ring.mind).id(ring.mind)
             if more, ring.works(ring.mind) { Line(); ModelRow(ring: ring, service: ring.mind).id(ring.mind) }
@@ -108,7 +108,7 @@ struct Minds: View {
 
     private var speaking: some View {
         VStack(spacing: 0) {
-            Choose(title: "Hears and speaks with", about: "Turns your voice into words, and answers aloud", all: Service.speakers, chosen: ring.speech) { ring.speech = $0 }
+            Choose(title: "Hears and speaks with", all: Service.speakers, chosen: ring.speech) { ring.speech = $0 }
             Line()
             KeyRow(ring: ring, service: ring.speech).id(ring.speech)
         }
@@ -125,8 +125,8 @@ struct KeyRow: View {
     private func told(_ hint: String) -> String {
         switch service {
         case .own: hint
-        case .chatgpt: "\(hint.isEmpty ? "Signed in" : hint). Eevee uses your ChatGPT plan, and you manage that in ChatGPT’s settings."
-        default: "Your key ends in \(hint)"
+        case .chatgpt: hint.isEmpty ? "Signed in" : hint
+        default: hint.isEmpty ? "Saved" : "Your key ends in \(hint)"
         }
     }
 
@@ -239,9 +239,9 @@ struct PhoneSetup: View {
     }
 
     private var detail: String {
-        if connected != nil { return "It uses the keys on this Mac, so there’s nothing to type on it." }
+        if connected != nil { return "Connected" }
         if model.phones.ready { return model.phoneCode.isEmpty ? "Open Eevee on your iPhone and scan the code." : "Scan this with Eevee on your iPhone, or with its Camera." }
-        return Service.cloudflare.about + " What you say is encrypted, so Cloudflare can’t read it. The token is forgotten when Eevee closes, and never saved."
+        return Service.cloudflare.about + " Cloudflare can’t read what you say, and the token is never saved."
     }
 
     private func steps(_ now: RelaySetup.Step) -> some View {
@@ -278,7 +278,7 @@ struct PairCode: View {
                 Image(nsImage: picture).interpolation(.none).resizable().frame(width: 208, height: 208).padding(14)
                     .background(.white, in: .rect(cornerRadius: 22, style: .continuous)).accessibilityLabel("The code to scan with your iPhone")
             }
-            Text("It works once, for five minutes. Anyone who scans it can talk to Eevee as you, so don’t share a picture of it.")
+            Text("Works once, for five minutes. Don’t share a picture of it.")
                 .font(.ui(12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 330).fixedSize(horizontal: false, vertical: true)
             Button("Cancel", action: cancel).buttonStyle(QuietButton())
         }
@@ -293,7 +293,7 @@ struct KeysPart<Group: View>: View {
     @State private var wrong = false
 
     var body: some View {
-        group("Thinking and speaking", "Kept in this Mac’s keychain, and sent only to the company each belongs to. Checking a key uses it once, for a tiny fraction of a cent.", AnyView(Minds(ring: model.ring, more: true)))
+        group("Thinking and speaking", "Kept in this Mac’s keychain.", AnyView(Minds(ring: model.ring, more: true)))
         group("For your iPhone", "", AnyView(PhoneSetup(model: model)))
         group("If you want them", "", AnyView(VStack(spacing: 0) {
             row("gmail", "Gmail", model.mailAddress.isEmpty ? "An app password from your Google account." : model.mailAddress, lit: !model.mailAddress.isEmpty) {

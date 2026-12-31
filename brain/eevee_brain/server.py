@@ -7,14 +7,17 @@ import json
 import re
 import secrets
 from contextlib import asynccontextmanager
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
+from anthropic import APIError
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from loguru import logger
 
 from . import computer, music
+from .browser import Browser
 from .cloud import Cloud
 from .config import Config, relay
 from .agent import Agent, JobError
@@ -34,10 +37,14 @@ from .link import Link
 from .mail import Mail
 from .minds import MINDS, client
 from .news import News
+from .plugs import Plugs
 from .pointing import Lessons
+from .routines import Hands as RoutineHands
+from .routines import Routines
+from .skills import Skills, fetch
 from .spending import Spending
 from .spotify import URI, Spotify, SpotifyError
-from .tools import SOFTER, in_mood, offer, show_music
+from .tools import SOFTER, build_tools, in_mood, offer, show_music
 from .touchup import touch_up
 from .tunes import Tunes
 from .voice import Memory, VoiceSession
@@ -87,7 +94,7 @@ async def open_in_browser(url: str) -> None:
 
 FROM_PHONE = {
     "text", "interrupt", "sleep", "approve", "reject", "cancel_job", "new_talk", "continue_talk", "talk", "find_talks", "rename_talk", "pin_talk", "delete_talk", "delete_talks",
-    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone",
+    "music", "plays", "play", "queue", "music_find", "mail_list", "mail_open", "spending", "photo", "handed", "phone_reply", "alone", "routines", "routine_save", "routine_turn", "routine_remove", "routine_run", "routine_seen", "routine_draft", "routine_talk",
 }
 
 MOST_PICTURE = 1_000_000
@@ -333,6 +340,9 @@ def create_app(config: Config) -> FastAPI:
         await link.close()
         await clouds.close()
         await news.close()
+        await routines.close()
+        await plugs.close()
+        await browser.stop()
         await whatsapp.close()
         await instagram.close()
         await agent.close()
@@ -381,6 +391,48 @@ def create_app(config: Config) -> FastAPI:
     news = News(hub, voiced, lambda: current["session"] is not None, instagram,
                 lambda: ["nice", "like_me", "blunt", *(["explicit"] if kit.explicit else [])])
     whatsapp.arrived = news.heard
+    browser = kit.browser = Browser(hub, claude, config.agent_model, approvals, approval_result)
+    plugs = kit.plugs = Plugs(hub, claude, config.model, approvals)
+    skills = kit.skills = Skills(Path(config.folder), Path(config.data_dir))
+    routines = kit.routines = Routines(hub, Path(config.data_dir), voiced, lambda: current["session"] is not None)
+    routines.kit, routines.model, routines.hands = kit, config.model, lambda: RoutineHands(kit, build_tools)
+
+    async def skill(doing: Callable[[], Any]) -> None:
+        problem = {}
+        try:
+            await knowledge.run(doing)
+        except ActionError as e:
+            problem = {"problem": str(e)}
+        except OSError:
+            problem = {"problem": "That couldn't be read or written."}
+        await hub.send("skills", items=await knowledge.run(skills.all), **problem)
+
+    async def fetch_skill(address: str) -> None:
+        try:
+            await hub.send("skill_found", skill=await fetch(address))
+        except ActionError as e:
+            await hub.send("skill_found", problem=str(e))
+
+    async def draft_routine(words: str) -> None:
+        try:
+            await hub.send("routine_drafted", routine=await routines.draft(words))
+        except ActionError as e:
+            await hub.send("routine_drafted", problem=str(e))
+        except APIError:
+            await hub.send("routine_drafted", problem="Eevee's AI couldn't be reached. Try again, or fill it in yourself.")
+
+    async def talk_about(id_: str, at: float) -> None:
+        name, text = routines.told(id_, at)
+        talk = await knowledge.run(knowledge.new_talk, name)
+        await knowledge.run(knowledge.add_turn, talk, "Eevee", text)
+        await send_talks()
+        await hub.send("routine_talk", talk=talk)
+
+    async def routine(doing: Any) -> None:
+        try:
+            await doing
+        except ActionError as e:
+            await hub.send("routines", items=routines.shown(), problem=str(e))
 
     async def reply(card: str, mood: str) -> None:
         new = news.open.get(card)
@@ -458,6 +510,7 @@ def create_app(config: Config) -> FastAPI:
             case "interrupt" if session:
                 if kit.hands.going:
                     await kit.hands.stop()
+                await kit.browser.stop()
                 ended = await work.stop()
                 await session.interrupt()
                 if ended:
@@ -531,6 +584,25 @@ def create_app(config: Config) -> FastAPI:
                 start(sample(str(message.get("voice", ""))))
             case "spending":
                 await hub.send("spending", **spending.report())
+            case "browse_stop":
+                if await browser.stop():
+                    await approval_result("The user stopped what you were doing on the web.")
+            case "plugs":
+                start(plugs.have(message.get("items") or []))
+            case "plug_sign_in":
+                start(plugs.sign_in(str(message.get("id", ""))))
+            case "skills":
+                await skill(skills.all)
+            case "skill_save":
+                await skill(lambda: skills.save(*(str(message.get(k, "")) for k in ("name", "about", "how", "id"))))
+            case "skill_turn":
+                await skill(lambda: skills.turn(str(message.get("id", "")), message.get("on") is True))
+            case "skill_remove":
+                await skill(lambda: skills.remove(str(message.get("id", ""))))
+            case "skill_bring":
+                await skill(lambda: skills.bring(Path(str(message.get("path", "")))))
+            case "skill_fetch":
+                start(fetch_skill(str(message.get("address", ""))))
             case "computers":
                 kit.computers = {
                     str(c["name"]): str(c["address"]) for c in message.get("items", [])
@@ -608,6 +680,22 @@ def create_app(config: Config) -> FastAPI:
             case "delete_talk":
                 await knowledge.run(knowledge.delete_talk, int(message.get("id", 0)))
                 await send_talks()
+            case "routines":
+                await routines.tell()
+            case "routine_save" if isinstance(message.get("routine"), dict):
+                await routine(routines.save(message["routine"]))
+            case "routine_turn":
+                await routine(routines.turn(str(message.get("id", "")), message.get("on") is True))
+            case "routine_remove":
+                await routine(routines.remove(str(message.get("id", ""))))
+            case "routine_seen":
+                await routine(routines.saw(str(message.get("id", ""))))
+            case "routine_draft":
+                start(draft_routine(str(message.get("text", ""))))
+            case "routine_talk":
+                await routine(talk_about(str(message.get("id", "")), float(message.get("at") or 0)))
+            case "routine_run":
+                await routine(routines.run_now(str(message.get("id", ""))))
             case "delete_talks":
                 await knowledge.run(knowledge.delete_talks)
                 await send_talks()
@@ -664,6 +752,8 @@ def create_app(config: Config) -> FastAPI:
         start(index_files())
         start(learn_names())
         start(agent.resume())
+        routines.begin()
+        await routines.tell()
         if clouds.on:
             start(clouds.allow(link.passes()))
             clouds.begin()

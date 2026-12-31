@@ -94,6 +94,35 @@ Playback uses the Spotify app on your Mac. Searching needs a free Spotify develo
 2. Copy its Client ID. There is no secret to copy. In Eevee, choose **Settings > Keys > Spotify > Paste**.
 3. Choose **Connect** beside it. Finish in the browser within five minutes.
 
+## Routines
+
+Open **Routines** in the sidebar, on the Mac or the iPhone, and describe one: "Every Friday at 5, sum up my week". Eevee fills in the form, and you check it before you save. You can also ask for one while you talk, or start from an idea.
+
+- A routine runs once, on days you choose, each month, or every few hours. It runs on your Mac, so the Mac has to be awake. One that was missed runs once when it wakes, if that's still useful.
+- What it found stays under the routine, with what it cost. A dot marks what you haven't seen. **Say it out loud** reads it to you when you're at the Mac and not in a call.
+- Anything that would send or change something still waits on a card.
+- One that you haven't looked at 12 times in a row pauses by itself.
+
+## Tools
+
+**Settings > Tools** connects other services through MCP, the common way for an AI to use them.
+
+- Press **Add** beside Notion, Todoist, Linear, Jira and Confluence, Miro or Swiggy, and sign in on their page.
+- LinkedIn is a project by other people that runs on your Mac and needs [uv](https://docs.astral.sh/uv). LinkedIn may restrict accounts that use tools like it.
+- For any other, paste its address, its command, or the settings its page tells you to copy.
+
+A tool that only reads runs at once. The others ask each time, unless you choose **Allowed** beside one.
+
+## Skills
+
+A skill is a way of doing something, written down: a name, when to use it, and the steps. Say "learn this as a skill", or write one in **Settings > Skills**. A folder with a `SKILL.md` works too, from your disk or a GitHub link. They're in `~/Eevee/Skills`.
+
+## Eevee's browser
+
+Ask for something on a website and Eevee does it in a window of its own. It has its own sign-ins, and never touches Chrome or Safari. When a page needs you to sign in, type a code or prove you're human, it hands you the window, and you press **Done**. Google doesn't allow signing in there.
+
+Open it yourself from Search (<kbd>⌘</kbd><kbd>K</kbd>), and empty it in **Settings > Privacy**.
+
 ## Other computers
 
 Set up SSH key sign-in to the machine first. Then add its name and address under **Settings > This Mac**. You approve every command Eevee wants to run there.

@@ -15,6 +15,8 @@ from .approvals import ActionError
 from .hub import Hub, from_phone
 from .kit import Kit
 from .knowledge import is_secret
+from .routines import ordered, said
+from .skills import taught
 from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
@@ -383,6 +385,22 @@ def build_tools(kit: Kit, end_conversation) -> list:
             await params.result_callback({"error": str(e)})
             return
         await params.result_callback({"waiting_for_approval": True}, properties=unsaid())
+
+    async def browse(params: FunctionCallParams, goal: str):
+        """Do something on websites in your own browser window, when it takes more than a search: looking through a site, comparing prices or times, filling in a form. It has its own sign-ins and never touches the user's own browser. It asks them before anything is sent, bought or deleted, and they sign in themselves. It goes on by itself, and you're told how it ended. For one fact, use web_search.
+
+        Args:
+            goal: What to do or find out, complete and exact, with every name, date, number and address the user gave. Only what they asked for.
+        """
+        if from_phone.get() and not kit.approvals.may(from_phone.get(), "shell"):
+            await params.result_callback({"error": "From the phone this needs Terminal, which is turned on at the Mac, in Settings under iPhone."})
+            return
+        try:
+            await kit.browser.begin(goal, f"{kit.said}")
+        except ActionError as e:
+            await params.result_callback({"error": str(e)})
+            return
+        await params.result_callback({"started": True, "note": "It's on its way in its own window. Say so in a few words. You'll be told how it ends."})
 
     async def let_user_draw(params: FunctionCallParams):
         """Let the user circle something on their screen, when they say let me show you, let me draw or let me circle it."""
@@ -773,7 +791,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     async def open_eevee(
         params: FunctionCallParams,
-        part: Literal["chat_bubble", "window", "mail", "music", "files", "memory", "spending", "settings"],
+        part: Literal["chat_bubble", "window", "mail", "music", "files", "routines", "tools", "skills", "memory", "spending", "settings"],
     ):
         """Open a part of Eevee itself. "chat_bubble" is a small box beside the orb for typing: use it when the user says open chat, wants to type, or needs to give you something easier to type than say. The others open Eevee's full window at that page.
 
@@ -964,6 +982,98 @@ def build_tools(kit: Kit, end_conversation) -> list:
             "closed": None, "last_app_you_opened": opened or None,
             "note": "Nothing of yours is open. If they mean the app you opened last, close it with close_app. Otherwise ask what to close, in a few words."})
 
+    async def routine(
+        params: FunctionCallParams, action: Literal["list", "add", "change", "pause", "resume", "run_now", "remove"], name: str = "", what: str = "", at: str = "",
+        days: list[int] | None = None, date: str = "", day_of_month: int = 0, every_hours: int = 0, aloud: bool = True,
+    ):
+        """The user's routines: things you do for them by yourself at set times, such as "every weekday at 8, tell me my calendar and new email". Add, change or remove one only when the user has just asked for that themselves. Ask for the time if they didn't give one. They see and change routines on the Routines page too.
+
+        Args:
+            action: What to do. "list" also has what each one last found.
+            name: Its name, short. For every action but list and add, the name it has now.
+            what: What to do each time, as a full instruction to yourself, with everything it needs. For add and change.
+            at: The time, as HH:MM on a 24-hour clock. For every_hours, the first time of the day.
+            days: Weekdays, 0 for Monday to 6 for Sunday. All seven for every day.
+            date: For something that happens once, the day as YYYY-MM-DD.
+            day_of_month: For once a month, which day, 1 to 31. 0 if not.
+            every_hours: To repeat through the day, how many hours apart. 0 if not.
+            aloud: Whether to say the result out loud. False if they only want to read it.
+        """
+        r = kit.routines
+        try:
+            if action == "list":
+                await params.result_callback({"routines": [{k: v for k, v in x.items() if k in ("name", "what", "said", "on")} | {"last": x["runs"][:1]} for x in r.shown()]})
+                return
+            if not ordered(kit.said) and not re.search(r"\b(pause|resume|stop|start|delete|remove|cancel|run|turn|change|yes|yeah|sure|ok|okay|please)\b", kit.said, re.IGNORECASE):
+                raise ActionError("Only the user can order a routine. Ask them first.")
+            if action in ("add", "change"):
+                old = r.find(name) if action == "change" else {}
+                when = dict(old.get("when", {}))
+                if every_hours:
+                    when = {"kind": "hours", "every": every_hours, "at": at or when.get("at")}
+                elif day_of_month:
+                    when = {"kind": "month", "day": day_of_month, "at": at or when.get("at")}
+                elif date:
+                    when = {"kind": "once", "date": date, "at": at or when.get("at")}
+                elif days or not old:
+                    when = {"kind": "days", "days": days or list(range(7)), "at": at or when.get("at")}
+                elif at:
+                    when["at"] = at
+                made = await r.save({**({"id": old["id"], "on": old["on"]} if old else {}), "name": old.get("name", name), "what": what or old.get("what", ""), "when": when, "aloud": aloud})
+                await params.result_callback({"saved": made["name"], "when": said(made["when"])})
+            elif action == "remove":
+                await params.result_callback({"removed": await r.remove(name)})
+            elif action == "run_now":
+                await r.run_now(name)
+                await params.result_callback({"started": True, "note": "Its result comes by itself in a moment."})
+            else:
+                await r.turn(name, action == "resume")
+                await params.result_callback({"done": action})
+        except ActionError as e:
+            await params.result_callback({"error": str(e)})
+
+    @tool_options(timeout_secs=175)
+    async def use_service(params: FunctionCallParams, service: str, request: str):
+        """Do something in one of the services the user connected themselves, such as looking something up or adding to it. Only for the services you're told are connected. Something that changes or sends may wait on a card until they say yes.
+
+        Args:
+            service: The service's name.
+            request: What to do or find out, as a full instruction with every name, date and word it needs. It sees nothing else of this conversation.
+        """
+        try:
+            await params.result_callback(await kit.plugs.use(service, request))
+        except ActionError as e:
+            await params.result_callback({"error": str(e)})
+
+    async def use_skill(params: FunctionCallParams, name: str):
+        """Read one of the user's skills before doing what it's for, then follow it with your other tools. It can't give you a tool or a permission you don't have.
+
+        Args:
+            name: The skill's name.
+        """
+        try:
+            await params.result_callback(await knowledge.run(kit.skills.read, name))
+        except ActionError as e:
+            await params.result_callback({"error": str(e)})
+
+    async def learn_skill(params: FunctionCallParams, name: str, when: str, how: str):
+        """Keep a way of doing something as a skill, when the user teaches you one or asks you to remember how to do it. A plain fact goes to remember. They see and change skills in Settings, under Skills.
+
+        Args:
+            name: Two to four words.
+            when: When to use it, in one sentence that names what they might say.
+            how: The steps, complete and in order, in the user's own terms. Only what they told you or what was really done.
+        """
+        if not taught(kit.said):
+            await params.result_callback({"error": "Only the user can teach a skill. Ask them first."})
+            return
+        try:
+            made = await knowledge.run(kit.skills.save, name, when, how)
+            await hub.send("skills", items=await knowledge.run(kit.skills.all))
+            await params.result_callback({"learned": made["name"], "note": "From the next conversation on."})
+        except ActionError as e:
+            await params.result_callback({"error": str(e)})
+
     async def go_to_sleep(params: FunctionCallParams):
         """End the conversation when the user says goodbye, or asks you to stop listening. A bare "okay", "yeah" or "done" isn't a goodbye."""
         if not end_conversation():
@@ -978,9 +1088,9 @@ def build_tools(kit: Kit, end_conversation) -> list:
     ]
     writing = [draft_email, change_draft, send_whatsapp, send_instagram, unsend_message]
     acting = [send_to_iphone, use_iphone, 
-        start_job, teach, lesson, use_app, let_user_draw, open_on_mac, do_on_mac, open_app, close_app,
+        start_job, teach, lesson, use_app, browse, let_user_draw, open_on_mac, do_on_mac, open_app, close_app,
         remember, learn_word, forget, play_music, control_music, open_eevee, do_on_computer, timer, add_event, change_event, delete_events,
-        add_reminder, set_volume, copy_text, close_panels, go_to_sleep,
+        add_reminder, set_volume, copy_text, close_panels, routine, use_service, use_skill, learn_skill, go_to_sleep,
     ]
     return [*map(kit.work.kept, looking), *(kit.work.kept(tool, newest=True) for tool in writing), *acting]
 

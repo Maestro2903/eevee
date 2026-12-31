@@ -12,6 +12,7 @@ flowchart TB
         UI["Window, notch, overlay<br/>and character"]
         Audio["Wake word,<br/>microphone, speaker"]
         System["Calendar, timers,<br/>screen, keychain"]
+        Web["Eevee's own browser<br/>WebKit"]
     end
 
     subgraph Brain["Brain · Python"]
@@ -20,7 +21,9 @@ flowchart TB
         Jobs["Background jobs<br/>LangGraph"]
         Hands["Using an app<br/>you allowed"]
         Links["WhatsApp and Instagram<br/>a process each"]
-        Know[("Memory and files<br/>SQLite")]
+        Know[("Memory, files<br/>and skills")]
+        Clock["Routines<br/>that you add"]
+        Plugs["Connected services<br/>MCP"]
         Link["The iPhone's way in<br/>link.py"]
         Given["Files and terminal,<br/>for a phone you allow"]
     end
@@ -41,6 +44,7 @@ flowchart TB
         Haiku["Your AI, a quick model<br/>talks and writes messages"]
         Sonnet["Your AI, a stronger model<br/>jobs and clicking"]
         Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
+        More["Services you connect<br/>Notion, Todoist, LinkedIn and others"]
     end
 
     Audio <-->|"/voice"| Server
@@ -54,6 +58,13 @@ flowchart TB
     Voice <--> Haiku
     Jobs <--> Sonnet
     Voice -->|"after a yes"| Hands
+    Voice -->|"through websites"| Web
+    Web <--> Sonnet
+    Clock --> Know
+    Clock <--> Haiku
+    Clock --> Plugs
+    Voice --> Plugs
+    Plugs <--> More
     Hands <--> Sonnet
     Voice <-->|"Gmail, Spotify"| Yours
     Voice <--> Links
@@ -84,6 +95,10 @@ flowchart LR
     Gate -->|"you say yes"| Short["Run a shortcut<br/>on the iPhone"]
     Gate -->|"you say yes"| Use["Click and type in one app"]
     Use -->|"before Send, Buy or Delete"| Gate
+    Tools -->|"straight away"| Web["Look through sites in<br/>Eevee's own browser"]
+    Web -->|"before Send, Buy or Delete"| Gate
+    Tools -->|"straight away"| Plug["Read from a service<br/>you connected"]
+    Plug -->|"before it changes anything"| Gate
     Gate -->|"you say no"| Drop["Nothing happens"]
 ```
 
@@ -303,6 +318,18 @@ A lesson is a loop in the brain: look, give one step, wait for a click or **Next
 
 `hands.py` runs the loop: a picture of the one app you allowed, Claude's next step, then another picture. `Hands.swift` makes each click or keystroke, and checks it first. It refuses anything outside that app, and hands back whatever would send, buy or delete, which waits for a second yes. Moving the mouse gives the app back to you.
 
+## Its own browser
+
+`Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
+
+## Connected services
+
+`plugs.py` speaks MCP with the official SDK. The conversation sees one tool, `use_service`. A second, smaller conversation with only that service's tools does the work, so a hundred tools don't slow down every answer, and what one service returns can't reach another. The specs and sign-ins are in the Mac's keychain.
+
+## Routines and skills
+
+`routines.py` saves the next time before it runs one, so a crash can't repeat it. Each run uses a short list of Eevee's own tools, and shows its cards nowhere except for what needs a yes. `skills.py` reads `SKILL.md` files. Only their names are in each conversation, and the steps are read when one is used. A skill is text, so it can't give Eevee a tool or a permission.
+
 ## Messages
 
 WhatsApp and Instagram have no official way in for a personal account, so each uses an unofficial library in a process of its own (`whatsapp_link.py`, `instagram_link.py`). If one crashes, Eevee doesn't. `chats.py` works out whom you mean and holds the sending limits, `replies.py` writes in your voice, and `news.py` decides what may be said aloud.
@@ -387,6 +414,9 @@ The app, in `app/Sources/Eevee`:
 | `Orb.swift`, `OrbShader.swift`, `Feeling.swift` | The character |
 | `Board.swift`, `Sketch.swift` | The sheet Eevee draws on, its pointer and its marks |
 | `Selected.swift` | Takes the selected text from any app, shows what to do with it, and puts the answer back |
+| `Browser.swift` | Eevee's own browser window, and the checks before each step |
+| `Plugs.swift`, `ToolsPart.swift` | Connected services and skills, and their settings |
+| `Routine.swift`, `RoutinesPage.swift` | Routines |
 | `Updates.swift` | Looks for a new version on GitHub, checks who signed it and puts it in place |
 | `Root.swift` | The window's frame and sidebar |
 | `ChatPage.swift`, `HomePage.swift`, `MailPage.swift`, `MusicPage.swift`, `FilesPage.swift`, `SettingsView.swift`, `Spending.swift` | The window's pages. Memory and Spending are in Settings |
@@ -435,6 +465,9 @@ The brain, in `brain/eevee_brain`:
 | `spending.py` | What everything costs |
 | `knowledge.py`, `learning.py` | Chats, memory and files, and noting facts after a chat |
 | `pointing.py` | Finding things on the screen, and lessons |
+| `browser.py` | Working through websites |
+| `plugs.py`, `skills.py` | Connected services, and ways of doing things |
+| `routines.py` | What runs by itself, and when |
 | `touchup.py` | Changing or explaining the selected text |
 | `expect.py` | The names Deepgram is told to expect, by topic |
 | `work.py` | Keeps work going when the user talks over it |

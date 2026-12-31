@@ -64,6 +64,7 @@ final class ChatTouch: Touching {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Answer 16 of chat 3'")).firstMatch.isHittable)
         see("old chat")
         openSidebar()
+        app.swipeUp(velocity: .slow)
         press("Chat number 5")
         has("Answer 16 of chat 5")
         openSidebar()
@@ -195,6 +196,25 @@ final class SettingTouch: Touching {
         has("Send this email?"); see("waiting")
         press("Send")
         has("All done", within: 8)
+    }
+
+    func testRoutines() {
+        openSidebar(); press("Routines")
+        has("Ideas"); see("routines empty")
+        press("Morning briefing")
+        has("What should Eevee do?"); see("routine editor")
+        press("How often"); press("Chosen days"); press("Friday"); usleep(500_000); see("routine days")
+        press("Save")
+        has("Every day at 8:00 AM")
+        press("Morning briefing"); has("Next "); press("Run now")
+        has("You have tea with Asha at four"); see("routine found")
+        press("Remove"); usleep(400_000); press("Remove")
+        has("Ideas", within: 8)
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Every Friday at 5, sum up my week'")).firstMatch
+        box.tap(); box.typeText("Every friday at 5 sum up my week"); see("routine words"); press("Set up")
+        has("New routine"); has("Chosen days"); see("routine drafted"); press("Cancel"); usleep(700_000)
+        press("New routine"); has("New routine"); press("Cancel")
+        press("Done")
     }
 
     func testEverySetting() {

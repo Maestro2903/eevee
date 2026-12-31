@@ -180,6 +180,10 @@ final class PhoneModel {
     private(set) var loading: Set<Page> = []
     enum Page { case music, mail, spending }
     private(set) var feeling: Feeling?
+    private(set) var routines: [Routine] = []
+    var routineProblem: String?
+    var drafted: Routine?
+    private(set) var draftingRoutine = false
     private(set) var talking = false
     private(set) var muted = false
     private(set) var dictating = false
@@ -365,6 +369,7 @@ final class PhoneModel {
         glance = Glance()
         if glance.write() { WidgetCenter.shared.reloadTimelines(ofKind: Glance.widget) }
         glanced = .distantPast
+        routines = []
         (track, songs, playlists, letters, opened, spending, problems, loading, cloudOn) = (nil, [], [], [], [:], nil, [:], [], nil)
     }
 
@@ -1127,6 +1132,15 @@ final class PhoneModel {
     }
     func leavePages() { home += 1 }
 
+    func draft(routine words: String) { (draftingRoutine, routineProblem) = (true, nil); line.ask("routine_draft", ["text": words]) }
+    func saw(routine: Routine) { line.ask("routine_seen", ["id": routine.id]) }
+    func talk(about routine: Routine, _ run: Routine.Run) { line.ask("routine_talk", ["id": routine.id, "at": run.at.timeIntervalSince1970]) }
+    func askRoutines() { if ready { line.ask("routines") } }
+    func save(routine: Routine) { line.ask("routine_save", ["routine": routine.sent]) }
+    func turn(routine: Routine, _ on: Bool) { line.ask("routine_turn", ["id": routine.id, "on": on]) }
+    func remove(routine: Routine) { line.ask("routine_remove", ["id": routine.id]) }
+    func run(routine: Routine) { line.ask("routine_run", ["id": routine.id]) }
+
     func checkCloud() async {
         guard let pairing else { return }
         if let (on, _) = try? await CloudJobs(pairing: pairing).list() { cloudOn = on }
@@ -1204,6 +1218,13 @@ final class PhoneModel {
             loading.remove(.mail)
             problems[.mail] = e["problem"] as? String
             letters = (e["items"] as? [[String: Any]] ?? []).compactMap(Letter.init)
+        case "routine_drafted":
+            draftingRoutine = false
+            if let made = (e["routine"] as? [String: Any]).flatMap(Routine.init) { drafted = made } else { routineProblem = e["problem"] as? String }
+        case "routine_talk": if let id = e["talk"] as? Int, let talk = talks.first(where: { $0.id == id }) { open(talk); leavePages() }
+        case "routines":
+            routineProblem = e["problem"] as? String
+            routines = (e["items"] as? [[String: Any]] ?? []).compactMap(Routine.init)
         case "spending":
             loading.remove(.spending)
             spending = Spending(e)

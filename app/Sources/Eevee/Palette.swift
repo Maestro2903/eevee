@@ -26,6 +26,8 @@ struct Palette: View {
             Entry(id: "music", title: "Music", icon: "music_note_2", keys: "⌘3") { model.place = .music },
             Entry(id: "pause", title: model.track?.playing == true ? "Pause music" : "Play music", icon: model.track?.playing == true ? "pause_filled" : "play_filled") { model.music("toggle") },
             Entry(id: "files", title: "Files", icon: "folder", keys: "⌘4") { model.place = .files },
+            Entry(id: "browser", title: "Eevee’s browser", icon: "globe", keys: "") { model.browser.show() },
+            Entry(id: "routines", title: "Routines", icon: "routine", keys: "⌘5") { model.place = .routines },
             Entry(id: "memory", title: "Memory", icon: "brain") { model.showSettings(.memory) },
             Entry(id: "settings", title: "Settings", icon: "settings", keys: "⌘,") { model.place = .settings },
         ]

@@ -124,6 +124,9 @@ final class Link {
     }
 
     func say(_ words: [String: Any]) {
+        #if DEBUG
+        if let demo { if words["voice"] as? String == "open" { demo("voice_open", [:]) }; return }
+        #endif
         guard let data = try? JSONSerialization.data(withJSONObject: words) else { return }
         send(0, data)
     }

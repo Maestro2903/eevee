@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+@testable import Eevee
+
+@Suite @MainActor struct PlugTests {
+    @Test func readsWhatPeoplePaste() throws {
+        let web = try Plug.read("https://mcp.notion.com/mcp")[0]
+        #expect(web.name == "Notion" && web.url == "https://mcp.notion.com/mcp" && web.command == nil)
+        let line = try Plug.read("LINKEDIN_KEY='a b' uvx mcp-server-linkedin@latest --port 3")[0]
+        #expect(line.name == "Linkedin" && line.command == "uvx" && line.args == ["mcp-server-linkedin@latest", "--port", "3"] && line.env == ["LINKEDIN_KEY": "a b"])
+        #expect(try Plug.read("npx -y @modelcontextprotocol/server-memory", name: "Memory")[0].name == "Memory")
+        let many = try Plug.read(#"{"mcpServers":{"linkedin":{"command":"uvx","args":["mcp-server-linkedin@latest"],"env":{"UV":"1"}},"docs":{"url":"https://d.example.com/mcp","headers":{"Authorization":"Bearer abc"}}}}"#)
+        #expect(many.map(\.name) == ["Docs", "Linkedin"] && many[0].token == "abc" && many[1].env == ["UV": "1"])
+        #expect(try Plug.read(#""linkedin": {"command": "uvx", "args": ["x"]}"#)[0].args == ["x"])
+        for (bad, why) in [("", Plug.Unclear.nothing), ("http://mcp.example.com", .address), ("file:///etc/passwd", .address), ("{oops", .settings), (#"{"mcpServers":{}}"#, .settings)] {
+            #expect(throws: why, "\(bad)") { try Plug.read(bad) }
+        }
+        #expect(Plug.known.allSatisfy { $0.plug.url.map(Plug.safe) ?? ($0.plug.command != nil) })
+    }
+
+    @Test func keepsSignInsAndPermissions() throws {
+        var kept = "", sent: [String] = []
+        let plugs = Plugs(kept: "") { kept = $0 }
+        plugs.send = { type, _ in sent.append(type) }
+        plugs.add([Plug(name: "Notion", url: "https://mcp.notion.com/mcp"), Plug(name: "Notion", command: "uvx", args: ["x"])])
+        #expect(plugs.all.map(\.name) == ["Notion", "Notion 2"] && sent == ["plugs", "plug_sign_in"])
+        let one = plugs.all[0]
+        plugs.secret(["id": one.id, "key": "tokens/1", "value": "made-up"])
+        plugs.came(["items": [["id": one.id, "state": "on", "problem": "", "tools": [["name": "search", "title": "Search", "about": "Finds", "reads": true], ["name": "write"]]], ["id": "other", "state": "on"]]])
+        #expect(plugs.states[one.id] == .on && plugs.tools[one.id]?.count == 2 && plugs.states["other"] == nil && plugs.says(one) == "Works, with 2 tools")
+        plugs.allow(one, plugs.tools[one.id]![1], true)
+        let again = Plugs(kept: kept) { _ in }
+        #expect(again.all == plugs.all && again.all[0].secrets == ["tokens/1": "made-up"] && again.all[0].allowed == ["write"])
+        plugs.secret(["id": one.id, "key": "tokens/1", "value": ""])
+        #expect(plugs.all[0].secrets.isEmpty)
+        plugs.turn(one, false)
+        #expect(plugs.says(plugs.all[0]) == "Off")
+        plugs.remove(one)
+        #expect(plugs.all.map(\.name) == ["Notion 2"] && Plugs(kept: "not json") { _ in }.all.isEmpty)
+    }
+}

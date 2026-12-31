@@ -30,7 +30,7 @@ struct SettingsPage: View {
                     }
                     .buttonStyle(RowPress(radius: 0))
                 }
-                RowCard(note: model.ownKeys == nil ? "To use Eevee without your Mac, first turn on Works without this Mac in Eevee’s Settings on your Mac, under iPhone." : prefs.standalone ? "Eevee thinks and talks on this iPhone alone, even while your Mac is awake. It can’t use your Mac’s files, apps or messages." : "Off, Eevee uses your Mac when it’s awake, and this iPhone when it isn’t.") {
+                RowCard(note: model.ownKeys == nil ? "First turn on “Works without this Mac” on your Mac, in Settings under iPhone." : prefs.standalone ? "It can’t use your Mac’s files, apps or messages." : "") {
                     SwitchRow("phone", "Only use this iPhone", $prefs.standalone).disabled(model.ownKeys == nil && !prefs.standalone)
                 }
                 RowCard(title: "Eevee") {
@@ -38,7 +38,7 @@ struct SettingsPage: View {
                     PickRow("eye", "Appearance", $prefs.look, Prefs.Look.allCases.map { ($0, $0.name) })
                     link("wallet_credit_card", "Spending") { SpendingPage(model: model) }
                 }
-                RowCard(title: "Talking", note: !hearsName ? "The voice is chosen in Eevee’s Settings on your Mac. Answering to its name needs iOS 26." : prefs.wake != .always && !prefs.staysTalking ? "The microphone is off as soon as you leave Eevee or lock the iPhone. While it’s open, its name is heard on this iPhone, and nothing is sent until you say it. The voice is chosen on your Mac." : prefs.wake == .always ? "Always keeps the microphone on in the background, so the orange dot stays and it uses more battery. Your name for it is heard on this iPhone, and nothing is sent until you say it." : "Its name is heard on this iPhone, and nothing is sent until you say it. The voice is chosen on your Mac.") {
+                RowCard(title: "Talking", note: !hearsName ? "Answering to its name needs iOS 26." : prefs.wake == .always ? "Always keeps the microphone on, which uses more battery." : "") {
                     if #available(iOS 26, *) { PickRow("mic", "Answer to “Eevee”", $prefs.wake, Prefs.Wake.allCases.map { ($0, $0.name) }) }
                     PickRow("star", "Dynamic Island", $prefs.island, Prefs.Shows.allCases.map { ($0, $0.name) })
                     SwitchRow("arrow_up_right", "Talk in the background", $prefs.staysTalking)
@@ -49,14 +49,14 @@ struct SettingsPage: View {
                     if prefs.haptics { SwitchRow("keyboard", "Tap on every key", $prefs.typing) }
                     if microphone != .granted { Button { ask() } label: { CardRow("mic_off", "Microphone", "Allow") }.buttonStyle(RowPress(radius: 0)) }
                 }
-                RowCard(title: "Face ID", note: "It’s asked for before your Mac’s files open here, and before you approve something. “For commands” covers running, clicking and typing on your Mac, but not emails and messages.") {
+                RowCard(title: "Face ID", note: "“For commands” leaves out emails and messages.") {
                     SwitchRow("folder", "Your Mac’s files", $prefs.locksFiles)
                     PickRow("lock_closed", "Approving", $prefs.check, Prefs.Check.allCases.map { ($0, $0.name) })
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Siri and the Action button").font(.ui(15, .medium)).foregroundStyle(.secondary)
                     ShortcutsLink().shortcutsLinkStyle(.automaticOutline).frame(maxWidth: .infinity)
-                    Text("Say “Hey Siri, talk to Eevee”. For the Action button, open the iPhone’s Settings, then Action Button, Shortcut, and choose Talk to Eevee.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2)
+                    Text("Say “Hey Siri, talk to Eevee”.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2)
                 }
                 .padding(.horizontal, 16)
                 RowCard(title: "About") {
@@ -97,19 +97,19 @@ private struct MacPage: View {
 
     var body: some View {
         CardPage {
-            RowCard(note: "Everything between this iPhone and your Mac is encrypted. Your relay on Cloudflare passes it on and can’t read it.") {
+            RowCard(note: "Encrypted, so the relay can’t read it.") {
                 CardRow("desktop", "Mac", model.pairing?.mac ?? "")
                 CardRow("plug_connected", "Connection", model.status.title, on: model.ready)
                 CardRow("cloudflare", "Relay", model.pairing.flatMap { URL(string: $0.url)?.host() } ?? "")
             }
-            RowCard(note: model.cloudOn == true ? "They look things up while your Mac sleeps, and can’t see its files. Ask Eevee to start one, or just type if it doesn’t work without the Mac yet." : "They can look things up while your Mac sleeps. Turn them on in Eevee’s Settings on your Mac, under iPhone.") {
+            RowCard(note: model.cloudOn == true ? "" : "Turn them on at your Mac, in Settings under iPhone.") {
                 CardRow("globe", "Cloud agents", model.cloudOn.map { $0 ? "On" : "Off" } ?? "", on: model.cloudOn == true)
             }
-            RowCard(note: model.whyNoKeys ?? (model.ownKeys != nil ? "While your Mac sleeps, Eevee talks to these companies straight from this iPhone. Their keys are in its keychain, which only opens while it’s unlocked, and never leave it." : "Turn it on in Eevee’s Settings on your Mac, under iPhone. It asks for Touch ID there, then sends this iPhone the keys it needs, encrypted.")) {
+            RowCard(note: model.whyNoKeys ?? (model.ownKeys != nil ? "The keys are in this iPhone’s keychain." : "Turn it on at your Mac, in Settings under iPhone.")) {
                 CardRow("phone", "Works without the Mac", model.ownKeys != nil ? "On" : "Off", on: model.ownKeys != nil)
                 if let keys = model.ownKeys { CardRow(Logo.of(keys.thinks) ?? "lock_closed", "Thinks with", keys.thinks); CardRow(Logo.of(keys.speaks) ?? "lock_closed", "Speaks with", keys.speaks) }
             }
-            RowCard(note: "Only your Mac can turn these on: Eevee > Settings > iPhone, with Touch ID. Files are for looking at and playing, and nothing can be changed. The terminal asks for Face ID each time.") {
+            RowCard(note: "Turn these on at your Mac, in Settings under iPhone.") {
                 allowed("google", "Google", "google")
                 allowed("folder", "Files", "files")
                 allowed("window_console", "Terminal", "shell")
@@ -201,7 +201,7 @@ private struct SpendingPage: View {
                 }
                 totals("What it went on", s.byWork(chosen))
                 totals("Models", s.byModel(chosen).sorted { $0.cost > $1.cost }, detail: true)
-                Text("Counted on your Mac at public prices, so it’s an estimate. The bills are in the Claude and Deepgram consoles.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2).padding(.horizontal, 16)
+                Text("An estimate, at public prices.").font(.ui(14)).foregroundStyle(.secondary).lineSpacing(2).padding(.horizontal, 16)
             }
         }
         .navigationTitle("Spending").navigationBarTitleDisplayMode(.inline).animation(.fluid, value: range)

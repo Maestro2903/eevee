@@ -34,7 +34,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 ## Use it
 
 - Tap the microphone or the character and talk. The bar at the bottom mutes, ends the conversation or switches to typing.
-- Swipe from the left edge, or tap the button at the top left, for your chats, Mail, Music and Settings. Touch and hold a chat to pin, rename or delete it.
+- Swipe from the left edge, or tap the button at the top left, for your chats, Mail, Music, Routines and Settings. Touch and hold a chat to pin, rename or delete it.
 - Tap **+** to take or choose a photo, then ask about it. Your Mac keeps it in `~/Eevee/From iPhone`.
 - In Mail, open an email and tell Eevee what to answer. It writes the reply on a card for you to check.
 - For the Action button, choose **Settings > Action Button > Shortcut > Talk to Eevee** on the iPhone. Or say "Hey Siri, talk to Eevee".
