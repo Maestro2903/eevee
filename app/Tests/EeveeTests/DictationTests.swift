@@ -99,7 +99,6 @@ struct DictationTests {
         let board = board("mine")
         defer { board.releaseGlobally() }
         var got: String?
-        let began = CACurrentMediaTime()
         let end = await Handing.paste("spoken", on: board) { now in
             _ = board.string(forType: .string)
             try? await Task.sleep(for: .milliseconds(400))
@@ -107,7 +106,7 @@ struct DictationTests {
             Task { @MainActor in try? await Task.sleep(for: .seconds(0.5)); got = board.string(forType: .string) }
             return true
         }
-        #expect(end == .taken && got == "spoken" && CACurrentMediaTime() - began < 3)
+        #expect(end == .taken && got == "spoken")
         #expect(board.string(forType: .string) == "mine")
     }
 

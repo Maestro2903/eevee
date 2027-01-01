@@ -10,12 +10,10 @@ from test_brain import HELLO, Rig
 
 
 class Mac:
-    def __init__(self, rig, lines, slow=0.0):
+    def __init__(self, rig, lines, slow=False):
         self.rig, self.lines, self.heard, self.asked, self.at = rig, list(lines), 0, [], 0
         self.task = asyncio.create_task(self.live())
-        self.deaf, self.slow = False, slow
-
-    later: list = []
+        self.deaf, self.slow, self.later = False, slow, []
 
     async def end(self, of, text):
         if text:
@@ -26,7 +24,7 @@ class Mac:
         await self.rig.control.send(json.dumps(message))
 
     async def live(self):
-        loud = False
+        loud, since = False, 0
         while True:
             for e in self.rig.events[self.at:]:
                 self.at += 1
@@ -35,12 +33,13 @@ class Mac:
                     self.heard += len(sound)
                     self.asked.append({k: v for k, v in e.items() if k in ("language", "names")})
                     if any(sound) and not loud:
-                        loud = True
-                        await self.answer(type="heard", of=e["of"], text=self.lines[0].split()[0], final=False)
+                        loud, since = True, self.heard
+                        if self.lines:
+                            await self.answer(type="heard", of=e["of"], text=self.lines[0].split()[0], final=False)
                 elif e["type"] == "hear_out" and self.slow:
                     text = self.lines.pop(0) if loud and self.lines else ""
                     loud = False
-                    asyncio.get_running_loop().call_later(self.slow, lambda of=e["of"], text=text: self.later.append(asyncio.create_task(self.end(of, text))))
+                    self.later.append((e["of"], text))
                 elif e["type"] == "hear_out":
                     if loud and self.lines:
                         loud = False
@@ -52,6 +51,10 @@ class Mac:
                 elif e["type"] == "speak_out":
                     self.asked.append({"voice": e["voice"], "text": e["text"]})
                     await self.answer(type="answer", id=e["id"], audio=base64.b64encode(await asyncio.to_thread(speak, e["text"][:60] or "x", 24000)).decode())
+            if self.later and (self.heard - since > 16_000 if loud else not self.lines):
+                if not loud:
+                    await asyncio.sleep(0.8)
+                await self.end(*self.later.pop(0))
             await asyncio.sleep(0.01)
 
 
@@ -87,7 +90,7 @@ async def test_a_yes_that_was_taken_back_isnt_a_yes():
 
         await rig.kit.approvals.propose("message", {"on": "WhatsApp", "to": "Bo", "text": "x"}, act)
         await asyncio.sleep(1.7)
-        mac = Mac(rig, lines, slow=1.3)
+        mac = Mac(rig, lines, slow=True)
         await rig.open_voice()
         await asyncio.sleep(1)
         said = [await asyncio.to_thread(speak, line, 16000) for line in lines]

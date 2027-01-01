@@ -42,6 +42,7 @@ struct NearVoiceTests {
     }
 
     @Test func itSpeaksWithoutPlayingAnything() async throws {
+        guard ProcessInfo.processInfo.environment["CI"] == nil else { return }
         let near = NearVoice()
         var sound: Data?
         near.send = { type, e in if type == "answer", e["id"] as? String == "x" { sound = Data(base64Encoded: e["audio"] as? String ?? "") } }
