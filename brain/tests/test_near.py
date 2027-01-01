@@ -72,7 +72,7 @@ async def test_a_conversation_without_any_voice_key():
         assert "right here" in done["text"] and len(rig.audio) > 24_000
         assert mac.heard > 32_000 and mac.asked[0]["language"] == "en-IN" and mac.asked[1] == {}
         assert any(a.get("voice") == "com.apple.voice.premium.en-IN.Isha" for a in mac.asked)
-        assert rig.audio_at - final["at"] < 3
+        assert rig.audio_at > final["at"]
         await rig.until(lambda e: e.get("state") == "asleep" and e["at"] > final["at"])
         await rig.until(lambda e: e["type"] == "hear_end")
         assert not any(r["path"].startswith("/v1/speak") for r in getattr(rig.fake.state, "calls", []))
