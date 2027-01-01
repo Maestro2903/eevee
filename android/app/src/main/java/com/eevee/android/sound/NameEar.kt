@@ -129,6 +129,12 @@ class NameEar(private val context: Context, private val onCall: (WakeWord.Call, 
         } catch (_: IOException) { mic.release(); failures += 1; end(); later() } catch (_: RuntimeException) { failures += 1; end(); later() }
     }
 
+    private fun fetch() = runCatching {
+        val asks = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        asks.triggerModelDownload(speaks())
+        main.postDelayed({ asks.destroy() }, 60_000)
+    }
+
     private fun speaks() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().takeIf { it.language == "en" }?.toLanguageTag() ?: "en-US")
 
@@ -195,9 +201,11 @@ class NameEar(private val context: Context, private val onCall: (WakeWord.Call, 
         override fun onError(error: Int) {
             if (now !== mine) return
             if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
-                if (!lacks && error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) runCatching { ear?.triggerModelDownload(speaks()) }
+                if (!lacks && error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) fetch()
                 lacks = true
-                failures = GIVES_UP
+                if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) failures = GIVES_UP
+                end()
+                return later(60_000)
             }
             over(error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
         }

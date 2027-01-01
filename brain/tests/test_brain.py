@@ -781,6 +781,26 @@ async def test_commands_run_only_after_run_it():
         assert done["data"]["note"] == "tidy-42"
 
 
+async def test_go_ahead_answers_the_newest_question():
+    for between in (False, True):
+        async with Rig([], idle=10) as rig:
+            await rig.control.send(json.dumps({"type": "text", "text": "tidy my desktop"}))
+            await rig.open_voice(**{"X-Eevee-Mode": "written"})
+            await rig.until(lambda e: e["type"] == "card" and e["kind"] == "approval")
+            await rig.until(lambda e: e["type"] == "eevee_done" and "Shall I go on?" in e["text"])
+            await asyncio.sleep(1.6)
+            if between:
+                await rig.control.send(json.dumps({"type": "text", "text": "one more thing"}))
+                await rig.until(lambda e: e["type"] == "eevee_done" and "calendar" in e["text"])
+            await rig.control.send(json.dumps({"type": "text", "text": "Go ahead."}))
+            if between:
+                await asyncio.sleep(0.8)
+                assert not any(e["type"] == "card" and e["data"].get("status") == "done" for e in rig.events), "that was about the calendar"
+                await rig.control.send(json.dumps({"type": "text", "text": "Run it."}))
+            done = await rig.until(lambda e: e["type"] == "card" and e["data"].get("status") == "done")
+            assert done["data"]["note"] == "tidy-42"
+
+
 async def test_spoken_approval_needs_the_exact_words(monkeypatch):
     class Quiet:
         def new_card_id(self):

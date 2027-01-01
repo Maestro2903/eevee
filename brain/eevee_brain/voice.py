@@ -522,7 +522,8 @@ class VoiceSession:
         @assistant.event_handler("on_assistant_turn_started")
         async def _(_agg):
             self._answering = True
-            self._began = time.time()
+            if (self.context.messages or [{}])[-1].get("role") != "tool":
+                self._began = time.time()
 
         @assistant.event_handler("on_assistant_turn_stopped")
         async def _(_agg, message):

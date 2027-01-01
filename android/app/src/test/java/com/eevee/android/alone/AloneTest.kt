@@ -59,6 +59,11 @@ class AloneTest {
         own.open("maybe")
         own.turn("Remind me to call Mum")
         assertTrue(!own.isOpen && events.any { it.startsWith("false_wake") } && company.asked.isEmpty())
+        own.open("maybe")
+        own.type("Show me both", tapped = true)
+        own.turn("What about tomorrow")
+        assertTrue("they answered by pressing", own.isOpen)
+        own.shut()
         for (called in listOf("Hey Ivy, remind me to call Mum", "Eevee, what's the time?")) {
             own.open("maybe")
             own.turn(called)

@@ -95,7 +95,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
-import com.eevee.android.sound.Noise
+import com.eevee.android.sound.Loud
 import com.eevee.android.R
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Kept
@@ -335,7 +335,7 @@ private fun Playing(eevee: Eevee, file: MacFile, below: Int, room: Room, control
             player.addListener(listens)
             onDispose { player.removeListener(listens); player.release() }
         }
-        DisposableEffect(loud) { if (loud) Noise.began(); onDispose { if (loud) Noise.ended() } }
+        Loud(loud)
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
         AndroidView({ c ->
             PlayerView(c).apply {

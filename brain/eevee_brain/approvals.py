@@ -53,6 +53,7 @@ class Pending:
     needs: str = ""
     begins: bool = False
     by_hand: bool = False
+    failed: bool = False
     shown: float = field(default_factory=time.time)
     place: Place | None = field(default_factory=asked_in.get)
 
@@ -108,7 +109,7 @@ class Approvals:
                 note = await item.act(item.fields)
         except ActionError as e:
             self._pending[item.id] = item
-            item.shown = time.time()
+            item.shown, item.failed = time.time(), True
             await self._show(item, "waiting", str(e))
             await self._on_result(f"The approved action failed: {redact(str(e))} Its card is still open to try again.")
         except Exception as e:
@@ -156,6 +157,9 @@ class Approvals:
 
     def asked_something(self, began: float) -> None:
         self._asked = began
+        for item in self._pending.values():
+            if item.failed:
+                item.shown, item.failed = max(item.shown, began), False
 
     async def heard(self, said: str) -> bool:
         words = re.sub(r"[^\w' ]+", " ", said.lower().replace("’", "'"))

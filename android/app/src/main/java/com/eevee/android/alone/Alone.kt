@@ -322,6 +322,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
 
     fun type(text: String, spoken: Boolean = false, sending: String? = null, pictures: List<String> = emptyList(), tapped: Boolean = false, words: String? = null, again: Boolean = false, n: String? = null) {
         fun mine() = event("user_text", "text" to text, "final" to true, "n" to n.orEmpty())
+        unsure = false
         if (keys == null) return
         if (again) {
             silence()

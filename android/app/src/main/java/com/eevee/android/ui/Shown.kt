@@ -1,9 +1,12 @@
 package com.eevee.android.ui
 
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import android.view.View
@@ -70,7 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.eevee.android.sound.Noise
+import com.eevee.android.sound.Loud
 import com.eevee.android.R
 import com.eevee.android.core.Block
 import com.eevee.android.core.Item
@@ -157,8 +160,16 @@ private fun Strip(all: List<Item>, tall: Int, wide: Int, plays: Boolean = false)
 @Composable
 private fun Player(code: String, close: () -> Unit) {
     val open = LocalUriHandler.current
+    val context = LocalContext.current
     var full by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback?>?>(null) }
-    DisposableEffect(Unit) { Noise.began(); onDispose { Noise.ended() } }
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    var plays by remember { mutableStateOf(audio.isMusicActive) }
+    DisposableEffect(audio) {
+        val listens = object : AudioManager.AudioPlaybackCallback() { override fun onPlaybackConfigChanged(all: List<AudioPlaybackConfiguration>) { plays = audio.isMusicActive } }
+        audio.registerAudioPlaybackCallback(listens, null)
+        onDispose { audio.unregisterAudioPlaybackCallback(listens) }
+    }
+    Loud(plays)
     Column(Modifier.padding(horizontal = 18.dp)) {
         AndroidView({ TubeWeb(it, code) { view, callback -> full = view?.let { v -> v to callback } } }, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large), onRelease = TubeWeb::end)
         Row(Modifier.fillMaxWidth(), Arrangement.End) {

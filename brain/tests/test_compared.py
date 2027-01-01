@@ -157,6 +157,22 @@ async def test_loose_words_only_count_for_a_fresh_card():
         await a.heard(words)
         assert bool(done) is ran, "a newer question came between"
         await a.reject(id_)
+    async def breaks(fields):
+        done.append(1)
+        if len(done) < 2:
+            raise ActionError("No space.")
+        return "Done"
+
+    done.clear()
+    id_ = await a.propose("run", {"what": "x", "command": "ls"}, breaks)
+    a._pending[id_].shown -= 5
+    await a.heard("run it")
+    await asyncio.sleep(0.05)
+    a.asked_something(time.time())
+    a._pending[id_].shown -= 2
+    a._asked -= 2
+    await a.heard("go ahead")
+    assert len(done) == 2, "\"Try again?\" is about this card"
     a.asked_something(0.0)
     done.clear()
     id_ = await a.propose("run", {"what": "x", "command": "ls"}, act)

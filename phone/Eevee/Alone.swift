@@ -290,6 +290,7 @@ final class Alone {
     }
 
     func type(_ text: String, spoken aloud: Bool = false, sending whole: String? = nil, pictures: [String] = [], tapped: Bool = false, own words: String? = nil, again: Bool = false) {
+        unsure = false
         guard keys != nil else { return }
         if again {
             silence()

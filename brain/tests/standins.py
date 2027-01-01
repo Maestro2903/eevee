@@ -469,6 +469,8 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                 text = "Spotify needs connecting first."
             elif "Tokyo" in result:
                 text = "It's clear and cold in Tokyo, around nine degrees. No rain until Friday."
+            elif "do_on_mac" in json.dumps(body["messages"][-2:-1]):
+                text = "It's on a card. Shall I go on?"
             else:
                 text = "Done."
             return reply([{"type": "text", "text": text}], "end_turn", stream, model)
@@ -487,6 +489,8 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             return reply([{"type": "tool_use", "id": "toolu_x1", "name": "remember", "input": {"fact": "Likes short emails"}},
                           {"type": "tool_use", "id": "toolu_x2", "name": "check_spending", "input": {}},
                           {"type": "tool_use", "id": "toolu_x3", "name": "let_user_draw", "input": {}}], "tool_use", stream, model)
+        elif "one more thing" in low:
+            return reply([{"type": "text", "text": "Shall I look at your calendar too?"}], "end_turn", stream, model)
         elif "decline this" in low:
             return reply([{"type": "text", "text": "Well."}], "refusal", stream, model)
         elif "weather" in low:

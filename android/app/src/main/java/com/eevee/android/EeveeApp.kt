@@ -177,7 +177,7 @@ class EeveeApp : Application() {
                 ending = scope.launch {
                     delay(20.seconds)
                     withTimeoutOrNull(150.seconds) { snapshotFlow { eevee.byItself && eevee.busy }.first { !it } }
-                    if (eevee.byItself && eevee.busy) eevee.cutShort()
+                    if (eevee.byItself && eevee.busy && !(eevee.talking && prefs.staysTalking)) eevee.cutShort()
                     eevee.sleeps()
                 }
             }
