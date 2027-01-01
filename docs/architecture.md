@@ -341,6 +341,15 @@ An open microphone keeps a Mac awake. So Eevee also lets go of it when the scree
 
 `MicShare.swift` is told by Core Audio when another app starts to record. Eevee lets go of the microphone at once, and takes it back a second after the other app is done. Asked for by its shortcut, it listens all the same. On the iPhone, iOS decides who has the microphone: Eevee stops when it's interrupted, and when the user leaves the app.
 
+## Light on the Mac and the phone
+
+Measured on a MacBook, listening for its name with nothing else going on: the app holds about 50 MB and the brain about 150 MB.
+
+- **Libraries come late.** The brain loads LangGraph with the first background job, and the search model with the first search (`Embedder` in `knowledge.py`). The model leaves after five quiet minutes, as in [Immich](https://github.com/immich-app/immich).
+- **Memory goes back.** macOS keeps freed memory with a program in case it's needed again. The app starts the brain with `MallocSpaceEfficient`, which hands it back. With the search model loaded and left again, that's 148 MB and not 426.
+- **Silence costs nothing.** Speech recognition only gets sound when there is some, with the half second before it (`Hush` in `WakeWord.swift` and `NameEar.kt`), and in pieces of 80 ms on the Mac and iPhone.
+- **Nothing is drawn that can't be seen.** A covered window pauses the character. On Android it turns at 30 frames a second, and rests after half a minute.
+
 ## Without a voice service
 
 With **This Mac** chosen, the two socket connections to Deepgram or ElevenLabs are replaced by the app itself. `near.py` takes their place in the voice loop, sends the sound on over the control socket, and `NearVoice.swift` answers with words from Apple's `SpeechTranscriber` or with sound from `AVSpeechSynthesizer`. Each sentence gets a listener of its own: one that is kept open swallows the last words of the second sentence. A finished sentence takes about a tenth of a second.
