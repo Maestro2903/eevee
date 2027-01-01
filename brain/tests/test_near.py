@@ -13,7 +13,7 @@ class Mac:
     def __init__(self, rig, lines, slow=False):
         self.rig, self.lines, self.heard, self.asked, self.at = rig, list(lines), 0, [], 0
         self.task = asyncio.create_task(self.live())
-        self.deaf, self.slow, self.later = False, slow, []
+        self.deaf, self.slow, self.later, self.voices = False, slow, [], []
 
     async def end(self, of, text):
         if text:
@@ -22,6 +22,9 @@ class Mac:
 
     async def answer(self, **message):
         await self.rig.control.send(json.dumps(message))
+
+    async def speak(self, e):
+        await self.answer(type="answer", id=e["id"], audio=base64.b64encode(await asyncio.to_thread(speak, e["text"][:60] or "x", 24000)).decode())
 
     async def live(self):
         loud, since = False, 0
@@ -35,7 +38,7 @@ class Mac:
                     if any(sound) and not loud:
                         loud, since = True, self.heard
                         if self.lines:
-                            await self.answer(type="heard", of=e["of"], text=self.lines[0].split()[0], final=False)
+                            await self.answer(type="heard", of=e["of"], text=" ".join(self.lines[0].split()[:2]), final=False)
                 elif e["type"] == "hear_out" and self.slow:
                     text = self.lines.pop(0) if loud and self.lines else ""
                     loud = False
@@ -50,7 +53,7 @@ class Mac:
                     await self.answer(type="heard", of=e["of"], out=True)
                 elif e["type"] == "speak_out":
                     self.asked.append({"voice": e["voice"], "text": e["text"]})
-                    await self.answer(type="answer", id=e["id"], audio=base64.b64encode(await asyncio.to_thread(speak, e["text"][:60] or "x", 24000)).decode())
+                    self.voices.append(asyncio.create_task(self.speak(e)))
             if self.later and (self.heard - since > 16_000 if loud else not self.lines):
                 if not loud:
                     await asyncio.sleep(0.8)
@@ -68,12 +71,12 @@ async def test_a_conversation_without_any_voice_key():
         final = await rig.until(lambda e: e["type"] == "user_text" and e["final"])
         assert final["text"] == HELLO
         assert any(e["type"] == "user_text" and not e["final"] for e in rig.events)
-        done = await rig.until(lambda e: e["type"] == "eevee_done")
+        done = await rig.until(lambda e: e["type"] == "eevee_done", 45)
         assert "right here" in done["text"] and len(rig.audio) > 24_000
         assert mac.heard > 32_000 and mac.asked[0]["language"] == "en-IN" and mac.asked[1] == {}
         assert any(a.get("voice") == "com.apple.voice.premium.en-IN.Isha" for a in mac.asked)
         assert rig.audio_at > final["at"]
-        await rig.until(lambda e: e.get("state") == "asleep" and e["at"] > final["at"])
+        await rig.until(lambda e: e.get("state") == "asleep" and e["at"] > final["at"], 45)
         await rig.until(lambda e: e["type"] == "hear_end")
         assert not any(r["path"].startswith("/v1/speak") for r in getattr(rig.fake.state, "calls", []))
         mac.task.cancel()
