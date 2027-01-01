@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from loguru import logger
 
 from .films import Films
+from .hub import PHONES
 from .reach import Reader
 from .shell import Shell
 
@@ -216,6 +217,8 @@ class Link:
         return {i: p["name"] for i, p in self._paired.items()}
 
     def may(self, id_: str, what: str) -> bool:
+        if id_.startswith(PHONES):
+            return all(self.may(i, "logins") and self.may(i, what) for i in id_.removeprefix(PHONES).split(","))
         return self._paired.get(id_, {}).get(what) is True
 
     def passes(self, only: str = "") -> list[dict[str, str]]:

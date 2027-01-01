@@ -8,83 +8,83 @@ They're split because each is good at different things. The app needs macOS: on-
 
 ```mermaid
 flowchart TB
-    subgraph App["Eevee.app · SwiftUI"]
-        UI["Window, notch, overlay<br/>and character"]
-        Audio["Wake word,<br/>microphone, speaker"]
-        System["Calendar, timers,<br/>screen, keychain"]
-        Web["Eevee's own browser<br/>WebKit"]
-    end
-
-    subgraph Brain["Brain · Python"]
-        Server["Local server"]
-        Voice["Voice loop<br/>Pipecat"]
-        Jobs["Background jobs<br/>LangGraph"]
-        Hands["Using an app<br/>you allowed"]
-        Links["WhatsApp and Instagram<br/>a process each"]
-        Know[("Memory, files<br/>and skills")]
-        Clock["Routines<br/>that you add"]
-        Plugs["Connected services<br/>MCP"]
-        Link["The iPhone's way in<br/>link.py"]
-        Given["Files and terminal,<br/>for a phone you allow"]
-    end
-
     subgraph Phone["Eevee on your iPhone · SwiftUI"]
-        Talk["Chat, cards, approvals<br/>and Dynamic Island"]
-        Ear["Wake word,<br/>microphone, speaker"]
-        Apps["Its own apps, contacts<br/>and saved files"]
+        Talk["Chat, cards, approvals,<br/>voice and Dynamic Island"]
     end
 
-    subgraph Flare["Your Cloudflare account"]
+    subgraph Flare["Your Cloudflare account · one Worker"]
         Relay["Relay<br/>passes sealed messages"]
+        Boxes[("Keys, accounts, chats<br/>and routines,<br/>locked on your devices")]
+        Gate["Google's sign-in<br/>opened only for a request"]
         Agents["Cloud agents<br/>off until you turn them on"]
-        Boxes[("Your keys, accounts and chats<br/>locked on your devices")]
+    end
+
+    subgraph Mac["Your Mac"]
+        subgraph App["Eevee.app · SwiftUI"]
+            Audio["Wake word,<br/>microphone, speaker"]
+            UI["Window, notch, overlay,<br/>calendar, timers, screen"]
+            Web["Eevee's own browser<br/>WebKit"]
+        end
+        subgraph Brain["Brain · Python"]
+            Link["The iPhone's way in,<br/>with files and terminal"]
+            Server["Local server"]
+            Voice["Conversation<br/>Pipecat"]
+            Clock["Routines<br/>that you add"]
+            Tools["Tools and approvals"]
+            Jobs["Background jobs<br/>LangGraph"]
+            Know[("Memory, files<br/>and skills")]
+        end
     end
 
     subgraph Cloud["Other services"]
-        Deepgram["Deepgram or ElevenLabs<br/>hears and speaks"]
-        Haiku["Your AI, a quick model<br/>talks and writes messages"]
-        Sonnet["Your AI, a stronger model<br/>jobs and clicking"]
-        Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
-        More["Services you connect<br/>Notion, Todoist, LinkedIn and others"]
-        Base["Browserbase<br/>a browser in the cloud,<br/>if you choose it"]
+        Speech["Your voice service<br/>Deepgram or ElevenLabs"]
+        AI["Your AI<br/>Claude or another"]
+        Mail["Gmail and<br/>Google Calendar"]
+        Yours["Spotify, WhatsApp, Instagram<br/>and services such as Notion"]
+        Base["Browserbase<br/>if you choose it"]
     end
 
+    Talk <-->|"encrypted"| Relay
+    Relay <-->|"encrypted"| Link
+    Boxes <-->|"locked"| Mac
+    Link <--> Server
     Audio <-->|"/voice"| Server
     UI <-->|"/control"| Server
-    System <-->|"/control"| Server
     Server <--> Voice
-    Voice --> Know
-    Voice -->|"start a job"| Jobs
+    Voice --> Tools
+    Clock --> Tools
+    Tools --> Jobs
+    Tools --> Know
     Jobs --> Know
-    Voice <--> Deepgram
-    Voice <--> Haiku
-    Jobs <--> Sonnet
-    Voice -->|"after a yes"| Hands
-    Voice -->|"through websites"| Web
-    Web <--> Sonnet
-    Clock --> Know
-    Clock <--> Haiku
-    Clock --> Plugs
-    Voice --> Plugs
-    Plugs <--> More
-    Hands <--> Sonnet
-    Voice <-->|"Gmail, Spotify"| Yours
-    Voice <--> Links
-    Links <--> Yours
-    Phone <-->|"encrypted"| Relay
-    Relay <-->|"encrypted"| Link
-    Link <-->|"/voice and /control"| Server
-    Link <--> Given
-    Phone -->|"when the Mac<br/>can't be reached"| Agents
-    App <-->|"locked keys"| Boxes
-    Brain <-->|"locked chats<br/>and accounts"| Boxes
-    Phone -->|"with your accounts,<br/>while the Mac is off"| More
-    Phone -.-> Base
-    Phone <-->|"what you allow it,<br/>also while the Mac is off"| Boxes
+    Tools <--> Web
+    Tools <--> Gate
+    Tools <--> Agents
+    Gate <--> Mail
+    Voice <--> Speech
+    Brain <--> AI
+    Agents <-->|"Claude only"| AI
+    Tools <--> Yours
     Web -.->|"or there"| Base
-    Server <-->|"jobs and results"| Agents
-    Agents <--> Sonnet
 ```
+
+While the Mac is off, the iPhone does without it. Each line is there only if you turned it on. Research in the cloud is for every paired phone, the rest for each phone by itself:
+
+```mermaid
+flowchart LR
+    Phone["Eevee on your iPhone"]
+    subgraph Flare["Your Cloudflare account"]
+        Boxes[("Keys, accounts, chats<br/>and routines, locked")]
+        Gate["Google's sign-in"]
+        Agents["Cloud agents"]
+    end
+    Phone <-->|"Works without this Mac"| AI["Your AI and<br/>your voice service"]
+    Phone <-->|"opens what it was given<br/>the lock for"| Boxes
+    Phone <-->|"Google"| Gate <--> Mail["Gmail and<br/>Google Calendar"]
+    Phone -->|"Research in the cloud"| Agents <--> Claude["Claude<br/>and the web"]
+    Phone <-->|"Accounts"| Yours["Spotify, Browserbase and<br/>services such as Notion"]
+```
+
+WhatsApp, Instagram, the Mac's files and its apps need the Mac.
 
 The app and the brain both run on your Mac. [Privacy](privacy.md) lists everything that leaves it.
 
@@ -92,21 +92,24 @@ The app and the brain both run on your Mac. [Privacy](privacy.md) lists everythi
 
 ```mermaid
 flowchart LR
-    Claude["Claude picks a tool"] --> Tools["tools.py"]
+    Claude["Your AI picks a tool"] --> Tools["tools.py"]
     Tools -->|"straight away"| Look["Read files, mail, messages,<br/>the screen, the web and GitHub"]
-    Tools -->|"straight away"| Do["Open things, play music,<br/>set timers, add events"]
+    Tools -->|"straight away"| Do["Open things, play music, set timers,<br/>add an event without guests"]
     Tools -->|"straight away"| Pocket["Show a file on your iPhone,<br/>or copy one to it"]
     Tools -->|"straight away,<br/>from the iPhone"| Hand["Open an app there, or get<br/>a call or message ready"]
     Tools -->|"proposes"| Gate{"approvals.py"}
     Gate -->|"you say yes"| Send["Send an email or a message,<br/>or take a message back"]
+    Gate -->|"you say yes"| Plan["Invite guests, or change<br/>or delete an event"]
     Gate -->|"you say yes"| Run["Run a command,<br/>here or over SSH"]
     Gate -->|"you say yes"| Short["Run a shortcut<br/>on the iPhone"]
     Gate -->|"you say yes"| Use["Click and type in one app"]
     Use -->|"before Send, Buy or Delete"| Gate
-    Tools -->|"straight away"| Web["Look through sites in<br/>Eevee's own browser"]
+    Tools -->|"straight away"| Web["Look through sites, in Eevee's own<br/>browser or Browserbase"]
     Web -->|"before Send, Buy or Delete"| Gate
     Tools -->|"straight away"| Plug["Read from a service<br/>you connected"]
     Plug -->|"before it changes anything"| Gate
+    Tools -->|"when you ask"| Self["Remember something, or keep<br/>a routine or a skill"]
+    Self -->|"after it read<br/>someone else's text"| Gate
     Gate -->|"you say no"| Drop["Nothing happens"]
 ```
 
@@ -117,23 +120,23 @@ sequenceDiagram
     actor You
     participant App as Eevee.app
     participant Brain
-    participant DG as Deepgram
-    participant Claude
+    participant DG as Your voice<br/>service
+    participant Claude as Your AI
 
     You->>App: "Eevee, reply that I'll be late"
-    Note over App: Hears its name on this Mac
+    Note over App: Hears its name<br/>on this Mac
     App->>Brain: Opens /voice and streams the sound
     Brain->>DG: Sound
     DG-->>Brain: Words, as you speak
     Brain-->>App: Captions
-    Note over Brain: Decides you have finished, not paused
+    Note over Brain: Decides you have<br/>finished, not paused
     Brain->>Claude: Your words, memories and the tools
     Claude-->>Brain: Call draft_email
     Brain-->>App: A card with the draft
     Note over You,App: Nothing is sent yet
     You->>App: Press Send, or say "send it"
     App->>Brain: Your approval
-    Note over Brain: Checked in code, then sent through Gmail
+    Note over Brain: Checked in code,<br/>then sent through Gmail
     Brain-->>App: The card says it was sent
 ```
 
@@ -151,7 +154,7 @@ Two WebSockets run between them:
 ```mermaid
 sequenceDiagram
     participant Phone as iPhone
-    participant Relay as Relay on Cloudflare
+    participant Relay as Relay on<br/>Cloudflare
     participant Mac as Brain on the Mac
 
     Mac->>Relay: Connects out, with the relay's key
@@ -164,7 +167,7 @@ sequenceDiagram
     Mac->>Phone: Sealed: answers, sound, cards
 ```
 
-Nothing on the Mac is open to the internet. The Mac and the phone both connect out to a relay, a Cloudflare Worker with one Durable Object (`cloud/src/index.ts`), which passes bytes from one to the other. It sleeps while nothing is sent, which keeps it inside the free plan.
+Nothing on the Mac is open to the internet. The Mac and the phone both connect out to a relay, a Cloudflare Worker. One of its five Durable Objects, `Link` in `cloud/src/index.ts`, passes bytes from one to the other. It sleeps while nothing is sent, which keeps it inside the free plan.
 
 `link.py` is the Mac's end and `phone/Eevee/Link.swift` the phone's. Each connection makes new X25519 keys, mixes in the secret from pairing (HKDF, SHA-256), and seals every message with ChaCha20-Poly1305 and a counter. So the relay can't read a message, change one, repeat one or leave one out. The code on the screen holds a secret that is replaced as soon as it has been used.
 
@@ -172,7 +175,7 @@ A phone then has its own place at `/control` and `/voice`, like the app on the M
 
 There's one conversation, in one place at a time. When the user talks or types on the phone, a conversation on the Mac ends and goes on there, because the phone is the one in their hand. If the phone only thinks it heard its name, it leaves the Mac alone.
 
-Eevee does visible things on the Mac without a word. Someone on their phone can't see that screen, so `quiet()` in `tools.py` lets Eevee speak there, and files open on the phone.
+With **Answer out loud** off, Eevee does visible things on the Mac without a word. Someone on their phone can't see that screen, so `quiet()` in `tools.py` always lets Eevee speak there, and files open on the phone.
 
 ### Files and the terminal
 
@@ -216,7 +219,7 @@ sequenceDiagram
 
     You->>Phone: "Send the ticket to my phone"
     Phone->>Brain: Your words
-    Note over Brain: Finds the file, and checks that<br/>this phone was given Files
+    Note over Brain: Finds the file, and<br/>checks that this phone<br/>was given Files
     Brain->>Phone: take_files: name, place and size
     loop Until it's all there
         Phone->>Brain: The next part, please
@@ -240,7 +243,7 @@ The other way, the phone sends a file in pieces and `take()` in `reach.py` puts 
 
 `RelaySetup.swift` puts the relay on the user's Cloudflare account through Cloudflare's own API: find the account, upload the Worker with its two keys, turn on its address, wait until it answers. The Worker is `cloud/relay.js`, which is `cloud/src` packed into one file by `npm run bundle`. CI packs it again and compares, so what ships is what's in the source. An update keeps the keys that are there, so paired phones stay paired. `scripts/cloud.sh` does the same from a terminal.
 
-The code the phone scans carries the relay's address and a secret, and no keys.
+The code the phone scans carries the relay's address, the key that lets phones in there, and a secret for pairing. Your AI and voice keys aren't in it.
 
 `SignIn.swift` signs in with OpenRouter or a ChatGPT plan. The browser comes back to a listener on `127.0.0.1` that takes one answer at one unguessable path. PKCE makes the code in it useless to anyone else.
 
@@ -260,7 +263,7 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 
 ```mermaid
 flowchart LR
-    Mac["Mac<br/>keychain"] -->|"once, sealed,<br/>after Touch ID"| Keys["iPhone keychain<br/>this device only"]
+    Mac["Mac<br/>keychain"] -->|"sealed, when it connects,<br/>after Touch ID once"| Keys["iPhone keychain<br/>this device only"]
     Keys --> Alone["Alone.swift"]
     Alone <-->|"TLS"| AI["Your AI"]
     Alone <-->|"TLS"| Voice["Your voice service"]
@@ -284,8 +287,9 @@ flowchart LR
     Kept -->|"both boxes"| Mac
 ```
 
-`KeyVault.swift` moves everything in the keychain into two boxes, `ai` and `mac`, each with a lock of its own. `cloud/src/keys.ts` stores them in a Durable Object. Unlike Google's sign-in, nothing is opened there: the devices fetch a box, open it in memory, and call the companies themselves. So a voice conversation isn't slower, and the relay holds nothing it could read.
+`KeyVault.swift` moves the keys and sign-ins in the keychain into two boxes, `ai` and `mac`, each with a lock of its own. `cloud/src/keys.ts` stores them in a Durable Object. Unlike Google's sign-in, nothing is opened there: the devices fetch a box, open it in memory, and call the companies themselves. So a voice conversation isn't slower, and the relay holds nothing it could read.
 
+- **What stays on the Mac:** the locks themselves, the pairing with each phone, and the Cloudflare token.
 - **One door:** every part of the app reads keys with `Keychain.read`. With the vault on, that answers from memory.
 - **Kept to:** once you chose your Cloudflare, every new key and sign-in goes there too. If it can't be reached at that moment, the next start finishes the move.
 - **Never lost:** the Mac's copies are deleted only after the boxes were read back and compared. A new key waits in the keychain until it's saved.
@@ -296,10 +300,10 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant M as Mac (logins.py)
-    participant R as Relay (keys.ts)
-    participant P as iPhone (CloudLogins.swift)
-    participant S as Spotify, Notion and others
+    participant M as Mac<br/>logins.py
+    participant R as Relay<br/>keys.ts
+    participant P as iPhone<br/>CloudLogins.swift
+    participant S as Spotify,<br/>Notion, others
     M->>P: the lock, over the sealed link, if this phone may
     M->>R: one sealed row for each account
     P->>R: this row says "being renewed by me", if it's still change 7
@@ -330,9 +334,9 @@ The relay is updated with one Cloudflare token, which the Mac keeps in its keych
 
 ```mermaid
 sequenceDiagram
-    participant M as Mac (carried.py)
-    participant R as Relay (chats.ts)
-    participant P as iPhone (CloudChats.swift)
+    participant M as Mac<br/>carried.py
+    participant R as Relay<br/>chats.ts
+    participant P as iPhone<br/>CloudChats.swift
     M->>P: the lock, over the sealed link, if this phone may
     M->>R: chat 7, sealed, "I had change 41"
     R-->>M: change 42
@@ -395,7 +399,7 @@ Echo cancelling isn't enough on a loudspeaker, so `echo.py` compares what was he
 
 A pause in the middle of a sentence can still arrive as two turns. The app joins them into one bubble when nothing was said in between.
 
-Speaking over Eevee stops its voice at once. Looking something up or writing a draft carries on, and Eevee tells you the result afterwards. An action, such as playing a song, is dropped, because the request may have been cut short. "Stop" or "never mind" ends everything. `work.py` keeps the difference. Tools that only do something visible return no spoken result, so Eevee stays quiet, unless you're on your iPhone.
+Speaking over Eevee stops its voice at once. Looking something up or writing a draft carries on, and Eevee tells you the result afterwards. An action, such as playing a song, is dropped, because the request may have been cut short. "Stop" or "never mind" ends everything. `work.py` keeps the difference. When something is done, Eevee says so in a few words, and answers to its name (`answers.py`). Never for music, which you hear. With **Answer out loud** off, tools that only do something visible return no spoken result.
 
 ## Hearing names right
 
@@ -441,7 +445,7 @@ A lesson is a loop in the brain: look, give one step, wait for a click or **Next
 
 `Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first, and again at the moment it clicks, so a page can't swap a button in between. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
 
-With Browserbase, `CloudBrowser.swift` drives Chrome there over its DevTools protocol, in place of the window's WebKit. `Browser.swift` runs the same scripts and the same checks on it, and each address is looked at before it's requested. The key stays in the app. When it's the user's turn, the window shows Browserbase's live view, and an iPhone with **Terminal** can be given its address. The page's picture on the chat's card comes from Chrome's screencast or a snapshot of the window. The iPhone asks for the next one when it has shown the last, so a slow line only makes it change less often.
+With Browserbase, `CloudBrowser.swift` drives Chrome there over its DevTools protocol, in place of the window's WebKit. `Browser.swift` runs the same scripts and the same checks on it, and each address is looked at before it's requested. The Mac's brain only gets the key to lock it for an iPhone with **Accounts**. When it's the user's turn, the window shows Browserbase's live view, and an iPhone with **Terminal** can be given its address. The page's picture on the chat's card comes from Chrome's screencast or a snapshot of the window. The iPhone asks for the next one when it has shown the last, so a slow line only makes it change less often.
 
 The brain is told which browser it has (`browses`), so Eevee can say so and use it when you ask.
 
@@ -453,7 +457,35 @@ The brain is told which browser it has (`browses`), so Eevee can say so and use 
 
 ## Routines and skills
 
-`routines.py` saves the next time before it runs one, so a crash can't repeat it. A routine made or started on a phone has only that phone's rights. Each run uses a short list of Eevee's own tools, and shows its cards nowhere except for what needs a yes. `skills.py` reads `SKILL.md` files. Only their names are in each conversation, and the steps are read when one is used. A skill is text, so it can't give Eevee a tool or a permission.
+`routines.py` saves the next time before it runs one, so a crash can't repeat it. A routine made or started on a phone has only that phone's rights. Each run uses a short list of Eevee's own tools, and shows its cards nowhere except for what needs a yes.
+
+An iPhone with **Accounts** has the same routines while the Mac is off (`OwnRoutines.swift`). They're one more locked row in `logins.py`, and both devices join it by the same rules:
+
+```mermaid
+sequenceDiagram
+    participant P as iPhone
+    participant R as Relay
+    participant M as Mac
+    Note over P: 8:00, the Mac is off.<br/>A notification<br/>says it's time
+    Note over P: You open Eevee
+    P->>R: "I'm doing the 8:00 run", if nobody else is
+    R-->>P: Saved
+    Note over P: Looks things up and<br/>writes the result
+    P->>R: The result, and "8:00 is done"
+    M->>R: Anything new?
+    R-->>M: The result
+    Note over M: Doesn't run<br/>8:00 again
+```
+
+- **Who goes first.** The Mac, when it's there. It asks the relay before it starts, and writes down that this time is taken. A phone writes a claim into the row first, and the relay refuses the second of two. A claim ends after five minutes, so a phone that was closed in between doesn't block it.
+- **No connection.** A Mac that just woke may have no Wi-Fi yet. It waits up to five minutes for the relay before it goes on alone, so it doesn't repeat what the phone did.
+- **After a while away** only the newest time counts, and only if it's still useful: six hours for daily ones, a day for monthly and single ones, half the gap for hourly ones.
+- **Why the phone only reminds.** iOS decides when an app may run unseen, and the keys can't be read while the phone is locked. So the notification comes on time, and the work is done when Eevee is opened.
+- **Only looking.** On the phone a routine gets web search, email, calendar and the reading tools of connected services. One that needs more is left for the Mac.
+- **Rights.** What a phone wrote into the row, a new name included, runs on the Mac with only what every phone that had **Accounts** at that moment may do. Once one of them is removed or loses a right, so does the routine.
+- **Removed stays removed.** The time of removal is kept for 90 days, so an older copy can't bring one back.
+
+`skills.py` reads `SKILL.md` files. Only their names are in each conversation, and the steps are read when one is used. A skill is text, so it can't give Eevee a tool or a permission.
 
 ## Messages
 
@@ -474,7 +506,7 @@ One agent leads each job. When the work splits into parts that don't depend on e
 
 ### Agents in the cloud
 
-`cloud/src/jobs.ts` is the same idea on the user's own Cloudflare account, for work that should go on while the Mac sleeps. It's a second Durable Object in the relay's Worker, and it's off until the user puts a Claude key there, in Settings.
+`cloud/src/jobs.ts` is the same idea on the user's own Cloudflare account, for work that should go on while the Mac sleeps. It's another Durable Object in the relay's Worker, and it's off until the user puts a Claude key there, in Settings.
 
 ```mermaid
 flowchart LR
@@ -502,10 +534,10 @@ flowchart LR
 
 They're written to a few rules, taken from what Anthropic, ElevenLabs and LiveKit publish about their own: a section for each subject, the reason next to the rule, what to do rather than a list of don'ts, each thing said once, and examples of the right length. The research prompts say how to judge a source, how much to look, and what a helper must be told, as in [Anthropic's own](https://github.com/anthropics/claude-cookbooks/tree/main/patterns/agents/prompts). Whatever must never happen is checked in code, not asked for in a prompt.
 
-After changing `persona.py`, compare it with the last release. This asks real Claude 30 everyday requests and costs a few cents:
+After changing `persona.py`, compare it with what's on GitHub. Any tag or commit works. This asks real Claude 30 everyday requests and costs a few cents:
 
 ```bash
-cd brain && uv run python evals/persona.py --before v0.9.0
+cd brain && uv run python evals/persona.py --before origin/main
 ```
 
 ## Spending
@@ -526,11 +558,11 @@ flowchart LR
 ```
 
 - **Notes are made in a quiet moment,** before the chat is too long, so nobody waits for them. They have fixed headings: rules you gave in your own words, what's still open, decided, done, and details copied exactly.
-- **The newest part stays word for word,** about 2,000 words. Notes come from the notes before them and the turns since, and the turns themselves are never deleted. `recall` still finds them.
+- **The newest part stays word for word,** about 2,000 words. Notes come from the notes before them and the turns since, and the turns themselves are never deleted. `recall_conversations` still finds them.
 - **What was done is kept too,** with keys taken out. For emails, messages and files that is the question and names, never what was in them.
 - If the AI says a request is too long, it's shortened once and tried again, and only if that made it smaller.
 - **Each device says which chat it shows** when it opens a conversation (`X-Eevee-Talk`), and `new` when its page is empty. `Memory.at` follows that, so words never land in a chat that isn't on the screen.
-- After the night, the new chat gets the notes of the last one. After **New chat** it doesn't.
+- A new chat always gets the end of the last one and its notes (`_before`), and is told not to bring it up by itself.
 - The prompt at the front never changes during a chat, so the AI's cache pays for most of it. The time and new facts come as messages at the end.
 
 The iPhone by itself does the same in `Alone.swift`, with less room.
@@ -550,7 +582,7 @@ This is put together from what others publish: [OpenClaw](https://github.com/ope
 
 ## Showing things
 
-What Eevee says stays short and speakable. What has a shape goes in the chat, through four tools:
+What Eevee says stays short and speakable. What has a shape goes in the chat, through these tools:
 
 | Tool | What it shows |
 | --- | --- |
@@ -570,7 +602,7 @@ A picture or link has to come from a search. `Found` in `shown.py` gives each on
 
 ## Approvals
 
-`brain/eevee_brain/approvals.py`. The model can only propose: an email, a message, taking a message back, a command, a shortcut on the iPhone, or using an app. Approval comes from the app's button, or from your own transcribed words matched in code. No tool can approve anything, so text in an email or web page can't talk Eevee into acting.
+`brain/eevee_brain/approvals.py`. The model can only propose: an email, a message, taking a message back, an invitation, changing or deleting an event, a command, a shortcut on the iPhone, using an app, a press on a website that sends or buys, or a change in a connected service. Approval comes from the app's button, or from your own transcribed words matched in code. No tool can approve anything, so text in an email or web page can't talk Eevee into acting.
 
 ## The character
 
@@ -585,7 +617,7 @@ The app, in `app/Sources/Eevee`:
 | `EeveeApp.swift` | Launch, the window and the menus |
 | `EeveeModel.swift` | The app's state, and every message from the brain |
 | `Brain.swift` | Starts and stops the brain, and carries messages to and from it |
-| `AudioIO.swift`, `WakeWord.swift`, `HotKey.swift` | Sound in and out, its name, and the shortcut |
+| `AudioIO.swift`, `Playback.swift`, `WakeWord.swift`, `HotKey.swift` | Sound in and out, Eevee's voice as one stream, its name, and the shortcut |
 | `Overlay.swift`, `Notch.swift`, `Presence.swift` | Eevee over the screen, in the notch, and in the chat |
 | `Everywhere.swift` | Keeps those panels on every space, over full-screen apps too |
 | `Orb.swift`, `OrbShader.swift`, `Feeling.swift` | The character |
@@ -593,6 +625,7 @@ The app, in `app/Sources/Eevee`:
 | `Selected.swift` | Takes the selected text from any app, shows what to do with it, and puts the answer back |
 | `Browser.swift` | Eevee's own browser window, and the checks before each step |
 | `Plugs.swift`, `ToolsPart.swift` | Connected services and skills, and their settings |
+| `CloudBrowser.swift`, `BrowserRules.swift`, `BrowsePlace.swift` | Chrome at Browserbase, what may be pressed on a page, and choosing where to browse. The first two are shared with the iPhone |
 | `Routine.swift`, `RoutinesPage.swift` | Routines |
 | `Updates.swift` | Looks for a new version on GitHub, checks who signed it and puts it in place |
 | `Root.swift` | The window's frame and sidebar |
@@ -600,7 +633,6 @@ The app, in `app/Sources/Eevee`:
 | `Cards.swift` | What Eevee can show in a chat or over the screen |
 | `Models.swift` | The list of models, in a chat and in Settings. Shared with the iPhone |
 | `Shown.swift` | The blocks: text, tables, charts, pictures, maps and the rest |
-| `carried.py`, `CloudChats.swift` | Chats, locked and matched through the relay |
 | `Interactive.swift` | The sealed page for an interactive card, and the YouTube player |
 | `Palette.swift` | Search, from <kbd>⌘</kbd><kbd>K</kbd> |
 | `MenuPanel.swift`, `MenuBarIcon.swift` | The menu bar |
@@ -615,7 +647,8 @@ The app, in `app/Sources/Eevee`:
 | `RelaySetup.swift` | Putting the relay on the user's Cloudflare account |
 | `MicShare.swift` | Leaving the microphone to other apps |
 | `Awake.swift`, `Lid.swift` | Staying awake for a paired iPhone, and with the lid closed |
-| `Keychain.swift`, `Own.swift` | Keys, and settings |
+| `Keychain.swift`, `KeyVault.swift`, `Own.swift` | Keys, locking them on the user's Cloudflare, and settings |
+| `Tune.swift`, `StayPut.swift` | Music's colours and bars, and keeping Spotify in the background |
 | `Quiet.swift` | Whether this is a moment to speak up |
 | `InstagramSignIn.swift` | Instagram's own sign-in page |
 | `Films.swift` | Makes a film's pieces for the iPhone, in a process of its own |
@@ -636,11 +669,13 @@ The brain, in `brain/eevee_brain`:
 | `link.py` | The iPhone's way in, its encryption, and what each phone was given |
 | `shell.py` | The terminal on the iPhone: a login shell that outlives a lost connection |
 | `films.py`, `pace.py` | Films for the iPhone: asking for the pieces, and sending no more than the line holds |
+| `carried.py`, `logins.py`, `vault.py` | Chats, accounts and routines locked on the relay, and which phones may open the keys there |
 | `reach.py` | This Mac's files on the iPhone, to look at, and the folder where files from it go |
 | `pocket.py` | Showing a file on the iPhone and copying one to it, now or when it's back |
 | `cloud.py` | Starting jobs in the cloud, and bringing their results home |
-| `minds.py`, `voices.py` | Any AI in Claude's format, and hearing and speaking |
+| `minds.py`, `older.py`, `voices.py` | Any AI in Claude's format, what older Claude models don't know, and hearing and speaking |
 | `voice.py`, `words.py` | The voice loop, and spelling names right, its own included |
+| `echo.py`, `answers.py` | Letting go of its own voice, and answering to its name |
 | `persona.py` | How it behaves |
 | `tools.py`, `kit.py` | What Eevee can do, and what the tools share |
 | `approvals.py` | What waits for a yes |
@@ -665,18 +700,22 @@ The brain, in `brain/eevee_brain`:
 | `computer.py` | Finding files, and the places it never reads |
 | `redact.py` | Taking keys and passwords out of text before it goes to Claude |
 | `mail.py`, `google.py` | Gmail with an app password, or through the relay with Google's sign-in |
-| `spotify.py`, `music.py` | Searching Spotify, and controlling its Mac app |
+| `spotify.py`, `music.py`, `tunes.py` | Searching Spotify, controlling its Mac app, and whether music plays on the Mac or the iPhone |
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
 
-The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the chat's motion, what's shown in the chat and the spending figures are shared with the Mac app.
+The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the character, the wake word, the voice's stream, the chat's motion, what's shown in the chat, interactive cards, the list of models, routines, music's colours, Browserbase with its rules, and the spending figures.
 
 | File | What's there |
 | --- | --- |
 | `PhoneModel.swift` | The app's state, and every message from the Mac |
 | `Link.swift`, `Keep.swift` | The encrypted way to the Mac, and the pairing in the keychain |
 | `Alone.swift`, `Thinker.swift`, `Speech.swift`, `OwnKeys.swift` | Eevee on the phone by itself, with keys of its own |
+| `OwnVoice.swift` | `echo.py` for the phone by itself |
 | `Google.swift` | Gmail and the calendar while the Mac sleeps |
+| `CloudChats.swift` | Chats, locked and matched through the relay |
+| `CloudLogins.swift`, `OwnSpotify.swift`, `OwnServices.swift`, `Browser.swift` | The accounts kept on the relay, and using them without the Mac |
+| `OwnRoutines.swift`, `RoutinesPage.swift` | Routines without the Mac, the reminders, and their page |
 | `CloudJobs.swift` | Agents in the cloud, for when the Mac can't be reached |
 | `AudioIO.swift` | Sound in and out |
 | `Root.swift` | The chat with the sidebar behind it, and what waits for a yes |
@@ -690,8 +729,22 @@ The iPhone app, in `phone/Eevee`. The character's four files, the wake word, the
 | `TerminalPage.swift` | The terminal and its row of keys. The screen itself is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) |
 | `Handover.swift` | Files on their way to or from the Mac |
 | `PhoneApps.swift` | Opening other apps, and getting a call or message ready |
+| `Attached.swift`, `Dictation.swift` | Photos and files for the message box, and speaking into it |
 | `Prefs.swift` | Choices kept on the phone, haptics and Face ID |
-| `Look.swift` | Type, colours, spaces and buttons |
+| `Look.swift`, `Page.swift`, `Rows.swift`, `SidebarPan.swift` | Type, colours and buttons, the frame of every page, rows of settings, and swiping the sidebar |
+| `Demo.swift` | Made-up data for tests and pictures, in debug builds only |
 | `EeveeApp.swift` | Launch, Siri and the Action button |
+
+The relay, in `cloud/src`:
+
+| File | What's there |
+| --- | --- |
+| `index.ts` | Who gets in, and passing sealed messages between the Mac and the phones (`Link`) |
+| `keys.ts` | The locked boxes of keys, and the locked accounts and routines (`Keys`) |
+| `chats.ts` | Locked chats (`Chats`) |
+| `google.ts` | Google's sign-in, Gmail and Calendar (`Google`) |
+| `jobs.ts`, `prompts.ts` | Cloud agents, and what they're told (`Jobs`) |
+
+The names in brackets are Durable Objects, which are small databases with code of their own.
 
 `brain/tests/standins.py` has a local stand-in for every outside service. The tests and the demo run on those. The demo keeps its own settings and data, and never opens the keychain.

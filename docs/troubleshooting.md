@@ -28,7 +28,9 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **The iPhone keeps losing the Mac.** The Mac has gone to sleep. In Eevee on the Mac, open **Settings > iPhone** and set **Keep this Mac awake**. If the lid is closed, turn on **Stay awake with the lid closed** too. For research while the Mac sleeps, turn on **Cloud agents** there.
 
-**The iPhone doesn't answer to "Eevee".** Eevee has to be open on the screen, unless you chose **Always**. It needs iOS 26 and the microphone, and your Mac has to be awake. Look under **Settings > Answer to "Eevee"** on the phone. The start page says when it's ready to hear its name, and why if it can't. A phone call or another app that records stops it until you open Eevee again.
+**A routine didn't run while the Mac was off.** The iPhone reminds you at its time and runs it when you open Eevee. In Eevee on the Mac, turn on **Settings > iPhone > Accounts** and **Works without this Mac** for that phone. If no notification comes, open **Routines** on the iPhone once and allow them, or turn them on for Eevee in the iPhone's Settings. A routine that needs WhatsApp, files or music waits for the Mac.
+
+**The iPhone doesn't answer to "Eevee".** Eevee has to be open on the screen, unless you chose **Always**. It needs iOS 26 and the microphone, and your Mac has to be awake unless this iPhone works without it. Look under **Settings > Answer to "Eevee"** on the phone. The start page says when it's ready to hear its name, and why if it can't. A phone call or another app that records stops it until you open Eevee again.
 
 **The speaker clicks or crackles.** Eevee keeps a little sound in hand, so a busy Mac or a slow network rarely shows. If it still happens while nothing is speaking, look for an iPhone simulator in Xcode: a running one is known to make the Mac's speaker crackle.
 

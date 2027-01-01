@@ -11,6 +11,7 @@ from loguru import logger
 
 from_phone: ContextVar[str] = ContextVar("from_phone", default="")
 limited_to: ContextVar[str] = ContextVar("limited_to", default="")
+PHONES, NOBODY = "phones:", "nobody"
 
 
 def whose() -> str:

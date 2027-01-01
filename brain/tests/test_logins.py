@@ -197,11 +197,11 @@ async def test_a_phone_gets_the_lock_only_with_the_right():
             await rig.control.send(json.dumps({"type": "phone_give", "id": phone.id, "what": "logins", "on": True}))
             assert (await phone.until(lambda w: "logins" in w))["logins"] == LOCK
             end = time.monotonic() + 5
-            while len(rig.far.state.logins) < 3 and time.monotonic() < end:
+            while len(rig.far.state.logins) < 4 and time.monotonic() < end:
                 await asyncio.sleep(0.05)
             inside = {n: unseal(LOCK, n, r["sealed"])[:2] for n, r in rig.far.state.logins.items()}
             assert inside["browserbase"] == ({"key": "bb_made_up", "context": ""}, {}) and json.loads(inside["spotify"][1]["tokens"])["refresh"]
-            assert inside["plug-n"] == ({"name": "Notion", "url": "https://127.0.0.1:1/mcp", "token": "", "headers": {}}, {"u/tokens/1": "t"}) and len(inside) == 3, "what runs on the Mac stays there, with its keys"
+            assert inside["plug-n"] == ({"name": "Notion", "url": "https://127.0.0.1:1/mcp", "token": "", "headers": {}}, {"u/tokens/1": "t"}) and set(inside) == {"spotify", "browserbase", "plug-n", "routines"}, "what runs on the Mac stays there, with its keys"
             assert [p["id"] for p in rig.far.state.sharers] == [phone.id]
 
 

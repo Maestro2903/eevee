@@ -5,6 +5,7 @@ import UIKit
 @MainActor
 enum Demo {
     static let on = ProcessInfo.processInfo.environment["EEVEE_DEMO"] != nil
+    static let routinesAlone = ProcessInfo.processInfo.environment["EEVEE_ROUTINES"] == "alone"
     private(set) static var asked: [String] = []
     private static var track: [String: Any] = ["title": "Midnight City", "artist": "M83", "album": "Hurry Up", "playing": true, "position": 60.0, "duration": 243.0, "volume": 60.0, "artwork": cover()]
     private static func web(_ step: String, status: String = "working") -> [String: Any] { ["goal": "Find the cheapest flight to Kochi", "site": "flights.example", "step": step, "turn": "", "status": status, "where": "Browserbase", "steps": ["Searching for “Chennai to Kochi”", "Opening flights.example", "Typing in “From”", "Reading the page"]] }

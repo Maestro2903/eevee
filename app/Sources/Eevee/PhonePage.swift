@@ -47,7 +47,7 @@ struct PhonePage<Group: View, Line: View>: View {
                         if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         if !model.lentAccounts.isEmpty || phone.logins {
-                            line("plug_connected", "Accounts", model.lentAccounts.formatted(.list(type: .and)) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
+                            line("plug_connected", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
                             if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
                             Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         }

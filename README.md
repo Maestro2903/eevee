@@ -71,6 +71,7 @@ Eevee is a native SwiftUI app with a local Python brain. It floats over whatever
 - **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
 - **Your iPhone works without the Mac too,** if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys and any of your models.
 - **Spotify, websites and your connected services too.** Your iPhone plays songs, uses a browser in the cloud and works in Notion or Todoist while the Mac is off, with the sign-ins you made on the Mac. It asks before it changes anything.
+- **Your routines on both.** With the Mac off, your iPhone reminds you at the time and runs the routine when you open Eevee.
 - **Your keys can live on your own Cloudflare.** They're locked on your Mac first, so Cloudflare can't read them, and your iPhone can use them while the Mac is off.
 - **Watch it on the web.** When Eevee uses a website you see the page live in the chat, on the Mac and the iPhone. It browses on your Mac, or in the cloud with your own [Browserbase](https://www.browserbase.com) key.
 - **It answers when you call.** Say "Eevee" from across the room and it says "Yeah, boss?", and tells you in a few words when something is done. You choose what it calls you, or turn it off.
@@ -193,8 +194,8 @@ flowchart LR
             Voice["Voice loop<br/>Pipecat"]
             Tools["Tools and approvals"]
             Jobs["Background jobs<br/>LangGraph"]
-            Know["Memory and files<br/>SQLite, local embeddings"]
-            Clock["Routines and skills"]
+            Know["Memory, files and skills<br/>SQLite, local embeddings"]
+            Clock["Routines"]
             Link["Encrypted link<br/>to your iPhone"]
         end
     end
@@ -209,11 +210,12 @@ flowchart LR
     Voice <--> DG["Your voice service<br/>Deepgram or ElevenLabs"]
     Voice <--> Claude["Your AI<br/>a quick model"]
     Jobs <--> Sonnet["Your AI<br/>a stronger model"]
-    Jobs <-->|"if you turn them on"| Clouds["Agents on your<br/>Cloudflare account"]
-    Clouds <--> Sonnet
+    Tools <-->|"if you turn them on"| Clouds["Agents on your<br/>Cloudflare account"]
+    Clouds <--> Only["Claude"]
     Phone["Eevee on your iPhone"] <-->|"encrypted"| Relay["Relay on your<br/>Cloudflare account"]
     Relay <-->|"encrypted"| Link
     Link <-->|"talking, cards,<br/>files, terminal"| Tools
+    Phone <-.->|"by itself, while<br/>the Mac is off"| Claude
     Tools <--> Yours["Accounts you connect<br/>Gmail, Spotify, WhatsApp, Instagram"]
 ```
 

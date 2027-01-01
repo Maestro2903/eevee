@@ -37,6 +37,7 @@ final class Prefs {
     var shape: BodyShape { didSet { keep(shape.rawValue, "shape") } }
     var tint: BodyColor { didSet { keep(tint.rawValue, "tint") } }
     var check: Check { didSet { keep(check.rawValue, "check") } }
+    var reminds: Bool { didSet { keep(reminds, "reminds") } }
     var haptics: Bool { didSet { keep(haptics, "haptics") } }
     var playsHere: Bool { didSet { keep(playsHere, "playsHere") } }
     var typing: Bool { didSet { keep(typing, "typing") } }
@@ -57,6 +58,7 @@ final class Prefs {
         let chosen = Wake(rawValue: number("wake", 1)) ?? .open
         let settled = on("leavingEndsListening", false)
         wake = chosen == .always && !settled ? .open : chosen
+        reminds = on("reminds", true)
         staysTalking = on("staysTalking", false)
         island = on("island", true) ? Shows(rawValue: number("islandShows", 2)) ?? .always : .never
         (standalone, locksFiles) = (on("standalone", false), on("locksFiles", true))

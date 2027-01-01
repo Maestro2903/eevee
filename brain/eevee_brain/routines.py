@@ -20,7 +20,7 @@ from pipecat.adapters.llm.schemas.direct_function import DirectFunctionWrapper
 from pipecat.services.llm_service import FunctionCallParams
 
 from .approvals import ActionError
-from .hub import Hub, from_phone, limited_to
+from .hub import NOBODY, Hub, from_phone, limited_to
 from .kit import Kit
 from .plugs import unattended
 from .spending import paying_for
@@ -35,6 +35,12 @@ WAITS = (60.0, 180.0, 600.0)
 TELL_WITHIN = 6 * 3600
 LOOKS = 20.0
 NOTHING = "NOTHING NEW"
+CLAIMED = 300.0
+HOWS = ("done", "quiet", "failed", "missed")
+_ID = re.compile(r"[0-9a-f]{12}")
+_DATE = re.compile(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}")
+MOST_GONE = 300
+ROOM = 100_000
 UNSEEN = 12
 MAY = {
     "check_email", "read_email", "draft_email", "check_whatsapp", "send_whatsapp", "check_instagram", "send_instagram", "see_calendar", "add_event", "add_reminder",
@@ -69,7 +75,7 @@ def _clock(text: Any) -> tuple[int, int]:
 
 
 def clean(given: dict) -> dict:
-    name, what = " ".join(str(given.get("name") or "").split())[:60], str(given.get("what") or "").strip()[:2000]
+    name, what = " ".join(str(given.get("name") or "").split())[:60].strip(), str(given.get("what") or "").strip()[:2000].strip()
     if not what:
         raise ActionError("Say what the routine should do.")
     when = given.get("when") if isinstance(given.get("when"), dict) else {}
@@ -92,9 +98,12 @@ def clean(given: dict) -> dict:
         made |= {"kind": "hours", "every": every}
     elif kind == "once":
         try:
-            made |= {"kind": "once", "date": datetime.strptime(str(when.get("date")), "%Y-%m-%d").strftime("%Y-%m-%d")}
+            datetime.strptime(date := str(when.get("date")), "%Y-%m-%d")
         except ValueError:
-            raise ActionError("Choose a day.") from None
+            date = ""
+        if not _DATE.fullmatch(date):
+            raise ActionError("Choose a day.")
+        made |= {"kind": "once", "date": date}
     else:
         raise ActionError("Choose when it should run.")
     return {"name": name or " ".join(what.split()[:5]), "what": what, "when": made, "on": given.get("on") is not False, "aloud": given.get("aloud") is not False}
@@ -116,6 +125,14 @@ def next_after(when: dict, now: float) -> float | None:
             if (at := day.replace(hour=h, minute=minute).timestamp()) > now:
                 return at
     return None
+
+
+def latest(when: dict, first: float, now: float) -> float:
+    if now - first > 63 * 86400:
+        first = next_after(when, now - 63 * 86400) or first
+    while (then := next_after(when, first)) is not None and then <= now:
+        first = then
+    return first
 
 
 def zone() -> str:
@@ -167,6 +184,68 @@ def offered(kit: Kit) -> list[str]:
     from .persona import extras
 
     return [*extras(kit.plugs.ready() if kit.plugs else [], kit.skills.ready() if kit.skills else []), *(BROWSERS[spot] for spot in [getattr(getattr(kit, "browser", None), "spot", "")] if spot in BROWSERS)]
+
+
+def _time(value: Any, most: float) -> float:
+    return min(max(float(value), 0.0), most) if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e12 else 0.0
+
+
+def _text(value: Any, most: int) -> str:
+    return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")[:most] if isinstance(value, str) else ""
+
+
+def _size(text: str) -> int:
+    return len(text.encode()) + sum(1 if c in '"\\/\n\r\t' else 5 for c in text if c in '"\\/' or c < " ")
+
+
+def _run(given: Any, now: float) -> dict | None:
+    if not isinstance(given, dict) or given.get("how") not in HOWS or not 0 < (at := _time(given.get("at"), 1e12)) <= now + 86400:
+        return None
+    return {"at": at, "how": given["how"], "line": _text(given.get("line"), 600), "body": _text(given.get("body"), 8000), "cost": _time(given.get("cost"), 1000), "seen": given.get("seen") is True, "theirs": True}
+
+
+def joined(mine: list[dict], theirs: list[dict]) -> list[dict]:
+    out = [dict(r) for r in mine]
+    for one in theirs:
+        if same := next((r for r in out if abs(r["at"] - one["at"]) < 1), None):
+            same["seen"] = same.get("seen", True) or one["seen"]
+            if not same.get("body"):
+                same["body"] = one["body"]
+                if one["body"]:
+                    same["theirs"] = True
+        else:
+            out.append(one)
+    return sorted(out, key=lambda r: -r["at"])[:KEPT]
+
+
+def shared(all_: list[dict], gone: dict[str, float]) -> dict:
+    def one(r: dict, runs: int, body: int) -> dict:
+        found = [{"at": x["at"], "how": x["how"], "line": x["line"][:200 if i else 600], "body": "" if i else x["body"][:body], "cost": x.get("cost", 0), "seen": x.get("seen", True)} for i, x in enumerate(r.get("runs", [])[:runs])]
+        return {"id": r["id"], "name": r["name"], "what": r["what"], "when": r["when"], "on": r["on"], "aloud": r["aloud"], "changed": r["changed"], "ran": r.get("ran", 0), "runs": found,
+                **({"why": r["why"]} if r.get("why") else {}), **({"claim": r["claim"]} if r.get("claim") else {}), **({"mac": r["mac"]} if r.get("mac") else {})}
+
+    def weight(r: dict) -> int:
+        return _size(r["what"]) + sum(_size(x["line"]) + _size(x["body"]) for x in r["runs"])
+
+    made: list[dict] = []
+    for runs, body in ((5, 3000), (5, 800), (1, 0)):
+        made = sorted((one(r, runs, body) for r in all_), key=lambda r: r["id"])
+        if sum(map(weight, made)) < ROOM:
+            break
+    room, fits = ROOM, []
+    for r in made:
+        if (room := room - weight(r)) < 0:
+            room += weight(r)
+        else:
+            fits.append(r)
+    return {"v": 1, "routines": fits, "gone": gone}
+
+
+def light(doc: dict) -> Any:
+    try:
+        return {**doc, "routines": [{**r, "runs": [{**x, "body": ""} for x in r["runs"]]} for r in doc["routines"]]}
+    except (KeyError, TypeError):
+        return None
 
 
 class Muted:
@@ -244,6 +323,11 @@ class Routines:
         self.kit: Kit | None = None
         self.hands: Callable[[], Hands] | None = None
         self.model = ""
+        self.shared: Any = None
+        self._gone: dict[str, float] = {}
+        self._seen: dict[str, tuple[str, float]] = {}
+        self._taking: dict[str, dict] = {}
+        self._dark: float | None = None
         self._all: list[dict] = self._read()
         self._turn = asyncio.Lock()
         self._running: dict[str, asyncio.Task] = {}
@@ -252,7 +336,9 @@ class Routines:
 
     def _read(self) -> list[dict]:
         with suppress(OSError, ValueError, TypeError):
-            return [r for r in json.loads(self._file.read_text()) if isinstance(r, dict) and r.get("id") and self._good(r)]
+            there = [r for r in json.loads(self._file.read_text()) if isinstance(r, dict)]
+            self._gone = {str(r["gone"]): float(r["at"]) for r in there if "gone" in r and "at" in r}
+            return [r for r in there if r.get("id") and self._good(r)]
         return []
 
     @staticmethod
@@ -260,18 +346,95 @@ class Routines:
         try:
             clean(r)
             return True
-        except (ActionError, KeyError, TypeError):
+        except (ActionError, KeyError, TypeError, ValueError, OverflowError):
             return False
 
     def _write(self) -> None:
         new = self._file.with_suffix(".new")
         new.touch(mode=0o600)
-        new.write_text(json.dumps(self._all, ensure_ascii=False))
+        new.write_text(json.dumps([*self._all, *({"gone": i, "at": at} for i, at in self._gone.items())], ensure_ascii=False))
         new.replace(self._file)
 
     def shown(self) -> list[dict]:
         return [{"id": r["id"], "name": r["name"], "what": r["what"], "when": r["when"], "said": said(r["when"]), "on": r["on"], "aloud": r["aloud"], "next": r.get("next"),
                  "running": r["id"] in self._running, "runs": r.get("runs", []), "why": r.get("why", "")} for r in self._all]
+
+    def _share(self) -> None:
+        if self.shared:
+            self.shared.soon(1)
+
+    def claimed(self, r: dict, due: float) -> bool:
+        claim = r.get("claim")
+        if not claim or abs(claim["due"] - due) > 1 or claim["until"] <= self._now():
+            return False
+        mark, since = self._seen.get(r["id"], ("", 0.0))
+        if mark != json.dumps(claim):
+            mark, since = self._seen[r["id"]] = (json.dumps(claim), time.monotonic())
+        return time.monotonic() - since < CLAIMED
+
+    def meet(self, doc: dict, lost: bool = False) -> dict:
+        now, before, self._dark = self._now(), json.dumps([self._all, self._gone]), None
+        for r in self._all:
+            r["changed"], r["ran"] = min(r.get("changed", now), now), min(r.get("ran", 0), now)
+        gone = doc.get("gone") if isinstance(doc.get("gone"), dict) else {}
+        for id_, at in gone.items():
+            if _ID.fullmatch(id_) and (at := _time(at, now)) > self._gone.get(id_, 0):
+                self._gone[id_] = at
+        self._gone = dict(sorted(((i, at) for i, at in self._gone.items() if now - at < 90 * 86400), key=lambda g: (-g[1], g[0]))[:MOST_GONE])
+        for given in (doc.get("routines") if isinstance(doc.get("routines"), list) else [])[:MOST * 2]:
+            if not isinstance(given, dict) or not isinstance(given.get("id"), str) or not _ID.fullmatch(given["id"]):
+                continue
+            given = {**given, "name": _text(given.get("name"), 4000), "what": _text(given.get("what"), 20_000)}
+            if not self._good(given):
+                continue
+            changed, ran = _time(given.get("changed"), now), _time(given.get("ran"), now)
+            r = next((x for x in self._all if x["id"] == given["id"]), None)
+            if not r and (len(self._all) >= MOST or self._gone.get(given["id"], -1) >= changed):
+                continue
+            new = not r or changed > r["changed"]
+            if not r:
+                r = {"id": given["id"], "runs": []}
+                self._all.append(r)
+            if new:
+                made = clean(given)
+                r.update(made, changed=changed, by=r["by"] if "by" in r and (made["what"], made["name"]) == (r.get("what"), r.get("name")) else self.shared.borrowers if self.shared and not lost else NOBODY, zone=zone())
+                for key in ("claim", "mac", "why"):
+                    r.pop(key, None)
+                if why := _text(given.get("why"), 200):
+                    r["why"] = why
+            found = [x for x in (_run(g, now) for g in (given.get("runs") if isinstance(given.get("runs"), list) else [])[:KEPT]) if x]
+            if (mine := self._taking.get(r["id"])) and ran >= mine["at"] and any(x["at"] >= mine["at"] - 60 for x in found):
+                self._taking.pop(r["id"])
+            if new or ran > r.get("ran", 0):
+                r["ran"] = max(ran, r.get("ran", 0))
+                r["next"] = next_after(r["when"], max(r["changed"], r["ran"])) if r["on"] else None
+                if r["next"] is None:
+                    r["on"] = False
+            claim = given.get("claim")
+            if isinstance(claim, dict) and (due := _time(claim.get("due"), now)) > ran and (due > r.get("ran", 0) or r["id"] in self._taking):
+                r["claim"] = {"due": _time(claim["due"], now), "by": _text(claim.get("by"), 40), "until": _time(claim.get("until"), now + CLAIMED), "tries": int(_time(claim.get("tries"), 9))}
+                if (mine := self._taking.get(r["id"])) and self.claimed(r, mine["at"]):
+                    self._taking.pop(r["id"])
+                    r.update(mine["was"])
+            elif changed >= r["changed"] or r.get("claim", {}).get("due", 0) <= r.get("ran", 0):
+                r.pop("claim", None)
+            if _time(given.get("mac"), now) == r["changed"]:
+                r["mac"] = r["changed"]
+            r["runs"] = joined(r.get("runs", []), found)
+        for r in [r for r in self._all if self._gone.get(r["id"], -1) >= r["changed"]]:
+            self._all.remove(r)
+            if task := self._running.pop(r["id"], None):
+                task.cancel()
+        if json.dumps([self._all, self._gone]) != before:
+            self._write()
+            task = asyncio.create_task(self.tell())
+            self._tells.add(task)
+            task.add_done_callback(self._tells.discard)
+        return shared(self._all, self._gone)
+
+    def matched(self, doc: dict, lost: bool = False) -> dict:
+        new = self.meet(doc, lost)
+        return doc if light(new) == light(doc) else new
 
     async def tell(self) -> None:
         await self._hub.send("routines", items=self.shown())
@@ -305,17 +468,19 @@ class Routines:
             raise ActionError(f"There can be {MOST} routines at most. Remove one first.")
         if old and not new["on"] and old["when"]["kind"] == "once" and old.get("runs") and new["when"] != old["when"]:
             new["on"] = True
-        new["by"], new["zone"] = from_phone.get() if by is None else by, zone()
+        new["by"], new["zone"], new["changed"] = from_phone.get() if by is None else by, zone(), self._now()
         new["next"] = next_after(new["when"], self._now()) if new["on"] else None
         if new["on"] and new["next"] is None:
             raise ActionError("That time has passed. Choose a later one.")
         if old:
             old.update(new)
-            old.pop("why", None)
+            for key in ("why", "claim", "mac"):
+                old.pop(key, None)
         else:
             old = {"id": uuid.uuid4().hex[:12], "runs": [], **new}
             self._all.append(old)
         self._write()
+        self._share()
         await self.tell()
         return old
 
@@ -326,7 +491,9 @@ class Routines:
     async def remove(self, id_: str) -> str:
         r = self.find(id_)
         self._all.remove(r)
+        self._gone[r["id"]] = self._now()
         self._write()
+        self._share()
         if task := self._running.pop(r["id"], None):
             task.cancel()
         await self.tell()
@@ -338,6 +505,7 @@ class Routines:
             for x in r["runs"]:
                 x["seen"] = True
             self._write()
+            self._share()
             await self.tell()
 
     def told(self, id_: str, at: float) -> tuple[str, str]:
@@ -380,6 +548,15 @@ class Routines:
 
     async def look(self) -> None:
         now, due, here = self._now(), [], zone()
+        if not any(r["on"] and r.get("next") and r["next"] <= now and r["id"] not in self._running for r in self._all):
+            self._dark = None
+        elif self.shared:
+            if await self._ask_relay() or not self.shared.lends:
+                self._dark = None
+            else:
+                self._dark = self._dark or time.monotonic()
+                if time.monotonic() - self._dark < CLAIMED:
+                    return
         for r in self._all:
             there, r["zone"] = r.get("zone") or here, here
             if there != here:
@@ -388,26 +565,46 @@ class Routines:
                 self._write()
             if not r["on"] or not r.get("next") or r["next"] > now or r["id"] in self._running:
                 continue
-            late, r["next"] = now - r["next"], next_after(r["when"], now)
+            at = latest(r["when"], r["next"], now)
+            if self.claimed(r, at):
+                continue
+            mine = {"at": at, "was": {"ran": r.get("ran", 0), "next": r["next"], "on": True}}
+            late, r["ran"], r["next"] = now - at, at, next_after(r["when"], now)
+            r.pop("claim", None)
             if r["when"]["kind"] == "once":
                 r["on"] = False
             if late > grace(r["when"]):
                 self._keep(r, "missed", "Your Mac was asleep or Eevee was closed.", "")
             else:
-                due.append(r)
+                due.append((r, mine))
             self._write()
-        for r in due:
-            self._start(r)
+        if due and self.shared:
+            self._taking = {r["id"]: mine for r, mine in due}
+            try:
+                await self._ask_relay()
+                due = [(r, mine) for r, mine in due if r in self._all and r["id"] in self._taking]
+            finally:
+                self._taking = {}
+            self._write()
+        for r, mine in due:
+            self._start(r, at=mine["at"])
         if due:
             await self.tell()
 
-    def _start(self, r: dict, asked: bool = False) -> None:
+    async def _ask_relay(self) -> bool:
+        try:
+            return await self.shared.meet("routines")
+        except Exception:
+            logger.exception("the routines couldn't be matched")
+            return False
+
+    def _start(self, r: dict, asked: bool = False, at: float = 0.0) -> None:
         limit = limited_to.set((from_phone.get() if asked else "") or r.get("by", ""))
         token = from_phone.set("")
         try:
             r["began"] = self._now()
             self._write()
-            task = self._running[r["id"]] = asyncio.create_task(self._do(r, asked))
+            task = self._running[r["id"]] = asyncio.create_task(self._do(r, asked, at))
         finally:
             limited_to.reset(limit)
             from_phone.reset(token)
@@ -416,7 +613,7 @@ class Routines:
     def _keep(self, r: dict, how: str, line: str, body: str, cost: float = 0.0) -> None:
         r["runs"] = [{"at": self._now(), "how": how, "line": line, "body": body[:8000], "cost": round(cost, 4), "seen": how in ("quiet", "missed")}, *r.get("runs", [])][:KEPT]
 
-    async def _do(self, r: dict, asked: bool) -> None:
+    async def _do(self, r: dict, asked: bool, at: float = 0.0) -> None:
         tally: list[float] = []
         how, line, body = "failed", "Something went wrong.", ""
         try:
@@ -439,6 +636,12 @@ class Routines:
                         break
                     logger.info(f"a routine waits {wait:.0f}s to try again")
                     await asyncio.sleep(wait)
+                    if self.shared and await self._ask_relay() and any(x.get("theirs") and x["at"] >= at - 60 and x["how"] != "missed" for x in r.get("runs", [])):
+                        self._running.pop(r["id"], None)
+                        r.pop("began", None)
+                        self._write()
+                        await self.tell()
+                        return
         except asyncio.CancelledError:
             raise
         except ActionError as e:
@@ -451,13 +654,15 @@ class Routines:
         r.pop("began", None)
         self._keep(r, how, "Nothing new." if how == "quiet" else line, body, sum(tally))
         self._write()
+        self._share()
         await self.tell()
         if how == "quiet" and not asked:
             return
         told = [x for x in r["runs"] if x["how"] in ("done", "failed")]
         if r["on"] and len(told) >= UNSEEN and not any(x["seen"] for x in told[:UNSEEN]):
-            r.update(on=False, next=None, why=f"Paused, because the last {UNSEEN} results weren't read. Turn it on to go on.")
+            r.update(on=False, next=None, changed=self._now(), why=f"Paused, because the last {UNSEEN} results weren't read. Turn it on to go on.")
             self._write()
+            self._share()
             await self.tell()
         await self._hub.card(f"routine-{r['id']}", "task", title=r["name"], status="failed" if how == "failed" else "done", summary=r["runs"][0]["line"], body=body, helpers=[], documents=[], cost=round(sum(tally), 4))
         if r["aloud"]:
@@ -476,6 +681,7 @@ class Routines:
                 await self._hub.send("news", line=words, audio=await self._voiced(words[:900]), listen=False)
                 run["seen"] = True
                 self._write()
+                self._share()
                 await self.tell()
                 return
             await asyncio.sleep(LOOKS)
@@ -511,6 +717,6 @@ class Routines:
         parts += offered(self.kit)
         if memories:
             parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in memories[-40:]))
-        if last := next((x for x in r.get("runs", []) if x["how"] == "done"), None):
+        if last := next((x for x in r.get("runs", []) if x["how"] == "done" and not (x.get("theirs") and not r.get("by"))), None):
             parts.append(f"What you told them last time, on {datetime.fromtimestamp(last['at']):%A at %-I:%M %p}, so you can tell what's new: {last['line'][:600]}")
         return [{"role": "user", "content": "\n\n".join(parts)}]

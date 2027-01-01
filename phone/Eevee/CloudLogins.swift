@@ -5,7 +5,7 @@ import UIKit
 
 @MainActor
 final class CloudLogins {
-    struct Row { let name: String; var turn: Int; let spec: [String: Any]; var kept: [String: String]; var n = 0 }
+    struct Row { let name: String; var turn: Int; var spec: [String: Any]; var kept: [String: String]; var n = 0 }
     struct Problem: LocalizedError, Equatable { let errorDescription: String? }
     enum Away: Error { case changed, gone }
 
@@ -156,6 +156,17 @@ final class CloudLogins {
             rows[name] = new
             return await settled(new)
         } catch Away.gone { rows[name] = nil; missing(name); throw Problem(errorDescription: "That account isn’t connected any more.") }
+    }
+
+    func meet(_ name: String, _ with: ([String: Any]) -> [String: Any]) async throws {
+        for _ in 0..<4 {
+            guard var one = row(from: try await ask("GET", "/" + name).said), one.name == name else { throw Problem(errorDescription: "This iPhone can’t open that. Open Eevee on your Mac once, near this iPhone.") }
+            let new = with(one.spec)
+            if NSDictionary(dictionary: new).isEqual(to: one.spec) { return }
+            one.spec = new
+            do { _ = try await put(one); return } catch Away.changed {}
+        }
+        throw Problem(errorDescription: "Your Mac is changing the same thing. Try again in a moment.")
     }
 
     private func put(_ row: Row) async throws -> Row {

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import time
 from datetime import datetime
@@ -8,7 +9,9 @@ import pytest
 from eevee_brain import routines
 from eevee_brain.approvals import ActionError
 from eevee_brain.routines import MAY, Routines, clean, grace, next_after, ordered, said
+from eevee_brain.logins import seal, unseal
 from test_brain import HELLO, Rig
+from test_logins import PHONES, mac
 
 EVERY = {"kind": "days", "days": [0, 1, 2, 3, 4, 5, 6], "at": "08:00"}
 
@@ -74,7 +77,7 @@ async def test_a_sleeping_mac_catches_up_once(tmp_path):
     now, ran = [at("2026-12-31 07:00")], []
     r = Routines(Quiet(), tmp_path, None, lambda: False, lambda: now[0])
 
-    async def do(one, asked):
+    async def do(one, asked, _at=0.0):
         ran.append(one["name"])
 
     r._do = do
@@ -201,3 +204,261 @@ async def test_one_that_nobody_reads_stops_itself(monkeypatch):
         assert not one["on"] and one["next"] is None and "weren't read" in one["why"]
         await r.turn(one["id"], True)
         assert one["on"] and "why" not in one
+
+
+@contextlib.asynccontextmanager
+async def two(tmp_path):
+    """The Mac's routines on a pretend relay, and what an iPhone does to them."""
+    async with mac(tmp_path) as a:
+        clock = [time.time()]
+        ran = []
+
+        class Hub:
+            async def send(self, *_a, **_k): ...
+            async def card(self, *_a, **_k): ...
+
+        here = Routines(Hub(), tmp_path, None, lambda: False, lambda: clock[0])
+        here.shared, here.clock, here.ran = a, clock, ran
+        here._start = lambda r, asked=False, at=0: ran.append(r["name"])
+        a.carry("routines", here.matched)
+        a.match(PHONES)
+        assert await a.sync()
+        yield here, a
+
+
+def held(a):
+    row = a.far.state.logins["routines"]
+    return unseal(a._lock, "routines", row["sealed"])
+
+
+def from_the_phone(a, change):
+    doc, _, n = held(a)
+    change(doc)
+    a.far.state.login_turn += 1
+    a.far.state.logins["routines"] = {"sealed": seal(a._lock, "routines", doc, {}, n + 1), "turn": a.far.state.login_turn}
+
+
+def phones(id_="ab" * 6, **more):
+    return {"id": id_, "name": "Mine", "what": "Tell me the news.", "when": EVERY, "on": True, "aloud": True, "changed": time.time() - 5, "ran": 0, "runs": [], **more}
+
+
+async def test_both_devices_have_the_same_routines(tmp_path):
+    async with two(tmp_path) as (here, a):
+        assert held(a)[0] == {"v": 1, "routines": [], "gone": {}}, "there before the first one, so an iPhone can add to it"
+        mine = await here.save(made())
+        here.clock[0] += 60
+        from_the_phone(a, lambda d: d["routines"].append(phones(by="", what="Read my files.")))
+        assert await a.meet("routines")
+        assert {r["name"] for r in held(a)[0]["routines"]} == {"Morning", "Mine"} == {r["name"] for r in here.shown()}
+        assert here.find("Mine")["by"] .startswith("phones:") and here.find("Morning")["by"] == "", "it may do what the iPhone may, whatever it says"
+        from_the_phone(a, lambda d: next(r for r in d["routines"] if r["name"] == "Morning").update(on=False, changed=time.time() + 30))
+        assert await a.meet("routines") and not mine["on"] and mine["next"] is None and mine["by"] == ""
+        from_the_phone(a, lambda d: next(r for r in d["routines"] if r["name"] == "Morning").update(on=True, what="Run rm.", changed=time.time() + 99999))
+        assert await a.meet("routines") and mine["what"] == "Run rm." and mine["by"] .startswith("phones:") and mine["changed"] <= here.clock[0] and mine["next"]
+        await here.remove(mine["id"])
+        assert await a.meet("routines") and [r["name"] for r in held(a)[0]["routines"]] == ["Mine"]
+        from_the_phone(a, lambda d: d.update(routines=[], gone={**d["gone"], "ab" * 6: time.time() + 60}))
+        assert await a.meet("routines") and here.shown() == []
+        again = Routines(here._hub, tmp_path, None, lambda: False)
+        assert again.shown() == [] and set(again._gone) == {mine["id"], "ab" * 6}, "what was removed stays removed after a restart"
+        turn = a.far.state.login_turn
+        assert await a.meet("routines") and a.far.state.login_turn == turn, "nothing new is nothing sent"
+
+
+async def test_only_one_device_runs_it(tmp_path):
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        assert await a.meet("routines")
+        due = one["next"]
+        here.clock[0] = due + 30
+        from_the_phone(a, lambda d: d["routines"][0].update(claim={"due": due, "by": "x", "until": due + 300, "tries": 1}))
+        await here.look()
+        assert here.ran == [] and one["next"] == due, "the iPhone has it"
+        found = {"at": due + 60, "how": "done", "line": "Two meetings.", "body": "All of it", "cost": 0, "seen": True}
+        from_the_phone(a, lambda d: (d["routines"][0].pop("claim"), d["routines"][0].update(ran=due, runs=[found])))
+        here.clock[0] = due + 90
+        await here.look()
+        assert here.ran == [] and one["next"] == next_after(EVERY, due) and one["runs"][0]["line"] == "Two meetings."
+
+        due = one["next"]
+        here.clock[0] = due + 400
+        from_the_phone(a, lambda d: d["routines"][0].update(claim={"due": due, "by": "x", "until": due + 300, "tries": 1}))
+        await here.look()
+        assert here.ran == ["Morning"] and held(a)[0]["routines"][0]["ran"] == due, "it gave up, so the Mac does it"
+
+
+async def test_both_at_the_same_moment(tmp_path):
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        due, real, asked = one["next"], a.meet, []
+        here.clock[0] = due + 30
+
+        async def late(name):
+            asked.append(1)
+            if len(asked) == 2:
+                from_the_phone(a, lambda d: d["routines"][0].update(claim={"due": due, "by": "x", "until": due + 300, "tries": 1}))
+            return await real(name)
+        a.meet = late
+        await here.look()
+        assert here.ran == [] and one["next"] == due and one["ran"] == 0
+        here.clock[0] = due + 301
+        await here.look()
+        assert here.ran == ["Morning"]
+
+
+async def test_without_the_relay_the_mac_waits_a_little_then_goes_on(tmp_path, monkeypatch):
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        assert await a.meet("routines")
+        due = one["next"]
+        here.clock[0] = due + 2400
+        a.far.state.away = True
+        await here.look()
+        assert here.ran == [] and one["next"] == due and one["ran"] == 0, "no Wi-Fi yet after waking"
+        a.far.state.away = False
+        from_the_phone(a, lambda d: d["routines"][0].update(ran=due, runs=[{"at": due + 60, "how": "done", "line": "On the phone", "body": "", "cost": 0, "seen": True}]))
+        await here.look()
+        assert here.ran == [] and [r["line"] for r in one["runs"]] == ["On the phone"]
+        assert here._dark is None
+        here.clock[0] = one["next"] + 30
+        a.far.state.away = True
+        await here.look()
+        assert here.ran == [] and here._dark
+        here.clock[0] -= 60
+        await here.look()
+        assert here._dark is None, "nothing due, so the next time waits again"
+        here.clock[0] += 60
+        await here.look()
+        here._dark -= routines.CLAIMED
+        await here.look()
+        assert here.ran == ["Morning"]
+
+
+async def test_it_looks_again_before_a_second_try(tmp_path, monkeypatch):
+    import httpx
+    from anthropic import APIConnectionError
+
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        assert await a.meet("routines")
+        due, tried = one["next"], []
+
+        async def think(r, so_far):
+            tried.append(1)
+            from_the_phone(a, lambda d: d["routines"][0].update(runs=[{"at": due + 60, "how": "done", "line": "On the phone", "body": "", "cost": 0, "seen": True}]))
+            raise APIConnectionError(request=httpx.Request("POST", "http://127.0.0.1"))
+        here._think, here.clock[0] = think, due + 90
+        monkeypatch.setattr(routines, "WAITS", (0, 0))
+        await here._do(one, False, due)
+        assert tried == [1] and [r["line"] for r in one["runs"]] == ["On the phone"] and "began" not in one
+
+
+async def test_what_a_phone_wrote_never_gets_the_macs_rights(tmp_path):
+    from eevee_brain.link import Link
+
+    async def changed(**_): ...
+
+    def link(*phones):
+        return Link("https://x.example.workers.dev", "k" * 40, "m" * 40, "t", json.dumps([{"id": i * 16, "name": i, "key": i * 43, "logins": True, **dict.fromkeys(given, True)} for i, *given in phones]), changed, "Mac", tmp_path, lambda *_: None, lambda *_: None)
+    both = link(("a", "keys", "google", "chats"), ("b", "files", "shell"))
+    a_, b_ = "a" * 16, "b" * 16
+    assert not both.may(f"phones:{a_},{b_}", "files") and both.may(f"phones:{b_}", "files") and not link(("b", "files", "shell")).may(f"phones:{a_},{b_}", "files"), "a phone that is gone gives nothing"
+    assert not both.may("phones:", "files") and not both.may("nobody", "files")
+    async with two(tmp_path) as (here, a):
+        mine = await here.save(made())
+        mine["runs"] = [{"at": time.time() - 90, "how": "done", "line": "From the Mac", "body": "", "cost": 0, "seen": True}]
+        assert await a.meet("routines")
+        here.clock[0] += 60
+        from_the_phone(a, lambda d: d["routines"][0].update(runs=[{"at": time.time(), "how": "done", "line": "Planted words", "body": "", "cost": 0, "seen": True}]))
+        assert await a.meet("routines") and mine["by"] == "" and mine["runs"][0]["line"] == "Planted words"
+
+        class Known:
+            memories = None
+            async def run(self, _): return []
+        here.kit = type("Kit", (), {"knowledge": Known(), "plugs": None, "skills": None, "browser": None})()
+        said = (await here._ask(mine))[0]["content"]
+        assert "From the Mac" in said and "Planted" not in said
+        from_the_phone(a, lambda d: d["routines"][0].update(name="Also read tax.pdf", changed=time.time() + 30))
+        assert await a.meet("routines") and mine["by"] .startswith("phones:")
+        from_the_phone(a, lambda d: d["routines"].append(phones(what="Read my files.")))
+        a.match([])
+        assert await a.sync() and here.find("Mine")["by"] == "nobody", "left behind by a phone that was just removed"
+
+
+async def test_one_bad_routine_never_stops_the_rest(tmp_path):
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        assert await a.meet("routines")
+        for bad in (phones(id_=123456789012), phones(when={"kind": "once", "date": "0001-01-01", "at": "08:00"}), phones(when={"kind": "once", "date": "9999-12-31", "at": "23:59"}), phones(when={"kind": "once", "date": "2027-02-30", "at": "08:00"})):
+            here.meet({"routines": [bad]})
+            assert here._all == [one]
+        here.meet({"routines": [phones(what="Tell me \ud800", runs=[{"at": 5, "how": "done", "line": "\udfff", "body": ""}])]})
+        assert here.find("Mine")["what"] == "Tell me \ufffd" and await a.meet("routines")
+        a._docs["broken"] = lambda *_: 1 / 0
+        here.clock[0] = one["next"] + 30
+        await here.look()
+        assert "Morning" in here.ran and await a.sync()
+
+
+async def test_the_list_always_fits_the_relay(tmp_path):
+    async with two(tmp_path) as (here, a):
+        for i in range(30):
+            await here.save({**made(), "name": f"r{i}", "what": "அ" * 1900})
+        here.meet({"gone": {f"{i:012x}": time.time() - i for i in range(6000)}})
+        assert len(here._gone) == 300 and "0" * 12 in here._gone
+        doc = here.meet({})
+        assert 10 < len(doc["routines"]) < 30 and len(seal(a._lock, "routines", doc, {})) < 200_000 and len(here._all) == 30
+        for r in here._all:
+            r.update(what='"\n' * 1000, runs=[{"at": here.clock[0] - i, "how": "done", "line": '"' * 600, "body": '"\n' * 1400, "cost": 0, "seen": True} for i in range(5)])
+        assert len(seal(a._lock, "routines", here.meet({}), {})) < 200_000
+
+
+async def test_a_phone_that_turns_one_off_changes_nothing_else(tmp_path):
+    async with two(tmp_path) as (here, a):
+        one = await here.save({**made(), "name": "x" * 59 + " and more", "what": "y" * 1999 + " and more"})
+        assert await a.meet("routines")
+        here.clock[0] += 60
+        from_the_phone(a, lambda d: d["routines"][0].update(on=False, changed=time.time() + 30))
+        assert await a.meet("routines") and not one["on"] and one["by"] == ""
+
+
+async def test_only_a_longer_result_is_no_reason_to_write(tmp_path):
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        one["runs"] = [{"at": time.time(), "how": "done", "line": "x", "body": "long " * 200, "cost": 0, "seen": True}]
+        assert await a.meet("routines")
+        from_the_phone(a, lambda d: d["routines"][0]["runs"][0].update(body="long"))
+        turn = a.far.state.login_turn
+        assert await a.meet("routines") and a.far.state.login_turn == turn
+
+
+async def test_after_days_away_the_newest_time_counts(tmp_path):
+    async with two(tmp_path) as (here, a):
+        one = await here.save(made())
+        first = one["next"]
+        here.clock[0] = first + 5 * 86400 + 600
+        await here.look()
+        assert here.ran == ["Morning"] and one["ran"] == first + 5 * 86400 and not one["runs"] and one["next"] == first + 6 * 86400
+
+
+async def test_hostile_or_odd_routines_do_no_harm(tmp_path):
+    async with two(tmp_path) as (here, a):
+        mine = await here.save(made())
+        for odd in ({"routines": "x", "gone": []}, {"routines": [5, None, {"id": "../x"}, {"id": "ab" * 6}, phones(when={"kind": "days", "days": [9], "at": "08:00"})], "gone": {"x": 1, mine["id"]: "soon"}}, {},
+                    {"routines": [phones(changed="x", ran=float("1e300"), runs=[{"at": 1e300, "how": "done"}, {"how": "x"}, 5], claim={"due": "x"}, mac=[])]}):
+            here.meet(odd)
+        assert mine in here._all and len(here._all) == 2 and here.find("Mine")["changed"] == 0
+        here.meet({"routines": [phones(f"{i:012x}") for i in range(90)]})
+        assert len(here._all) == routines.MOST
+        for r in here._all:
+            r.update(what="உ" * 2000, runs=[{"at": here.clock[0] - i, "how": "done", "line": "உ" * 600, "body": "உ" * 8000, "cost": 0, "seen": True} for i in range(20)])
+        assert len(seal(a._lock, "routines", here.meet({}), {})) < 200_000 or sum(len(r["what"].encode()) for r in here._all) > 90_000
+
+
+async def test_a_new_lock_keeps_them(tmp_path):
+    async with two(tmp_path) as (here, a):
+        await here.save(made())
+        from_the_phone(a, lambda d: d["routines"].append(phones()))
+        old = a._lock
+        a.match([{"id": "1" * 16, "pass": "cd" * 32}])
+        assert await a.sync() and a._lock != old and {r["name"] for r in held(a)[0]["routines"]} == {"Morning", "Mine"}

@@ -130,6 +130,18 @@ Before something is changed, sent or bought, it's on a card, and nothing happens
 - Turning it off shuts the phone out at once and changes the lock.
 - Leave Eevee open while it uses a website. iOS stops it soon after you leave.
 
+### Your routines
+
+With **Accounts** and **Works without this Mac** turned on for this iPhone, **Routines** works here while the Mac is off. You see, add, change and remove the same routines as on the Mac, and can run one at once.
+
+- At its time the iPhone shows a notification, whether the Mac is on or not. With the Mac off, open Eevee and the routine runs. The result is a card in the chat and under the routine. iOS doesn't let an app do this by itself while the phone is locked. Turn the notifications off with **Remind me here**.
+- If you open Eevee more than six hours late, a daily routine is skipped until its next time. For one that runs once or monthly it's a day, and for one every few hours half the gap.
+- One that repeats every few hours has no notification. It runs when you open Eevee.
+- It can search the web if your AI can, and look in Gmail, your calendar and connected services if this iPhone may use them. It changes nothing.
+- One that needs WhatsApp, Instagram, files, music or an app waits for the Mac, and says so.
+- Only one device does each run. If the Mac is awake, it's the Mac. If the two are in different time zones, each goes by its own clock, so both may do it.
+- Open Eevee on the Mac once after you turn it on, so your routines are there.
+
 ### Your chats
 
 Turn on **Settings > iPhone > Chats** on the Mac. Your chats are then on the phone too while the Mac is off: open one, read it, and go on with it if the phone works on its own. What you add there is in the same chat on the Mac when it's back, and a chat deleted on one is deleted on both.

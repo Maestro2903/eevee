@@ -30,6 +30,7 @@ struct Root: View {
         }
         .background(Color.panel.ignoresSafeArea())
         .onChange(of: model.wantsMusic) { if model.wantsMusic { model.wantsMusic = false; sheet = .music } }
+        .onChange(of: model.wantsRoutines, initial: true) { if model.wantsRoutines { model.wantsRoutines = false; sheet = .routines } }
         .onChange(of: model.wantsMail) { if model.wantsMail { model.wantsMail = false; sheet = .mail } }
         .onChange(of: model.sharedIn, initial: true) { if model.sharedIn != nil { sheet = nil; settle(false) } }
         .onChange(of: model.home) { sheet = nil; settle(false) }

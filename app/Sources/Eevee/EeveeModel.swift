@@ -1719,7 +1719,7 @@ final class EeveeModel {
     func removePhone(_ id: String) { brain.send("phone_remove", ["id": id]) }
 
     var lentAccounts: [String] {
-        (spotifyConnected ? ["Spotify"] : []) + (browsePlace.hasKey ? ["Browserbase"] : []) + plugs.all.filter { $0.on && $0.url?.hasPrefix("https://") == true }.map(\.name)
+        (spotifyConnected ? ["Spotify"] : []) + (browsePlace.hasKey ? ["Browserbase"] : []) + plugs.all.filter { $0.on && $0.url?.hasPrefix("https://") == true }.map(\.name) + ["routines"]
     }
 
     func give(_ phone: Phones.One, _ what: String, _ on: Bool) {

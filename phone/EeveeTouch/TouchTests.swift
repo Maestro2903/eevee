@@ -307,6 +307,30 @@ final class LeavingTouch: Touching {
     }
 }
 
+final class AloneRoutinesTouch: Touching {
+    override func setUp() {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchEnvironment = ["EEVEE_DEMO": "away", "EEVEE_LEAVES": "1", "EEVEE_ROUTINES": "alone"]
+        app.launchArguments += ["-wake", "0", "-standalone", "NO", "-islandShows", "0", "-look", "2", "-reminds", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Chats and settings"].waitForExistence(timeout: 20))
+    }
+
+    func testRoutinesWithoutTheMac() {
+        usleep(1_500_000)
+        openSidebar(); press("Routines")
+        has("Ideas"); see("own routines empty")
+        press("Morning briefing"); has("What should Eevee do?"); press("Save")
+        has("Every day at 8:00 AM"); has("Remind me here"); see("own routines")
+        press("Morning briefing"); has("Next "); press("Run now")
+        has("You have tea with Asha at four"); see("own routine found")
+        press("Remove"); usleep(400_000); press("Remove")
+        has("Ideas", within: 8)
+        press("Done")
+    }
+}
+
 final class VoiceTouch: Touching {
     override func setUp() {
         continueAfterFailure = true

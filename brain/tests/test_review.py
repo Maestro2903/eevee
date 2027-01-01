@@ -316,7 +316,7 @@ async def test_a_flight_and_the_clock_change_are_followed(tmp_path, clock):
     now, ran = [at("2026-12-31 07:00")], []
     r = Routines(Quiet(), tmp_path, None, lambda: False, lambda: now[0])
 
-    async def do(one, asked):
+    async def do(one, asked, _at=0.0):
         ran.append(time.strftime("%m-%d %H:%M", time.localtime(now[0])))
 
     r._do = do

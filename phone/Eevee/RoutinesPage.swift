@@ -10,15 +10,20 @@ struct RoutinesPage: View {
     var body: some View {
         Page(title: "Routines") {
             Group {
-                if !model.ready, model.routines.isEmpty { Blank(icon: "routine", title: "Your Mac is away", text: "Routines run on your Mac, so it has to be awake.") } else {
+                if !model.canRoutines { Blank(icon: "routine", title: "Your Mac is away", text: "To use routines without it, turn on Works without this Mac and Accounts for this iPhone, in Eevee’s Settings on your Mac.") } else {
                     CardPage {
                         describe
                         let groups = Routine.grouped(model.routines)
                         ForEach(groups, id: \.name) { group in
-                            RowCard(title: group.name, note: group.name == groups.last?.name ? "They run while your Mac is awake." : "") {
+                            RowCard(title: group.name, note: group.name == groups.last?.name && !model.ownRoutinesReady ? "They run while your Mac is awake." : "") {
                                 ForEach(group.items) { one in
                                     NavigationLink(value: one.id) { row(one) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 64)
                                 }
+                            }
+                        }
+                        if !groups.isEmpty, model.ownRoutinesReady {
+                            RowCard(note: "With your Mac off, a routine runs here once you open Eevee.") {
+                                SwitchRow("bell", "Remind me here", .init(get: { Prefs.shared.reminds && model.remindersAllowed }, set: { on in Task { await model.setReminds(on) } }))
                             }
                         }
                         let left = Routine.examples.filter { one in !model.routines.contains { $0.name == one.routine.name } }
@@ -30,10 +35,11 @@ struct RoutinesPage: View {
                     }
                 }
             }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button { editing = Routine() } label: { Icon("add", size: 21).frame(width: Space.touch, height: Space.touch).contentShape(.rect) }.disabled(!model.ready).accessibilityLabel("New routine") } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button { editing = Routine() } label: { Icon("add", size: 21).frame(width: Space.touch, height: Space.touch).contentShape(.rect) }.disabled(!model.canRoutines).accessibilityLabel("New routine") } }
             .navigationDestination(for: String.self) { id in RoutineDetail(model: model, id: id, edit: { editing = $0 }, remove: { removing = $0 }) }
         }
         .task(id: model.ready) { model.askRoutines() }
+        .task(id: model.routines.isEmpty) { await model.checkReminders() }
         .sheet(item: $editing) { RoutineEditor(model: model, routine: $0) }
         .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
             Button("Remove", role: .destructive) { model.remove(routine: one) }
@@ -47,7 +53,7 @@ struct RoutinesPage: View {
                 Button { model.draft(routine: words) } label: {
                     ZStack { if model.draftingRoutine { ProgressView().tint(Color.onMarker) } else { Icon("arrow_up", size: 20) } }.foregroundStyle(Color.onMarker).frame(width: 40, height: 40).background(Color.marker, in: .circle).padding(6).contentShape(.circle)
                 }
-                .buttonStyle(Press()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draftingRoutine || !model.ready).opacity(words.isEmpty ? 0.35 : 1).accessibilityLabel("Set up")
+                .buttonStyle(Press()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draftingRoutine || !model.canRoutines).opacity(words.isEmpty ? 0.35 : 1).accessibilityLabel("Set up")
             }
             .background(Color.panel, in: .rect(cornerRadius: Space.field, style: .continuous))
             if let problem = model.routineProblem, editing == nil { Text(problem).font(.ui(14)).foregroundStyle(.red).padding(.horizontal, 16) }
@@ -95,7 +101,7 @@ private struct RoutineDetail: View {
                 Button { edit(routine) } label: { Text("Change").frame(maxWidth: .infinity) }.buttonStyle(QuietButton())
                 Button { remove(routine) } label: { Text("Remove").frame(maxWidth: .infinity) }.buttonStyle(QuietButton())
             }
-            .lineLimit(1).minimumScaleFactor(0.8).disabled(!model.ready)
+            .lineLimit(1).minimumScaleFactor(0.8).disabled(!model.canRoutines)
             if !routine.runs.isEmpty {
                 RowCard(title: "What it found") {
                     ForEach(routine.runs.prefix(10)) { run in
@@ -160,7 +166,7 @@ struct RoutineEditor: View {
             .navigationTitle(routine.id.isEmpty ? "New routine" : "Change routine").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Save") { sent = true; model.save(routine: routine) }.fontWeight(.semibold).disabled(!routine.ready || !model.ready || model.savingRoutine) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Save") { sent = true; model.save(routine: routine) }.fontWeight(.semibold).disabled(!routine.ready || !model.canRoutines || model.savingRoutine) }
             }
         }
         .font(.ui(16)).foregroundStyle(Color.ink, Color.quiet).tint(Color.ink).presentationBackground(Color.page).presentationCornerRadius(34)

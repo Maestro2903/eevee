@@ -1,5 +1,6 @@
 import AppIntents
 import SwiftUI
+import UserNotifications
 
 @main
 struct EeveeApp: App {
@@ -8,6 +9,9 @@ struct EeveeApp: App {
     @State private var offered: String?
     @State private var model = PhoneModel.shared
     private let prefs = Prefs.shared
+    private let taps = Taps()
+
+    init() { UNUserNotificationCenter.current().delegate = taps }
 
     var body: some Scene {
         WindowGroup {
@@ -27,6 +31,17 @@ struct EeveeApp: App {
             #endif
             if scene == .active { model.appeared(); if prefs.startsListening, wasGone { model.talk() }; wasGone = false } else if scene == .background { wasGone = true; model.left() }
         }
+    }
+}
+
+final class Taps: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent one: UNNotification) async -> UNNotificationPresentationOptions {
+        one.request.content.userInfo["routine"] == nil ? [.banner, .sound, .list] : []
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive one: UNNotificationResponse) async {
+        guard one.notification.request.content.userInfo["routine"] != nil else { return }
+        await MainActor.run { PhoneModel.shared.wantsRoutines = true }
     }
 }
 

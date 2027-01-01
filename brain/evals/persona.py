@@ -1,7 +1,7 @@
 """Asks real Claude everyday requests with Eevee's own instructions and tools, and checks what it would do. Nothing it asks for is carried out.
 
     uv run python evals/persona.py                  the instructions as they are now
-    uv run python evals/persona.py --before v0.9.0  and as they were then, side by side
+    uv run python evals/persona.py --before origin/main  and as they are on GitHub, side by side
 
 It needs a Claude key, in ANTHROPIC_API_KEY or typed when asked, and costs a few cents. The tests don't run it.
 """

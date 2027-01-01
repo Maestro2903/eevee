@@ -110,7 +110,7 @@ Playback uses the Spotify app on your Mac, which stays in the background. Search
 
 Open **Routines** in the sidebar, on the Mac or the iPhone, and describe one: "Every Friday at 5, sum up my week". Eevee fills in the form, and you check it before you save. You can also ask for one while you talk, or start from an idea.
 
-- A routine runs once, on days you choose, each month, or every few hours. It runs on your Mac, so the Mac has to be awake. One that was missed runs once when it wakes, if that's still useful.
+- A routine runs once, on days you choose, each month, or every few hours. It runs on your Mac while that's awake. One that was missed runs once when it wakes, if that's still useful. With the Mac off, [your iPhone](iphone.md#your-routines) can do it.
 - What it found stays under the routine, with what it cost. A dot marks what you haven't seen. **Say it out loud** reads it to you when you're at the Mac and not in a call.
 - Anything that would send or change something still waits on a card.
 - One that you haven't looked at 12 times in a row pauses by itself.

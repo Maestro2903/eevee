@@ -14,6 +14,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from loguru import logger
 
+from .hub import NOBODY, PHONES
 from .knowledge import Knowledge
 
 EVERY = 600.0
@@ -110,6 +111,7 @@ class Logins:
         self._seen: dict[str, int] = json.loads(self._note("logins_seen") or "{}")
         self._going = asyncio.Lock()
         self._holds: dict[tuple[str, str], tuple[str, float]] = {}
+        self._docs: dict[str, Callable[..., dict]] = {}
         self._quiet = 0.0
         self.lone = False
         self._poke, self._due, self._runner, self._tries = asyncio.Event(), None, None, 0
@@ -141,6 +143,29 @@ class Logins:
     def _wins(self, name: str, key: str, theirs: str | None) -> bool:
         mark = self._ours.get(f"{name} {key}")
         return mark == "*" or mark is not None and mark == _print(theirs)
+
+    def carry(self, name: str, meet: Callable[..., dict]) -> None:
+        self._docs[name] = meet
+
+    @property
+    def lends(self) -> bool:
+        return bool(self._phones)
+
+    @property
+    def borrowers(self) -> str:
+        return PHONES + ",".join(sorted(p["id"] for p in self._phones)) if self._phones else NOBODY
+
+    async def meet(self, name: str) -> bool:
+        if not self.on or not self._phones:
+            return False
+        async with self._going:
+            with contextlib.suppress(Away):
+                for _ in range(4):
+                    row = await self._row(name, True)
+                    new = self._docs[name](row[1] if row else {})
+                    if row and new == row[1] or await self._put(name, new, {}, row[0] if row else 0):
+                        return True
+        return False
 
     def held(self, name: str, key: str, text: str | None) -> bool:
         if held_until(text) <= time.time():
@@ -395,6 +420,8 @@ class Logins:
         for item in _items(said):
             name = item["name"]
             if inside := self._open(name, item):
+                if name in self._docs:
+                    self._docs[name](inside[0], True)
                 await self._learn(name, inside[1])
                 busy = busy or any(self.held(name, k, v) and not self._wins(name, k, v) for k, v in inside[1].items())
         if busy:
@@ -460,3 +487,13 @@ class Logins:
                     self.soon(1)
                     continue
                 self._rows.pop(name, None)
+        for name, meet in self._docs.items():
+            item = there.get(name)
+            inside = self._open(name, item)
+            try:
+                new = meet(inside[0] if inside else {})
+            except Exception:
+                logger.exception(f"{name} couldn't be joined")
+                continue
+            if (not inside or new != inside[0]) and not await self._put(name, new, {}, item["turn"] if item else 0):
+                self.soon(1)

@@ -565,6 +565,9 @@ def create_app(config: Config) -> FastAPI:
     plugs.shared = logins
     skills = kit.skills = Skills(Path(config.folder), Path(config.data_dir))
     routines = kit.routines = Routines(hub, Path(config.data_dir), voiced, talking)
+    routines.shared = logins
+    if logins:
+        logins.carry("routines", routines.matched)
     routines.kit, routines.model, routines.hands = kit, config.model, lambda: RoutineHands(kit, build_tools)
 
     async def skill(doing: Callable[[], Any]) -> None:

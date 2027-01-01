@@ -4,6 +4,7 @@ import os
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
+import UserNotifications
 
 struct Moment: Identifiable, Equatable {
     var old = false
@@ -203,6 +204,7 @@ final class PhoneModel {
     var routineProblem: String?
     var drafted: Routine?
     private(set) var draftingRoutine = false
+    @ObservationIgnored private var draftsHere = false
     private(set) var savingRoutine = false
     private(set) var savedRoutines = 0
     private(set) var talking = false
@@ -219,6 +221,7 @@ final class PhoneModel {
     var notice: String?
     var wantsMusic = false
     var wantsMail = false
+    var wantsRoutines = false
     private(set) var sharedIn: SharedIn?
     private(set) var glance = Glance.read()
     @ObservationIgnored private var glanced = Date.distantPast
@@ -326,6 +329,38 @@ final class PhoneModel {
         own.isAsking = { [weak self] in self?.asking.isEmpty == false }
         own.handsOver = { [weak self] in await self?.handOver($0) ?? false }
         own.onMusic = { [weak self] in self?.told(["event": ["type": "now_playing", "track": $0]]) }
+        ownRoutines.logins = { [weak self] in self?.own.logins }
+        ownRoutines.away = { [weak self] in self.map { !$0.ready && $0.ownKeys != nil } ?? false }
+        ownRoutines.does = { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await own.carryOut($0, $1, $2)
+        }
+        ownRoutines.prepare = { [weak self] in
+            guard let self else { return false }
+            let before = notice
+            guard await fillKeys() else { notice = before; return false }
+            if let means = await own.could() { routineMeans = means }
+            return true
+        }
+        ownRoutines.could = { [weak self] in self?.routineMeans ?? "" }
+        ownRoutines.stays = { over in
+            var id = UIBackgroundTaskIdentifier.invalid
+            func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+            id = UIApplication.shared.beginBackgroundTask(withName: "routine") { over(); end() }
+            return end
+        }
+        ownRoutines.tidies = { id in Task { await Reminders.clear(id) } }
+        own.canOpenRoutines = { [weak self] in self?.canRoutines ?? false }
+        ownRoutines.changed = { [weak self] in self?.tellRoutines() }
+        ownRoutines.tells = { [weak self] in self?.routineEnded($0, $1, $2) }
+        #if DEBUG
+        if Demo.routinesAlone { ownRoutines = OwnRoutines(read: { nil }, write: { _ in }); ownRoutines.changed = { [weak self] in self?.tellRoutines() }; ownRoutines.does = { _, _, _ in try await Task.sleep(for: .seconds(1)); return .told("You have tea with Asha at four, and two new emails.", "- **Asha** at 4 PM\n- The bank sent your statement") } }
+        #endif
+        own.opensRoutines = { [weak self] words in
+            guard let self else { return }
+            wantsRoutines = true
+            if !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft(routine: words) }
+        }
         own.propose = { [weak self] in self?.propose($0, $1, $2) }
         own.settles = { [weak self] text in guard let self else { return false }; return settle(text) }
         own.hears = { [weak self] in self?.talking ?? false }
@@ -448,6 +483,73 @@ final class PhoneModel {
         listenForName()
         takeShared()
         refreshGlance()
+        watchRoutines()
+    }
+
+    @ObservationIgnored private(set) var ownRoutines = OwnRoutines()
+    @ObservationIgnored private var routineWatch: Task<Void, Never>?
+    @ObservationIgnored private var routineSync: Task<Void, Never>?
+    private var routineMeans = ""
+    private(set) var remindersAllowed = true
+    var canRoutines: Bool { ready || ownRoutinesReady }
+    var ownRoutinesReady: Bool {
+        #if DEBUG
+        if Demo.routinesAlone { return true }
+        #endif
+        return ownKeys != nil && own.logins != nil
+    }
+
+    private func watchRoutines() {
+        matchRoutines(after: 1)
+        guard routineWatch == nil else { return }
+        routineWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            while !Task.isCancelled {
+                await self?.ownRoutines.look()
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    private func matchRoutines(after secs: Double = 0) {
+        routineSync?.cancel()
+        routineSync = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(secs))
+            guard !Task.isCancelled, let self, own.logins != nil else { return }
+            if hasWholeKeys, let means = await own.could() { routineMeans = means }
+            do { try await ownRoutines.sync() } catch { if !ready, ownRoutines.all.isEmpty { routineProblem = error.localizedDescription } }
+        }
+    }
+
+    private func tellRoutines() {
+        if !ready { routines = ownRoutines.shown.compactMap(Routine.init) }
+        Reminders.set(ownRoutines.all.filter { !ownRoutines.needsMac($0) }, on: Prefs.shared.reminds && own.logins != nil)
+    }
+
+    func setReminds(_ on: Bool) async {
+        if on { remindersAllowed = await Reminders.allowed() }
+        if on, !remindersAllowed { notice = "Notifications are off for Eevee. They’re in the iPhone’s Settings, under Apps, then Eevee."; return }
+        Prefs.shared.reminds = on
+        tellRoutines()
+    }
+
+    func checkReminders() async {
+        guard ownRoutinesReady, Prefs.shared.reminds, !routines.isEmpty else { return }
+        remindersAllowed = await Reminders.allowed()
+        tellRoutines()
+    }
+
+    private func routineEnded(_ id: String, _ name: String, _ run: [String: Any]) {
+        let line = run["line"] as? String ?? "", bad = run["how"] as? String == "failed"
+        told(["event": ["type": "card", "id": "routine-\(id)", "kind": "task", "data": ["title": name, "status": bad ? "failed" : "done", "summary": line, "body": run["body"] ?? "", "helpers": [Any](), "documents": [Any](), "cost": 0]]])
+        let active = UIApplication.shared.applicationState == .active
+        Task {
+            await Reminders.clear(id)
+            guard !active, Prefs.shared.reminds else { return }
+            let note = UNMutableNotificationContent()
+            (note.title, note.body, note.sound, note.userInfo) = (name, line, .default, ["routine": id])
+            try? await UNUserNotificationCenter.current().add(.init(identifier: Reminders.mark + id + "-now", content: note, trigger: nil))
+        }
     }
 
     func open(_ url: URL) -> Bool {
@@ -506,6 +608,8 @@ final class PhoneModel {
 
     func left() {
         away = true
+        routineWatch?.cancel()
+        routineWatch = nil
         (leftAt, expected) = (.now, expects)
         eager = false
         cutDictation()
@@ -575,7 +679,8 @@ final class PhoneModel {
             }
             listenForName()
             if eager { eager = false; talk() }
-        } else { (draftingRoutine, savingRoutine) = (false, false); loading = []; sentBack = []; tidying?.cancel(); files.lost() }
+            matchRoutines(after: 5)
+        } else { if !draftsHere { draftingRoutine = false }; savingRoutine = false; tellRoutines(); loading = []; sentBack = []; tidying?.cancel(); files.lost() }
         if byItself, session != .none { return }
         if now != .on { closing = 0 }
         if now != .on, now != .connecting || session != .none || pen { finished() }
@@ -925,7 +1030,7 @@ final class PhoneModel {
         guard lock != loginLock else { return }
         loginLock = lock.flatMap { Keep.writeLoginLock($0) ? $0 : nil }
         own.logins?.end()
-        if lock == nil { Keep.writeLoginLock(nil); Keep.writeLoginMemory(nil); own.stopBrowsing() }
+        if lock == nil { ownRoutines.forget(); Keep.writeLoginLock(nil); Keep.writeLoginMemory(nil); own.stopBrowsing() }
         joinLogins()
     }
 
@@ -1529,21 +1634,50 @@ final class PhoneModel {
     func draft(routine words: String) {
         (draftingRoutine, routineProblem) = (true, nil)
         drafts += 1
-        line.ask("routine_draft", ["text": words, "n": drafts])
         let mine = drafts
+        draftsHere = !ready
+        if !ready {
+            Task {
+                guard await fillKeys() else { if drafts == mine { (draftingRoutine, routineProblem) = (false, "Eevee can’t get to your keys just now. Try again in a moment.") }; return }
+                do { let made = try await own.draftRoutine(words); guard drafts == mine, draftingRoutine else { return }; (drafted, draftingRoutine) = (Routine(made), false) }
+                catch { if drafts == mine, draftingRoutine { (draftingRoutine, routineProblem) = (false, error.localizedDescription) } }
+            }
+            return
+        }
+        line.ask("routine_draft", ["text": words, "n": drafts])
         Task { try? await Task.sleep(for: .seconds(60)); if draftingRoutine, drafts == mine { (draftingRoutine, routineProblem) = (false, "That took too long. Try again.") } }
     }
-    func saw(routine: Routine) { line.ask("routine_seen", ["id": routine.id]) }
-    func talk(about routine: Routine, _ run: Routine.Run) { line.ask("routine_talk", ["id": routine.id, "at": run.at.timeIntervalSince1970]) }
-    func askRoutines() { if ready { line.ask("routines") } }
+    private func own(_ doing: () throws -> Void) { routineProblem = nil; do { try doing(); matchRoutines() } catch { routineProblem = error.localizedDescription } }
+    func saw(routine: Routine) { if !ready { own { ownRoutines.saw(routine.id) }; return }; line.ask("routine_seen", ["id": routine.id]) }
+    func talk(about routine: Routine, _ run: Routine.Run) {
+        if !ready {
+            let text = "\(routine.name): \(run.line)" + (run.body.isEmpty ? "" : "\n\n" + run.body)
+            freshPage()
+            var mine = AloneTalk()
+            (mine.turns, mine.notes) = ([.init(who: "Eevee", text: text)], "What your routine told them:\n\(text)")
+            own.load(mine)
+            moments = [Moment(old: true, kind: .eevee(text))] + standing
+            hereOwn = mine.id
+            leavePages()
+            return
+        }
+        line.ask("routine_talk", ["id": routine.id, "at": run.at.timeIntervalSince1970])
+    }
+    func askRoutines() { if ready { line.ask("routines") } else { tellRoutines(); matchRoutines() } }
     @ObservationIgnored private var saving: (n: String, routine: Routine)?
     func save(routine: Routine) {
+        if Prefs.shared.reminds, own.logins != nil { Task { _ = await Reminders.allowed(); tellRoutines() } }
+        if !ready {
+            own { try ownRoutines.put(routine.sent) }
+            if routineProblem == nil { savedRoutines += 1 }
+            return
+        }
         (savingRoutine, routineProblem, saving) = (true, nil, (UUID().uuidString, routine))
         line.ask("routine_save", ["routine": routine.sent, "n": saving?.n ?? ""])
     }
-    func turn(routine: Routine, _ on: Bool) { line.ask("routine_turn", ["id": routine.id, "on": on]) }
-    func remove(routine: Routine) { line.ask("routine_remove", ["id": routine.id]) }
-    func run(routine: Routine) { line.ask("routine_run", ["id": routine.id]) }
+    func turn(routine: Routine, _ on: Bool) { if !ready { own { try ownRoutines.turn(routine.id, on) }; return }; line.ask("routine_turn", ["id": routine.id, "on": on]) }
+    func remove(routine: Routine) { if !ready { own { ownRoutines.remove(routine.id) }; return }; line.ask("routine_remove", ["id": routine.id]) }
+    func run(routine: Routine) { if !ready { Task { if let said = await ownRoutines.run(routine.id) { notice = said } }; return }; line.ask("routine_run", ["id": routine.id]) }
 
     func checkCloud() async {
         guard let pairing else { return }
@@ -1646,6 +1780,7 @@ final class PhoneModel {
         case "routine_talk": if let id = e["talk"] as? Int, let talk = talks.first(where: { $0.id == id }) { open(talk); leavePages() }
         case "routines":
             routines = (e["items"] as? [[String: Any]] ?? []).compactMap(Routine.init)
+            matchRoutines(after: 3)
             if let n = e["unsaved"] as? String, n != saving?.n { return }
             routineProblem = e["problem"] as? String
             if savingRoutine, let saving, routineProblem == nil, e["saved"] as? String == saving.n || e["saved"] == nil && routines.contains(where: { $0.same(as: saving.routine) }) { savedRoutines += 1; savingRoutine = false }

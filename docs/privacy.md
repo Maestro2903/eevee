@@ -44,7 +44,7 @@
 | What you say and see on your iPhone | Your own Cloudflare account, encrypted so it can't be read there | If you add an iPhone. Cloudflare can see when the two are connected, from where, and how much is sent |
 | The profile, repository or words you ask about | GitHub | When you ask about something on GitHub. It uses this Mac's `gh` sign-in if there is one, and only reads |
 | What you ask of Spotify, a website or a connected service on your iPhone while the Mac is off | Straight from the iPhone to Spotify, [Browserbase](https://www.browserbase.com) or that service, and what it answers to your AI | Only if you turn on **Accounts** for that iPhone |
-| The sign-ins to them, locked | Your own Cloudflare account | Only if you turn on **Accounts** for an iPhone |
+| The sign-ins to them, and your routines with what the last runs found, locked | Your own Cloudflare account | Only if you turn on **Accounts** for an iPhone |
 | What you say to Eevee on your iPhone while the Mac sleeps, and up to 40 things it remembers about you | Straight from the iPhone to your AI and your voice service | Only if you turn on **Works without this Mac**. Your Mac gets the conversation when it wakes |
 | Your keys and sign-ins | Your own Cloudflare account, locked so it can't be read there | Only if you choose **Your Cloudflare** in **Settings > Keys** |
 | Your chats, with what was shown in them but no cards with files | Your own Cloudflare account, locked so it can't be read there | Only if you turn on **Chats** for an iPhone, with Touch ID on the Mac |
@@ -74,9 +74,9 @@ With Claude, a job you ask to be done with the most care uses Claude Opus 5.6, w
 - The iPhone's widget reads a small note in the iPhone's keychain that only Eevee's own parts can open: your next events, how many new emails there are, and the song. What you share from another app waits there too, until Eevee opens it. Disconnecting the Mac clears the widget.
 - Cloud agents need a Claude key on your Cloudflare account. When you turn on **Research in the cloud** in Settings, Eevee puts the Claude key from your keychain there, as a secret. It's never sent there otherwise, and **Turn off** takes it away. `scripts/cloud.sh --agents` lets you use another key.
 - Services you connect are in your login keychain, with their sign-ins. **Remove** in **Settings > Tools** forgets both. One that runs as a program on your Mac can do what you can, so add only what you trust.
-- With Browserbase, Eevee turns off session recording and logs, and its solving of "I'm not a robot" checks, which stay yours to do. The browser is closed when the job ends. **Stay signed in** is off until you turn it on, and turning it off deletes those sign-ins there. Your Browserbase key is only used by the Mac app.
+- With Browserbase, Eevee turns off session recording and logs, and its solving of "I'm not a robot" checks, which stay yours to do. The browser is closed when the job ends. **Stay signed in** is off until you turn it on, and turning it off deletes those sign-ins there. Your Browserbase key is used by the Mac app, and by an iPhone with **Accounts**.
 - Eevee's browser keeps its sign-ins and history apart from every other browser. **Clear** in **Settings > Privacy** empties it.
-- Routines and what they found are in `~/Library/Application Support/Eevee`, and skills in `~/Eevee/Skills`.
+- Routines and what they found are in `~/Library/Application Support/Eevee`. With **Accounts** on for an iPhone, they're also in a protected file on that iPhone, and locked on your Cloudflare account. Skills are in `~/Eevee/Skills`.
 - What Eevee costs is counted in `~/Library/Application Support/Eevee/spending.db`. It holds only totals, never anything you said. If you ask Eevee about it, those totals go to your AI so it can answer.
 - The log is `~/Library/Logs/Eevee.log`.
 
