@@ -21,6 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
     private var ear: SpeechRecognizer? = null
+    private var pipe: ParcelFileDescriptor? = null
     private val sounds = LinkedBlockingQueue<ByteArray>(2_000)
     private var words = ""
     private var told: (String) -> Unit = {}
@@ -38,6 +39,7 @@ class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
         this.failed = failed
         try {
             val (from, to) = ParcelFileDescriptor.createPipe()
+            pipe = from
             thread(name = "eevee ear") { pour(ParcelFileDescriptor.AutoCloseOutputStream(to)) }
             ear = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
                 it.setRecognitionListener(this)
@@ -48,7 +50,6 @@ class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
                         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1).putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT),
                 )
             }
-            from.close()
         } catch (_: IOException) { failed() } catch (_: RuntimeException) { failed() }
     }
 
@@ -72,6 +73,8 @@ class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
         sounds.offer(OVER)
         ear?.destroy()
         ear = null
+        runCatching { pipe?.close() }
+        pipe = null
     }
 
     private fun heard(results: Bundle?) { results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { words = it } }

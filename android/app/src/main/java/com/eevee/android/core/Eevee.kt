@@ -141,6 +141,7 @@ class Eevee(
     private var closing = 0
     private var starting: Job? = null
     private var eager: Job? = null
+    private var wakes = ""
     private var quits: Job? = null
     var wasGone = true
     private var liveMine: String? = null
@@ -387,11 +388,22 @@ class Eevee(
         else -> "Your Mac isn’t answering. Wake it, and check that Eevee is open."
     }
 
+    var dictating by mutableStateOf(false)
+    val awaitsName get() = canTalk && !talking && !reads && !busy && !dictating && handedOver == null
+
+    fun called(how: String, last: List<ByteArray>) {
+        if (!awaitsName) return
+        wakes = how
+        talk()
+        if (talking) before.addAll(0, last)
+        wakes = ""
+    }
+
     fun talk() {
         if (talking) return
         if (!canTalk) {
             line.hurry()
-            if (!unsettled) notice = away else if (eager == null) eager = scope.launch { delay(10.seconds); eager = null; notice = away }
+            if (!unsettled) notice = away else if (eager == null) eager = scope.launch { delay(20.seconds); eager = null; notice = away }
             return
         }
         before.clear()
@@ -414,15 +426,16 @@ class Eevee(
         session = Session.Opening
         phase = Phase.Listening
         byItself = alone
+        val how = wakes
         if (byItself) {
             starting?.cancel()
             own!!.whenHere { here ->
-                if (session == Session.Opening && byItself) if (here) { own!!.bringAlong(); own!!.alone.open() } else finished()
+                if (session == Session.Opening && byItself) if (here) { own!!.bringAlong(); own!!.alone.open(called = how == "yes") } else finished()
             }
             return
         }
         giveUpIfSilent { session == Session.Opening }
-        line.say(JSONObject().put("voice", "open").put("talk", shows))
+        line.say(JSONObject().put("voice", "open").put("talk", shows).apply { if (how.isNotEmpty()) put("called", how) })
     }
 
     private fun giveUpIfSilent(still: () -> Boolean) {

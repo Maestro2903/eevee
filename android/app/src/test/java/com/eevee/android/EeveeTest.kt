@@ -197,6 +197,22 @@ class EeveeTest {
         assertFalse(voice.on)
     }
 
+    @Test fun calledByItsNameItHearsWhatWasSaidWithIt() = test { e ->
+        line.goes(Line.Status.On)
+        e.called("maybe", listOf(ByteArray(4) { 1 }))
+        assertTrue(e.talking && line.voice().last().getString("called") == "maybe")
+        line.onWords(JSONObject().put("voice", "open"))
+        assertEquals(1, line.sounds)
+        e.called("yes", emptyList())
+        e.stop()
+        e.talk()
+        assertFalse(line.voice().last().has("called"))
+        e.stop()
+        e.dictating = true
+        e.called("yes", emptyList())
+        assertFalse(e.talking)
+    }
+
     @Test fun talkingWaitsForTheConnection() = test { e ->
         line.goes(Line.Status.Connecting)
         e.talk()

@@ -104,6 +104,12 @@ object Demo {
     fun event(type: String, vararg more: Pair<String, Any?>) = JSONObject().put("event", JSONObject().put("type", type).also { e -> more.forEach { (k, v) -> e.put(k, v) } })
     private fun card(id: String, kind: String, data: String) = event("card", "id" to id, "kind" to kind, "data" to JSONObject(data))
 
+    fun said(app: Context): ((ByteArray) -> Unit)? {
+        val all = File(app.filesDir, "name.wav").takeIf { it.exists() }?.readBytes()?.let { it.copyOfRange(44, it.size) } ?: return null
+        var at = 0
+        return { piece -> if (at + piece.size <= all.size) all.copyInto(piece, 0, at, at + piece.size) else piece.fill(0); at += piece.size }
+    }
+
     fun client(app: Context): OkHttpClient {
         val at = File(app.filesDir, "ai").takeIf { it.exists() }?.readText()?.trim()?.toHttpUrlOrNull() ?: return Straight.client
         return Straight.client.newBuilder().addInterceptor { chain ->

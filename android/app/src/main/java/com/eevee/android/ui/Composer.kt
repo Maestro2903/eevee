@@ -139,6 +139,8 @@ fun Composer(eevee: Eevee, text: TextFieldState, files: () -> Unit, pickModel: (
         onDispose { ear.stop() }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ear.stop() }
+    LaunchedEffect(ear.on) { eevee.dictating = ear.on }
+    DisposableEffect(Unit) { onDispose { eevee.dictating = false } }
     LaunchedEffect(ear.words) { if (ear.on && !ending && ear.words.isNotEmpty()) text.setTextAndPlaceCursorAtEnd(Dictation.join(before, ear.words)) }
     LaunchedEffect(eevee.added) {
         eevee.added?.let {

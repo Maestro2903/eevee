@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 object Demo {
     fun voice(app: Context): Voice = Sound(app)
 
+    fun said(app: Context): ((ByteArray) -> Unit)? = null
+
     fun client(app: Context) = Straight.client
 
     fun made(scope: CoroutineScope, part: String): Eevee = error("$part isn't in this app: $scope")

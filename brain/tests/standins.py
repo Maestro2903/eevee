@@ -102,6 +102,7 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             })
 
         talking, quiet, loud, shown, line = False, 0.0, 0.0, 0, ""
+        ends = int(ws.query_params["endpointing"]) / 1000 if "utterance_end_ms" in ws.query_params else 0
         try:
             while True:
                 message = await ws.receive()
@@ -140,6 +141,10 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                 if talking and loud > 0.18 * (shown + 1) and shown < len(line.split()):
                     shown += 1
                     await heard(" ".join(line.split()[:shown]))
+                if talking and ends and quiet > ends:
+                    await heard(line, True)
+                    app.state.heard += 1
+                    talking, loud = False, 0.0
         except (WebSocketDisconnect, RuntimeError):
             return
 

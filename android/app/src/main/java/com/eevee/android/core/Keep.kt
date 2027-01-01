@@ -79,6 +79,7 @@ class Prefs(private val place: SharedPreferences) : Own.Choices {
         get() = _wallpaper
         set(value) { _wallpaper = value; place.edit { putBoolean("wallpaper", value) } }
     var playsHere by kept("playsHere", true)
+    var answersToName by kept("answersToName", true)
     var readsAloud by kept("readsAloud", false)
     var startsListening by kept("startsListening", false)
     var staysTalking by kept("staysTalking", false)

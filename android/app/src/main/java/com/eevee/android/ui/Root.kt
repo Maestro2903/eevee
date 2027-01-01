@@ -29,6 +29,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.eevee.android.Goes
 import com.eevee.android.core.Eevee
+import com.eevee.android.sound.NameEar
 import com.eevee.android.core.MacFile
 import com.eevee.android.core.Prefs
 import kotlin.time.Duration.Companion.seconds
@@ -148,6 +150,15 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     var front by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { front = true }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { front = false }
+    var hears by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { hears = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { hears = false }
+    if (NameEar.works(context)) {
+        val ear = remember { NameEar(context.applicationContext) { call, last -> eevee.called(call.name.lowercase(), last) } }
+        val listens = hears && prefs.answersToName && eevee.awaitsName && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        LaunchedEffect(listens) { ear.listen(listens) }
+        DisposableEffect(ear) { onDispose { ear.listen(false) } }
+    }
     LaunchedEffect(eevee.arrived) {
         val open = eevee.arrived ?: return@LaunchedEffect
         snapshotFlow { front }.first { it }
