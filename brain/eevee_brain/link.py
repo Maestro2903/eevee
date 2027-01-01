@@ -470,7 +470,7 @@ class Link:
 
     async def _hand_keys(self, phone: Phone) -> None:
         if self._keys and self.may(phone.id, "keys"):
-            await phone.say(keys=await self._keys())
+            await phone.say(keys=await self._keys(self.kind(phone.id)))
         if self.google and self.may(phone.id, "google"):
             await phone.say(google=self.google)
         if self.chats and self.may(phone.id, "chats"):

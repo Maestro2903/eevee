@@ -11,8 +11,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -97,6 +95,13 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     val talk = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) eevee.talk() else ask.launch(Manifest.permission.RECORD_AUDIO) }
     LaunchedEffect(drawer.targetValue) { if (drawer.targetValue == DrawerValue.Open) runCatching { rest.requestFocus() } }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+    LaunchedEffect(eevee.own?.wantsRoutines) {
+        val words = eevee.own?.wantsRoutines ?: return@LaunchedEffect
+        eevee.own?.wantsRoutines = null
+        drawer.snapTo(DrawerValue.Closed)
+        page = "routines"
+        if (words.isNotBlank()) eevee.routines.draft(words)
+    }
     fun under(there: String) = if (there == "chat") null else if (there == "usage") "settings" else "chat"
     LaunchedEffect(page) { eevee.onScreen = WORDS[page]?.let { (name, words) -> listOf(name to words + listOf("page", "tab", "window")) }.orEmpty() }
     val home = eevee.home
@@ -108,12 +113,12 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
         drawer.snapTo(DrawerValue.Closed)
         page = when (what) { Goes.MAIL -> "mail"; Goes.MUSIC -> "music"; Goes.WAITING -> if (eevee.waiting.isEmpty()) "chat" else "waiting"; else -> "chat" }
         if (what == Goes.TALK && !eevee.talking) {
-            withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.ready }.first { it } }
+            withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.canTalk }.first { it } }
             talk()
         }
         eevee.goes = null
     }
-    LaunchedEffect(Unit) { if (prefs.startsListening && start == "chat" && eevee.goes == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.ready }.first { it } } == true) talk() }
+    LaunchedEffect(Unit) { if (prefs.startsListening && start == "chat" && eevee.goes == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.canTalk }.first { it } } == true) talk() }
     Stacked(page, under(page), { if (it == "chat") 0 else if (it == "usage") 2 else 1 }, { page = under(page) ?: "chat" }) { there ->
         pages.SaveableStateProvider(there) {
             val back = { page = under(there) ?: "chat" }
@@ -133,19 +138,7 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     }
     if (models) ModelSheet(eevee) { models = false }
     Gallery(eevee)
-    eevee.turn?.let { turn ->
-        Dialog({ eevee.finishTurn(false) }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.safeDrawingPadding().imePadding()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
-                        FilledTonalButton(onClick = { eevee.finishTurn(false) }, shapes = ButtonDefaults.shapes()) { Text("Stop") }
-                        Button(onClick = { eevee.finishTurn(true) }, shapes = ButtonDefaults.shapes()) { Text("Done") }
-                    }
-                    AndroidView({ LiveWeb(it, turn.url) }, Modifier.fillMaxSize(), onRelease = LiveWeb::end)
-                }
-            }
-        }
-    }
+    TurnPage(eevee)
     var front by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { front = true }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { front = false }

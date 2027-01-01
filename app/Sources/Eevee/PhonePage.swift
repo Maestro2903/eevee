@@ -44,21 +44,19 @@ struct PhonePage<Group: View, Line: View>: View {
                     group("", note(phone), AnyView(VStack(spacing: 0) {
                         line("phone", phone.name, phone.on ? "Connected now" : "Not connected", phone.on, AnyView(Button("Remove") { removing = phone }.buttonStyle(QuietButton())))
                         Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                        if !phone.android {
-                            line("power", "Works without this Mac", phone.keys ? "Has a copy of your AI and voice keys" : "", phone.keys, given(phone, "keys", phone.keys))
+                        line("power", "Works without this Mac", phone.keys ? "Has a copy of your AI and voice keys" : "", phone.keys, given(phone, "keys", phone.keys))
+                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
+                        if model.google.access != nil {
+                            line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
                             Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                            if model.google.access != nil {
-                                line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
-                                Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                            }
-                            line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, needsNewest(phone, "chats", "Chats", phone.chats))
-                            if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your phone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
+                        }
+                        line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, needsNewest(phone, "chats", "Chats", phone.chats))
+                        if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your phone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
+                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
+                        if !model.lentAccounts.isEmpty || phone.logins {
+                            line("account", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
+                            if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your phone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
                             Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                            if !model.lentAccounts.isEmpty || phone.logins {
-                                line("account", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
-                                if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your phone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
-                                Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                            }
                         }
                         line("folder", "Files", "To look at, not to change", phone.files, given(phone, "files", phone.files))
                         Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)

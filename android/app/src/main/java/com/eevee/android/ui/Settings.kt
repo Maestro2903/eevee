@@ -109,6 +109,9 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit, go: (String) -> U
                 notes = NotificationManagerCompat.from(context).areNotificationsEnabled()
                 assists = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
             }
+            eevee.own?.takeIf { it.keys != null }?.let { own ->
+                Group("Without your Mac", { s -> Switched(s, R.drawable.ic_smartphone, "Work on this phone alone", own.standalone) { own.standalone = it } })
+            }
             Group(
                 "Talking",
                 { s -> Entry(s, R.drawable.ic_power_settings_new, "Hold the power button to talk", if (assists) "On" else "Choose Eevee as the assistant app") { runCatching { context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } } },

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.eevee.android.R
 import com.eevee.android.core.Card as Shown
+import com.eevee.android.alone.Own
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Item
 import kotlinx.coroutines.delay
@@ -67,7 +68,7 @@ fun CardView(eevee: Eevee, card: Shown, modifier: Modifier = Modifier) {
         when (val c = card.content) {
             is Shown.Approval -> {
                 val drawn = c.fields + eevee.edits[card.id].orEmpty()
-                Approval(c, eevee.ready, drawn, { field, text -> eevee.edit(card.id, field, text) }, { eevee.approve(card, drawn) }) { eevee.reject(card) }
+                Approval(c, eevee.ready || card.id.startsWith(Own.MINE), drawn, { field, text -> eevee.edit(card.id, field, text) }, { eevee.approve(card, drawn) }) { eevee.reject(card) }
             }
             is Shown.Work -> Framed(if (c.status == "failed") R.drawable.ic_error else R.drawable.ic_description, c.title) {
                 if (c.status == "working") {
@@ -84,12 +85,12 @@ fun CardView(eevee: Eevee, card: Shown, modifier: Modifier = Modifier) {
             is Shown.Web -> Framed(R.drawable.ic_language, c.goal.ifBlank { c.site }) {
                 if (c.status == "working") LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 Text(c.turn.ifBlank { c.step.ifBlank { c.steps.lastOrNull() ?: c.site } }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (c.status == "working" && "shell" in eevee.given) {
+                if (c.status == "working" && ("shell" in eevee.given || eevee.own?.alone?.browser != null)) {
                     LaunchedEffect(Unit) { while (true) { eevee.lookAtBrowser(); delay(1_200) } }
                     val seen = remember(eevee.glimpse) { eevee.glimpse?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
                     if (seen != null) Image(seen, "What Eevee sees", Modifier.fillMaxWidth().aspectRatio((seen.width.toFloat() / seen.height).coerceIn(0.6f, 2.4f)).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
                 }
-                if (c.turn.isNotBlank() && eevee.turn == null) Text("Do this part on your Mac.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (c.turn.isNotBlank() && eevee.handedOver == null) Text("Do this part on your Mac.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (c.status == "working") FilledTonalButton(onClick = eevee::stopBrowsing, shapes = ButtonDefaults.shapes()) { Text("Stop") }
             }
             is Shown.Music -> Music(eevee, c)
@@ -113,7 +114,7 @@ fun CardView(eevee: Eevee, card: Shown, modifier: Modifier = Modifier) {
                 if (c.title.isNotBlank()) Text(c.title, Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.titleMedium)
                 if (c.html.isEmpty()) Row(Modifier.padding(18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { LoadingIndicator(Modifier.size(32.dp)); Text("Making it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else if (!Sealed.works) Text("Update Android System WebView to see this one here.", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else if (eevee.turn == null) Played(c.html, c.busy, { eevee.added = it }) { eevee.broke(card.id, it) }
+                else if (eevee.handedOver == null) Played(c.html, c.busy, { eevee.added = it }) { eevee.broke(card.id, it) }
             }
         }
     }

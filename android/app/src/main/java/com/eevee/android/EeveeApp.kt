@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.KeyguardManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -21,6 +22,12 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.eevee.android.alone.Alone
+import com.eevee.android.alone.Folder
+import com.eevee.android.alone.Own
+import com.eevee.android.alone.Steady
+import com.eevee.android.alone.doc
+import com.eevee.android.alone.json
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Given
 import com.eevee.android.core.Glance
@@ -29,9 +36,12 @@ import com.eevee.android.core.Kept
 import com.eevee.android.core.Link
 import com.eevee.android.core.PhoneApps
 import com.eevee.android.core.Prefs
+import com.eevee.android.sound.PhoneEar
+import com.eevee.android.sound.PlainVoice
 import com.eevee.android.ui.EeveeTheme
 import com.eevee.android.ui.Root
 import com.eevee.android.ui.isOwner
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -72,9 +82,29 @@ class EeveeApp : Application() {
             onPhone = { prefs.playsHere }
             val doing = PhoneApps(this@EeveeApp, { activity?.takeIf { front } }) { what -> activity?.takeIf { front }?.asks(what) == true }
             apps = doing::does
+            own = madeOwn(this, keep)
+            own?.alone?.uses = Alone.Uses(PhoneApps.TOOL) { doing.does(it.json()).doc() }
             begin(keep.pairing())
+            own?.begin()
         }
     }
+
+    private fun madeOwn(eevee: Eevee, keep: Keep): Own {
+        Steady.nanos = SystemClock::elapsedRealtimeNanos
+        val lock = getSystemService(KeyguardManager::class.java)
+        val places = File(filesDir, "own")
+        val voice = PlainVoice(this)
+        return Own(scope, eevee, object : Own.Safe {
+            override fun read(name: String) = keep.read("own-$name")
+            override fun write(name: String, value: String?) = (value == null || lock.isDeviceSecure) && keep.write("own-$name", value)
+        }, prefs, { Folder(File(places, it)) }).apply {
+            alone.plainly = voice::sound
+            alone.hushes = voice::stop
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && PhoneEar.works(this@EeveeApp)) alone.near = { PhoneEar(this@EeveeApp) }
+        }
+    }
+
+    private var looked = -600_000L
 
     private fun watch() {
         val eevee = eevee
@@ -92,6 +122,25 @@ class EeveeApp : Application() {
         }
     }
 
+    private fun lookAhead() {
+        val own = eevee.own ?: return
+        scope.launch {
+            if (own.google == null) {
+                if (Glance.change(this@EeveeApp) { it.copy(events = emptyList(), knowsCalendar = false, unread = null) }) TodayWidget.refresh(this@EeveeApp)
+                return@launch
+            }
+            if (SystemClock.elapsedRealtime() - looked < 600_000) return@launch
+            looked = SystemClock.elapsedRealtime()
+            val (events, unread) = own.today()
+            if (events == null) looked = -600_000
+            val changed = Glance.change(this@EeveeApp) { old ->
+                val dated = if (events == null) old else old.copy(events = events, knowsCalendar = true)
+                if (unread == null) dated else dated.copy(unread = unread, mailAt = System.currentTimeMillis())
+            }
+            if (changed) TodayWidget.refresh(this@EeveeApp)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         Notes.ready(this)
@@ -102,6 +151,7 @@ class EeveeApp : Application() {
                 front = true
                 Notes.waits(this@EeveeApp, 0)
                 eevee.came()
+                lookAhead()
             }
 
             override fun onStop(owner: LifecycleOwner) {

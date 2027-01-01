@@ -62,7 +62,7 @@ fun ModelSheet(eevee: Eevee, close: () -> Unit) {
     var tab by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val now = eevee.thinksWith
-    val open = eevee.companies.firstOrNull { it.id == (tab ?: now.company) } ?: eevee.companies.firstOrNull()
+    val open = eevee.shelves.firstOrNull { it.id == (tab ?: now.company) } ?: eevee.shelves.firstOrNull()
     val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
     LaunchedEffect(Unit) { eevee.lookUpModels() }
     fun pick(company: String, model: String) {
@@ -82,8 +82,8 @@ fun ModelSheet(eevee: Eevee, close: () -> Unit) {
                 query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, shape = CircleShape, placeholder = { Text("Find a model") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                 colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
             )
-            if (eevee.companies.size > 1 && words.isEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
-                for (one in eevee.companies) FilterChip(one.id == open?.id, { tab = one.id }, { Text(one.name) })
+            if (eevee.shelves.size > 1 && words.isEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
+                for (one in eevee.shelves) FilterChip(one.id == open?.id, { tab = one.id }, { Text(one.name) })
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
                 if (words.isEmpty()) {
@@ -91,12 +91,12 @@ fun ModelSheet(eevee: Eevee, close: () -> Unit) {
                     items(open?.models.orEmpty(), key = { it.id }) { Line(it.name, told(it, null), !now.auto && now.company == open?.id && now.model == it.id) { pick(open!!.id, it.id) } }
                     if (open?.failed == true) item { Note("The list couldn’t be read. Check the key on your Mac.") } else if (open == null || open.models.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { LoadingIndicator() } }
                 } else {
-                    val found = eevee.companies.flatMap { c -> c.models.filter { m -> "${m.id} ${m.name} ${c.name} ${Model.short(m.id)}".lowercase().let { all -> words.all { it in all } } }.map { c to it } }
-                    items(found, key = { (c, m) -> "${c.id}/${m.id}" }) { (c, m) -> Line(m.name, told(m, if (eevee.companies.size > 1) c.name else null), !now.auto && now.company == c.id && now.model == m.id) { pick(c.id, m.id) } }
+                    val found = eevee.shelves.flatMap { c -> c.models.filter { m -> "${m.id} ${m.name} ${c.name} ${Model.short(m.id)}".lowercase().let { all -> words.all { it in all } } }.map { c to it } }
+                    items(found, key = { (c, m) -> "${c.id}/${m.id}" }) { (c, m) -> Line(m.name, told(m, if (eevee.shelves.size > 1) c.name else null), !now.auto && now.company == c.id && now.model == m.id) { pick(c.id, m.id) } }
                     if (found.isEmpty()) item { Note("No model like that") }
                 }
             }
-            val mine = eevee.companies.firstOrNull { it.id == now.company }?.models?.firstOrNull { it.id == now.model }
+            val mine = eevee.shelves.firstOrNull { it.id == now.company }?.models?.firstOrNull { it.id == now.model }
             if (mine?.weighs ?: Model.weighs(now.model)) {
                 HorizontalDivider()
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {

@@ -198,7 +198,7 @@ def create_app(config: Config) -> FastAPI:
     async def code_ended() -> None:
         await hub.send("phone_code", code="")
 
-    async def keys_for_phone() -> dict:
+    async def keys_for_phone(kind: str = "iphone") -> dict:
         having = config.having
         goes = [c for c in (first["mind"], *having) if c in having and c != "chatgpt" and (c != "own" or having[c][1].startswith("https://") and first["mind"] == "own" and first["model"])]
         if not goes and "chatgpt" in having:
@@ -215,7 +215,7 @@ def create_app(config: Config) -> FastAPI:
                 "speech": config.speech, "speech_key": "" if locked or config.speech == "mac" else config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key, "all": every, **locked,
                 "voice": {"elevenlabs": config.eleven_voice, "mac": config.mac_voice}.get(config.speech, config.voice), "language": config.language,
                 "answers": config.answers, "calls_you": config.calls_you,
-                "prompt": alone_prompt(config.name, [m["text"] for m in newest_facts(facts, 9000, 40)], config.answers, config.calls_you, config.language)}
+                "prompt": alone_prompt(config.name, [m["text"] for m in newest_facts(facts, 9000, 40)], config.answers, config.calls_you, config.language, kind == "android")}
 
     handing = asyncio.Lock()
 

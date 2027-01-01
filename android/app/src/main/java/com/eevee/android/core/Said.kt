@@ -44,11 +44,11 @@ data class Given(val name: String, val path: String, val picture: Boolean) {
     }
 }
 
-data class Talk(val id: Int, val title: String, val last: String, val started: Long, val pinned: Boolean) {
+data class Talk(val id: Int, val title: String, val last: String, val started: Long, val pinned: Boolean, val uid: String? = null, val kept: Boolean = false) {
     companion object {
         fun of(d: JSONObject): Talk? {
             val id = d.whole("id") ?: return null
-            return Talk(id, d.text("title").ifBlank { "Chat" }, d.text("last"), d.optDouble("started", 0.0).toLong(), d.optBoolean("pinned"))
+            return Talk(id, d.text("title").ifBlank { "Chat" }, d.text("last"), d.optDouble("started", 0.0).toLong(), d.optBoolean("pinned"), d.text("uid").ifEmpty { null })
         }
 
         fun joined(old: List<Talk>, newest: List<Talk>, more: Boolean): List<Talk> {
@@ -84,7 +84,7 @@ data class Model(val id: String, val name: String, val about: String, val room: 
         private val dated = Regex("claude-(?:[a-z]{1,20}-)?(\\d{1,2})(?:[-.](\\d{1,2}))?(?!\\d)")
         private val thinks = Regex("(?:^|/)(?:gpt-(?:[5-9]|\\d\\d)|o\\d|gpt-oss|gemini-(?:2\\.5|[3-9]|\\d\\d))")
 
-        private fun isOlder(id: String): Boolean {
+        fun isOlder(id: String): Boolean {
             val (big, small) = dated.find(id)?.destructured ?: return false
             return big.toInt() < 4 || big.toInt() == 4 && (small.toIntOrNull() ?: 0) < 6
         }

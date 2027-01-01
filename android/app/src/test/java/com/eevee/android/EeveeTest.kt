@@ -29,7 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class PretendLine : Line {
+internal class PretendLine : Line {
     override val status = MutableStateFlow(Line.Status.Off)
     override var onWords: (JSONObject) -> Unit = {}
     override var onSound: (ByteArray) -> Unit = {}
@@ -59,7 +59,7 @@ private class PretendLine : Line {
     fun voice(what: String) = onWords(JSONObject().put("voice", what))
 }
 
-private class PretendVoice : Voice {
+internal class PretendVoice : Voice {
     var on = false
     var works = true
     val played = mutableListOf<ByteArray>()

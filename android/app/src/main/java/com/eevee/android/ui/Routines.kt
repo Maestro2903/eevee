@@ -79,7 +79,7 @@ fun RoutinesPage(eevee: Eevee, back: () -> Unit) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Routine?>(null) }
     var deletes by remember { mutableStateOf<Routine?>(null) }
-    LaunchedEffect(eevee.ready) { routines.refresh() }
+    LaunchedEffect(eevee.hasRoutines) { routines.refresh() }
     LaunchedEffect(routines.drafted) { routines.drafted?.let { editing = it; routines.drafted = null } }
     val saved = routines.saved
     var seen by remember { mutableStateOf(saved) }
@@ -107,8 +107,8 @@ fun RoutinesPage(eevee: Eevee, back: () -> Unit) {
 private fun All(eevee: Eevee, back: () -> Unit, open: (String) -> Unit, edit: (Routine) -> Unit) {
     val routines = eevee.routines
     var words by rememberSaveable { mutableStateOf("") }
-    Scaffold(topBar = { Bar("Routines", back) { IconButton(onClick = { edit(Routine()) }, shapes = IconButtonDefaults.shapes(), enabled = eevee.ready) { Icon(painterResource(R.drawable.ic_add), "New routine") } } }) { inside ->
-        if (!eevee.ready && routines.all.isEmpty()) { Box(Modifier.padding(inside)) { Blank(R.drawable.ic_event_repeat, "Your Mac is away", "Routines are kept on your Mac, so it has to be awake.") }; return@Scaffold }
+    Scaffold(topBar = { Bar("Routines", back) { IconButton(onClick = { edit(Routine()) }, shapes = IconButtonDefaults.shapes(), enabled = eevee.hasRoutines) { Icon(painterResource(R.drawable.ic_add), "New routine") } } }) { inside ->
+        if (!eevee.hasRoutines && routines.all.isEmpty()) { Box(Modifier.padding(inside)) { Blank(R.drawable.ic_event_repeat, "Your Mac is away", "Routines are kept on your Mac, so it has to be awake.") }; return@Scaffold }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inside).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(24.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -117,7 +117,7 @@ private fun All(eevee: Eevee, back: () -> Unit, open: (String) -> Unit, edit: (R
                             words, { words = it }, Modifier.weight(1f), placeholder = { Text(Routine.WISH) }, maxLines = 4,
                             colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
                         )
-                        FilledIconButton(onClick = { routines.draft(words) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(bottom = 4.dp), enabled = words.isNotBlank() && !routines.drafting && eevee.ready) {
+                        FilledIconButton(onClick = { routines.draft(words) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(bottom = 4.dp), enabled = words.isNotBlank() && !routines.drafting && eevee.hasRoutines) {
                             if (routines.drafting) LoadingIndicator(Modifier.size(24.dp)) else Icon(painterResource(R.drawable.ic_arrow_upward), "Create")
                         }
                     }
@@ -166,16 +166,16 @@ private fun One(eevee: Eevee, id: String, back: () -> Unit, edit: (Routine) -> U
                 Text(one.why.ifEmpty { one.coming() + "." }, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { routines.run(one) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = eevee.ready && !one.running) { Text(if (one.running) "Working" else "Run now", maxLines = 1) }
-                FilledTonalButton(onClick = { edit(one) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = eevee.ready) { Text("Edit") }
-                FilledTonalButton(onClick = { delete(one) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = eevee.ready) { Text("Delete") }
+                FilledTonalButton(onClick = { routines.run(one) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = eevee.hasRoutines && !one.running) { Text(if (one.running) "Working" else "Run now", maxLines = 1) }
+                FilledTonalButton(onClick = { edit(one) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = eevee.hasRoutines) { Text("Edit") }
+                FilledTonalButton(onClick = { delete(one) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = eevee.hasRoutines) { Text("Delete") }
             }
             if (one.runs.isNotEmpty()) Group("Results", *one.runs.take(10).mapIndexed { i, run -> @Composable { s: ListItemShapes ->
                 SegmentedListItem(s, colors = rowColors()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Text(listOf(Routine.ago(run.at), Routine.spent(run.cost)).filter { it.isNotEmpty() }.joinToString("   "), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (run.how == Routine.Run.How.Done) TextButton(onClick = { routines.talk(one, run) }, shapes = ButtonDefaults.shapes(), enabled = eevee.ready) { Text("Ask about it") }
+                            if (run.how == Routine.Run.How.Done) TextButton(onClick = { eevee.talkAbout(one, run) }, shapes = ButtonDefaults.shapes(), enabled = eevee.hasRoutines) { Text("Ask about it") }
                         }
                         SelectionContainer { Text(run.line, color = when (run.how) { Routine.Run.How.Failed -> MaterialTheme.colorScheme.error; Routine.Run.How.Done -> Color.Unspecified; else -> MaterialTheme.colorScheme.onSurfaceVariant }) }
                         if (i == 0 && run.body.isNotBlank()) SelectionContainer { Words(run.body) }
@@ -209,7 +209,7 @@ private fun Editor(eevee: Eevee, first: Routine, back: () -> Unit) {
     var one by remember { mutableStateOf(first) }
     var clock by remember { mutableStateOf(false) }
     var calendar by remember { mutableStateOf(false) }
-    Scaffold(topBar = { Bar(if (one.id.isEmpty()) "New routine" else "Change routine", back) { TextButton(onClick = { routines.save(one) }, shapes = ButtonDefaults.shapes(), enabled = one.ready && eevee.ready && !routines.saving) { Text(if (routines.saving) "Saving" else "Save") } } }) { inside ->
+    Scaffold(topBar = { Bar(if (one.id.isEmpty()) "New routine" else "Change routine", back) { TextButton(onClick = { routines.save(one) }, shapes = ButtonDefaults.shapes(), enabled = one.ready && eevee.hasRoutines && !routines.saving) { Text(if (routines.saving) "Saving" else "Save") } } }) { inside ->
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(inside).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(24.dp)) {
             OutlinedTextField(one.what, { one = one.copy(what = it) }, Modifier.fillMaxWidth(), label = { Text("What should Eevee do?") }, placeholder = { Text("Tell me what’s on my calendar and who emailed me") }, minLines = 3, shape = MaterialTheme.shapes.large)
             OutlinedTextField(one.name, { one = one.copy(name = it) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, shape = MaterialTheme.shapes.large)

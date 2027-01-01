@@ -12,6 +12,7 @@ import android.os.BatteryManager
 import android.provider.AlarmClock
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
+import com.eevee.android.alone.Tool
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -121,6 +122,15 @@ class PhoneApps(private val context: Context, private val front: () -> Context?,
     }
 
     companion object {
+        val TOOL = Tool(
+            "use_phone", "Do something with the apps on the Android phone in their hand. Calls and messages are only got ready, and they press the last button themselves. music asks the phone's music app to play it, which opens that app, so ask first if they didn't name an app.",
+            mapOf(
+                "action" to mapOf("type" to "string", "enum" to listOf("open_app", "music", "directions", "call", "text", "whatsapp", "timer", "battery", "flashlight")),
+                "what" to mapOf("type" to "string", "description" to "The app, song, artist, place, person or name of the timer. For the flashlight, on or off."),
+                "words" to mapOf("type" to "string", "description" to "The exact message, for text and whatsapp."), "minutes" to mapOf("type" to "number", "description" to "For a timer."),
+            ), listOf("action"),
+        )
+
         private const val SPOTIFY = "com.spotify.music"
         private val SONG = Regex("spotify:(track|album|playlist|artist):[A-Za-z0-9]{10,40}")
         private val APART = Regex("[^\\p{L}\\p{N}]+")

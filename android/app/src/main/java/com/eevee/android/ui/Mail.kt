@@ -86,7 +86,7 @@ private fun Inbox(eevee: Eevee, back: () -> Unit, open: (String) -> Unit) {
     val mail = eevee.mail
     var query by rememberSaveable { mutableStateOf("") }
     var pulled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(query, eevee.ready) {
+    LaunchedEffect(query, eevee.hasMail) {
         if (query.isNotBlank()) delay(450)
         mail.find(query)
     }
@@ -100,7 +100,7 @@ private fun Inbox(eevee: Eevee, back: () -> Unit, open: (String) -> Unit) {
                     mail.letters.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp + inside.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         itemsIndexed(mail.letters, key = { _, l -> l.id }) { i, letter -> Line(letter, i, mail.letters.size) { open(letter.id) } }
                     }
-                    !eevee.ready -> Blank(R.drawable.ic_mail, "Your Mac is away", "Email is read through your Mac, so it has to be awake.")
+                    !eevee.hasMail -> Blank(R.drawable.ic_mail, "Your Mac is away", "Email is read through your Mac, so it has to be awake.")
                     problem != null -> Blank(R.drawable.ic_mail, "Mail isn’t ready", problem)
                     mail.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
                     else -> Blank(R.drawable.ic_inbox, if (query.isBlank()) "No email" else "Nothing found", "")
@@ -147,7 +147,7 @@ private fun LetterPage(eevee: Eevee, id: String, back: () -> Unit) {
     val full = mail.opened[id]
     val letter = full ?: mail.letters.firstOrNull { it.id == id }
     var words by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(id, eevee.ready) { mail.open(id) }
+    LaunchedEffect(id, eevee.hasMail) { mail.open(id) }
     Scaffold(
         topBar = { Bar("", back) },
         bottomBar = {
@@ -157,7 +157,7 @@ private fun LetterPage(eevee: Eevee, id: String, back: () -> Unit) {
                         words, { words = it }, Modifier.weight(1f), placeholder = { Text("Tell Eevee what to answer") }, maxLines = 5,
                         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
                     )
-                    FilledIconButton(onClick = { letter?.let { eevee.answer(it, words) }; words = "" }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(bottom = 4.dp), enabled = words.isNotBlank() && letter != null && eevee.ready) { Icon(painterResource(R.drawable.ic_arrow_upward), "Write the answer") }
+                    FilledIconButton(onClick = { letter?.let { eevee.answer(it, words) }; words = "" }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(bottom = 4.dp), enabled = words.isNotBlank() && letter != null && eevee.canType) { Icon(painterResource(R.drawable.ic_arrow_upward), "Write the answer") }
                 }
             }
         },
@@ -178,7 +178,7 @@ private fun LetterPage(eevee: Eevee, id: String, back: () -> Unit) {
             when {
                 full != null -> if (full.text.isBlank()) Text("This email has no words in it. It may only hold a picture or a file.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 failed != null -> Text(failed, color = MaterialTheme.colorScheme.error)
-                !eevee.ready -> Text("Your Mac has to be awake to open the whole email.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                !eevee.hasMail -> Text("Your Mac has to be awake to open the whole email.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Box(Modifier.fillMaxWidth().padding(top = 24.dp), Alignment.Center) { LoadingIndicator() }
             }
         }
