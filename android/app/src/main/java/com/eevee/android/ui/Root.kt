@@ -157,8 +157,11 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     if (hearsItself(context)) {
         val ear = remember { NameEar(context.applicationContext) { call, last -> eevee.called(call.name.lowercase(), last) } }
         val listens = hears && prefs.answersToName && eevee.awaitsName && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        LaunchedEffect(listens) { ear.listen(listens) }
-        DisposableEffect(ear) { onDispose { ear.listen(false) } }
+        LaunchedEffect(listens, eevee.quieted) { ear.listen(listens) }
+        DisposableEffect(ear) {
+            eevee.quiets = { ear.listen(false) }
+            onDispose { eevee.quiets = {}; ear.listen(false) }
+        }
     }
     LaunchedEffect(eevee.arrived) {
         val open = eevee.arrived ?: return@LaunchedEffect

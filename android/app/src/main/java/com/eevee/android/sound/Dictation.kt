@@ -3,6 +3,8 @@ package com.eevee.android.sound
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -22,6 +24,7 @@ class Dictation(private val context: Context) : RecognitionListener {
     private var sure = ""
     private var silences = 0
     private var here = true
+    private var retried = false
     private var ending: CompletableDeferred<Unit>? = null
 
     companion object {
@@ -35,6 +38,7 @@ class Dictation(private val context: Context) : RecognitionListener {
         words = ""
         sure = ""
         silences = 0
+        retried = false
         here = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         on = true
         listen()
@@ -90,6 +94,13 @@ class Dictation(private val context: Context) : RecognitionListener {
         val quiet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
         if (ending != null) { ending?.complete(Unit); return }
         if (quiet) { silences += 1; next(); return }
+        if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && !retried) {
+            retried = true
+            ear?.destroy()
+            ear = null
+            Handler(Looper.getMainLooper()).postDelayed({ if (on && ear == null) listen() }, 500)
+            return
+        }
         if (here && SpeechRecognizer.isRecognitionAvailable(context)) {
             here = false
             ear?.destroy()

@@ -149,6 +149,16 @@ async def test_loose_words_only_count_for_a_fresh_card():
         assert bool(done) is ran, (age, words)
         await a.reject(id_)
     assert "notice" in notes
+    for words, ran in (("go ahead", False), ("run it", True)):
+        done.clear()
+        id_ = await a.propose("run", {"what": "x", "command": "ls"}, act)
+        a._pending[id_].shown = time.time() - 5
+        a.asked_something(time.time() - 2)
+        await a.heard(words)
+        assert bool(done) is ran, "a newer question came between"
+        await a.reject(id_)
+    a.asked_something(0.0)
+    done.clear()
     id_ = await a.propose("run", {"what": "x", "command": "ls"}, act)
     a._pending[id_].shown -= 1801
     await a.approve(id_)

@@ -74,6 +74,7 @@ final class WakeWord: @unchecked Sendable {
     private var quiet = 0.0
     private var hush = Hush()
     private var held: [AVAudioPCMBuffer] = []
+    private var batch = Batch()
 
     init(onWake: @escaping @Sendable (Call) -> Void, onHint: @escaping @Sendable (Bool) -> Void = { _ in }, onFail: @escaping @Sendable () -> Void) {
         (self.onWake, self.onHint, self.onFail) = (onWake, onHint, onFail)
@@ -140,6 +141,7 @@ final class WakeWord: @unchecked Sendable {
             feed = nil
             converter = nil
             held = []
+            batch = Batch()
             quiet = 0
             defer { analyzer = nil }
             return analyzer
@@ -156,6 +158,7 @@ final class WakeWord: @unchecked Sendable {
         let lasts = Double(buffer.frameLength) / buffer.format.sampleRate
         if hush.heard(Self.peak(buffer), for: lasts) { quiet = 0 } else { quiet += lasts }
         guard quiet < 1.5 else {
+            if let rest = batch.rest() { feed.yield(AnalyzerInput(buffer: rest)) }
             held.append(buffer)
             if Double(held.count) * lasts > 0.45 { held.removeFirst() }
             return
@@ -185,12 +188,38 @@ final class WakeWord: @unchecked Sendable {
 
     private func pass(_ buffer: AVAudioPCMBuffer, to feed: AsyncStream<AnalyzerInput>.Continuation) {
         guard let format else { return }
-        if buffer.format == format {
-            feed.yield(AnalyzerInput(buffer: buffer))
-            return
+        if buffer.format != format, converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+        guard let one = buffer.format == format ? buffer : converter?.convertAll(buffer) else { return }
+        for full in batch.add(one) { feed.yield(AnalyzerInput(buffer: full)) }
+    }
+
+    struct Batch {
+        static let secs = 0.08
+        private var waits: [AVAudioPCMBuffer] = []
+
+        mutating func add(_ one: AVAudioPCMBuffer) -> [AVAudioPCMBuffer] {
+            var out: [AVAudioPCMBuffer] = []
+            if let first = waits.first, first.format != one.format, let old = rest() { out.append(old) }
+            waits.append(one)
+            if Double(waits.reduce(0) { $0 + Int($1.frameLength) }) / one.format.sampleRate >= Self.secs, let full = rest() { out.append(full) }
+            return out
         }
-        if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
-        if let converter, let out = converter.convertAll(buffer) { feed.yield(AnalyzerInput(buffer: out)) }
+
+        mutating func rest() -> AVAudioPCMBuffer? {
+            defer { waits.removeAll(keepingCapacity: true) }
+            guard waits.count > 1, let format = waits.first?.format else { return waits.first }
+            let size = Int(format.streamDescription.pointee.mBytesPerFrame), total = waits.reduce(0) { $0 + Int($1.frameLength) }
+            guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(total)) else { return nil }
+            out.frameLength = AVAudioFrameCount(total)
+            let to = UnsafeMutableAudioBufferListPointer(out.mutableAudioBufferList)
+            var at = 0
+            for one in waits {
+                let from = UnsafeMutableAudioBufferListPointer(one.mutableAudioBufferList), bytes = Int(one.frameLength) * size
+                for c in 0..<min(to.count, from.count) { if let a = to[c].mData, let b = from[c].mData { memcpy(a + at, b, bytes) } }
+                at += bytes
+            }
+            return out
+        }
     }
 }
 

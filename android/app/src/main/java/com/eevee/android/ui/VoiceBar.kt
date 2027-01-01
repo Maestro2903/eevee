@@ -76,7 +76,7 @@ internal fun Bars(level: () -> Float) {
     val color = MaterialTheme.colorScheme.primary
     LaunchedEffect(Unit) {
         var before = withFrameNanos { it }
-        while (true) withFrameNanos { t ->
+        while (true) everyFrame { t ->
             val gone = (t - before) / 1e9f
             before = t
             val loud = level()

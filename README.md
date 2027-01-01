@@ -139,7 +139,7 @@ To set it up, paste one Cloudflare token on the Mac and scan a code with the pho
 
 ### Android
 
-The same on Android 12 or later, with the Mac on or off: say "Eevee" while it's open, hold the power button, or use the Quick Settings tile and the widget. Only music needs the Mac. [On your Android phone](docs/android.md) has the steps.
+The same on Android 12 or later, with the Mac on or off: say "Eevee" while it's open, hold the power button, or use the Quick Settings tile and the widget. With the Mac off, two things differ from the iPhone: Spotify needs the Mac, and routines don't remind you. They run when you open Eevee. [On your Android phone](docs/android.md) has the steps.
 
 <img src="docs/android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a spoken answer in the chat, a small page to split a bill, and the mail page" />
 
@@ -147,7 +147,7 @@ The same on Android 12 or later, with the Mac on or off: say "Eevee" while it's 
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.webp" />
-<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the phone uses the same services by itself." />
+<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the phone reaches your AI, your voice service, Google and connected services by itself, if you let it." />
 </picture>
 
 - **The app** owns the screen, the sound and the permissions. It hears its name on the Mac itself, without sending anything.

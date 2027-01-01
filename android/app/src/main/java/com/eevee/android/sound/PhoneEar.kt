@@ -65,8 +65,7 @@ class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
     override suspend fun finish(within: Double): String {
         ending = true
         sounds.offer(OVER)
-        withTimeoutOrNull((within * 1000).toLong()) { end.await() }
-        cancel()
+        try { withTimeoutOrNull((within * 1000).toLong()) { end.await() } } finally { cancel() }
         return words
     }
 

@@ -32,7 +32,7 @@ final class Brain {
 
     static func surroundings(_ env: [String: String]) -> [String: String] {
         let kept = env.filter { ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "SHELL", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING"].contains($0.key) || $0.key.hasPrefix("LC_") || env["EEVEE_DEMO"] == "1" && $0.key.hasPrefix("EEVEE_") }
-        return kept.merging(["PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""]) { $1 }
+        return kept.merging(["PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "MallocSpaceEfficient": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""]) { $1 }
     }
 
     nonisolated static let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(

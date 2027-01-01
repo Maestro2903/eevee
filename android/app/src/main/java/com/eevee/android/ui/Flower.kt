@@ -1,12 +1,6 @@
 package com.eevee.android.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +21,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.eevee.android.core.Phase
 import kotlin.math.PI
 import kotlin.math.abs
@@ -43,13 +41,27 @@ import kotlinx.coroutines.delay
 fun Flower(phase: Phase, modifier: Modifier = Modifier, level: () -> Float = { 0f }, lively: Boolean = true) {
     var loud by remember { mutableFloatStateOf(0f) }
     var shut by remember { mutableStateOf(false) }
-    val turn = if (lively) rememberInfiniteTransition(label = "turn").animateFloat(0f, 360f, infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart), label = "turn") else null
+    var turn by remember { mutableFloatStateOf(0f) }
+    val life = LocalLifecycleOwner.current.lifecycle
     val think by animateFloatAsState(if (phase == Phase.Thinking || phase == Phase.Working) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "think")
     val open by animateFloatAsState(if (shut) 0.12f else 1f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "open")
     if (lively) {
         LaunchedEffect(phase) {
+            life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var before = withFrameNanos { it }
+                val rests = before + TURNS
+                while (phase != Phase.Asleep || before < rests) {
+                    delay(STEP)
+                    withFrameNanos {
+                        turn = (turn + (it - before) / 1e9f * 4) % 360
+                        before = it
+                    }
+                }
+            }
+        }
+        LaunchedEffect(phase) {
             var before = withFrameNanos { it }
-            while (phase == Phase.Listening || phase == Phase.Speaking || loud > 0.001f) withFrameNanos {
+            while (phase == Phase.Listening || phase == Phase.Speaking || loud > 0.001f) everyFrame {
                 loud = eased(loud, if (phase == Phase.Listening || phase == Phase.Speaking) level() else 0f, (it - before) / 1e9f, 17f)
                 before = it
             }
@@ -64,8 +76,9 @@ fun Flower(phase: Phase, modifier: Modifier = Modifier, level: () -> Float = { 0
             }
         }
     }
+    val shape = remember { Shape() }
     Canvas(modifier.aspectRatio(1f).clearAndSetSemantics { }) {
-        rotate(turn?.value ?: 0f) { drawPath(petals(size, 1f + loud * 0.06f), Petal) }
+        rotate(turn) { scale(1f + loud * 0.06f) { drawPath(shape.of(size), Petal) } }
         val side = size.minDimension
         val eye = Size(side * (0.21f - 0.01f * think), side * (0.23f - 0.08f * think) * open)
         val off = Offset(side * 0.03f * think, side * 0.01f - side * 0.05f * think)
@@ -77,8 +90,25 @@ fun Flower(phase: Phase, modifier: Modifier = Modifier, level: () -> Float = { 0
     }
 }
 
-private fun petals(size: Size, grown: Float): Path {
-    val full = size.minDimension / 2 / 1.06f * grown
+private const val TURNS = 30_000_000_000L
+private const val STEP = 26L
+
+internal suspend fun everyFrame(step: (Long) -> Unit) {
+    delay(STEP)
+    withFrameNanos(step)
+}
+
+private class Shape {
+    private var size = Size.Unspecified
+    private var path = Path()
+    fun of(now: Size): Path {
+        if (now != size) { path = petals(now); size = now }
+        return path
+    }
+}
+
+private fun petals(size: Size): Path {
+    val full = size.minDimension / 2 / 1.06f
     return Path().apply {
         for (i in 0..180) {
             val a = i / 180.0 * 2 * PI

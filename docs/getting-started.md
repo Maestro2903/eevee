@@ -53,13 +53,13 @@ In **Settings > Models and keys** you can add as many companies to think with as
 
 A Claude Pro or Max plan can't be used. [Anthropic doesn't allow it](https://code.claude.com/docs/en/legal-and-compliance) in other apps, so Eevee needs an API key.
 
-Two more are only for those who want them: a Cloudflare token to [join your iPhone](iphone.md), which is free, and a Gmail app password or Spotify Client ID for your email and music.
+Two more are only for those who want them: a Cloudflare token to join your [iPhone](iphone.md) or [Android phone](android.md), which is free, and a Gmail app password or Spotify Client ID for your email and music.
 
 Keys are kept in your login keychain, and you pay those companies directly. The demo (`./scripts/demo.sh`) needs no keys.
 
 ### Keep them on your Cloudflare
 
-Once you've [set up an iPhone](iphone.md), **Settings > Models and keys > Key storage** can move every key and sign-in from this Mac to your own Cloudflare account, locked. Your iPhone can then use them while the Mac is off. If your relay is older, Eevee asks for a Cloudflare token to update it first. Eevee then needs the internet when it opens. [Privacy](privacy.md#what-stays) says how they're locked.
+Once you've set up an [iPhone](iphone.md) or an [Android phone](android.md), **Settings > Models and keys > Key storage** can move every key and sign-in from this Mac to your own Cloudflare account, locked. The phone can then use them while the Mac is off. If your relay is older, Eevee asks for a Cloudflare token to update it first. Eevee then needs the internet when it opens. [Privacy](privacy.md#what-stays) says how they're locked.
 
 ## Permissions
 
@@ -76,7 +76,7 @@ macOS asks for each of these when it's first needed. **Settings > This Mac** sho
 
 ## Google
 
-This gives Eevee your Gmail and calendar, on the Mac and from your [iPhone](iphone.md) while the Mac sleeps. It needs your relay on Cloudflare, which **Settings > Phone** sets up.
+This gives Eevee your Gmail and calendar, on the Mac, and from your [iPhone](iphone.md) or [Android phone](android.md) while the Mac sleeps. It needs your relay on Cloudflare, which **Settings > Phone** sets up.
 
 1. In **Settings > Accounts > Google**, choose **Connect**. If your relay is older than this feature, Eevee updates it first, and asks for a Cloudflare token if it has none. Paired iPhones stay paired.
 2. Choose **Open Google's page**. Google calls this *Personal mode*: a connection that only your own account can use, with nothing for Google to review. Choose **Desktop app** and create it.
@@ -110,7 +110,7 @@ Playback uses the Spotify app on your Mac, which stays in the background. Search
 
 Open **Routines** in the sidebar, on the Mac or the iPhone, and describe one: "Every Friday at 5, sum up my week". Eevee fills in the form, and you check it before you save. You can also ask for one while you talk, or start from an idea.
 
-- A routine runs once, on days you choose, each month, or every few hours. It runs on your Mac while that's awake. One that was missed runs once when it wakes, if that's still useful. With the Mac off, [your iPhone](iphone.md#your-routines) can do it.
+- A routine runs once, on days you choose, each month, or every few hours. It runs on your Mac while that's awake. One that was missed runs once when it wakes, if that's still useful. With the Mac off, your [iPhone](iphone.md#your-routines) or [Android phone](android.md#while-your-mac-is-off) can do it.
 - What it found stays under the routine, with what it cost. A dot marks what you haven't seen. **Say it out loud** reads it to you when you're at the Mac and not in a call.
 - Anything that would send or change something still waits on a card.
 - One that you haven't looked at 12 times in a row pauses by itself.
@@ -143,9 +143,9 @@ Open it yourself from Search (<kbd>⌘</kbd><kbd>K</kbd>), and empty it in **Set
 
 Set up SSH key sign-in to the machine first. Then add its name and address under **Settings > This Mac**. You approve every command Eevee wants to run there.
 
-## Your iPhone
+## Your phone
 
-Eevee also has an iPhone app that talks to your Mac from anywhere. [On your iPhone](iphone.md) explains how, with one token from a free Cloudflare account.
+Eevee also has an app for iPhone and one for Android. They talk to your Mac from anywhere, with one token from a free Cloudflare account. [On your iPhone](iphone.md) and [On your Android phone](android.md) explain how.
 
 ## Teach it your style
 
@@ -154,7 +154,7 @@ Drop files on Eevee's window outside a chat, or put them in `~/Eevee/Files`. Two
 - `How I write.md`: how you write. Eevee follows it in every email and document.
 - `About me.md`: links and facts it can use, so drafts have no blanks.
 
-Both are sent to Claude when you talk. **Settings > Memory** lists the files Eevee knows and the facts it has remembered.
+Both are sent to your AI when you talk. **Settings > Memory** lists the files Eevee knows and the facts it has remembered.
 
 ## Talking to it
 
@@ -200,15 +200,16 @@ Eevee reads the screen from a picture, so it can be a little off on very small b
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd> | Talk or stop, from anywhere |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | Circle something to ask about, from anywhere |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | Change or explain the selected text, from anywhere |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd> | Write what you say, in any app |
 | <kbd>⌘</kbd><kbd>K</kbd> | Search chats and files, or jump to any page |
 | <kbd>⌘</kbd><kbd>N</kbd> | New chat |
 | <kbd>⌘</kbd><kbd>.</kbd> | Stop what Eevee is doing |
-| <kbd>⌘</kbd><kbd>1</kbd> to <kbd>4</kbd> | Home, Mail, Music, Files |
+| <kbd>⌘</kbd><kbd>1</kbd> to <kbd>5</kbd> | Home, Mail, Music, Files, Routines |
 | <kbd>⌃</kbd><kbd>⌘</kbd><kbd>S</kbd> | Show or hide the sidebar |
 | Arrow keys | Move through files, pictures and emails, with Quick Look open or not |
 | <kbd>Space</kbd> | Quick Look at the chosen file |
 
-The full list is in **Settings > Shortcuts**. The first three can be changed there: press one, then the keys you want.
+The full list is in **Settings > Shortcuts**. The ones that work from anywhere can be changed there: press one, then the keys you want.
 
 ## Remove Eevee
 

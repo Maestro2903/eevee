@@ -61,6 +61,7 @@ class Approvals:
     def __init__(self, hub: Hub, on_result: Callable[[str], Awaitable[None]]):
         self._hub, self._on_result = hub, on_result
         self._pending: dict[str, Pending] = {}
+        self._asked = 0.0
         self.may: Callable[[str, str], bool] = lambda _phone, _what: False
 
     @property
@@ -153,13 +154,16 @@ class Approvals:
         elif self._hub.is_approval(id_):
             await self._hub.send("card_removed", id=id_)
 
+    def asked_something(self, began: float) -> None:
+        self._asked = began
+
     async def heard(self, said: str) -> bool:
         words = re.sub(r"[^\w' ]+", " ", said.lower().replace("’", "'"))
         words = re.sub(r"\b(eevee|evie|ev)\b", " ", words)
         words = " ".join(words.split())
         meant = [p for p in self._pending.values() if not p.by_hand and _YES[p.verb].fullmatch(words)]
         age = time.time() - meant[0].shown if len(meant) == 1 else 0.0
-        if age > 1.5 and (age < FRESH or not _LOOSE.fullmatch(words)):
+        if age > 1.5 and (age < FRESH and meant[0].shown >= self._asked or not _LOOSE.fullmatch(words)):
             await self.approve(meant[0].id)
             return True
         if len(self._pending) == 1 and _NO.fullmatch(words):

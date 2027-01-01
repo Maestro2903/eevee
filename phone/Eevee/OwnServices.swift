@@ -254,8 +254,8 @@ struct OwnServices {
         return [(name, (try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)).map { String(decoding: $0, as: UTF8.self) } ?? "")]
     }
 
-    private static func isSeen(_ line: String) -> Bool {
-        line.unicodeScalars.contains { c in
+    private static func isSeen(_ line: String.UnicodeScalarView) -> Bool {
+        line.contains { c in
             switch c.properties.generalCategory {
             case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber, .letterNumber, .otherNumber, .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation, .finalPunctuation, .otherPunctuation, .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol, .privateUse: ![0x115f, 0x1160, 0x2800, 0x3164, 0xffa0].contains(c.value)
             default: false
@@ -264,9 +264,21 @@ struct OwnServices {
     }
 
     static func closed(_ text: String) -> String {
-        text.replacingOccurrences(of: #"\r\n?|[\x{0b}\x{0c}\x{85}\x{2028}\x{2029}]"#, with: "\n", options: .regularExpression)
-            .components(separatedBy: "\n").map { isSeen($0) ? $0 : "" }.joined(separator: "\n")
-            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        var out = String.UnicodeScalarView(), empty = 0, first = true, last: UnicodeScalar?
+        let breaks: Set<UInt32> = [0x0a, 0x0b, 0x0c, 0x0d, 0x85, 0x2028, 0x2029]
+        var line = String.UnicodeScalarView()
+        func close() {
+            let seen = isSeen(line)
+            if !first { empty += 1; if empty < 3 { out.append("\n") } }
+            if seen { out.append(contentsOf: line); empty = 0 }
+            (first, line) = (false, .init())
+        }
+        for c in text.unicodeScalars {
+            if breaks.contains(c.value) { if !(c == "\n" && last == "\r") { close() } } else { line.append(c) }
+            last = c
+        }
+        close()
+        return String(out)
     }
 
     static func spelled(_ input: [String: Any]) -> String? {

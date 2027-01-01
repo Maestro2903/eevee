@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.eevee.android.alone.Own
 import com.eevee.android.alone.Show
 import com.eevee.android.core.Line.Status
+import com.eevee.android.sound.Noise
 import com.eevee.android.sound.Voice
 import java.io.File
 import kotlin.time.Duration
@@ -142,6 +143,7 @@ class Eevee(
     private var starting: Job? = null
     private var eager: Job? = null
     private var wakes = ""
+    private var woken = ""
     private var quits: Job? = null
     private var resting: Job? = null
     var wasGone = true
@@ -392,17 +394,23 @@ class Eevee(
     }
 
     var dictating by mutableStateOf(false)
-    val awaitsName get() = canTalk && !talking && !reads && !busy && !dictating && handedOver == null
-
-    fun called(how: String, last: List<ByteArray>) {
-        if (!awaitsName) return
-        wakes = how
-        talk()
-        if (talking) before.addAll(0, last)
-        wakes = ""
+    val awaitsName get() = canTalk && !talking && !reads && !busy && !dictating && Noise.none && handedOver == null
+    var quiets: () -> Unit = {}
+    var quieted by mutableStateOf(0); private set
+    fun hushName() {
+        quiets()
+        quieted += 1
     }
 
-    fun talk() {
+    fun called(how: String, last: List<ByteArray>): Boolean {
+        if (!awaitsName) return false
+        wakes = how
+        talk(last)
+        wakes = ""
+        return talking
+    }
+
+    fun talk(last: List<ByteArray> = emptyList()) {
         if (talking) return
         if (!canTalk) {
             line.hurry()
@@ -410,6 +418,8 @@ class Eevee(
             return
         }
         before.clear()
+        before.addAll(last)
+        hushName()
         if (!voice.start()) { notice = "Eevee couldn’t use the microphone. Another app may be using it."; return }
         talking = true
         muted = false
@@ -430,10 +440,11 @@ class Eevee(
         phase = Phase.Listening
         byItself = alone
         val how = wakes
+        woken = how
         if (byItself) {
             starting?.cancel()
             own!!.whenHere { here ->
-                if (session == Session.Opening && byItself) if (here) { own!!.bringAlong(); own!!.alone.open(called = how == "yes") } else finished()
+                if (session == Session.Opening && byItself) if (here) { own!!.bringAlong(); own!!.alone.open(how) } else finished()
             }
             return
         }
@@ -552,6 +563,7 @@ class Eevee(
         one.tries += 1
         mark(id, Row.Sent.Going)
         if (byItself || alone) return byMyself(id, one)
+        own?.passOver()
         if (ready && one.given.isNotEmpty() && one.there == null) take(id, one) else if (ready) {
             voice.hush()
             one.there?.let { line.ask("handed", "paths" to JSONArray(it)) }
@@ -942,7 +954,7 @@ class Eevee(
                 if (byItself != fromHere) return
                 putBack()
                 waits.filter { it.value.out }.keys.toList().forEach(::unsent)
-                if (what == "busy") notice = "Eevee is busy on your Mac. Try again in a moment."
+                if (what == "busy" && !(woken == "maybe" && session == Session.Opening)) notice = "Eevee is busy on your Mac. Try again in a moment."
                 if (pen && session == Session.None) {
                     pen = false
                     phase = Phase.Asleep
@@ -1157,6 +1169,7 @@ class Eevee(
     private fun failed(card: Card) = when (val c = card.content) { is Card.Approval -> c.status == "failed"; is Card.Work -> c.status == "failed"; is Card.Web -> c.status == "failed"; else -> false }
 
     private fun mine(e: JSONObject) {
+        if (!fromHere && e.optBoolean("final")) own?.passOver()
         liveEevee = null
         val text = e.text("text")
         val n = e.text("n")

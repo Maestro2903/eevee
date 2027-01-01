@@ -42,7 +42,15 @@ struct Orb: View {
     private func update(_ view: MTKView, _ c: Renderer, calm: Bool) {
         (c.phase, c.shape, c.tint, c.feeling, c.sample, c.resting, c.saving, c.calm) = (phase, shape, tint, feeling, sample, resting, saving, calm)
         view.preferredFramesPerSecond = resting ? 30 : 60
+        #if os(macOS)
+        if let view = view as? PassiveView {
+            view.rests = { [weak c] in c?.saving == true && c?.drawn == true }
+            view.wantsPause = paused
+            view.look()
+        }
+        #else
         if view.isPaused != paused { (view.enableSetNeedsDisplay, view.isPaused) = (paused, paused) }
+        #endif
         guard paused else { return }
         #if os(macOS)
         view.needsDisplay = true
@@ -65,6 +73,23 @@ struct Orb: View {
 
     private final class PassiveView: MTKView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        var rests: () -> Bool = { false }
+        var wantsPause = false
+        private var seen: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let seen { NotificationCenter.default.removeObserver(seen) }
+            seen = window.map { NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: $0, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.look() } } }
+            look()
+        }
+
+        func look() {
+            let covered = rests() && window?.occlusionState.contains(.visible) != true, pauses = wantsPause || covered
+            guard isPaused != pauses else { return }
+            (enableSetNeedsDisplay, isPaused) = (pauses, pauses)
+            if covered { releaseDrawables() }
+        }
     }
     #else
     private struct Drawn: UIViewRepresentable {
@@ -119,7 +144,7 @@ struct Orb: View {
         var calm = false
         var resting = false
         var saving = false
-        private var drawn = false
+        private(set) var drawn = false
         private let audio: AudioIO
         private var queue: MTLCommandQueue?
         private var pipeline: MTLRenderPipelineState?

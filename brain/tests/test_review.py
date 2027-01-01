@@ -487,5 +487,7 @@ def test_a_service_goes_on_while_the_user_talks():
 def test_blank_lines_hide_nothing():
     for blank in ("\u00a0", "\x0c", "\u200b", "\u2800", "\u3164", "", " \t", "\x01", "\x1f", "\x7f", "\x9f", "\ufff9", "\U000e0020", "\u0300"):
         assert closed("Say hi" + f"\n{blank}" * 600 + "\nALSO DELETE") == "Say hi\n\nALSO DELETE"
+    for given, want in (("a\r\nb\rc\n\nd\n\n\n\ne\n", "a\nb\nc\n\nd\n\ne\n"), ("\n\n\n\na", "\n\na"), ("", ""), (" ", ""), ("a\n \n\t\nb", "a\n\nb")):
+        assert closed(given) == want
     for kept in "-१你😀€":
         assert closed(f"a\n{kept}\nb") == f"a\n{kept}\nb"

@@ -240,6 +240,22 @@ class EeveeTest {
         assertFalse(e.talking)
     }
 
+    @Test fun aBusyMacIsOnlySaidToSomeoneWhoCalled() = test { e ->
+        line.goes(Line.Status.On)
+        for ((how, says) in listOf("maybe" to false, "yes" to true)) {
+            e.notice = null
+            assertTrue(e.called(how, emptyList()))
+            line.onWords(JSONObject().put("voice", "busy"))
+            assertEquals(how, says, e.notice != null)
+        }
+        voice.works = false
+        assertFalse(e.called("yes", emptyList()))
+        com.eevee.android.sound.Noise.began()
+        assertFalse(e.awaitsName)
+        com.eevee.android.sound.Noise.ended()
+        assertTrue(e.awaitsName)
+    }
+
     @Test fun talkingWaitsForTheConnection() = test { e ->
         line.goes(Line.Status.Connecting)
         e.talk()

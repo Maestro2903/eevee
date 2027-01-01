@@ -348,7 +348,10 @@ final class PhoneModel {
     init() {
         Attached.tidy()
         line.onStatus = { [weak self] in self?.changed($0) }
-        line.onWords = { [weak self] in self?.told($0) }
+        line.onWords = { [weak self] in
+            if let e = $0["event"] as? [String: Any], e["type"] as? String == "user_text", e["final"] as? Bool == true { self?.passOver() }
+            self?.told($0)
+        }
         line.onShell = { [weak self] in self?.shell.came($0) }
         line.onFile = { [weak self] in self?.files.came($0) }
         line.onGiven = { [weak self] in
@@ -408,7 +411,7 @@ final class PhoneModel {
             if !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft(routine: words) }
         }
         own.propose = { [weak self] in self?.propose($0, $1, $2) }
-        own.passes = { [weak self] in self?.passOver() }
+        own.passes = { [weak self] in self?.passOver(before: $0) }
         own.settles = { [weak self] text in guard let self else { return false }; return settle(text) }
         own.hears = { [weak self] in self?.talking ?? false }
         own.speaks = { [weak self] in self.map { $0.talking || Prefs.shared.readsAloud } ?? false }
@@ -964,7 +967,7 @@ final class PhoneModel {
                 if let pairing { line.open(pairing) }
             }
         }
-        if byItself { let how = called; whenKeysAreHere { [weak self] here in if here, self?.session == .opening { self?.bringAlong(); self?.own.open(called: how == "yes") } } } else { line.say(["voice": "open", "called": called, "talk": shows].filter { !$0.value.isEmpty }) }
+        if byItself { let how = called; whenKeysAreHere { [weak self] here in if here, self?.session == .opening { self?.bringAlong(); self?.own.open(called: how) } } } else { line.say(["voice": "open", "called": called, "talk": shows].filter { !$0.value.isEmpty }) }
         island.show(self)
     }
 
@@ -1250,7 +1253,7 @@ final class PhoneModel {
         return end
     }
 
-    private func passOver() { passed.formUnion(shownAt.keys) }
+    private func passOver(before: Date = .distantFuture) { passed.formUnion(shownAt.filter { $0.value < before }.keys) }
 
     private func settled(_ text: String) -> Bool? {
         let open = waiting.compactMap { card in if case .approval(let a) = card.content { (card: card, a: a, own: card.id.hasPrefix("own-")) } else { nil } }, mine = open.filter(\.own)
@@ -1465,6 +1468,7 @@ final class PhoneModel {
         guard let one = outbox[id] else { return }
         outbox[id]?.out = true
         if !one.there.isEmpty { line.ask("handed", ["paths": one.there]) }
+        passOver()
         line.ask("text", ["text": one.asks, "n": one.n].merging(one.tapped ? ["tapped": true] : [:]) { $1 })
         expire(id)
         if session == .none { answerTyped() }
@@ -1563,6 +1567,7 @@ final class PhoneModel {
         }
         let mine = UUID()
         retrying = (row, mine)
+        passOver()
         line.ask("text", ["text": one.asks, "again": true].merging(one.tapped ? ["tapped": true] : [:]) { $1 })
         Task {
             try? await Task.sleep(for: .seconds(Self.patience))

@@ -89,7 +89,7 @@ fun PairingPage(pair: (String) -> Boolean, notice: (String) -> Unit) {
             Flower(Phase.Listening, Modifier.size(132.dp))
             Text("Connect to your Mac", style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
             Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                for ((n, step) in listOf("Install Eevee on your Mac from github.com/Maestro2903/eevee", "On your Mac, open Eevee’s Settings, then Phone", "Press Show code there, and scan it with this phone").withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                for ((n, step) in listOf("Install Eevee on your Mac from github.com/Maestro2903/eevee", "On your Mac, open Eevee’s Settings, then Phone", "Press Add phone there, and scan it with this phone").withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) { Text("${n + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(step, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 }

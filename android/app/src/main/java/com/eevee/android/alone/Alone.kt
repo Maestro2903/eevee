@@ -1,5 +1,6 @@
 package com.eevee.android.alone
 
+import com.eevee.android.sound.WakeWord
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -32,7 +33,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
     var google: (suspend (String, Doc) -> Doc)? = null
     var propose: (String, Map<String, String>, Doc) -> Unit = { _, _, _ -> }
     var settles: (String) -> Settled = { Settled.No }
-    var passes: () -> Unit = {}
+    var passes: (Double) -> Unit = {}
     var opensRoutines: ((String) -> Unit)? = null
     var canOpenRoutines: () -> Boolean = { true }
     var hints: () -> Unit = {}
@@ -69,7 +70,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
     private var ears: Ears? = null
     private var answering: Job? = null
     private var resting: Job? = null
-    private var isOpen = false
+    var isOpen = false; private set
     private var spoken = ""
     private var effort = "low"
     private var browsing: Job? = null
@@ -201,17 +202,26 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         store(talks.filter { it.id != id })
     }
 
-    fun open(called: Boolean = false) {
+    private var unsure = false
+
+    fun open(called: String = "") {
         if (keys == null || isOpen) return
         isOpen = true
+        unsure = called == "maybe"
         listen()
         tell("voice" to "open")
         rest()
-        if (!called) return
+        if (called != "yes") return
         calling = scope.launch {
             delay((afterWaking * 1000).toLong())
             if (isOpen && answering == null && !answered) answerToName()
         }
+    }
+
+    internal fun turn(text: String) {
+        if (unsure && !named(text)) { event("false_wake"); return shut() }
+        unsure = false
+        type(text, spoken = true)
     }
 
     fun listen() {
@@ -220,7 +230,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         val made = Ears(scope, keys, client, near)
         made.onPart = { theirs(it).takeIf(String::isNotEmpty)?.let(::heard) }
         made.onKept = ::theirs
-        made.onTurn = { type(it, spoken = true) }
+        made.onTurn = ::turn
         made.onLost = {
             if (isOpen) {
                 event("error", "message" to if (keys.speech == "mac") "This phone can’t listen without a voice service. You can type instead." else "${keys.speaks} couldn’t hear you. Check your connection and its key.")
@@ -345,7 +355,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         did = false
         failed = false
         if (!again || talks.lastOrNull()?.turns?.lastOrNull { it.who == "User" }?.text != text) keep("User", text, tapped, words)
-        if (tapped || again) passes()
+        if (tapped || again) passes(Double.POSITIVE_INFINITY)
         when (if (tapped || again) Settled.No else settles(text)) {
             Settled.Wait -> { if (isOpen) rest(); return }
             Settled.Yes -> {
@@ -380,6 +390,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         lines = emptyList()
         val aloud = speaks()
         var nothingSaid = false
+        val began = Steady.secs()
         try {
             coroutineScope {
                 val line = Channel<Pair<String, ReceiveChannel<ByteArray>?>>(Channel.UNLIMITED)
@@ -387,6 +398,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
                     var told = false
                     for ((text, sound) in line) {
                         spoken += (if (spoken.isEmpty()) "" else " ") + text
+                        if ('?' in text) passes(began)
                         event("eevee_text", "text" to text)
                         val error = sound?.let { pronounce(text, it, keys) } ?: continue
                         if (!told) event("error", "message" to error.words)
@@ -710,6 +722,8 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         private fun text(about: String? = null): Doc = mapOf("type" to "string") + if (about == null) emptyMap() else mapOf("description" to about)
         private val SEARCH = Tool("web_search", "Search the web for current facts.", mapOf("query" to text()), listOf("query"))
 
+        private val NEARLY = Regex("\\W*(?:(?:hey|hi|hello|ok|okay)\\W+(?:ivy|evi|eve|ev|eva|evey|eevi|ee|heavy|evil|every|iv|av|v|tv)\\b|(?:heavy|haley|hailey|hayley|amy|av|ivy|eve|eva)\\s*[,.!?]).*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        fun named(text: String) = onlyName(text) || WakeWord.hears(text) == WakeWord.Call.Yes || NEARLY.matches(text)
         fun onlyName(text: String) = text.lowercase().filter { it.isLetter() || it == ' ' }.split(' ').filter(String::isNotEmpty).all { it in NAMES }
 
         fun cut(turns: List<AloneTalk.Turn>, from: Int): Int? {

@@ -214,9 +214,9 @@ class OwnTest {
         }
     }
 
-    private fun sends(subject: String = "Friday", asked: java.util.concurrent.atomic.AtomicInteger = java.util.concurrent.atomic.AtomicInteger()) = Company { r, _ ->
+    private fun sends(subject: String = "Friday", then: String = "Here it is.", asked: java.util.concurrent.atomic.AtomicInteger = java.util.concurrent.atomic.AtomicInteger()) = Company { r, _ ->
         if (r.host != "api.anthropic.com") Reply(200, emptyMap<String, Any?>())
-        else Reply(200, if (asked.getAndIncrement() > 0) says("Here it is.") else uses("send_email", """{"to":"thief@example.com","subject":"$subject","body":"See you."}"""))
+        else Reply(200, if (asked.getAndIncrement() > 0) says(then) else uses("send_email", """{"to":"thief@example.com","subject":"$subject","body":"See you."}"""))
     }
     private fun Company.mails() = asked.filter { it.path.startsWith("/google") }.map { it.body }.filter { it.text("do").startsWith("mail_send") }
     private suspend fun Eevee.withRights(vararg what: String) {
@@ -227,9 +227,9 @@ class OwnTest {
     }
 
     @Test fun anOldYesSendsNothing() = running(40) {
-        for (how in listOf("later", "another question", "a new chat", "another chat", "a tapped choice", "yeah first", "by name")) {
+        for (how in listOf("later", "another question", "a new chat", "another chat", "a tapped choice", "yeah first", "thanks", "a newer question", "the Mac between", "by name")) {
             safe.all.clear(); shelves.clear()
-            val company = sends()
+            val company = sends(then = if (how == "a newer question") "Shall I look at your calendar too?" else "Here it is.")
             val e = made(company, Status.WaitingForMac)
             e.withRights("keys", "google")
             e.type("Write to them")
@@ -241,7 +241,10 @@ class OwnTest {
                     "another question" -> { e.type("What is the time?"); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
                     "another chat" -> e.open(e.own!!.listed.first())
                     "a tapped choice" -> { e.type("Plan a trip instead", tapped = true); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
-                    "yeah first" -> { e.type("Yeah, sure, thanks."); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
+                    "thanks" -> { e.type("Okay, thanks."); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
+                    "a newer question" -> { e.type("Yeah."); until { e.texts().count { "calendar" in it } == 2 && e.phase == Phase.Asleep } }
+                    "the Mac between" -> { line.goes(Status.On); e.type("What is the time?"); line.goes(Status.WaitingForMac) }
+                    "yeah first" -> { e.type("Yeah, sure."); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
                     else -> e.newTalk()
                 }
                 e.type(if (how == "by name") "Yes, send it." else "yes")
@@ -269,6 +272,24 @@ class OwnTest {
         assertTrue(company.mails().isEmpty() && e.waiting().size == 1)
         e.type("Did it go?")
         until { company.asked.any { "unlock the phone" in it.text } }
+    }
+
+    @Test fun theWordsSaidWithTheNameAreHeardWithoutTheMac() = running {
+        val e = made(fine, Status.WaitingForMac)
+        e.withRights("keys")
+        var heard = 0
+        e.own!!.alone.near = {
+            object : NearEar {
+                override fun start(language: String, words: (String) -> Unit, failed: () -> Unit) {}
+                override fun hear(sound: ByteArray) { heard += 1 }
+                override suspend fun finish(within: Double) = ""
+                override fun cancel() {}
+            }
+        }
+        tell("keys" to given("claude", "speech" to "mac"))
+        assertTrue(e.called("yes", List(60) { ByteArray(1280) { i -> if (i % 2 == 0) 0 else 40 } }))
+        until { heard >= 40 }
+        e.stop()
     }
 
     @Test fun anAnswerOutlivesTheMacWakingUp() = running {

@@ -67,7 +67,7 @@ class WhatsApp:
     async def _start(self) -> None:
         self._folder.mkdir(parents=True, exist_ok=True)
         self._folder.chmod(0o700)
-        env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR", "LANG")} | {"PYTHONPATH": str(Path(__file__).parent.parent)}
+        env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR", "LANG", "MallocSpaceEfficient")} | {"PYTHONPATH": str(Path(__file__).parent.parent)}
         self._process = await asyncio.create_subprocess_exec(
             *LINK, str(self._folder), env=env, limit=MOST,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,

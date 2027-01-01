@@ -641,9 +641,10 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
         let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
         defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
         Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
-        for how in ["later", "another question", "a new chat", "another chat", "a tapped choice", "yeah first", "by name"] {
+        for how in ["later", "another question", "a new chat", "another chat", "a tapped choice", "yeah first", "thanks", "a newer question", "by name"] {
             let model = PhoneModel()
-            model.own.session = Company.session { _, n in (200, n == 1 ? use : says) }
+            let asks = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "text", "text": ""]], ["type": "content_block_delta", "index": 0, "delta": ["type": "text_delta", "text": "Shall I look at your calendar too?"]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "end_turn"]]])
+            model.own.session = Company.session { _, n in (200, n == 1 ? use : how == "a newer question" ? asks : says) }
             model.own.use(OwnKeys(given("claude"))!)
             var sent = 0
             model.own.google = { what, _ in sent += 1; return [:] }
@@ -655,8 +656,8 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
             case "another question":
                 model.own.type("What is the time?")
                 for _ in 0..<750 where model.own.talks.last?.turns.count != 4 { try await Task.sleep(for: .milliseconds(20)) }
-            case "a tapped choice", "yeah first":
-                model.own.type(how == "yeah first" ? "Yeah, sure, thanks." : "Plan a trip instead", tapped: how != "yeah first")
+            case "a tapped choice", "yeah first", "thanks", "a newer question":
+                model.own.type(["yeah first": "Yeah, sure.", "thanks": "Okay, thanks.", "a newer question": "Yeah."][how] ?? "Plan a trip instead", tapped: how == "a tapped choice")
                 for _ in 0..<750 where model.own.talks.last?.turns.count != 4 { try await Task.sleep(for: .milliseconds(20)) }
             case "another chat":
                 var other = AloneTalk()
@@ -845,7 +846,7 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
         let own = made(["answers": true, "calls_you": "boss"])
         var sound = 0
         own.onSound = { sound += $0.count }
-        own.open(called: true)
+        own.open(called: "yes")
         try await wait()
         let first = try #require(heard.said.first)
         #expect(Alone.called.map { $0 + ", boss" }.contains(String(first.dropLast())))
@@ -858,10 +859,17 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
         own.shut()
         heard.lock.withLock { heard.said = [] }
         let still = made([:])
-        still.open(called: true)
+        still.open(called: "yes")
         still.type("Eevee", spoken: true)
         try await Task.sleep(for: .milliseconds(400))
         #expect(heard.said.isEmpty)
+        still.shut()
+        still.open(called: "maybe")
+        still.turn("Remind me to call Mum")
+        #expect(!still.isOpen, "nobody called it")
+        still.open(called: "maybe")
+        still.turn("Hey Ivy, remind me to call Mum")
+        #expect(still.isOpen)
         still.shut()
         own.forget()
     }

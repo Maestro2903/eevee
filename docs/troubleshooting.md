@@ -1,5 +1,7 @@
 # Troubleshooting
 
+For an Android phone, see also [On your Android phone](android.md#if-something-doesnt-work).
+
 The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can contain what you said.
 
 **Setup stops before it builds.** It lists what your Mac still needs. Fix those, then run `./scripts/setup.sh` again. It's safe to run as often as you like. If the iPhone app doesn't build because iOS isn't installed in Xcode, get it in **Xcode > Settings > Components**.
@@ -30,11 +32,11 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It asks for my keychain password after an update.** Eevee's app ID changed with its name, so macOS checks before it hands over the keys saved under the old one. Choose **Allow**. It asks once for each key.
 
-**"Terminal isn't turned on for this iPhone", or Files isn't.** On the Mac, open **Settings > Phone** and turn it on for that phone. It asks for Touch ID or your password.
+**"Terminal isn't turned on for this phone", or Files isn't.** On the Mac, open **Settings > Phone** and turn it on for that phone. It asks for Touch ID or your password.
 
 **The Mac slept although it should stay awake with the lid closed.** On battery that stops at 20%, and at any time when the Mac gets too hot. It goes on once the Mac is plugged in or has cooled. Eevee has to be running: when it quits, the Mac sleeps as usual again.
 
-**The iPhone keeps losing the Mac.** The Mac has gone to sleep. In Eevee on the Mac, open **Settings > Phone** and set **Keep this Mac awake**. If the lid is closed, turn on **Stay awake with the lid closed** too. For research while the Mac sleeps, turn on **Cloud agents** there.
+**The iPhone keeps losing the Mac.** The Mac has gone to sleep. In Eevee on the Mac, open **Settings > Phone** and set **Keep this Mac awake**. If the lid is closed, turn on **Stay awake with the lid closed** too. For research while the Mac sleeps, turn on **Research in the cloud** there.
 
 **A routine didn't run while the Mac was off.** The iPhone reminds you at its time and runs it when you open Eevee. In Eevee on the Mac, turn on **Settings > Phone > Accounts** and **Works without this Mac** for that phone. If no notification comes, open **Routines** on the iPhone once and allow them, or turn them on for Eevee in the iPhone's Settings. A routine that needs WhatsApp, files or music waits for the Mac.
 
@@ -66,7 +68,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **My iPhone says my Mac is asleep or offline.** The Mac has to be on, awake and online with Eevee open. With the lid closed most Macs sleep. In **System Settings > Battery > Options** you can stop it sleeping while it's plugged in.
 
-**A cloud agent says your AI refused the key.** The key was cancelled or changed. Put a working one in **Settings > Models and keys**, then turn cloud agents off and on again under **iPhone**.
+**A cloud agent says your AI refused the key.** The key was cancelled or changed. Put a working one in **Settings > Models and keys**, then turn **Research in the cloud** off and on again in **Settings > Phone**.
 
 **Files or Terminal isn't on my iPhone.** Turn it on for that phone on the Mac, in **Settings > Phone**. If a folder says macOS is keeping Eevee out, turn Eevee on in **System Settings > Privacy & Security > Full Disk Access**. A film that won't play is probably not MP4 or MOV: share it to an app that plays it.
 
@@ -100,7 +102,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **Signing in with OpenRouter or ChatGPT doesn't finish.** The browser has to come back to your own Mac, at `127.0.0.1`. A VPN or a strict browser extension can stop that. With OpenRouter you can paste a key instead.
 
-**The Claude bill is higher than I'd like.** Talking and messages use Claude Haiku 5.5, the cheapest. Background jobs and clicking in apps use Claude Sonnet 5.6, at 20 times the price, so they make up most of a bill. Asking for the "best" or "most careful" job uses Claude Opus 5.6, at twice that again. Each web search is one cent on top. **Settings > Usage** shows where it went. You can set a monthly limit in the Claude Console.
+**The Claude bill is higher than I'd like.** Talking and messages use Claude Haiku 5.5, the cheapest. Background jobs, and working in apps and on websites, use Claude Sonnet 5.6, at 20 times the price, so they make up most of a bill. Asking for the "best" or "most careful" job uses Claude Opus 5.6, at twice that again. Each web search is one cent on top. **Settings > Usage** shows where it went. You can set a monthly limit in the Claude Console.
 
 **Usage doesn't match my bill.** It's an estimate at the public prices, counted from when you installed 0.8.0. It leaves out taxes, credits, discounts and anything else that uses the same keys.
 

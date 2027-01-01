@@ -77,7 +77,7 @@ import Testing
     }
     for id in ["me.proton.pass.electron", "com.nordpass.macos.NordPass", "com.markmcguill.strongbox.mac", "com.callpod.keepermac.lite", "com.outercorner.Secrets"] { #expect(Hands.blocked(id), "\(id)") }
     #expect(Hands.vault("Proton Pass") && Hands.vault("NordPass") && !Hands.vault("Notes") && !Hands.vault("Passport photos"))
-    #expect(Brain.surroundings(["HOME": "/h", "PATH": "/p", "PYTHONPATH": "/evil", "DYLD_INSERT_LIBRARIES": "/evil", "EEVEE_BRAIN": "/evil", "LC_ALL": "C"]) == ["HOME": "/h", "PATH": "/p", "LC_ALL": "C", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""])
+    #expect(Brain.surroundings(["HOME": "/h", "PATH": "/p", "PYTHONPATH": "/evil", "DYLD_INSERT_LIBRARIES": "/evil", "EEVEE_BRAIN": "/evil", "LC_ALL": "C"]) == ["HOME": "/h", "PATH": "/p", "LC_ALL": "C", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "MallocSpaceEfficient": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""])
     for id in ["com.apple.Notes", "com.google.Chrome", "com.figma.Desktop", "net.whatsapp.WhatsApp"] { #expect(!Hands.blocked(id), "\(id)") }
 }
 

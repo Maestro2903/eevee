@@ -7,6 +7,34 @@ import Testing
 
 @MainActor
 struct ComparedTests {
+    @Test func soundGoesToTheRecogniserInLargerPiecesAndWhole() throws {
+        for format in [AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true), AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: 2, interleaved: false)] {
+            let format = try #require(format), size = AVAudioFrameCount(format.sampleRate / 100)
+            var batch = WakeWord.Batch(), out: [AVAudioPCMBuffer] = [], n = 0
+            for _ in 0..<50 {
+                let one = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: size))
+                one.frameLength = size
+                for i in 0..<Int(size) {
+                    one.int16ChannelData?[0][i] = Int16(n % 30_000)
+                    for c in 0..<Int(format.channelCount) { one.floatChannelData?[c][i] = Float(n + c) }
+                    n += 1
+                }
+                out += batch.add(one)
+            }
+            if let rest = batch.rest() { out.append(rest) }
+            #expect(out.count == 7 && batch.rest() == nil)
+            var at = 0
+            for one in out {
+                for i in 0..<Int(one.frameLength) {
+                    if let a = one.int16ChannelData { #expect(a[0][i] == Int16(at % 30_000)) }
+                    if let a = one.floatChannelData { #expect(a[0][i] == Float(at) && a[1][i] == Float(at + 1)) }
+                    at += 1
+                }
+            }
+            #expect(at == n)
+        }
+    }
+
     @Test func theNameWakesItOnlyWhenItIsCalled() {
         for (text, call) in [("Evie, remind me to call", WakeWord.Call.yes), ("hey evie", .yes), ("so evie what's up", .yes), ("what's the weather today evie", .yes), ("thanks evie", .yes), ("ee vee open notes", .yes), ("can you evie play it", .yes),
                              ("yesterday I had dinner with Evie and her brother", .maybe), ("we went to see a film with evie", .maybe), ("hey remind me to call", .maybe), ("hey v what is it", .maybe),

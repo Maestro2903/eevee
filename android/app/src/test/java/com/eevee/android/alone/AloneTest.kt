@@ -53,6 +53,20 @@ class AloneTest {
         until { events.count { it == "voice closed" } > n }
     }
 
+    @Test fun aMaybeThatWasNobodyCallingGoesQuietly() = running {
+        val company = Company { _, _ -> Reply(200, says("Hi there.")) }
+        val own = made(company)
+        own.open("maybe")
+        own.turn("Remind me to call Mum")
+        assertTrue(!own.isOpen && events.any { it.startsWith("false_wake") } && company.asked.isEmpty())
+        for (called in listOf("Hey Ivy, remind me to call Mum", "Eevee, what's the time?")) {
+            own.open("maybe")
+            own.turn(called)
+            assertTrue(called, own.isOpen)
+            own.shut()
+        }
+    }
+
     private fun tool(ran: MutableList<Doc>) = Alone.Uses(Tool("use_phone", "Do something on the phone.", mapOf("action" to mapOf("type" to "string"), "what" to mapOf("type" to "string")), listOf("action"))) { ran += it; mapOf("opened" to "Maps") }
 
     @Test fun talksWithClaudeAndUsesTools() = running {

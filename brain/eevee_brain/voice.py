@@ -419,6 +419,7 @@ class VoiceSession:
         hub: Hub = kit.hub
         self.kit = kit
         kit.outside, kit.tainted, kit.asked = False, memory.outside, memory.asked
+        self._began = 0.0
         self._settled, self._shortened, self._answering, self._typed_over = settled, False, False, False
         self.config, self.hub, self.memory = config, hub, memory
         self.said: list[str] = []
@@ -521,6 +522,7 @@ class VoiceSession:
         @assistant.event_handler("on_assistant_turn_started")
         async def _(_agg):
             self._answering = True
+            self._began = time.time()
 
         @assistant.event_handler("on_assistant_turn_stopped")
         async def _(_agg, message):
@@ -530,6 +532,8 @@ class VoiceSession:
             if unsaid:
                 said = whole
                 await hub.send("eevee_text", text=whole)
+            if "?" in said:
+                kit.approvals.asked_something(self._began)
             (memory.cut_off if message.interrupted and self._typed_over else lambda text: memory.add("Eevee", text))(said)
             self._shortened = self._answering = self._typed_over = False
             await hub.send("eevee_done", text=said, interrupted=message.interrupted, **({"written": True} if written else {}))

@@ -91,7 +91,7 @@ class Instagram:
                 if time.time() < float(rest.read_text()) and do != "sign_out":
                     raise ActionError(_CAREFUL)
             if not self._process or self._process.returncode is not None:
-                env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR", "LANG")} | {"PYTHONPATH": str(Path(__file__).parent.parent)}
+                env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR", "LANG", "MallocSpaceEfficient")} | {"PYTHONPATH": str(Path(__file__).parent.parent)}
                 self._process = await asyncio.create_subprocess_exec(
                     *LINK, str(self._folder), env=env, limit=1 << 24,
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,

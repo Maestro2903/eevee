@@ -13,8 +13,6 @@ from loguru import logger
 
 os.environ["LANGSMITH_TRACING"] = os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from langgraph.graph import END, START, StateGraph
 
 from . import helpers, store
 from .helpers import DELEGATE, READ_FILE, SEARCH_FILES, HelperError
@@ -257,8 +255,8 @@ class Agent:
     @staticmethod
     def _next(state: State) -> str:
         if state.get("steps", 0) >= MAX_STEPS:
-            return END
-        return {"tool_use": "act", "pause_turn": "think"}.get(state["stop"], END)
+            return "__end__"
+        return {"tool_use": "act", "pause_turn": "think"}.get(state["stop"], "__end__")
 
     @staticmethod
     async def _set_up(saver) -> None:
@@ -274,6 +272,9 @@ class Agent:
     async def _open(self):
         async with self._opening:
             if self._graph is None:
+                from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+                from langgraph.graph import END, START, StateGraph
+
                 path = self._k.data / "agent.db"
                 path.touch(mode=0o600)
                 self._saver_context = AsyncSqliteSaver.from_conn_string(str(path))

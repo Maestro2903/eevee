@@ -16,7 +16,13 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - Talking on the phone is part of the chat now. One slim bar with the sound, mute, stop and close takes the place of the large panel, and Eevee's face moves to the top, so what you both say has the whole page.
 - Dictation ends with a stop button instead of a tick, on both phones.
 - Without the Mac, a bare "yes" on the phone only counts for a card from the last two minutes that you haven't talked past. "Send it" and the button always work.
+- "Go ahead" no longer approves an older card once Eevee has asked you something newer, on the Mac too. Say "send it" or "run it", or press the button.
 - A card that takes someone off an event says who.
+
+**Lighter**
+- Eevee's helper on the Mac needs about a third of the memory it used to once it has searched your files: some 150 MB at rest, where it kept over 400. What it uses for searching leaves memory after five quiet minutes.
+- Listening for its name wakes the processor less often, and the character isn't drawn while its window is covered.
+- On Android, the phone's recognition only works when there's sound, and the character is drawn half as often and comes to rest.
 
 **Fixed**
 - What Eevee says on its own, such as "Yeah, boss?" and "Done", is written in the chat too. Before, it was only heard.

@@ -69,7 +69,7 @@ class CloudGoogle(private val pairing: Pairing, private val key: Key, private va
         private fun bare(text: String) = text.lowercase().filter { it.isLetter() || it == ' ' }.squashed()
         fun isLoose(text: String) = LOOSE.matches(bare(text))
         fun isPlainYes(text: String) = bare(text) in setOf("yes", "yes please", "yeah", "yep", "okay", "ok", "sure")
-        private val ONLY = Regex("(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ya|ok|okay|sure|please|now|right|alright|and|hm|hmm|um|uh|oh|well|thanks|thank you|of course|great|good|cool|fine)(?: |$)){1,8}")
+        private val ONLY = Regex("(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ya|ok|okay|sure|please|now|alright|and|hm|hmm|um|uh|oh|of course)(?: |$)){1,8}")
         fun isOnlyYes(text: String) = ONLY.matches(bare(text))
         fun isNo(text: String) = bare(text) in setOf("no", "no dont", "dont", "dont send it", "dont delete it", "dont change it", "keep it", "cancel", "cancel it", "no cancel it", "never mind", "stop")
 

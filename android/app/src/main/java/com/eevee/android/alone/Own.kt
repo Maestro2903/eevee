@@ -116,7 +116,7 @@ class Own(
         alone.handsOver = ::handOver
         alone.propose = ::propose
         alone.settles = ::settle
-        alone.passes = ::passOver
+        alone.passes = { passOver(it) }
         alone.opensRoutines = { wantsRoutines = it.trim() }
         alone.canOpenRoutines = { hasRoutines }
         routines.logins = { alone.logins }
@@ -461,7 +461,7 @@ class Own(
 
     private fun settle(text: String): Alone.Settled = settled(text).also { if (it == Alone.Settled.No && !CloudGoogle.isOnlyYes(text)) passOver() }
 
-    fun passOver() { passed += shownAt.keys }
+    fun passOver(before: Double = Double.POSITIVE_INFINITY) { passed += shownAt.filter { it.value < before }.keys }
 
     private fun settled(text: String): Alone.Settled {
         val open = eevee.rows.mapNotNull { r -> (r.what as? Row.Shows)?.let { eevee.cards[it.card] } }.filter { it.waits }

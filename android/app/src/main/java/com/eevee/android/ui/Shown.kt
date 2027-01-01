@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.eevee.android.sound.Noise
 import com.eevee.android.R
 import com.eevee.android.core.Block
 import com.eevee.android.core.Item
@@ -156,6 +158,7 @@ private fun Strip(all: List<Item>, tall: Int, wide: Int, plays: Boolean = false)
 private fun Player(code: String, close: () -> Unit) {
     val open = LocalUriHandler.current
     var full by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback?>?>(null) }
+    DisposableEffect(Unit) { Noise.began(); onDispose { Noise.ended() } }
     Column(Modifier.padding(horizontal = 18.dp)) {
         AndroidView({ TubeWeb(it, code) { view, callback -> full = view?.let { v -> v to callback } } }, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large), onRelease = TubeWeb::end)
         Row(Modifier.fillMaxWidth(), Arrangement.End) {

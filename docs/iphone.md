@@ -12,7 +12,7 @@ The iPhone app is a second place to talk to the Eevee on your Mac. The work is d
 
 ## Set it up
 
-1. In Eevee on your Mac, open **Settings > Models and keys** and find **For your iPhone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
+1. In Eevee on your Mac, open **Settings > Models and keys** and find **For your phone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
 2. Paste it in the box and choose **Set it up**. Eevee finds your account, puts the relay there and waits until it answers, which takes about a minute. Then it shows a code.
 3. Install Eevee on your iPhone, in one of the two ways below.
 4. Scan the code with Eevee on the iPhone, or with the iPhone's Camera. That's all: the phone uses the keys on your Mac.
@@ -35,7 +35,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 
 ## Use it
 
-- Tap the microphone or the character and talk. The bar at the bottom mutes, ends the conversation or switches to typing.
+- Tap the sound waves at the top right, or the character, and talk. The bar at the bottom mutes, ends the conversation or switches to typing.
 - Swipe from the left edge, or tap the button at the top left, for your chats, Mail, Music, Routines and Settings. Touch and hold a chat to pin, rename or delete it.
 - Tap **+** to take or choose a photo, then ask about it. Your Mac keeps it in `~/Eevee/From iPhone`.
 - In Mail, open an email and tell Eevee what to answer. It writes the reply on a card for you to check.
@@ -47,7 +47,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - What Eevee shows is in the chat here too: charts, tables, maps, pictures, videos and interactive cards. Tap a picture to see it large. Press a button under an answer to ask that next.
 - To talk instead of typing, tap the sound waves at the top right. The chat goes on.
 - The model's name is in the message box. Press it to switch, among the companies you added on the Mac. That works while the phone is on its own too, except with a ChatGPT plan or an AI at home.
-- To write by speaking, press the microphone in the box. Your words appear as you say them. Press ✓ to change them first, or the arrow to send. This happens on the iPhone and needs iOS 26 or later. The button with sound waves starts a conversation instead.
+- To write by speaking, press the microphone in the box. Your words appear as you say them. Press the stop button to change them first, or the arrow to send. This happens on the iPhone and needs iOS 26 or later. The button with sound waves starts a conversation instead.
 - To stop Eevee while it thinks, answers or works, press **Stop**. It's beside the microphone in the box, and beside Send while you type. While you talk, the row at the bottom has **Type**, **Mute**, **Stop** and **End**. What Eevee had already said stays in the chat. A background job has a Stop on its card, and above the box once the card has scrolled away.
 - Past chats are the same on both. **Delete all** in the sidebar deletes every chat, on both.
 - Say "Eevee" while the app is open and it answers, as on the Mac. In **Settings > Answer to "Eevee"** you can turn that off, or choose **Always** to be heard in other apps and with the phone locked. Always keeps the microphone on, so the orange dot stays, it uses more battery, and Eevee steps aside only when iOS gives the microphone to another app. iOS stops it if you close the app in the app switcher. This needs iOS 26.

@@ -114,7 +114,10 @@ fun Composer(eevee: Eevee, text: TextFieldState, files: () -> Unit, pickModel: (
         away.clearFocus()
         before = text.text.toString()
         ending = false
+        eevee.dictating = true
+        eevee.hushName()
         ear.start()
+        eevee.dictating = ear.on
     }
     val hears = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() else eevee.notice = "Eevee can’t hear you. Allow the microphone for Eevee in your phone’s Settings." }
 
@@ -139,7 +142,7 @@ fun Composer(eevee: Eevee, text: TextFieldState, files: () -> Unit, pickModel: (
         onDispose { ear.stop() }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ear.stop() }
-    LaunchedEffect(ear.on) { eevee.dictating = ear.on }
+    LaunchedEffect(ear.on, eevee.dictating) { eevee.dictating = ear.on }
     DisposableEffect(Unit) { onDispose { eevee.dictating = false } }
     LaunchedEffect(ear.words) { if (ear.on && !ending && ear.words.isNotEmpty()) text.setTextAndPlaceCursorAtEnd(Dictation.join(before, ear.words)) }
     LaunchedEffect(eevee.added) {

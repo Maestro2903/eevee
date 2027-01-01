@@ -45,7 +45,7 @@ final class Alone {
     private var events: [String: [String: Any]] = [:]
     var propose: (String, [String: String], [String: Any]) -> Void = { _, _, _ in }
     var settles: (String) -> Bool? = { _ in false }
-    var passes: () -> Void = {}
+    var passes: (Date) -> Void = { _ in }
     private var left = 0
     var opensRoutines: ((String) -> Void)?
     var canOpenRoutines: () -> Bool = { true }
@@ -128,7 +128,7 @@ final class Alone {
     private var answering: Task<Void, Never>?
     var answers: Bool { answering != nil }
     private var resting: Task<Void, Never>?
-    private var isOpen = false
+    private(set) var isOpen = false
     private var spoken = ""
     private var effort = "low"
 
@@ -170,18 +170,27 @@ final class Alone {
     }
     func given(_ id: String) { if talks.last?.id == id { talk = [] }; talks.removeAll { $0.id == id }; AloneTalk.write(talks) }
 
-    func open(called: Bool = false) {
+    private var unsure = false
+
+    func open(called: String = "") {
         guard keys != nil, !isOpen else { return }
         isOpen = true
+        unsure = called == "maybe"
         listen()
         tell(["voice": "open"])
         rest()
-        guard called else { return }
+        guard called == "yes" else { return }
         calling = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.afterWaking))
             guard let self, !Task.isCancelled, self.isOpen, self.answering == nil, !self.answered else { return }
             self.answerToName()
         }
+    }
+
+    func turn(_ text: String) {
+        if unsure, !Self.named(text) { event("false_wake"); shut(); return }
+        unsure = false
+        type(text, spoken: true)
     }
 
     func listen() {
@@ -193,7 +202,7 @@ final class Alone {
             if !theirs.isEmpty { self.heard(theirs) }
         }
         made.onKept = { [weak self] in self?.theirs($0) ?? $0 }
-        made.onTurn = { [weak self] in self?.type($0, spoken: true) }
+        made.onTurn = { [weak self] in self?.turn($0) }
         made.onLost = { [weak self] in
             guard let self, self.isOpen else { return }
             self.event("error", ["message": keys.speech == "mac" ? "This iPhone can’t listen without a voice service. That needs iOS 26 and its speech download. You can type instead." : "\(keys.speaks) couldn’t hear you. Check your connection and its key."])
@@ -270,6 +279,12 @@ final class Alone {
         rest()
     }
 
+    static func named(_ text: String) -> Bool {
+        if onlyName(text) { return true }
+        if #available(iOS 26, *), WakeWord.hears(text) == .yes { return true }
+        return text.range(of: #"^\W*(?:(?:hey|hi|hello|ok|okay)\W+(?:ivy|evi|eve|ev|eva|evey|eevi|ee|heavy|evil|every|iv|av|v|tv)\b|(?:heavy|haley|hailey|hayley|amy|av|ivy|eve|eva)\s*[,.!?])"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     static func onlyName(_ text: String) -> Bool {
         text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").allSatisfy { ["hey", "hi", "okay", "ok", "eevee", "evie", "eve", "ivy", "evi", "baby", "tv"].contains($0) }
     }
@@ -294,7 +309,7 @@ final class Alone {
         calling?.cancel()
         (did, failed) = (false, false)
         if !again || talks.last?.turns.last(where: { $0.who == "User" })?.text != text { keep("User", text, tapped: tapped, own: words) }
-        if tapped || again { passes() }
+        if tapped || again { passes(.distantFuture) }
         let done = tapped || again ? false : settles(text)
         if done == nil { if isOpen { rest() }; return }
         if done == true {
@@ -315,6 +330,7 @@ final class Alone {
 
     private func answer() async {
         guard let keys else { return }
+        let began = Date.now
         await Task.yield()
         state("thinking")
         let (queue, line) = AsyncStream.makeStream(of: (String, AsyncThrowingStream<Data, Error>?).self)
@@ -325,6 +341,7 @@ final class Alone {
             for await (text, sound) in queue {
                 guard let self, !Task.isCancelled else { return }
                 self.spoken += (self.spoken.isEmpty ? "" : " ") + text
+                if text.contains("?") { self.passes(began) }
                 self.event("eevee_text", ["text": text])
                 guard let sound, let error = await self.pronounce(text, sound, keys), !(error is CancellationError) else { continue }
                 if !told { told = true; self.event("error", ["message": (error as? Thinker.Problem)?.errorDescription ?? "\(keys.speaks) couldn’t be reached, so this is the iPhone’s own voice."]) }

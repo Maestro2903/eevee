@@ -46,12 +46,13 @@ The code works once, for five minutes. Up to four phones can use one Mac, iPhone
 
 Turn these on for the phone in **Settings > Phone** on the Mac. Each asks for Touch ID. The phone needs a screen lock, or it won't keep them.
 
-- **Works without this Mac** gives the phone your AI and voice keys. Talking, typing, web search and the phone's own apps then work by themselves. The top of the chat says **Without your Mac**. When the Mac wakes, it gets the conversation.
+- **Works without this Mac** gives the phone your AI and voice keys. A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac. Talking, typing, web search and the phone's own apps then work by themselves. The top of the chat says **Without your Mac**. When the Mac wakes, it gets the conversation.
 - **Google** is for your mail and calendar. Sending, and changing an event, wait for your yes.
 - **Chats** lets you open old ones and go on with them.
-- **Accounts** is for connected services such as Notion, websites with [Browserbase](https://www.browserbase.com), and routines. A routine that's due runs when you open Eevee.
+- **Accounts** is for connected services such as Notion, websites with [Browserbase](https://www.browserbase.com), and routines. A routine that's due runs when you open Eevee. It needs **Works without this Mac** too.
+- **Research in the cloud**, on the same page, is for every paired phone. An agent on your Cloudflare account does longer research while the Mac is off.
 
-Music, WhatsApp, Instagram, and your Mac's files and terminal need the Mac. To have the phone on its own even while the Mac is on, turn on **Settings > Work on this phone alone**.
+The Music page, WhatsApp, Instagram, and your Mac's files and terminal need the Mac. Eevee can still ask the phone's own music app to play something. To have the phone on its own even while the Mac is on, turn on **Settings > Work on this phone alone**.
 
 ## What it can't do
 

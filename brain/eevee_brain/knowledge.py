@@ -1,6 +1,7 @@
 import asyncio
-import hashlib
 import contextlib
+import gc
+import hashlib
 import json
 import os
 import re
@@ -43,10 +44,24 @@ def is_secret(text: str) -> bool:
 
 
 class Embedder:
+    rests_after = 300.0
 
     def __init__(self, cache: Path):
         self._cache, self._model, self._lock = cache, None, threading.Lock()
-        self._retry_at = 0.0
+        self._retry_at = self._used = 0.0
+
+    def _rest(self) -> None:
+        with self._lock:
+            left = self._used + self.rests_after - time.monotonic()
+            if left > 0:
+                return self._later(left)
+            self._model = None
+        gc.collect()
+
+    def _later(self, secs: float) -> None:
+        timer = threading.Timer(secs, self._rest)
+        timer.daemon = True
+        timer.start()
 
     def __call__(self, texts: list[str], query: bool = False) -> np.ndarray | None:
         with self._lock:
@@ -57,13 +72,17 @@ class Embedder:
                     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
                     from fastembed import TextEmbedding
 
-                    self._model = TextEmbedding(MODEL, cache_dir=str(self._cache))
+                    self._model = TextEmbedding(MODEL, cache_dir=str(self._cache), threads=2, enable_cpu_mem_arena=False)
+                    self._later(self.rests_after)
                 except Exception as e:
                     logger.warning(f"search model unavailable, using word search: {e}")
                     self._retry_at = time.monotonic() + 300
                     return None
             run = self._model.query_embed if query else self._model.embed
-            return np.array(list(run(texts)), dtype=np.float32)
+            try:
+                return np.array(list(run(texts)), dtype=np.float32)
+            finally:
+                self._used = time.monotonic()
 
 
 def _office(path: Path) -> str:
