@@ -31,6 +31,8 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 | "Make me a tip calculator" | Builds a small thing you can play with, right in the chat |
 | "Research three laptops and write it up" | Works in the background and leaves you a document |
 | "Compare them with three agents" | Sends out up to four helpers at once, each on its own part, and puts their reports together |
+| "Have Codex fix the login bug in my portfolio" | Shows the project and the task, and starts after your yes. It works with Codex, Antigravity, OpenCode and GitHub Copilot, if they're on your Mac and signed in |
+| "Now have it add tests" | Goes on with the same agent, which still knows what it did |
 | "Send the trip photos to my phone" | Finds them and copies them to your iPhone |
 | "Text Nachos that I'm outside", on your iPhone | Gets the message ready in Messages, and you press Send |
 | Any of these, from your iPhone | Does it on your Mac, and shows the answer and whatever needs a yes on your phone |
@@ -45,6 +47,7 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 ## Good to know
 
 - **It asks before anything that matters.** Emails and commands wait on a card for your approval. The model has no tool that can approve them.
+- **Coding agents stay in one project.** They change files there and nowhere else on your Mac, and never commit. Codex runs commands without internet. The others show you a command that could change something, and run it when you press **Allow**. You can stop one at any time, and at the end Eevee lists the files that changed, except ones that Git ignores.
 - **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac. A fact that changes is corrected, not kept twice, and **Settings > Memory** shows the chat each one came from.
 - **Long conversations.** By voice, a chat carries on through the day without starting over. Opening the app starts a new one, and the old ones are a click away. When it gets long, Eevee keeps notes of what you decided and what's still open.
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.

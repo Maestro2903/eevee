@@ -71,10 +71,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var dictateKey: HotKey?
     private var menuBar: MenuBar?
 
-    private lazy var window: NSWindow = {
+    static func plainWindow() -> NSWindow {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 760),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         w.title = "Eevee"
+        w.collectionBehavior = [.fullScreenPrimary]
+        return w
+    }
+
+    private var triedAgain = false
+
+    private lazy var window: NSWindow = {
+        let w = Self.plainWindow()
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isOpaque = false
@@ -98,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        if !model.inDock && !UserDefaults.demo { NSApp.setActivationPolicy(.accessory) }
+        if !model.inDock && !UserDefaults.demo || ProcessInfo.processInfo.environment["EEVEE_DEMO_FULL"] == "over" { NSApp.setActivationPolicy(.accessory) }
     }
 
     private func settleIcons() {
@@ -167,9 +175,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.fullScreen = true
     }
 
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        triedAgain = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard window.styleMask.contains(.fullScreen), !window.isOnActiveSpace else { return }
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        model.fullScreen = false
+        dressed()
+        guard !triedAgain else { triedAgain = false; return }
+        triedAgain = true
+        Task { try? await Task.sleep(for: .milliseconds(700)); if window.isVisible, !model.fullScreen, !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) } }
+    }
+
     func windowWillExitFullScreen(_ notification: Notification) { model.fullScreen = false }
 
-    func windowDidExitFullScreen(_ notification: Notification) {
+    func windowDidExitFullScreen(_ notification: Notification) { dressed() }
+
+    private func dressed() {
         window.toolbar = NSToolbar()
         window.toolbarStyle = .unified
     }
@@ -305,6 +333,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if env["EEVEE_DEMO_QUIET"] == "1" { window.setFrameOrigin(NSPoint(x: -9000, y: 0)) }
         if env["EEVEE_DEMO_FULL"] == "1" { window.toggleFullScreen(nil) }
+        if env["EEVEE_DEMO_FULL"] == "over" {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                NSApp.activate()
+                window.makeKeyAndOrderFront(nil)
+                window.orderFrontRegardless()
+                try? await Task.sleep(for: .seconds(2))
+                window.standardWindowButton(.zoomButton)?.performClick(nil)
+            }
+        }
     }
 
     func applicationDidResignActive(_ notification: Notification) { model.leftWindow() }

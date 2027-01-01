@@ -1,6 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct Coder: Identifiable, Equatable {
+    let id: String, name: String, here: Bool, get: URL
+
+    init?(_ d: [String: Any]) {
+        guard let id = d["id"] as? String, let name = d["name"] as? String, let get = (d["get"] as? String).flatMap(URL.init(string:)), get.scheme == "https" else { return nil }
+        (self.id, self.name, self.here, self.get) = (id, name, d["here"] as? Bool ?? false, get)
+    }
+}
+
 struct ToolsPart: View {
     @Bindable var model: EeveeModel
     @State private var opened: String?
@@ -34,6 +43,18 @@ struct ToolsPart: View {
             }
         }
         if !plugs.all.contains(where: { $0.url?.hasSuffix("/api/mcp") == true }) { HomeForm { finish([$0]) } }
+        if !model.coders.isEmpty {
+            Group_(title: "Coding agents") {
+                ForEach(model.coders) { one in
+                    if one.id != model.coders.first?.id { Rule(inset: 49) }
+                    Setting(title: one.name, icon: "code") {
+                        if one.here { Text("On this Mac").foregroundStyle(.secondary) } else {
+                            Button("Get") { NSWorkspace.shared.open(one.get) }.buttonStyle(QuietButton()).accessibilityLabel("Get \(one.name)")
+                        }
+                    }
+                }
+            }
+        }
         Group_(title: "Custom connector", note: "Works with any MCP server.") {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -50,6 +71,7 @@ struct ToolsPart: View {
             }
             .padding(15)
         }
+        .onAppear { model.lookForCoders() }
         .onChange(of: pasted) { problem = nil }
         .confirmationDialog(asking.map { "Run \($0.plugs.map(\.name).formatted(.list(type: .and))) on this Mac?" } ?? "", isPresented: .init(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { a in
             Button("Run and connect") { finish(a.plugs) }

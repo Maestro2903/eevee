@@ -44,6 +44,7 @@ class Kit:
     routines: Any = None
     watches: Any = None
     texts: Any = None
+    coders: Any = None
     plugs: Any = None
     browser: Any = None
     skills: Any = None
@@ -62,4 +63,4 @@ class Kit:
     talk: Any = lambda: None
 
     def going(self) -> list[str]:
-        return [*(f"the background job “{title}”" for title in self.agent.titles()), *(f"a card for the user to approve ({what})" for what in self.approvals.kinds())]
+        return [*(f"the background job “{title}”" for title in [*self.agent.titles(), *(self.coders.titles() if self.coders else [])]), *(f"a card for the user to approve ({what})" for what in self.approvals.kinds())]

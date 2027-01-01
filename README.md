@@ -84,6 +84,7 @@ The demo uses local stand-ins, so it needs no keys and no microphone, and sends 
 | "Find the cheapest desk lamp on Amazon" | Looks through the site in its own browser, while you watch |
 | "Who messaged me on WhatsApp?" | Reads you the chats waiting for a reply, without marking them as read |
 | "Every Friday at 5, sum up my week" | Makes a routine |
+| "Have Codex fix the login bug in my portfolio" | Starts Codex, Antigravity, OpenCode or Copilot on that project, and tells you what changed |
 | "Research three laptops and write it up" | Works in the background and leaves you a document |
 | "Add this to my Notion" | Uses a service you connected. Anything with an MCP server works |
 | Select text in any app and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | Shortens, fixes, translates or explains it |

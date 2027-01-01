@@ -431,6 +431,8 @@ final class EeveeModel {
     func run(routine: Routine) { brain.send("routine_run", ["id": routine.id]) }
     var readsTexts = UserDefaults.own.bool(forKey: "readsTexts") { didSet { UserDefaults.own.set(readsTexts, forKey: "readsTexts"); brain.send("texts", ["on": readsTexts]) } }
     private(set) var textsProblem = ""
+    private(set) var coders: [Coder] = []
+    func lookForCoders() { brain.send("coders") }
     @ObservationIgnored private(set) lazy var near: NearVoice = {
         let it = NearVoice()
         it.slow = { [weak self] in self?.report(Dictation.fetching) }
@@ -2277,6 +2279,7 @@ final class EeveeModel {
             using = nil
             clearFloating(after: 0)
         case "hear", "hear_out", "hear_end", "hear_names", "speak_out": near.handle(e["type"] as? String ?? "", e)
+        case "coders": coders = (e["items"] as? [[String: Any]] ?? []).compactMap(Coder.init)
         case "texts": textsProblem = e["problem"] as? String ?? ""
         case "watches": watches = (e["items"] as? [[String: Any]] ?? []).compactMap(Watch.init)
         case "backed_up": backup.came(e)

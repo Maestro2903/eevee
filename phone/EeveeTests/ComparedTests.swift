@@ -9,7 +9,7 @@ extension AloneTests {
     @Test func stopOnlyStops() async throws {
         #expect(OwnVoice.isStop("Stop.") && OwnVoice.isStop("Stop that, please") && OwnVoice.isStop("Eevee, stop!") && !OwnVoice.isStop("Stop the music") && !OwnVoice.isStop("") && OwnVoice.counts("Stop.") && !OwnVoice.counts("lamp"))
         let own = Alone(), body = answers("One sentence. Two sentences. Three sentences.")
-        own.session = Company.session { r, _ in r.url.host() == "api.deepgram.com" ? (200, Data(count: 96_000)) : (200, body) }
+        own.session = Company.session { r, _ in r.url.host() == "api.deepgram.com" ? (200, Data(count: 1_440_000)) : (200, body) }
         func asked() -> [Company.Asked] { Company.lock.withLock { Company.asked.filter { $0.url.host() != "api.deepgram.com" } } }
         own.use(OwnKeys(given("claude"))!)
         var until = Date.distantPast, flushed = 0

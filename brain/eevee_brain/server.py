@@ -20,6 +20,7 @@ from loguru import logger
 from . import vault
 from . import backup, computer, music
 from .browser import Browser
+from .coders import Coders
 from .cloud import Cloud
 from .config import Config, Relay, relay
 from .agent import Agent, JobError
@@ -548,6 +549,7 @@ def create_app(config: Config) -> FastAPI:
         await browser.stop()
         await whatsapp.close()
         await instagram.close()
+        await coders.close()
         await agent.close()
         spending.close()
 
@@ -624,6 +626,16 @@ def create_app(config: Config) -> FastAPI:
                 lambda: ["nice", "like_me", "blunt", *(["explicit"] if kit.explicit else [])])
     whatsapp.arrived = news.heard
     texts = kit.texts = Texts(hub, Path(config.data_dir))
+    async def coded(title: str, summary: str) -> None:
+        kit.outside = kit.tainted = True
+        await job_done(title, summary)
+
+    async def coder_asks(what: str) -> None:
+        asked = its_talk()
+        if (session := current["session"]) and not session.written and (asked is None or asked == memory.talk):
+            await session.tell(f"{what} It waits on a card on screen, and goes on only when they press Allow there. Saying yes isn't enough. Tell the user in one short sentence.")
+
+    coders = kit.coders = Coders(hub, approvals, Path(config.data_dir), coded, coder_asks)
     texts.arrived = news.heard
     watches = kit.watches = Watches(hub, Path(config.data_dir), voiced, talking, lambda: mail)
     news.watched, news.watching, watches.changed = watches.heard, lambda: watches.messages, news.match
@@ -915,6 +927,8 @@ def create_app(config: Config) -> FastAPI:
             case "heard":
                 if session and not session.written and hasattr(session.ears, "came"):
                     await session.ears.came(message)
+            case "coders":
+                await hub.send("coders", items=coders.here())
             case "texts":
                 start(texts.turn(message.get("on") is True))
             case "watch_turn":
@@ -1125,7 +1139,7 @@ def create_app(config: Config) -> FastAPI:
             case "cancel_job":
                 id_ = str(message.get("id", ""))
                 try:
-                    await (clouds if id_.startswith("cloud-") else agent).cancel(id_)
+                    await (clouds if id_.startswith("cloud-") else coders if id_.startswith("code-") else agent).cancel(id_)
                 except JobError as e:
                     await hub.send("error", message=str(e))
             case "phones":

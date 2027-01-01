@@ -52,6 +52,7 @@ class Pending:
     about: str = ""
     needs: str = ""
     begins: bool = False
+    by_hand: bool = False
     shown: float = field(default_factory=time.time)
     place: Place | None = field(default_factory=asked_in.get)
 
@@ -67,12 +68,12 @@ class Approvals:
         return bool(self._pending)
 
     async def propose(self, verb: str, fields: dict, act: Callable[[dict], Awaitable[str | None]], refused: Callable[[], None] | None = None, about: str = "",
-                      needs: str = "", begins: bool = False) -> str:
+                      needs: str = "", begins: bool = False, by_hand: bool = False) -> str:
         if needs and (phone := whose()) and not self.may(phone, needs):
             raise ActionError(NOT_FROM_PHONE)
         for old in [p for p in self._pending.values() if about and p.about == about]:
             await self.reject(old.id)
-        item = Pending(self._hub.new_card_id(), verb, dict(fields), act, refused, about, needs, begins)
+        item = Pending(self._hub.new_card_id(), verb, dict(fields), act, refused, about, needs, begins, by_hand)
         self._pending[item.id] = item
         await self._show(item, "waiting")
         return item.id
@@ -156,7 +157,7 @@ class Approvals:
         words = re.sub(r"[^\w' ]+", " ", said.lower().replace("’", "'"))
         words = re.sub(r"\b(eevee|evie|ev)\b", " ", words)
         words = " ".join(words.split())
-        meant = [p for p in self._pending.values() if _YES[p.verb].fullmatch(words)]
+        meant = [p for p in self._pending.values() if not p.by_hand and _YES[p.verb].fullmatch(words)]
         age = time.time() - meant[0].shown if len(meant) == 1 else 0.0
         if age > 1.5 and (age < FRESH or not _LOOSE.fullmatch(words)):
             await self.approve(meant[0].id)

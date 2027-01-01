@@ -337,6 +337,35 @@ With **This Mac** chosen, the two socket connections to Deepgram or ElevenLabs a
 
 Dictation into other apps uses the same engine and never reaches the brain, unless the user lets their AI tidy it. `Handing.swift` puts the words on the clipboard as a promise, pastes, and gives the old clipboard back once the other app has really read them.
 
+## Coding agents
+
+`coders.py` starts an agent that the user has installed and signed in to. Eevee never sees that sign-in, and the agent gets none of Eevee's keys.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant E as Eevee's brain
+    participant A as The agent
+    participant P as One Git project
+    U->>E: "Have Copilot fix the login bug"
+    E->>U: Card with the project and the task
+    U->>E: Yes
+    E->>A: Starts it, and gives it the task
+    A->>P: Changes files
+    A->>E: May I run "npm test"?
+    E->>U: Card with the command
+    U->>E: Allow or cancel
+    A->>E: What it did
+    E->>P: Which files changed?
+    E->>U: "It's fixed. Two files changed."
+```
+
+- Antigravity, OpenCode and Copilot speak the [Agent Client Protocol](https://agentclientprotocol.com). Each question they ask comes to `judged`: changing a file in the project goes through, a private file or `.git` never does, and everything else waits on a card. They run in a macOS sandbox that lets them write only to the project, their own history and temporary folders. They can't touch `.git`, their own program or settings, or open another app, and they can't read keys, browsers, messages or other agents' sign-ins. OpenCode keeps the commands you told it to always allow in its history, which has to stay writable, so a command you allow could add to them.
+- Codex has a sandbox of its own. It gets a profile with the same private places closed and no internet for its commands.
+- A command from an agent is approved with **Allow** on its card. Saying "yes" isn't enough, because that could have been meant for something else.
+- `git status`, which finds out what changed, runs in a sandbox too: a project's Git settings can name programs to run.
+- Stopping one ends everything it started, also what it put in the background.
+
 ## The voice loop
 
 `brain/eevee_brain/voice.py`, built on Pipecat.
@@ -658,6 +687,7 @@ The brain, in `brain/eevee_brain`:
 | `plugs.py`, `skills.py` | Connected services, and ways of doing things |
 | `routines.py` | What runs by itself, and when |
 | `touchup.py` | Changing or explaining the selected text |
+| `coders.py` | Codex, Antigravity, OpenCode and Copilot, each kept in one project |
 | `near.py` | Hearing and speaking through the app, without a voice service |
 | `watches.py` | "Tell me when…": plain checks, no AI |
 | `texts.py` | Messages on this Mac: read only, sent after a yes |

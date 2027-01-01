@@ -15,7 +15,7 @@ from pipecat.services.llm_service import FunctionCallParams
 
 from . import chats, computer, github, mail, music, pictures, pointing, replies, search, shown, widget
 from .agent import JobError
-from .approvals import ActionError
+from .approvals import NOT_FROM_PHONE, ActionError
 from .browser import names
 from .helpers import hosts, known, pages, stray
 from .hub import Hub, from_phone, whose
@@ -760,6 +760,34 @@ def build_tools(kit: Kit, end_conversation) -> list:
             {"started": True, "note": "Say in a few words that you're on it. You'll be told when it's done."}
         )
 
+    async def code_with(
+        params: FunctionCallParams, action: Literal["start", "list", "stop"], task: str = "", project: str = "", agent: Literal["", "codex", "agy", "opencode", "copilot"] = "", more: str = "", which: str = "",
+    ):
+        """Have a coding agent on this Mac work on one of the user's code projects: fix a bug, add a feature, write tests, explain a codebase. It works in the background, changes files in that project only, and never commits. The user sees a card and has to say yes before it starts. Use it whenever they want code changed, or name Codex, Antigravity (also called agy), OpenCode or Copilot.
+
+        Args:
+            action: "start" one, "list" what has run and how it went, or "stop" one that's working.
+            task: For start, what it should do, complete on its own, in the user's words with the details from this conversation.
+            project: For start, the project's folder, as its name or its path. Look it up first when you aren't sure which they mean.
+            agent: The one the user named. Leave it empty if they didn't name one.
+            more: To go on with an earlier job, words from it, or "last". Then it still knows what it did.
+            which: For stop, words from the one to stop, or "all".
+        """
+        if from_phone.get() and not kit.approvals.may(from_phone.get(), "shell"):
+            await params.result_callback({"error": NOT_FROM_PHONE})
+            return
+        try:
+            if action == "list":
+                kit.outside = kit.tainted = True
+                await params.result_callback({"jobs": kit.coders.shown()})
+            elif action == "stop":
+                await params.result_callback({"stopped": await kit.coders.stop(which)})
+            else:
+                name = await kit.coders.propose(agent, project, task, more)
+                await params.result_callback({"status": "waiting for the user's yes", "agent": name, "note": "A card is on screen. Ask them in a few words whether to start it."})
+        except ActionError as e:
+            await params.result_callback({"error": str(e)})
+
     async def explain(params: FunctionCallParams, e: Exception) -> None:
         if isinstance(e, NotConnected):
             await hub.card("spotify-connect", "connect_spotify")
@@ -1419,7 +1447,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
     ]
     writing = [draft_email, change_draft, send_whatsapp, send_text, send_instagram, unsend_message]
     acting = [show_in_chat, send_to_iphone, use_iphone,
-        start_job, teach, lesson, use_app, browse, let_user_draw, open_on_mac, do_on_mac, open_app, close_app,
+        start_job, code_with, teach, lesson, use_app, browse, let_user_draw, open_on_mac, do_on_mac, open_app, close_app,
         remember, learn_word, forget, play_music, control_music, open_eevee, do_on_computer, timer, add_event, change_event, delete_events,
         add_reminder, set_volume, copy_text, close_panels, routine, tell_me_when, use_skill, learn_skill, go_to_sleep,
     ]

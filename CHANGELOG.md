@@ -2,6 +2,14 @@
 
 The newest version is at [the releases](https://github.com/Maestro2903/eevee/releases/latest).
 
+## 0.30.0
+
+**New**
+- **Coding agents by voice.** "Have Codex fix the login bug in my portfolio." Eevee shows the project and the task, and starts after your yes. It works with Codex, Antigravity, OpenCode and GitHub Copilot, with the sign-in they already have on your Mac. They stay in that one project, can't commit, and can't read your keys. Codex runs commands without internet, and the others wait for you to press **Allow**. At the end you hear what changed.
+
+**Fixed**
+- Full screen works when Eevee's window is over another app that is in full screen. It now gets a space of its own, where it used to stretch over the other app.
+
 ## 0.29.0
 
 **New**
