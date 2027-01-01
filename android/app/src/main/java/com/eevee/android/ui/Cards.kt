@@ -240,13 +240,14 @@ private fun Approval(c: Shown.Approval, ready: Boolean, fields: Map<String, Stri
                 if ("end" in c.fields) field("Ends", "end") else if (now("minutes").isNotEmpty()) field("Minutes", "minutes")
                 if (!c.fields["where"].isNullOrEmpty()) field("Where", "where")
                 if (!c.fields["guests"].isNullOrEmpty()) { field("Guests", "guests"); quiet("Each guest gets an email from Google.") }
+                if (!c.fields["removes"].isNullOrEmpty()) quiet("Takes off: ${now("removes")}")
             }
             "delete_event" -> { shown(now("what")); if (!c.fields["guests"].isNullOrEmpty()) quiet("Google tells the guests it’s cancelled.") }
             "message" -> { quiet("To ${now("to")}"); field("Message", "text") }
             "unsend" -> { quiet("To ${now("to")}, ${now("at")}"); shown(now("text")) }
             "control" -> { Text(now("what")); quiet("It asks again before anything is sent, bought or deleted.") }
             "tool" -> { Text(now("action"), style = MaterialTheme.typography.titleSmall); if (now("details").isNotEmpty()) shown(now("details")) }
-            "press" -> if (now("text").isNotEmpty()) shown(now("text"))
+            "press" -> { if (now("label").length > 60 && now("app").isNotEmpty()) quiet("In ${now("app")}"); if (now("text").isNotEmpty()) shown(now("text")) }
             else -> { if (now("what").isNotEmpty()) Text(now("what")); field("Command", "command", code = true) }
         }
         if (c.note.isNotEmpty()) SelectionContainer { Text(c.note, maxLines = if (open) Int.MAX_VALUE else 14, overflow = TextOverflow.Ellipsis, color = if (open || c.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = if (c.verb == "run" && !open) FontFamily.Monospace else MaterialTheme.typography.bodyMedium.fontFamily)) }

@@ -200,7 +200,7 @@ def create_app(config: Config) -> FastAPI:
 
     async def keys_for_phone(kind: str = "iphone") -> dict:
         having = config.having
-        goes = [c for c in (first["mind"], *having) if c in having and c != "chatgpt" and (c != "own" or having[c][1].startswith("https://") and first["mind"] == "own" and first["model"])]
+        goes = [c for c in dict.fromkeys((first["mind"], *having)) if c in having and c != "chatgpt" and (c != "own" or having[c][1].startswith("https://") and first["mind"] == "own" and first["model"])]
         if not goes and "chatgpt" in having:
             return {"why": "A ChatGPT plan only works on the Mac for now. Add another AI in Eevee's Settings there, under Models and keys."}
         if not goes:

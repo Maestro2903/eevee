@@ -6,8 +6,8 @@ import java.io.IOException
 import okhttp3.OkHttpClient
 
 object Addresses {
-    private val ADDRESS = Regex("""(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?[/?#][^\s<>]*|(?:https?://|www\.)[^\s<>]+|(?<![a-z0-9-])(?:[a-z0-9-]{1,63}\.){1,12}[a-z]{2,24}(?::\d{1,5})?[/?#][^\s<>]+""", RegexOption.IGNORE_CASE)
-    private val HOST = Regex("""(?<![a-z0-9_@-])(?<![a-z0-9_]/)(?<![a-z0-9_]\.)(?:[a-z0-9_-]{1,63}\.){1,12}[a-z]{2,24}(?![a-z0-9_@-])""", RegexOption.IGNORE_CASE)
+    private val ADDRESS = Regex("""(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?[/?#][^\s<>]*|(?:https?://|www\.)[^\s<>]+|(?<![a-z0-9-])(?:[a-z0-9-]{1,63}\.){1,126}[a-z]{2,24}(?::\d{1,5})?[/?#][^\s<>]+""", RegexOption.IGNORE_CASE)
+    private val HOST = Regex("""(?<![a-z0-9_@-])(?<![a-z0-9_]/)(?<![a-z0-9_]\.)(?:[a-z0-9_-]{1,63}\.){1,126}[a-z]{2,24}(?![a-z0-9_@-])""", RegexOption.IGNORE_CASE)
     private val FILES = setOf("js", "ts", "tsx", "jsx", "pdf", "txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "json", "html", "css", "swift", "png", "jpg", "jpeg", "gif", "svg", "kt", "cpp", "yml", "yaml", "toml", "exe", "dmg", "db")
     private val SCRIPTS = setOf("py", "md", "rs", "sh", "pl", "java", "go", "rb", "php", "cs", "ipynb", "tf")
     private val WORDS = setOf("asp.net", "ado.net", "ml.net", "vb.net", "socket.io", "draw.io")

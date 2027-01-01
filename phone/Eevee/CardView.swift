@@ -160,6 +160,7 @@ struct ApprovalCard: View {
                 }
                 if !(approval.fields["where"] ?? "").isEmpty { field("Where", "where") }
                 if !(approval.fields["guests"] ?? "").isEmpty { field("Guests", "guests"); Text("Each guest gets an email from Google.").font(.ui(14)).foregroundStyle(.secondary) }
+                if let gone = approval.fields["removes"], !gone.isEmpty { Text("Takes off: \(gone)").font(.ui(14)).foregroundStyle(.secondary) }
             case "delete_event":
                 shown(approval.fields["what"] ?? "")
                 if !(approval.fields["guests"] ?? "").isEmpty { Text("Google tells the guests it’s cancelled.").font(.ui(14)).foregroundStyle(.secondary) }

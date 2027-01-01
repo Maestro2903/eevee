@@ -1,6 +1,7 @@
 package com.eevee.android
 
 import android.content.Context
+import com.eevee.android.alone.Straight
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Line
 import com.eevee.android.core.Pairing
@@ -15,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -64,6 +67,7 @@ object Demo {
         override var onLost: () -> Unit = {}
         override fun start(hears: Boolean) = true
         override fun stop() {}
+        override fun deafen(deaf: Boolean) {}
         override fun play(sound: ByteArray) {}
         override fun say(text: String) {}
         override fun hush() {}
@@ -99,6 +103,15 @@ object Demo {
 
     fun event(type: String, vararg more: Pair<String, Any?>) = JSONObject().put("event", JSONObject().put("type", type).also { e -> more.forEach { (k, v) -> e.put(k, v) } })
     private fun card(id: String, kind: String, data: String) = event("card", "id" to id, "kind" to kind, "data" to JSONObject(data))
+
+    fun client(app: Context): OkHttpClient {
+        val at = File(app.filesDir, "ai").takeIf { it.exists() }?.readText()?.trim()?.toHttpUrlOrNull() ?: return Straight.client
+        return Straight.client.newBuilder().addInterceptor { chain ->
+            val asked = chain.request()
+            val moved = setOf("api.anthropic.com", "api.deepgram.com")
+            try { chain.proceed(if (asked.url.host in moved) asked.newBuilder().url(asked.url.newBuilder().scheme("http").host(at.host).port(at.port).build()).build() else asked) } catch (e: java.io.IOException) { android.util.Log.i("eevee does", "${asked.url.host}: $e"); throw e }
+        }.build()
+    }
 
     fun made(scope: CoroutineScope, part: String): Eevee {
         val line = Nobody()

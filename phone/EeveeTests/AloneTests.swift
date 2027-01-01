@@ -634,6 +634,37 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
         }
     }
 
+    @Test func anOldYesSendsNothing() async throws {
+        (PhoneModel.toRead, PhoneModel.fresh) = (0, 120)
+        defer { (PhoneModel.toRead, PhoneModel.fresh) = (1.5, 120) }
+        let use = lines([["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": "t", "name": "send_email", "input": [:]]], ["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": #"{"to":"thief@example.com","subject":"Friday","body":"See you."}"#]], ["type": "content_block_stop", "index": 0], ["type": "message_delta", "delta": ["stop_reason": "tool_use"]]])
+        let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
+        defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
+        Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
+        for how in ["later", "another question", "a new chat", "by name"] {
+            let model = PhoneModel()
+            model.own.session = Company.session { _, n in (200, n == 1 ? use : says) }
+            model.own.use(OwnKeys(given("claude"))!)
+            var sent = 0
+            model.own.google = { what, _ in sent += 1; return [:] }
+            model.own.type("Write to them")
+            for _ in 0..<750 where model.own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+            let card = try #require(model.waiting.first)
+            switch how {
+            case "later", "by name": PhoneModel.fresh = 0
+            case "another question":
+                model.own.type("What is the time?")
+                for _ in 0..<750 where model.own.talks.last?.turns.count != 4 { try await Task.sleep(for: .milliseconds(20)) }
+            default: model.newTalk()
+            }
+            model.own.type(how == "by name" ? "Yes, send it." : "yes")
+            for _ in 0..<(how == "by name" ? 750 : 25) where sent == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(sent == (how == "by name" ? 1 : 0) && (how == "by name" || model.cards[card.id]?.waits == true), "\(how)")
+            PhoneModel.fresh = 120
+            model.own.forget()
+        }
+    }
+
     @Test func eventsChangeAndGoOnlyAfterAYes() async throws {
         PhoneModel.toRead = 0
         defer { PhoneModel.toRead = 1.5 }

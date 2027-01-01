@@ -118,7 +118,13 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
         }
         eevee.goes = null
     }
-    LaunchedEffect(Unit) { if (prefs.startsListening && start == "chat" && eevee.goes == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.canTalk }.first { it } } == true) talk() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (!eevee.wasGone) return@LifecycleEventEffect
+        eevee.wasGone = false
+        if (prefs.startsListening && page == "chat" && eevee.goes == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) scope.launch {
+            if (withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.canTalk }.first { it } } == true && !eevee.wasGone) talk()
+        }
+    }
     Stacked(page, under(page), { if (it == "chat") 0 else if (it == "usage") 2 else 1 }, { page = under(page) ?: "chat" }) { there ->
         pages.SaveableStateProvider(there) {
             val back = { page = under(there) ?: "chat" }

@@ -378,7 +378,7 @@ class WindowObserver(BaseObserver):
                 await s.hub.send("error", message=problem, **({"failed": True} if s.written and frame.processor is s.llm and not str(frame.error).startswith(_TOOL) else {}),
                                  **({"credit": fault} if fault and out_of_credit(str(frame.error)) else {}))
             if frame.processor is s.llm:
-                await s.aside(problem)
+                await s.aside(problem, shows=False)
             if frame.processor is s.ears and not getattr(s.ears, "is_usable", True) and s.free and not s._ending:
                 s._end_deaf()
                 return
@@ -792,11 +792,12 @@ class VoiceSession:
             self.own.stopped()
         self._plain = None
 
-    async def aside(self, text: str) -> None:
+    async def aside(self, text: str, shows: bool = True) -> None:
         self.touch()
         if self.written:
             return
-        await self.hub.send("eevee_text", text=text)
+        if shows:
+            await self.hub.send("eevee_text", text=text)
         if self.voiceless:
             self._say_plainly(text)
             return

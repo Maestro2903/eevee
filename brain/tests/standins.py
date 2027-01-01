@@ -243,6 +243,8 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                         yield sse("content_block_delta", index=i,
                                   delta={"type": "text_delta", "text": word + " "})
                         await asyncio.sleep(0.01)
+                elif "input" not in b:
+                    yield sse("content_block_start", index=i, content_block=b)
                 else:
                     yield sse("content_block_start", index=i, content_block={**b, "input": {}})
                     yield sse("content_block_delta", index=i,

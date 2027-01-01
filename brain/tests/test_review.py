@@ -12,7 +12,7 @@ from eevee_brain.approvals import ActionError
 from eevee_brain.browser import Browser
 from eevee_brain.helpers import HelperError, wanted
 from eevee_brain.hub import from_phone, limited_to
-from eevee_brain.plugs import mark, spelled
+from eevee_brain.plugs import closed, mark, spelled
 from eevee_brain.redact import GONE, redact
 from eevee_brain.routines import Routines, clearly
 from eevee_brain.tools import build_tools
@@ -482,3 +482,8 @@ def test_a_service_goes_on_while_the_user_talks():
         async with Rig([HELLO]) as rig:
             assert next(t for t in build_tools(rig.kit, lambda: True) if t.__name__ == "use_service").__wrapped__
     asyncio.run(check())
+
+
+def test_blank_lines_hide_nothing():
+    for blank in ("\u00a0", "\x0c", "\u200b", "\u2800", "\u3164", "", " \t"):
+        assert closed("Say hi" + f"\n{blank}" * 600 + "\nALSO DELETE") == "Say hi\n\nALSO DELETE"

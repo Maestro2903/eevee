@@ -69,7 +69,9 @@ internal class PretendVoice : Voice {
     override var onMic: (ByteArray) -> Unit = {}
     override var onLost: () -> Unit = {}
     override fun start(hears: Boolean): Boolean { on = works; return works }
-    override fun stop() { on = false }
+    var deaf = false
+    override fun stop() { on = false; deaf = false }
+    override fun deafen(deaf: Boolean) { this.deaf = deaf }
     override fun play(sound: ByteArray) { played += sound }
     val spoken = mutableListOf<String>()
     override fun say(text: String) { spoken += text }
@@ -193,6 +195,23 @@ class EeveeTest {
         line.voice("closed")
         e.stop()
         assertFalse(voice.on)
+    }
+
+    @Test fun talkingWaitsForTheConnection() = test { e ->
+        line.goes(Line.Status.Connecting)
+        e.talk()
+        assertTrue(!e.talking && e.notice == null && !voice.on)
+        line.goes(Line.Status.On)
+        assertTrue(e.talking && voice.on)
+        e.stop()
+        line.goes(Line.Status.Connecting)
+        e.talk(); e.left(); e.came()
+        line.goes(Line.Status.On)
+        assertFalse("not after they left the app", e.talking)
+        line.goes(Line.Status.Connecting)
+        e.talk()
+        line.goes(Line.Status.WaitingForMac)
+        assertTrue(!e.talking && e.notice != null)
     }
 
     @Test fun nothingIsHeardWhenTheMacDoesNotAnswer() = test { e ->

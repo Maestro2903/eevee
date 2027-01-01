@@ -101,7 +101,7 @@ fun ChatPage(eevee: Eevee, menu: () -> Unit, draft: TextFieldState, talk: () -> 
                 title = {
                     val title = if (eevee.rows.isEmpty()) null else eevee.talks.firstOrNull { it.id == eevee.here }?.title
                     AnimatedContent(Triple(whereNow(eevee), title, eevee.talking && eevee.rows.isNotEmpty()), transitionSpec = { motion.swaps() }, label = "title") { (where, name, face) ->
-                        if (face && where == null) Flower(eevee.phase, Modifier.size(52.dp).clearAndSetSemantics {}, { if (eevee.phase == Phase.Speaking) eevee.voice.said else eevee.voice.heard })
+                        if (face && (where == null || eevee.alone)) Flower(eevee.phase, Modifier.size(52.dp).clearAndSetSemantics {}, { if (eevee.phase == Phase.Speaking) eevee.voice.said else eevee.voice.heard })
                         else
                         Text(where ?: name.orEmpty(), if (where != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

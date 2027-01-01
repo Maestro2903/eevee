@@ -52,6 +52,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -84,8 +85,9 @@ class EeveeApp : Application() {
             apps = doing::does
             own = madeOwn(this, keep)
             own?.alone?.uses = Alone.Uses(PhoneApps.TOOL) { doing.does(it.json()).doc() }
-            begin(keep.pairing())
+            begin(keep.pairing(), front)
             own?.begin()
+            if (!locked) own?.unlocked()
         }
     }
 
@@ -97,7 +99,7 @@ class EeveeApp : Application() {
         return Own(scope, eevee, object : Own.Safe {
             override fun read(name: String) = keep.read("own-$name")
             override fun write(name: String, value: String?) = (value == null || lock.isDeviceSecure) && keep.write("own-$name", value)
-        }, prefs, { Folder(File(places, it)) }).apply {
+        }, prefs, { Folder(File(places, it)) }, Demo.client(this)).apply {
             alone.plainly = voice::sound
             alone.hushes = voice::stop
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && PhoneEar.works(this@EeveeApp)) alone.near = { PhoneEar(this@EeveeApp) }
@@ -105,13 +107,25 @@ class EeveeApp : Application() {
     }
 
     private var looked = -600_000L
+    private val locked get() = getSystemService(KeyguardManager::class.java).isDeviceSecure
 
     private fun watch() {
         val eevee = eevee
         scope.launch {
+            snapshotFlow { eevee.own?.google != null }.drop(1).collect { on ->
+                if (!on && Glance.change(this@EeveeApp) { it.copy(events = emptyList(), knowsCalendar = false, unread = null) }) TodayWidget.refresh(this@EeveeApp)
+            }
+        }
+        scope.launch {
             snapshotFlow { listOf(eevee.talking && prefs.staysTalking, eevee.muted, eevee.phase) }.collect { (on) ->
                 val service = Intent(this@EeveeApp, TalkService::class.java)
                 if (on == true) runCatching { startService(service) } else stopService(service)
+            }
+        }
+        scope.launch {
+            snapshotFlow { eevee.alone && eevee.busy && !(eevee.talking && prefs.staysTalking) }.drop(1).collect { on ->
+                val service = Intent(this@EeveeApp, WorkService::class.java)
+                if (on) runCatching { startService(service) } else stopService(service)
             }
         }
         scope.launch { snapshotFlow { eevee.waiting.size }.collect { Notes.waits(this@EeveeApp, if (front) 0 else it) } }
@@ -150,6 +164,7 @@ class EeveeApp : Application() {
                 ending?.cancel()
                 front = true
                 Notes.waits(this@EeveeApp, 0)
+                if (!locked) eevee.own?.unlocked()
                 eevee.came()
                 lookAhead()
             }
@@ -159,6 +174,7 @@ class EeveeApp : Application() {
                 eevee.left()
                 ending = scope.launch {
                     delay(20.seconds)
+                    withTimeoutOrNull(150.seconds) { snapshotFlow { eevee.alone && eevee.busy }.first { !it } }
                     eevee.sleeps()
                 }
             }
@@ -191,7 +207,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_ASSIST -> if (getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)) eevee.goes = Goes.TALK
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 val all = if (intent.action == Intent.ACTION_SEND) listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)) else IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-                val theirs = all.filter { it.scheme == "content" && it.authority?.startsWith(packageName) == false }.take(Given.MOST + 1)
+                val theirs = all.filter { it.scheme == "content" && it.authority?.substringAfterLast('@')?.startsWith(packageName) == false }.take(Given.MOST + 1)
                 val kept = Kept(applicationContext)
                 eevee.shared(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), theirs.map { uri -> suspend { kept.given(uri) } })
             }

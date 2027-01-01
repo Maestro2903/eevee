@@ -87,7 +87,7 @@ fun ModelSheet(eevee: Eevee, close: () -> Unit) {
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
                 if (words.isEmpty()) {
-                    if (open != null && open.id != "own") item { Line("Auto", "A quick one to talk, a stronger one for longer work", now.auto && now.company == open.id) { pick(open.id, "") } }
+                    if (open != null && open.id != "own" && !eevee.alone) item { Line("Auto", "A quick one to talk, a stronger one for longer work", now.auto && now.company == open.id) { pick(open.id, "") } }
                     items(open?.models.orEmpty(), key = { it.id }) { Line(it.name, told(it, null), !now.auto && now.company == open?.id && now.model == it.id) { pick(open!!.id, it.id) } }
                     if (open?.failed == true) item { Note("The list couldn’t be read. Check the key on your Mac.") } else if (open == null || open.models.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { LoadingIndicator() } }
                 } else {

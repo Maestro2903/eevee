@@ -86,7 +86,7 @@ private fun Inbox(eevee: Eevee, back: () -> Unit, open: (String) -> Unit) {
     val mail = eevee.mail
     var query by rememberSaveable { mutableStateOf("") }
     var pulled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(query, eevee.hasMail) {
+    LaunchedEffect(query, eevee.hasMail, eevee.ready) {
         if (query.isNotBlank()) delay(450)
         mail.find(query)
     }
@@ -100,7 +100,7 @@ private fun Inbox(eevee: Eevee, back: () -> Unit, open: (String) -> Unit) {
                     mail.letters.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp + inside.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         itemsIndexed(mail.letters, key = { _, l -> l.id }) { i, letter -> Line(letter, i, mail.letters.size) { open(letter.id) } }
                     }
-                    !eevee.hasMail -> Blank(R.drawable.ic_mail, "Your Mac is away", "Email is read through your Mac, so it has to be awake.")
+                    !eevee.hasMail -> Blank(R.drawable.ic_mail, "Your Mac is away", "To read email without it, turn on Google for this phone in Eevee’s Settings on your Mac.")
                     problem != null -> Blank(R.drawable.ic_mail, "Mail isn’t ready", problem)
                     mail.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
                     else -> Blank(R.drawable.ic_inbox, if (query.isBlank()) "No email" else "Nothing found", "")
@@ -147,7 +147,7 @@ private fun LetterPage(eevee: Eevee, id: String, back: () -> Unit) {
     val full = mail.opened[id]
     val letter = full ?: mail.letters.firstOrNull { it.id == id }
     var words by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(id, eevee.hasMail) { mail.open(id) }
+    LaunchedEffect(id, eevee.hasMail, eevee.ready) { mail.open(id) }
     Scaffold(
         topBar = { Bar("", back) },
         bottomBar = {

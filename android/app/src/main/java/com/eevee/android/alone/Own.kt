@@ -73,6 +73,7 @@ class Own(
     private val proposed = HashMap<String, Doc>()
     private val shownAt = HashMap<String, Double>()
     private val erased = HashSet<String>()
+    private val passed = HashSet<String>()
     private val sentBack = HashSet<String>()
     private val cleared = HashSet<String>()
     private var handing: CompletableDeferred<Boolean>? = null
@@ -125,19 +126,32 @@ class Own(
             if (fill()) { alone.could()?.let { means = it }; true } else { eevee.notice = before; false }
         }
         routines.could = { means }
+        routines.tells = { id, name, run ->
+            eevee.fromOwn(mapOf("event" to mapOf("type" to "card", "id" to "routine-$id", "kind" to "task", "data" to mapOf(
+                "title" to name, "status" to if (run.text("how") == "failed") "failed" else "done", "summary" to run.text("line"), "body" to run.text("body"), "helpers" to emptyList<Any?>(), "documents" to emptyList<Any?>(), "cost" to 0,
+            ))).json())
+        }
         routines.changed = { routineChanges += 1; tellRoutines() }
         keys?.let { if (it.vault == null) alone.use(it) }
     }
 
     fun begin() {
         join()
-        if (keys?.vault != null) scope.launch { fill() }
+        if (eevee.inFront) fetch()
+    }
+
+    private fun fetch() { if (keys?.vault != null) scope.launch { fill() } }
+
+    fun unlocked() { given(emptySet()) }
+
+    private fun joinGoogle() {
+        google = googleKey?.let { k -> eevee.pairing?.let { CloudGoogle(it, k, client) } }
+        alone.google = google?.let { g -> { what, more -> g.ask(what, more) } }
     }
 
     private fun join() {
+        joinGoogle()
         val pairing = eevee.pairing
-        google = googleKey?.let { k -> pairing?.let { CloudGoogle(it, k, client) } }
-        alone.google = google?.let { g -> { what, more -> g.ask(what, more) } }
         alone.logins?.end()
         alone.logins = pairing?.let { p -> loginLock?.let { CloudLogins.of(scope, p, it, client, { safe.read(MEMORY) }) { m -> safe.write(MEMORY, m) } } }
         deliver()
@@ -146,6 +160,7 @@ class Own(
     private fun deliver() { alone.logins?.let { scope.launch { it.deliver() } } }
 
     fun came() {
+        fetch()
         chats.wake()
         deliver()
         watchRoutines()
@@ -235,7 +250,7 @@ class Own(
         if (key == googleKey && (key != null || safe.read(GOOGLE) == null)) return
         if (!safe.write(GOOGLE, key?.said()?.json()?.toString()) && key != null) return
         googleKey = key
-        join()
+        joinGoogle()
     }
 
     private fun takeChats(lock: String?) {
@@ -318,11 +333,11 @@ class Own(
         }
     }
 
-    fun post(text: String, id: String, tapped: Boolean, given: List<Given>, again: Boolean, done: () -> Unit) {
+    fun post(text: String, id: String, tapped: Boolean, given: List<Given>, again: Boolean, own: String? = null, done: () -> Unit) {
         scope.launch {
             val (words, pictures) = if (given.isEmpty()) null to emptyList() else whole(text, given)
             bringAlong()
-            alone.type(text, sending = words, pictures = pictures, tapped = tapped, again = again, n = id)
+            alone.type(text, sending = words, pictures = pictures, tapped = tapped, words = own, again = again, n = id)
             done()
         }
     }
@@ -346,7 +361,7 @@ class Own(
 
     fun bringAlong() {
         val there = eevee.here ?: return
-        if (eevee.hereOwn != null) return
+        if (eevee.hereOwn != null || alone.answers) return
         val uid = eevee.talks.firstOrNull { it.id == there }?.uid
         val chat = uid?.let(chats::chat)
         val had = uid != null && chats.chats[uid]?.waits != true
@@ -390,7 +405,7 @@ class Own(
         return out
     }
 
-    private fun row(who: String, text: String) = Row(if (who == "User") Row.Mine(text) else Row.Eevee(text), old = true)
+    private fun row(who: String, text: String) = Row(if (who == "User") Row.Mine(text) else Row.Eevee(Show.unlinked(text)), old = true)
     private fun card(id: String, kind: String, data: Doc): Row? = Card.of(id, kind, data.json())?.let { eevee.cards[id] = it; Row(Row.Shows(id), old = true) }
 
     fun pin(talk: Talk) { talk.uid?.let { chats.change(it) { c -> c.copy(pinned = !c.pinned) } } }
@@ -443,7 +458,9 @@ class Own(
         put(id, verb, fields, "waiting")
     }
 
-    private fun settle(text: String): Alone.Settled {
+    private fun settle(text: String): Alone.Settled = settled(text).also { if (it == Alone.Settled.No && !CloudGoogle.isPlainYes(text)) passed += shownAt.keys }
+
+    private fun settled(text: String): Alone.Settled {
         val open = eevee.rows.mapNotNull { r -> (r.what as? Row.Shows)?.let { eevee.cards[it.card] } }.filter { it.waits }
         val mine = open.filter { it.id.startsWith(MINE) }
         if (CloudGoogle.isNo(text)) {
@@ -451,14 +468,16 @@ class Own(
             reject(mine[0])
             return Alone.Settled.Yes
         }
-        val fits = open.filter { CloudGoogle.isYes(text, (it.content as Card.Approval).verb) }
+        val loose = CloudGoogle.isLoose(text)
+        fun old(card: Card) = card.id in passed || Steady.secs() - (shownAt[card.id] ?: Double.NEGATIVE_INFINITY) > FRESH
+        val fits = open.filter { CloudGoogle.isYes(text, (it.content as Card.Approval).verb) && !(loose && it.id.startsWith(MINE) && old(it)) }
         if (fits.none { it.id.startsWith(MINE) }) return Alone.Settled.No
         if (fits.size != 1) { eevee.notice = "Press the button on the one you mean."; return Alone.Settled.Wait }
         val card = fits[0]
         if (Steady.secs() - (shownAt[card.id] ?: Double.NEGATIVE_INFINITY) <= toRead) { eevee.notice = "Read the card first, then say it again."; return Alone.Settled.Wait }
         val a = card.content as Card.Approval
         val fields = a.fields + eevee.edits[card.id].orEmpty()
-        if (card.id in asking) eevee.approve(card, fields) else carryOut(card.id, a.verb, fields)
+        eevee.approve(card, fields)
         return Alone.Settled.Yes
     }
 
@@ -595,6 +614,7 @@ class Own(
     }
 
     fun freshPage() {
+        passed += shownAt.keys
         cleared += eevee.cards.values.filter { it.id.startsWith("cloud-") && !it.unfinished }.map { it.id }
         alone.newTalk()
     }
@@ -693,6 +713,7 @@ class Own(
         private const val MEMORY = "login-memory"
         private const val FILE = "routines.json"
         private const val LONGEST = 60_000
+        private const val FRESH = 120.0
         const val HOW = "Your Mac is asleep. To talk to Eevee without it, turn on Works without this Mac in Eevee’s Settings on the Mac, under Phone."
         var patience = 110.0
         var toRead = 1.5

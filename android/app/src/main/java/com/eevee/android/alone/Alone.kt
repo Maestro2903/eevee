@@ -245,6 +245,9 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         tell("voice" to "closed")
     }
 
+    val answers get() = answering != null
+    val listens get() = ears != null
+
     fun hear(sound: ByteArray) { ears?.hear(sound) }
 
     fun interrupt() {
@@ -596,7 +599,9 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
                     val was = CloudGoogle.fields(one)
                     if (text("start").isEmpty() != text("end").isEmpty()) return "Give both the start and the end."
                     val new = was + listOf("title", "start", "end", "where").filter { text(it).isNotEmpty() }.associateWith(::text) + if (d["guests"] is List<*>) mapOf("guests" to d.texts("guests").joinToString(", ")) else emptyMap()
-                    propose("change_event", new, mapOf("id" to text("id"), "was" to was))
+                    val guests = { from: Map<String, String> -> from["guests"].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty) }
+                    val left = guests(was) - guests(new).toSet()
+                    propose("change_event", if (left.isEmpty()) new else new + ("removes" to left.joinToString(", ")), mapOf("id" to text("id"), "was" to was))
                 }
                 "delete_events" -> {
                     val ids = d.texts("ids").take(20)

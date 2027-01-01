@@ -69,6 +69,11 @@ struct CloudGoogle {
         return ["title": d["title"] as? String ?? "", "start": time("start"), "end": time("end"), "where": d["where"] as? String ?? "", "guests": (d["guests"] as? [String] ?? []).joined(separator: ", ")]
     }
 
+    static func isLoose(_ text: String) -> Bool {
+        let said = plain(text)
+        return ["yes", "yes please"].contains(said) || said.range(of: "^\(before)(?:do it|go ahead|allow)\(after)$", options: .regularExpression) != nil
+    }
+    private static let before = "(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) ){0,8}", after = "(?: now| please| already| eevee| evie){0,5}"
     static func isPlainYes(_ text: String) -> Bool { ["yes", "yes please", "yeah", "yep", "okay", "ok", "sure"].contains(plain(text)) }
     private static func plain(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").joined(separator: " ") }
 
@@ -89,7 +94,7 @@ struct CloudGoogle {
         }
         let said = plain(text)
         if ["yes", "yes please"].contains(said) { return ["send", "message", "event", "change_event", "delete_event"].contains(verb) }
-        let all = "^(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) )*(?:\(words.joined(separator: "|")))(?: now| please| already| eevee| evie)*$"
+        let all = "^\(before)(?:\(words.joined(separator: "|")))\(after)$"
         return !words.isEmpty && said.range(of: all, options: .regularExpression) != nil
     }
     static func isNo(_ text: String) -> Bool {

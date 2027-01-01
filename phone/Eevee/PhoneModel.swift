@@ -1239,19 +1239,30 @@ final class PhoneModel {
 
     @ObservationIgnored private var shownAt: [String: Date] = [:]
 
+    @ObservationIgnored private var passed: Set<String> = []
+    static var fresh = 120.0
+
     private func settle(_ text: String) -> Bool? {
+        let end = settled(text)
+        if end == false, !CloudGoogle.isPlainYes(text) { passed.formUnion(shownAt.keys) }
+        return end
+    }
+
+    private func settled(_ text: String) -> Bool? {
         let open = waiting.compactMap { card in if case .approval(let a) = card.content { (card: card, a: a, own: card.id.hasPrefix("own-")) } else { nil } }, mine = open.filter(\.own)
         if CloudGoogle.isNo(text) {
             guard mine.count == 1 else { return false }
             reject(mine[0].card)
             return true
         }
-        let fits = open.filter { CloudGoogle.isYes(text, to: $0.a.verb) }
+        let loose = CloudGoogle.isLoose(text)
+        func old(_ id: String) -> Bool { passed.contains(id) || Date.now.timeIntervalSince(shownAt[id] ?? .distantPast) > Self.fresh }
+        let fits = open.filter { CloudGoogle.isYes(text, to: $0.a.verb) && !(loose && $0.own && old($0.card.id)) }
         guard fits.contains(where: \.own) else { return false }
         guard fits.count == 1 else { notice = "Press the button on the one you mean."; return nil }
         let (card, a, _) = fits[0]
         guard Date.now.timeIntervalSince(shownAt[card.id] ?? .distantPast) > Self.toRead else { notice = "Read the card first, then say it again."; return nil }
-        if asking[card.id] != nil { approve(card, a.fields) } else { carryOut(card.id, a.verb, a.fields) }
+        approve(card, a.fields)
         return true
     }
 
@@ -1665,6 +1676,7 @@ final class PhoneModel {
 
     private func freshPage() {
         stop()
+        passed.formUnion(shownAt.keys)
         cleared.formUnion(cards.filter { $0.key.hasPrefix("cloud-") && !$0.value.unfinished }.keys)
         (asked, retrying) = (nil, nil)
         moments = standing
@@ -1700,7 +1712,7 @@ final class PhoneModel {
     var shows: String { onNewPage ? "new" : here.map(String.init) ?? hereOwn.map(AloneTalk.key) ?? "" }
 
     func bringAlong() {
-        guard let there = here, hereOwn == nil else { return }
+        guard let there = here, hereOwn == nil, !own.answers else { return }
         let uid = talks.first { $0.id == there }?.uid
         var mine = AloneTalk()
         if let uid { mine.id = uid }

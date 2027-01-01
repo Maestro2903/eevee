@@ -11,6 +11,8 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -92,9 +94,21 @@ class Kept(private val context: Context) {
             val name = there.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment ?: "File"
             val safe = named(MacFile(name, name, MacFile.Kind.File, 0, 0))
             val here = File(place, safe)
-            val size = there.openInputStream(uri)?.use { from -> here.outputStream().use { to -> from.copyTo(to) } } ?: 0
-            if (size > 0) Given(safe, here.path, false) else null
+            val size = there.openInputStream(uri)?.use { from -> here.outputStream().use { to -> copied(from, to) } } ?: 0
+            if (size > 0) Given(safe, here.path, false) else { place.deleteRecursively(); null }
         }.getOrNull()
+    }
+
+    private fun copied(from: InputStream, to: OutputStream): Long {
+        val piece = ByteArray(64 * 1024)
+        var all = 0L
+        while (true) {
+            val got = from.read(piece)
+            if (got < 0) return all
+            all += got
+            if (all > GIVEN) return -1
+            to.write(piece, 0, got)
+        }
     }
 
     private fun pictured(uri: Uri, place: File): Given? = runCatching {
@@ -114,6 +128,7 @@ class Kept(private val context: Context) {
 
     companion object {
         const val MOST = 500_000_000L
+        private const val GIVEN = 50_000_000L
 
         fun named(file: MacFile): String {
             val clean = file.name.map { if (it in "/\\:*?\"<>|" || it.code < 32) '-' else it }.joinToString("").trim().trimStart('.')

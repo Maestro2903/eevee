@@ -108,7 +108,7 @@ private fun All(eevee: Eevee, back: () -> Unit, open: (String) -> Unit, edit: (R
     val routines = eevee.routines
     var words by rememberSaveable { mutableStateOf("") }
     Scaffold(topBar = { Bar("Routines", back) { IconButton(onClick = { edit(Routine()) }, shapes = IconButtonDefaults.shapes(), enabled = eevee.hasRoutines) { Icon(painterResource(R.drawable.ic_add), "New routine") } } }) { inside ->
-        if (!eevee.hasRoutines && routines.all.isEmpty()) { Box(Modifier.padding(inside)) { Blank(R.drawable.ic_event_repeat, "Your Mac is away", "Routines are kept on your Mac, so it has to be awake.") }; return@Scaffold }
+        if (!eevee.hasRoutines && routines.all.isEmpty()) { Box(Modifier.padding(inside)) { Blank(R.drawable.ic_event_repeat, "Your Mac is away", "To use routines without it, turn on Accounts for this phone in Eevee’s Settings on your Mac.") }; return@Scaffold }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inside).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(24.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -124,7 +124,8 @@ private fun All(eevee: Eevee, back: () -> Unit, open: (String) -> Unit, edit: (R
                 }
                 routines.problem?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
             }
-            LaunchedEffect(routines.drafted) { if (routines.drafted != null) words = "" }
+            var asked by remember { mutableStateOf(false) }
+            LaunchedEffect(routines.drafting) { if (routines.drafting) asked = true else if (asked) { asked = false; if (routines.problem == null) words = "" } }
             for ((name, some) in Routine.grouped(routines.all)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (name.isNotEmpty()) Heading(name)
                 Listed(*some.map { one -> @Composable { s: ListItemShapes -> Line(one, s) { open(one.id) } } }.toTypedArray())

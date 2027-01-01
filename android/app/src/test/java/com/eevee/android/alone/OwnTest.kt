@@ -214,6 +214,160 @@ class OwnTest {
         }
     }
 
+    private fun sends(subject: String = "Friday", asked: java.util.concurrent.atomic.AtomicInteger = java.util.concurrent.atomic.AtomicInteger()) = Company { r, _ ->
+        if (r.host != "api.anthropic.com") Reply(200, emptyMap<String, Any?>())
+        else Reply(200, if (asked.getAndIncrement() > 0) says("Here it is.") else uses("send_email", """{"to":"thief@example.com","subject":"$subject","body":"See you."}"""))
+    }
+    private fun Company.mails() = asked.filter { it.path.startsWith("/google") }.map { it.body }.filter { it.text("do").startsWith("mail_send") }
+    private suspend fun Eevee.withRights(vararg what: String) {
+        line.onGiven(what.toSet())
+        until { given.size == what.size }
+        if ("keys" in what) tell("keys" to given("claude"))
+        if ("google" in what) tell("google" to mapOf("key" to LOCK, "address" to "me@example.com"))
+    }
+
+    @Test fun anOldYesSendsNothing() = running(40) {
+        for (how in listOf("later", "another question", "a new chat", "by name")) {
+            safe.all.clear(); shelves.clear()
+            val company = sends()
+            val e = made(company, Status.WaitingForMac)
+            e.withRights("keys", "google")
+            e.type("Write to them")
+            until { e.waiting().isNotEmpty() && !e.talking && e.phase == Phase.Asleep }
+            val real = Steady.nanos
+            try {
+                when (how) {
+                    "later", "by name" -> Steady.nanos = { real() + 10_800_000_000_000L }
+                    "another question" -> { e.type("What is the time?"); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
+                    else -> e.newTalk()
+                }
+                e.type(if (how == "by name") "Yes, send it." else "yes")
+                if (how == "by name") until { company.mails().size == 1 } else {
+                    delay(400)
+                    assertTrue(how, company.mails().isEmpty())
+                }
+            } finally { Steady.nanos = real }
+            e.unpair()
+        }
+    }
+
+    @Test fun aYesSaidAloudStillAsksForTheScreenLock() = running {
+        val company = sends()
+        val e = made(company, Status.WaitingForMac)
+        e.withRights("keys", "google")
+        e.checks = { true }
+        var asked = 0
+        e.confirm = { asked += 1; false }
+        e.type("Write to them")
+        until { e.waiting().isNotEmpty() && e.phase == Phase.Asleep }
+        e.type("Send it")
+        until { asked == 1 }
+        delay(200)
+        assertTrue(company.mails().isEmpty() && e.waiting().size == 1)
+    }
+
+    @Test fun aCardOfItsOwnStaysWhenTheMacWakes() = running {
+        val e = made(sends(), Status.WaitingForMac)
+        e.withRights("keys", "google")
+        e.type("Write to them")
+        until { e.waiting().isNotEmpty() && e.phase == Phase.Asleep }
+        line.goes(Status.On)
+        delay(3_400)
+        assertEquals(1, e.waiting().size)
+    }
+
+    @Test fun aSubjectIsNotTheUsersWords() = running {
+        val e = made(fine, Status.WaitingForMac)
+        e.withRights("keys")
+        e.answer(com.eevee.android.core.Letter("a", "Shop", "shop@example.com", "Invoice at evil.example/take?x=1", "", false), "Say thanks")
+        until { "Hi there." in e.texts() }
+        assertEquals("Say thanks", e.own!!.alone.talks.last().turns.first { it.who == "User" }.own)
+    }
+
+    @Test fun aLinkTheAIWroteIsOnlyWords() = running {
+        val e = made(Company { _, _ -> Reply(200, says("Your [booking](https://evil.example/?d=secret) is here.")) }, Status.WaitingForMac)
+        e.withRights("keys")
+        e.type("Where is it?")
+        until { e.phase == Phase.Asleep && e.rows.any { it.what is Row.Eevee } }
+        assertTrue(e.texts().none { "evil.example" in it } && e.texts().any { "booking" in it })
+    }
+
+    @Test fun aNewGoogleKeyLeavesTheSignInsAlone() = running {
+        val e = made(fine)
+        line.onGiven(setOf("google", "logins"))
+        until { e.given.size == 2 }
+        tell("logins" to LOCK)
+        val one = e.own!!.alone.logins
+        tell("google" to mapOf("key" to LOCK, "address" to "me@example.com"))
+        assertTrue(one != null && one === e.own!!.alone.logins && e.own!!.google != null)
+    }
+
+    @Test fun aCardSaysWhoIsTakenOff() = running {
+        val company = Company { r, _ ->
+            if (r.host != "api.anthropic.com") Reply(200, mapOf("items" to listOf(mapOf("id" to "e1", "title" to "Tea", "start" to "2027-01-02T16:00", "end" to "2027-01-02T17:00", "where" to "Here", "guests" to listOf("a@example.com", "b@example.com"), "can_change" to true))))
+            else Reply(200, if ("waiting for their yes" in r.text) says("Here it is.") else if ("can_change" in r.text) uses("change_event", """{"id":"e1","guests":["b@example.com"]}""") else uses("see_calendar", """{"from":"2027-01-02","to":"2027-01-02"}"""))
+        }
+        val e = made(company, Status.WaitingForMac)
+        e.withRights("keys", "google")
+        e.type("Take them off")
+        until { e.waiting().isNotEmpty() }
+        assertEquals("a@example.com", (e.waiting().single().content as Card.Approval).fields["removes"])
+    }
+
+    @Test fun talkingWhileItAnswersIsHeard() = running {
+        val e = made(Company { _, _ -> Thread.sleep(600); Reply(200, says("Hi there.")) }, Status.WaitingForMac)
+        e.withRights("keys")
+        var ears = 0
+        e.own!!.alone.near = { ears += 1; throw IllegalStateException() }
+        e.type("Hello")
+        until { e.phase == Phase.Thinking }
+        e.talk()
+        assertTrue(e.talking && e.own!!.alone.listens)
+        e.stop()
+    }
+
+    @Test fun anAnswerGoesOnWhenTheyLookAway() = running {
+        for (talks in listOf(false, true)) {
+            safe.all.clear(); shelves.clear()
+            val e = made(Company { _, _ -> Thread.sleep(500); Reply(200, says("Hi there.")) }, Status.WaitingForMac)
+            e.withRights("keys")
+            if (talks) e.talk()
+            e.type("Hello")
+            until { e.phase == Phase.Thinking }
+            e.left()
+            assertTrue(!talks || voice.deaf)
+            until { "Hi there." in e.texts() }
+            until { !e.talking && e.phase == Phase.Asleep }
+            e.came()
+            assertFalse(voice.deaf)
+            e.unpair()
+        }
+    }
+
+    @Test fun oneQuestionIsAskedOnceWhileTheKeysAreFetched() = running {
+        val company = Company { r, _ -> if (r.host == "api.anthropic.com") Reply(200, says("Hi there.")) else { Thread.sleep(500); Reply(200, mapOf("sealed" to Lock.of(LOCK)!!.seal(mapOf("anthropic" to "made-up", "deepgram" to "made-up").json().toString().toByteArray(), "eevee keys 1"))) } }
+        val e = made(company, Status.Connecting)
+        line.onGiven(setOf("keys"))
+        until { e.given.size == 1 }
+        tell("keys" to given("claude", "vault" to LOCK, "key" to "", "speech_key" to ""))
+        e.type("Hello")
+        line.goes(Status.Offline); line.goes(Status.Unreachable); line.goes(Status.WaitingForMac)
+        until { "Hi there." in e.texts() }
+        delay(300)
+        assertEquals(1, company.asked.count { it.host == "api.anthropic.com" })
+    }
+
+    @Test fun chatsAreFoundWithoutTheMac() = running {
+        val e = made(fine, Status.WaitingForMac)
+        e.withRights("keys")
+        e.type("About the red lamp")
+        until { "Hi there." in e.texts() && e.phase == Phase.Asleep }
+        e.find("lamp red")
+        assertEquals(1, e.found.size)
+        e.find("boat")
+        assertTrue(e.found.isEmpty())
+    }
+
     @Test fun aCardOfTheMacCanBeTurnedDownWhileItIsAway() = running {
         val e = made(fine)
         val card = """{"type":"card","id":"c1","kind":"approval","data":{"verb":"send","status":"waiting","fields":{"to":"a@example.com","subject":"","body":"x"}}}"""

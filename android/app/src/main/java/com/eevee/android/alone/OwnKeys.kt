@@ -65,7 +65,7 @@ data class OwnKeys(
                 val id = one.text("id")
                 val there = PLACES[id] ?: if (id == "own") safe(one.text("url")) else null
                 there?.let { Other(id, it, one.texts("models").filter(String::isNotEmpty), if (lock != null) null else one.text("key").ifEmpty { null }) }
-            }.filter { lock != null || it.id == "own" || !it.key.isNullOrEmpty() }
+            }.filter { lock != null || it.id == "own" || !it.key.isNullOrEmpty() }.distinctBy { it.id }
             val speech = d.text("speech")
             val speaks = speech == "mac" || speech in setOf("deepgram", "elevenlabs") && (d.text("speech_key").isNotEmpty() || lock != null) && VOICE.matches(d.text("voice"))
             if (d.text("model").isEmpty() || !speaks || !LANGUAGE.matches(d.text("language")) || (key + d.text("speech_key")).any { it !in '!'..'~' }) return null

@@ -58,6 +58,10 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <service
+            android:name=".WorkService"
+            android:exported="false"
+            android:foregroundServiceType="shortService|dataSync" />
+        <service
             android:name=".TalkService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />

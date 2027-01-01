@@ -254,10 +254,18 @@ struct OwnServices {
         return [(name, (try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)).map { String(decoding: $0, as: UTF8.self) } ?? "")]
     }
 
+    private static let empty = #"^[\s\x{85}\x{a0}\x{ad}\x{34f}\x{61c}\x{115f}\x{1160}\x{1680}\x{17b4}\x{17b5}\x{180b}-\x{180f}\x{2000}-\x{200f}\x{2028}-\x{202f}\x{205f}-\x{206f}\x{2800}\x{3000}\x{3164}\x{fe00}-\x{fe0f}\x{feff}\x{ffa0}]*$"#
+
+    static func closed(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\r\n?|[\x{0b}\x{0c}\x{85}\x{2028}\x{2029}]"#, with: "\n", options: .regularExpression)
+            .components(separatedBy: "\n").map { $0.range(of: empty, options: .regularExpression) != nil ? "" : $0 }.joined(separator: "\n")
+            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+    }
+
     static func spelled(_ input: [String: Any]) -> String? {
         var lines: [String] = []
         for (name, value) in parts(input, "") {
-            let plain = value.replacingOccurrences(of: #"[ \t\x{a0}\x{2000}-\x{200f}\x{2028}-\x{202f}\x{205f}-\x{206f}\x{3000}\x{feff}]{3,}"#, with: "  ", options: .regularExpression).replacing(#/\s*\n\s*\n\s*/#, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            let plain = closed(value).replacingOccurrences(of: #"[ \t\x{a0}\x{2000}-\x{200f}\x{2028}-\x{202f}\x{205f}-\x{206f}\x{3000}\x{feff}]{3,}"#, with: "  ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
             guard name.count <= 300, name.components(separatedBy: " › ").allSatisfy({ $0.count <= 80 }) else { return nil }
             lines.append("\(name.replacing(#/[_\s]+/#, with: " ")): \(plain.prefix(1500))" + (plain.count > 1500 ? "… (\(plain.count - 1500) more characters)" : ""))
         }

@@ -105,7 +105,7 @@ object Rules {
         d.text("kind"), d.text("label"), d.text("words"), d.text("raw"), d.text("to"), d.yes("submits"), d.yes("post"), d.yes("form"), d.yes("search"), d.yes("secret"), d.yes("locked"), d.yes("found"),
     )
 
-    fun host(address: String): String = (uri(https(address))?.host ?: uri(https(address).takeWhile { it !in "?#" })?.host).orEmpty().lowercase().removePrefix("www.")
+    fun host(address: String): String = https(address).let { a -> uri(a.substringBefore("://") + "://" + a.substringAfter("://").takeWhile { it !in "/?#\\" })?.host }.orEmpty().lowercase().removePrefix("www.")
 
     private val FRONT = Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE)
     fun same(address: String): String = address.trim().replace(FRONT, "").trimEnd('/').substringBefore('#')

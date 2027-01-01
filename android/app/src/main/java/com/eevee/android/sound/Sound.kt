@@ -29,6 +29,7 @@ interface Voice {
     var onLost: () -> Unit
     fun start(hears: Boolean = true): Boolean
     fun stop()
+    fun deafen(deaf: Boolean)
     fun play(sound: ByteArray)
     fun say(text: String)
     fun hush()
@@ -48,7 +49,7 @@ class Sound(context: Context) : Voice {
         .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) onLost() }
         .build()
 
-    private class Going { @Volatile var on = true }
+    private class Going { @Volatile var on = true; @Volatile var deaf = false }
 
     @Volatile private var going: Going? = null
     private var listens = false
@@ -108,6 +109,14 @@ class Sound(context: Context) : Voice {
                     at += got
                 }
                 if (!now.on) return
+                if (now.deaf) {
+                    heard = 0f
+                    mic.stop()
+                    while (now.on && now.deaf) Thread.sleep(40)
+                    if (!now.on) return
+                    mic.startRecording()
+                    continue
+                }
                 heard += (loudness(piece) * 9 - heard).coerceIn(-1f, 1f) * 0.5f
                 onMic(piece.copyOf())
             }
@@ -152,6 +161,8 @@ class Sound(context: Context) : Voice {
         speech.hush()
         reader.stop()
     }
+
+    override fun deafen(deaf: Boolean) { going?.deaf = deaf }
 
     override fun stop() {
         going?.on = false

@@ -54,4 +54,19 @@ class AlikeTest {
             assertEquals(name, theirs, mine)
         }
     }
+
+    @org.junit.Test fun aSiteIsAlwaysNamed() {
+        for ((address, host) in mapOf("https://evil.example/a|b" to "evil.example", "https://evil.example/a[1]" to "evil.example", "https://www.evil.example\\@good.example/" to "evil.example", "https://Shop.example:8443/x?y#z" to "shop.example")) org.junit.Assert.assertEquals(address, host, Rules.host(address))
+    }
+
+    @org.junit.Test fun nothingIsPushedOutOfSight() {
+        for (blank in listOf("\u00a0", "\u000c", "\u200b", "\u2800", "\u3164", "", " \t")) {
+            val text = OwnServices.closed("Say hi" + "\n$blank".repeat(600) + "\nALSO DELETE")
+            org.junit.Assert.assertEquals("Say hi\n\nALSO DELETE", text)
+        }
+        org.junit.Assert.assertTrue(Addresses.strays("Look at a1.a2.a3.a4.a5.a6.a7.a8.a9.b1.b2.b3.pdf.evil.example please", "Look"))
+        val before = System.nanoTime()
+        Addresses.strays("a.".repeat(20_000), ""); Addresses.strays("a1.".repeat(20_000) + "/", "")
+        org.junit.Assert.assertTrue((System.nanoTime() - before) / 1e9 < 3)
+    }
 }

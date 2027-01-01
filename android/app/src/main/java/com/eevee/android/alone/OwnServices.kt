@@ -200,7 +200,10 @@ class OwnServices(private val logins: CloudLogins, private val client: OkHttpCli
     companion object {
         private val KEYED = Regex("auth|key|token", RegexOption.IGNORE_CASE)
         private val WIDE = Regex("[ \\t\\u00a0\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\ufeff]{3,}")
-        private val GAPS = Regex("[ \\t\\r]*\\n[ \\t\\r]*\\n\\s*")
+        private val BREAKS = Regex("\\r\\n?|[\\u000b\\u000c\\u0085\\u2028\\u2029]")
+        private val EMPTY = Regex("[\\s\\u0085\\u00a0\\u00ad\\u034f\\u061c\\u115f\\u1160\\u1680\\u17b4\\u17b5\\u180b-\\u180f\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u2800\\u3000\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]*")
+        private val GAPS = Regex("\\n{3,}")
+        fun closed(text: String) = text.replace(BREAKS, "\n").split('\n').joinToString("\n") { if (EMPTY.matches(it)) "" else it }.replace(GAPS, "\n\n")
         private val JOINS = Regex("[_\\s]+")
         private val FORM = "application/x-www-form-urlencoded".toMediaType()
 
@@ -269,7 +272,7 @@ class OwnServices(private val logins: CloudLogins, private val client: OkHttpCli
 
         fun spelled(input: Doc): String? {
             val lines = parts(input, "").map { (name, value) ->
-                val plain = value.replace(WIDE, "  ").replace(GAPS, "\n\n").trim()
+                val plain = closed(value).replace(WIDE, "  ").trim()
                 if (name.length > 300 || name.split(" › ").any { it.length > 80 }) return null
                 "${name.replace(JOINS, " ")}: ${plain.take(1500)}" + if (plain.length > 1500) "… (${plain.length - 1500} more characters)" else ""
             }

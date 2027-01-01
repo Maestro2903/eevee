@@ -67,15 +67,19 @@ class CloudGoogle(private val pairing: Pairing, private val key: Key, private va
         }
 
         private fun bare(text: String) = text.lowercase().filter { it.isLetter() || it == ' ' }.squashed()
+        fun isLoose(text: String) = LOOSE.matches(bare(text))
         fun isPlainYes(text: String) = bare(text) in setOf("yes", "yes please", "yeah", "yep", "okay", "ok", "sure")
         fun isNo(text: String) = bare(text) in setOf("no", "no dont", "dont", "dont send it", "dont delete it", "dont change it", "keep it", "cancel", "cancel it", "no cancel it", "never mind", "stop")
 
         private const val ONE = "(?: it| that| this| (?:the|that|this|my) (?:message|reply|email|mail|draft|one))?"
+        private const val BEFORE = "(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) ){0,8}"
+        private const val AFTER = "(?: now| please| already| eevee| evie){0,5}"
+        private val LOOSE = Regex("yes(?: please)?|$BEFORE(?:do it|go ahead|allow)$AFTER")
         private val YES = mapOf(
             "send" to "send$ONE|do it|go ahead", "event" to "add it|add that|add the event|send$ONE|do it|go ahead", "change_event" to "change it|change that|change the event|move it|save it|do it|go ahead",
             "delete_event" to "delete$ONE|delete (?:them|both|all of them|the events?|those|the duplicates)|do it|go ahead", "tool" to "allow it|allow|do it|go ahead|send$ONE|run it", "message" to "send$ONE",
             "unsend" to "(?:unsend|delete|remove)$ONE|take (?:it|that) back|do it|go ahead", "run" to "run it|run that|run the command|do it|go ahead", "control" to "allow it|allow|do it|go ahead", "press" to "press it|send$ONE|do it|go ahead",
-        ).mapValues { Regex("(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) ){0,8}(?:${it.value})(?: now| please| already| eevee| evie){0,5}") }
+        ).mapValues { Regex("$BEFORE(?:${it.value})$AFTER") }
 
         fun isYes(text: String, verb: String): Boolean {
             val said = bare(text)

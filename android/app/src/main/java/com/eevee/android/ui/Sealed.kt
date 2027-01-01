@@ -33,17 +33,33 @@ object Sealed {
         (() => {
           const port = window.card, send = m => { try { port?.postMessage(JSON.stringify(m)) } catch {} };
           for (const n of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport", "WebSocket", "EventSource", "open"]) { try { Object.defineProperty(window, n, { value: undefined, configurable: false, writable: false }) } catch {} }
-          const shut = ["link", "iframe", "frame", "frameset", "object", "embed", "base", "meta", "portal", "fencedframe"];
-          const clean = s => String(s).replace(/<(\/?)(?:[\w.-]+:)?(link|iframe|frame|frameset|object|embed|base|meta|portal|fencedframe)(?=[\s\/>]|${'$'})/gi, "<${'$'}1x-${'$'}2");
-          const named = n => { const s = String(n), l = s.slice(s.lastIndexOf(":") + 1).toLowerCase(); return shut.includes(l) ? "x-" + l : s };
+          const apart = Function.prototype.call.bind.bind(Function.prototype.call), lower = apart(String.prototype.toLowerCase), cut = apart(String.prototype.slice), find = apart(String.prototype.indexOf), last = apart(String.prototype.lastIndexOf), code = apart(String.prototype.charCodeAt);
+          const shut = { __proto__: null, link: 1, iframe: 1, frame: 1, frameset: 1, object: 1, embed: 1, base: 1, meta: 1, portal: 1, fencedframe: 1 };
+          const plain = n => { const l = lower(n); return cut(l, last(l, ":") + 1) };
+          const named = n => { const s = `${'$'}{n}`; return shut[plain(s)] ? "x-" + plain(s) : s };
+          const clean = all => {
+            const s = `${'$'}{all}`;
+            let out = "", at = 0;
+            for (;;) {
+              const open = find(s, "<", at);
+              if (open < 0) return out + cut(s, at);
+              const from = code(s, open + 1) === 47 ? open + 2 : open + 1;
+              let end = from;
+              for (let c = code(s, end); c === c && c > 32 && c !== 47 && c !== 62 && c !== 60; c = code(s, end)) end++;
+              const name = cut(s, from, end);
+              out += cut(s, at, from) + (shut[plain(name)] ? "x-" + plain(name) : name);
+              at = end;
+            }
+          };
           const fix = (o, k, value) => { try { Object.defineProperty(o, k, { value, configurable: false, writable: false }) } catch {} };
+          for (const o of [Element, ShadowRoot, Document, DocumentFragment, Range]) for (const at of [o, o.prototype]) for (const k of Object.getOwnPropertyNames(at)) if (/html/i.test(k) && !["innerHTML", "outerHTML", "insertAdjacentHTML"].includes(k)) fix(at, k, undefined);
           window.trustedTypes?.createPolicy("default", { createHTML: clean, createScript: s => s, createScriptURL: () => null });
-          const D = Document.prototype, one = D.createElement, other = D.createElementNS;
-          fix(D, "createElement", function createElement(n, o) { return one.call(this, named(n), typeof o === "object" ? {} : undefined) });
-          fix(D, "createElementNS", function createElementNS(s, n) { return other.call(this, s, named(n)) });
+          const D = Document.prototype, one = apart(D.createElement), other = apart(D.createElementNS);
+          fix(D, "createElement", function createElement(n) { return one(this, named(n)) });
+          fix(D, "createElementNS", function createElementNS(s, n) { return other(this, s, named(n)) });
           fix(DOMImplementation.prototype, "createDocument", undefined);
           fix(CustomElementRegistry.prototype, "define", undefined);
-          for (const n of ["DOMParser", "XSLTProcessor"]) fix(window, n, undefined);
+          for (const n of ["DOMParser", "XSLTProcessor", "Sanitizer"]) fix(window, n, undefined);
           if (window.top !== window) return;
           Object.defineProperty(window, "eevee", { value: Object.freeze({ ask: t => send({ ask: String(t).slice(0, 400) }) }) });
           addEventListener("error", e => send({ error: `${'$'}{e.message || "error"}${'$'}{e.lineno ? " (line " + e.lineno + ")" : ""}` }));

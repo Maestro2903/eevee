@@ -60,6 +60,7 @@ object Notes {
     private const val TALKS = "talking"
     private const val ASKS = "asks"
     const val TALKING = 1
+    const val WORKING = 3
     private const val WAITING = 2
 
     fun ready(context: Context) {
@@ -79,6 +80,9 @@ object Notes {
         .setOngoing(true).setSilent(true).setShowWhen(true).setWhen(since).setUsesChronometer(true).setRequestPromotedOngoing(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .addAction(0, if (eevee.muted) "Unmute" else "Mute", press(context, TalkService.MUTE)).addAction(0, "End", press(context, TalkService.END)).build()
+
+    fun working(context: Context) = NotificationCompat.Builder(context, TALKS).setSmallIcon(R.drawable.ic_note).setContentTitle("Working on your answer").setOngoing(true).setSilent(true).setShowWhen(false)
+        .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
 
     fun waits(context: Context, count: Int) {
         val all = context.getSystemService(NotificationManager::class.java)
@@ -108,6 +112,21 @@ class TalkService : Service() {
     companion object {
         const val MUTE = "mute"
         const val END = "end"
+    }
+}
+
+class WorkService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        runCatching { ServiceCompat.startForeground(this, Notes.WORKING, Notes.working(this), type) }.onFailure { stopSelf() }
+        return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int) {
+        (application as EeveeApp).eevee.stop()
+        stopSelf()
     }
 }
 

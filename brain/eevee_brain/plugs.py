@@ -258,11 +258,19 @@ def _parts(value: Any, name: str = "") -> list[tuple[str, str]]:
     return [(name, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))]
 
 
+_EMPTY = re.compile("[\\s\x85\xa0\xad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0]*")
+
+
+def closed(text: str) -> str:
+    lines = re.sub("\r\n?|[\x0b\x0c\x85\u2028\u2029]", "\n", text).split("\n")
+    return re.sub(r"\n{3,}", "\n\n", "\n".join("" if _EMPTY.fullmatch(line) else line for line in lines))
+
+
 def spelled(args: dict) -> str | None:
     lines = []
     for name, value in _parts(args):
         keys = [" ".join(re.sub(r"_+", " ", k).split()) for k in name.split(" › ")]
-        value = re.sub(r"[ \t\u00a0\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]{3,}", "  ", re.sub(r"\s*\n\s*\n\s*", "\n\n", value)).strip()
+        value = re.sub(r"[ \t\u00a0\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]{3,}", "  ", closed(value)).strip()
         if any(len(k) > 80 for k in keys):
             return None
         name = " › ".join(keys)

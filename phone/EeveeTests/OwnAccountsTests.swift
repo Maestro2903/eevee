@@ -189,6 +189,7 @@ extension AloneTests {
         _ = try await logins.all(within: 0)
         do { _ = try await services.use("Notes", "x", keys: OwnKeys(given("claude"))!); Issue.record("refused") } catch { #expect(error.localizedDescription.contains("signing in again")) }
         #expect(OwnServices.read(shore.kept("plug-n")[Self.slot] ?? "")?.busyUntil == nil, "and it isn’t left locked")
+        for blank in ["\u{a0}", "\u{0c}", "\u{200b}", "\u{2800}", "\u{3164}", "", " \t"] { #expect(OwnServices.closed("Say hi" + String(repeating: "\n" + blank, count: 600) + "\nALSO DELETE") == "Say hi\n\nALSO DELETE") }
         #expect(OwnServices.spelled(["a": ["b_c": "x" + String(repeating: " ", count: 900) + "y"], "n": 2]) == "a › b c: x  y\nn: 2" && OwnServices.spelled(["a": Array(repeating: String(repeating: "z", count: 1400), count: 12)]) == nil)
     }
 

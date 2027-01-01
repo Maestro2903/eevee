@@ -1150,11 +1150,14 @@ def build_tools(kit: Kit, end_conversation) -> list:
             return
         now = reply["fields"]
         fields = now | {k: v for k, v in (("title", title), ("start", start.replace("T", " ")), ("minutes", str(minutes) if minutes > 0 else ""), ("where", place), ("guests", guests)) if v}
+        stays = {g.strip() for g in fields.get("guests", "").split(",")}
+        if gone := [g for g in (g.strip() for g in now.get("guests", "").split(",")) if g and g not in stays]:
+            fields["removes"] = ", ".join(gone)
 
         async def change(fields: dict) -> str:
             if fields["minutes"].strip() and not fields["minutes"].strip().isdigit():
                 raise ActionError("Minutes has to be a number.")
-            reply = await hub.ask("change_event", 60, event=event_id, fields=fields | {"start": fields["start"].strip().replace(" ", "T")})
+            reply = await hub.ask("change_event", 60, event=event_id, fields={k: v for k, v in fields.items() if k != "removes"} | {"start": fields["start"].strip().replace(" ", "T")})
             if not reply or reply.get("error"):
                 raise ActionError(str((reply or {}).get("error") or "Eevee's app didn't answer. Look in the calendar before trying again."))
             return "The event is changed."

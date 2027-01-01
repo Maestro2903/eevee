@@ -581,6 +581,7 @@ struct ApprovalCard: View {
             } else if event {
                 EventFields(title: edit("title"), start: edit("start"), minutes: edit("minutes"), place: edit("where"), guests: edit("guests"), asksGuests: true).disabled(!open)
                 if !(fields["guests"] ?? "").isEmpty { Text("Google emails each guest about this.").font(.ui(13)).foregroundStyle(.secondary) }
+                if let gone = approval.fields["removes"], !gone.isEmpty { Text("Takes off: \(gone)").font(.ui(13)).foregroundStyle(.secondary) }
             } else if approval.verb == "delete_event" {
                 VStack(alignment: .leading, spacing: 8) { ForEach(Array(doomed.enumerated()), id: \.offset) { Text($1).lineSpacing(3) } }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(13).background(Color.page, in: .rect(cornerRadius: 12, style: .continuous))

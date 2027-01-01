@@ -125,6 +125,7 @@ final class Alone {
     private var talk: [Thinker.Said] = []
     private var ears: OwnEars?
     private var answering: Task<Void, Never>?
+    var answers: Bool { answering != nil }
     private var resting: Task<Void, Never>?
     private var isOpen = false
     private var spoken = ""
@@ -594,7 +595,11 @@ final class Alone {
                 var fields = was
                 for key in ["title", "start", "end", "where"] where !text(key).isEmpty { fields[key] = text(key) }
                 guard text("start").isEmpty == text("end").isEmpty else { return "Give both the start and the end." }
-                if let guests = d["guests"] as? [String] { fields["guests"] = guests.joined(separator: ", ") }
+                if let guests = d["guests"] as? [String] {
+                    fields["guests"] = guests.joined(separator: ", ")
+                    let left = (was["guests"] ?? "").components(separatedBy: ", ").filter { !$0.isEmpty && !guests.contains($0) }
+                    if !left.isEmpty { fields["removes"] = left.joined(separator: ", ") }
+                }
                 propose("change_event", fields, ["id": text("id"), "was": was])
             case "delete_events":
                 let ids = Array((d["ids"] as? [String] ?? []).prefix(20)), some = ids.compactMap { events[$0] }
