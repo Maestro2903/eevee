@@ -15,6 +15,11 @@ npm ci --silent --no-fund --no-audit
 wrangler() { ./node_modules/.bin/wrangler "$@" }
 wrangler whoami 2>/dev/null | grep -q "You are logged in" || { echo "Sign in to Cloudflare in the browser that opens."; wrangler login }
 secret() { print -rn -- "$2" | wrangler secret put "$1" >/dev/null 2>&1 || { echo "$1 couldn't be saved on Cloudflare." >&2; exit 1 } }
+gone() {
+    print y | wrangler secret delete "$1" >/dev/null 2>&1 || true
+    local left; left=$(wrangler secret list 2>/dev/null) || { echo "Cloudflare didn't say whether the AI's key is gone. Run this again." >&2; exit 1 }
+    [[ $left != *\"$1\"* ]] || { echo "The AI's key is still on Cloudflare. Delete $1 in its dashboard: Workers, eevee-link, Settings." >&2; exit 1 }
+}
 had() { [[ -f $kept ]] && plutil -extract "$1" raw -o - "$kept" 2>/dev/null || true }
 
 claude=""
@@ -28,7 +33,7 @@ if [[ $want == --agents ]]; then
     [[ $code == 200 ]] || { echo "Claude didn't take that key ($code)." >&2; exit 1 }
 fi
 
-key="" mac="" agents=$(had agents)
+key="" mac="" agents=$(had agents) mind=$(had mind)
 if [[ $want != --new-key ]]; then key=$(had key); mac=$(had mac); fi
 [[ ${#key} -ge 32 ]] || key=$(openssl rand -hex 32)
 [[ ${#mac} -ge 32 && $mac != $key ]] || mac=$(openssl rand -hex 32)
@@ -40,16 +45,18 @@ secret LINK_KEY "$key"
 secret MAC_KEY "$mac"
 if [[ $want == --agents ]]; then
     secret ANTHROPIC_API_KEY "$claude"
-    agents=true
+    gone AGENT
+    agents=true mind=claude
 elif [[ $want == --no-agents ]]; then
-    print y | wrangler secret delete ANTHROPIC_API_KEY >/dev/null 2>&1 || true
-    ! wrangler secret list 2>/dev/null | grep -q ANTHROPIC_API_KEY || { echo "The Claude key is still on Cloudflare. Delete it in its dashboard: Workers, eevee-link, Settings." >&2; exit 1 }
+    gone ANTHROPIC_API_KEY
+    gone AGENT
+    mind=""
     agents=false
 fi
 [[ $agents == true ]] || agents=false
 
 mkdir -p "${kept:h}"
-(umask 077; print -r -- "{\"url\":\"$url\",\"key\":\"$key\",\"mac\":\"$mac\",\"agents\":$agents}" > "$kept")
+(umask 077; print -r -- "{\"url\":\"$url\",\"key\":\"$key\",\"mac\":\"$mac\",\"agents\":$agents${mind:+,\"mind\":\"$mind\"}}" > "$kept")
 chmod 600 "$kept"
 
 for _ in {1..40}; do

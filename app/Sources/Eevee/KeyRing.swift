@@ -285,16 +285,28 @@ final class KeyRing {
 
     func choose(_ account: RelaySetup.Account) { if let token { relay = .idle; setUp(token, on: account) } }
 
-    func agents(_ on: Bool, with given: String? = nil) {
+    var agentMinds: [Service] { Service.agents.filter(works) }
+    var agentMind: Service? {
+        let all = agentMinds
+        return [UserDefaults.own.string(forKey: "agentMind").flatMap(Service.init), work?.service, mind].compactMap { $0 }.first(where: all.contains) ?? all.first
+    }
+
+    func agents(_ on: Bool, as chosen: Service? = nil, with given: String? = nil) {
         if let given { token = given }
         guard let token, !agentsBusy else { return }
         if let wrong = Service.mistake(token, for: .cloudflare) { self.token = nil; agentsProblem = wrong; return }
-        let claude = Keychain.read(.anthropic)
-        if on, claude.isEmpty { agentsProblem = "Cloud agents only run on Claude. Choose Claude under Models and keys, and add its key there first."; return }
+        var agent: RelaySetup.Agent?
+        if on {
+            guard let who = chosen ?? agentMind, case let key = Keychain.read(who.kept), !key.isEmpty else {
+                agentsProblem = "Cloud agents need an AI that can search the web: Claude, OpenRouter, OpenAI, Gemini or Groq. Add one under Models and keys first."; return
+            }
+            agent = .init(mind: who, key: key, lead: work?.service == who ? work?.model ?? "" : "")
+        }
         (agentsBusy, agentsProblem) = (true, nil)
         Task {
             defer { agentsBusy = false }
-            do { try await make(token).agents(on ? claude : nil); keepToken(token); onRelay?(true) } catch { await failed(error, token); agentsProblem = error.localizedDescription }
+            let its = make(token), before = RelaySetup.read(its.kept)
+            do { try await its.agents(agent); if let agent { UserDefaults.own.set(agent.mind.rawValue, forKey: "agentMind") }; keepToken(token); onRelay?(true) } catch { await failed(error, token); agentsProblem = error.localizedDescription; if before != RelaySetup.read(its.kept) { onRelay?(true) } }
         }
     }
 

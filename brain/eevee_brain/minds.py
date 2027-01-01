@@ -414,8 +414,9 @@ class Translator(httpx2.AsyncBaseTransport):
                 for c in s["calls"]:
                     items += self._kept.get(c["id"]) or []
                     items.append({"type": "function_call", "call_id": c["id"], "name": c["name"], "arguments": json.dumps(c["input"])})
-        sent: dict[str, Any] = {"model": body["model"], "input": items, "instructions": system or "You are Eevee, a helpful assistant.", "store": False, "stream": True,
-                                "include": ["reasoning.encrypted_content"]}
+        sent: dict[str, Any] = {"model": body["model"], "input": items, "instructions": system or "You are Eevee, a helpful assistant.", "store": False, "stream": True}
+        if takes_effort(body["model"]):
+            sent["include"] = ["reasoning.encrypted_content"]
         if tools := [{"type": "function", **t["function"], "strict": t["function"].get("strict", False)} for t in self._tools(body, looks)]:
             sent["tools"] = [{"type": "namespace", "name": "eevee", "description": "What Eevee can do.", "tools": tools}] if self.mind.id == "chatgpt" else tools
         if self.mind.id != "chatgpt":

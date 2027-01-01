@@ -7,7 +7,7 @@ struct RelaySetup: Sendable {
     }
     struct Account: Equatable, Identifiable, Sendable { let id, name: String }
     enum Failure: LocalizedError, Equatable {
-        case refused, cantSee, cantChange, silent, incomplete
+        case refused, cantSee, cantChange, silent, incomplete, left
         case several([Account])
         case said(String)
 
@@ -17,6 +17,7 @@ struct RelaySetup: Sendable {
             case .cantSee: "This token can’t see an account. Make it with the button, which fills in what’s needed."
             case .cantChange: "This token isn’t allowed to put anything on your account. Make it with the button, which fills in what’s needed."
             case .silent: "The relay is there, but doesn’t answer yet. A new address can take a few minutes. Try again soon."
+            case .left: "It’s switched, but your Claude key may still be on Cloudflare. Turn cloud agents off and on again to take it away."
             case .incomplete: "This copy of Eevee came without the relay. Download it again."
             case .several: "This token can see more than one account. Choose where the relay goes."
             case .said(let text): "Cloudflare said: \(text)"
@@ -27,7 +28,7 @@ struct RelaySetup: Sendable {
     static let script = "eevee-link"
     private static let tags: [(tag: String, classes: [String])] = [("v1", ["Link"]), ("v2", ["Jobs"]), ("v3", ["Google"]), ("v4", ["Keys"]), ("v5", ["Chats"])]
 
-    static let version = 8
+    static let version = 9, anyMind = 9
 
     let token: String
     var session = URLSession.shared
@@ -35,7 +36,8 @@ struct RelaySetup: Sendable {
     var code: @Sendable () -> Data? = { Bundle.main.url(forResource: "relay", withExtension: "js").flatMap { try? Data(contentsOf: $0) } }
     var pause = Duration.seconds(2)
 
-    struct Relay: Codable, Equatable { var url, key, mac: String; var agents: Bool }
+    struct Relay: Codable, Equatable { var url, key, mac: String; var agents: Bool; var mind: String? = nil }
+    struct Agent: Equatable, Sendable { let mind: Service, key: String; var lead = "" }
 
     static func read(_ file: URL) -> Relay? { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Relay.self, from: $0) } }
 
@@ -60,7 +62,7 @@ struct RelaySetup: Sendable {
         try await upload(code, to: place, tag: there[Self.script], relay)
         _ = try await call("POST", "accounts/\(place)/workers/scripts/\(Self.script)/subdomain", ["enabled": true, "previews_enabled": false])
         relay.url = "https://\(Self.script).\(subdomain).workers.dev"
-        if there[Self.script] == nil { relay.agents = false }
+        if there[Self.script] == nil { (relay.agents, relay.mind) = (false, nil) }
         try write(relay)
         await progress(.start)
         guard try await answers(relay) else { throw Failure.silent }
@@ -82,13 +84,41 @@ struct RelaySetup: Sendable {
         return (made["errors"] as? [[String: Any]] ?? []).contains { [1000, 6003, 6111, 9109].contains($0["code"] as? Int ?? 0) }
     }
 
-    func agents(_ key: String?, on chosen: Account? = nil) async throws {
+    func agents(_ agent: Agent?, on chosen: Account? = nil) async throws {
+        guard Self.read(kept) != nil else { throw Failure.silent }
+        if let agent, agent.mind != .claude {
+            guard let there = await version() else { throw Failure.silent }
+            if there < Self.anyMind { try await run(on: chosen) { _ in } }
+        }
         guard var relay = Self.read(kept) else { throw Failure.silent }
         let place = try await account(chosen), path = "accounts/\(place)/workers/scripts/\(Self.script)/secrets"
-        if let key { _ = try await call("PUT", path, ["name": "ANTHROPIC_API_KEY", "text": key, "type": "secret_text"]) }
-        else { do { _ = try await call("DELETE", path + "/ANTHROPIC_API_KEY") } catch Failure.said(let why) where why.contains("10056") {} }
-        relay.agents = key != nil
+        func put(_ name: String, _ text: String) async throws { _ = try await call("PUT", path, ["name": name, "text": text, "type": "secret_text"]) }
+        func drop(_ name: String) async throws { do { _ = try await call("DELETE", path + "/" + name) } catch Failure.said(let why) where why.contains("10056") {} }
+        switch agent {
+        case nil:
+            try await drop("ANTHROPIC_API_KEY")
+            try await drop("AGENT")
+            (relay.agents, relay.mind) = (false, nil)
+        case let agent? where agent.mind == .claude:
+            try await put("ANTHROPIC_API_KEY", agent.key)
+            if !relay.agents || relay.mind == nil { (relay.agents, relay.mind) = (true, agent.mind.rawValue); try write(relay) }
+            try await drop("AGENT")
+            (relay.agents, relay.mind) = (true, agent.mind.rawValue)
+        case let agent?:
+            let text = try JSONSerialization.data(withJSONObject: ["mind": agent.mind.rawValue, "key": agent.key, "lead": agent.lead], options: .sortedKeys)
+            try await put("AGENT", String(decoding: text, as: UTF8.self))
+            (relay.agents, relay.mind) = (true, agent.mind.rawValue)
+            try write(relay)
+            do { try await drop("ANTHROPIC_API_KEY") } catch { throw Failure.left }
+        }
         try write(relay)
+    }
+
+    private func version() async -> Int? {
+        guard let relay = Self.read(kept), let url = URL(string: relay.url + "/health") else { return nil }
+        let r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        guard let (data, _) = try? await session.data(for: r), let made = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], made["service"] as? String == "eevee-link" else { return nil }
+        return made["version"] as? Int ?? 1
     }
 
     private func account(_ chosen: Account?) async throws -> String {

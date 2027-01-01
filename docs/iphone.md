@@ -159,7 +159,9 @@ Turn on **Settings > iPhone > Chats** on the Mac. Your chats are then on the pho
 
 You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Research in the cloud** on the Mac. Eevee uses the token you gave it, or asks for one if it has none.
 
-It stores your Claude key as a secret on your Cloudflare account. To use another key only for this, with a monthly limit of its own, run `./scripts/cloud.sh --agents` from the project instead.
+They run on Claude, OpenRouter, OpenAI, Gemini or Groq. With more than one of them connected, choose under **AI provider** in the same place. The others can't do it: NVIDIA, OpenCode and your own address can't search the web, and a ChatGPT plan may only be used on your own Mac.
+
+Eevee stores that AI's key as a secret on your Cloudflare account. To use another Claude key only for this, with a monthly limit of its own, run `./scripts/cloud.sh --agents` from the project instead.
 
 - **On the iPhone,** when the Mac can't be reached and Eevee isn't on its own there, type what you want to know. If it is, ask it to start an agent. An agent works on it, and you can close the app meanwhile.
 - **On the Mac,** say "in the cloud", as in "compare these phones in the cloud".

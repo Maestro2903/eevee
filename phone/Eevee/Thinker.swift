@@ -196,9 +196,9 @@ struct Thinker {
             case .results(let all): all.map { ["type": "function_call_output", "call_id": $0.id, "output": $0.text] }
             }
         }
-        var body: [String: Any] = ["model": keys.model, "instructions": prompt, "input": items, "store": false, "stream": true, "max_output_tokens": floor, "include": ["reasoning.encrypted_content"],
+        var body: [String: Any] = ["model": keys.model, "instructions": prompt, "input": items, "store": false, "stream": true, "max_output_tokens": floor,
                                    "tools": (plain ? [] : [["type": "web_search", "search_context_size": "low"]]) + tools.map { ["type": "function", "name": $0.name, "description": $0.about, "parameters": Self.schema($0), "strict": false] }]
-        if Model.weighs(keys.model) { body["reasoning"] = ["effort": effort] }
+        if Model.weighs(keys.model) { body["reasoning"] = ["effort": effort]; body["include"] = ["reasoning.encrypted_content"] }
         var turn = Turn(), kept: [[String: Any]] = []
         try await events(request("/responses", body)) { e in
             switch e["type"] as? String {

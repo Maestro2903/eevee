@@ -9,6 +9,7 @@ enum Service: String, CaseIterable, Identifiable {
     static let minds: [Service] = [.claude, .openrouter, .chatgpt, .openai, .gemini, .nvidia, .groq, .opencode, .own]
     static let speakers: [Service] = [.deepgram, .elevenlabs]
     var thinks: Bool { Self.minds.contains(self) }
+    static let agents: [Service] = [.claude, .openrouter, .openai, .gemini, .groq]
     var speaks: Bool { Self.speakers.contains(self) }
     func travels(_ address: String) -> Bool { self != .chatgpt && (self != .own || address.hasPrefix("https://")) }
     var signsIn: Bool { self == .openrouter || self == .chatgpt }

@@ -1,15 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { type Chats, chats } from "./chats";
 import { type Google, type GoogleEnv, google } from "./google";
-import { type Jobs, type JobsEnv, jobs } from "./jobs";
+import { type Jobs, jobs } from "./jobs";
 import { type Keys, keys, logins } from "./keys";
+import { type MindEnv, chosen } from "./minds";
 
 export { Chats } from "./chats";
 export { Google } from "./google";
 export { Jobs } from "./jobs";
 export { Keys } from "./keys";
 
-interface Env extends JobsEnv, GoogleEnv {
+interface Env extends MindEnv, GoogleEnv {
   LINK: DurableObjectNamespace<Link>;
   JOBS: DurableObjectNamespace<Jobs>;
   GOOGLE: DurableObjectNamespace<Google>;
@@ -28,7 +29,7 @@ type Who = { role: "mac" } | { role: "phone"; slot: number; since: number; answe
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 8 });
+    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 9 });
     const work = /^\/jobs(\/|$)/.test(url.pathname);
     const mail = /^\/google(\/|$)/.test(url.pathname);
     const held = /^\/keys(\/|$)/.test(url.pathname);
@@ -38,7 +39,7 @@ export default {
     if (request.headers.has("Origin")) return new Response("Not allowed", { status: 401 });
     const mac = await allowed(request, env.MAC_KEY);
     if (!mac && !(await allowed(request, env.LINK_KEY))) return new Response("Not allowed", { status: 401 });
-    if (work) return jobs(request, env.JOBS.get(env.JOBS.idFromName("home")), Boolean(env.ANTHROPIC_API_KEY), mac, same);
+    if (work) return jobs(request, env.JOBS.get(env.JOBS.idFromName("home")), Boolean(chosen(env)), mac, same, env.AGENT_URL);
     if (mail) return google(request, env.GOOGLE.get(env.GOOGLE.idFromName("home")), mac, same);
     if (held) return keys(request, env.KEYS.get(env.KEYS.idFromName("home")), mac, same);
     if (accounts) return logins(request, env.KEYS.get(env.KEYS.idFromName("home")), mac, same);

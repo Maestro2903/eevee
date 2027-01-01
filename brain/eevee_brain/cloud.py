@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 from loguru import logger
 
+from . import minds
 from .agent import JobError
 from .hub import Hub
 from .knowledge import Knowledge
@@ -17,8 +18,9 @@ ID = re.compile(r"[0-9a-f-]{36}")
 
 
 class Cloud:
-    def __init__(self, url: str, key: str, on: bool, hub: Hub, knowledge: Knowledge, spending: Spending, done: Callable[[str, str], Awaitable[None]]):
-        self.on = bool(on and url and key)
+    def __init__(self, url: str, key: str, on: bool, hub: Hub, knowledge: Knowledge, spending: Spending, done: Callable[[str, str], Awaitable[None]],
+                 mind: str = minds.CLAUDE):
+        self.on, self.mind = bool(on and url and key), mind
         self._hub, self._k, self._spending, self._done = hub, knowledge, spending, done
         self._client = httpx.AsyncClient(base_url=url or "http://127.0.0.1", headers={"Authorization": f"Bearer {key}"}, timeout=20)
         self._watching: asyncio.Task | None = None
@@ -40,10 +42,10 @@ class Cloud:
         if self.on and self._watching is None:
             self._watching = asyncio.create_task(self._watch())
 
-    async def start(self, title: str, task: str) -> None:
+    async def start(self, title: str, task: str, pages: list[str] | None = None) -> None:
         if not self.on:
             raise JobError("Cloud agents aren't set up. The user can turn them on in Settings, under iPhone, Cloud agents.")
-        id_ = (await self._ask("POST", json={"title": title, "task": task[:8000]}))["id"]
+        id_ = (await self._ask("POST", json={"title": title, "task": task[:8000], "pages": pages or []}))["id"]
         await self._show({"id": id_, "title": title, "status": "working", "step": "Getting started"})
         self.begin()
         self._look.set()
@@ -112,9 +114,13 @@ class Cloud:
 
     @staticmethod
     def _cost(used: dict[str, dict]) -> float:
-        return sum((price(m, u["new"], u["kept"], u["again"], u["written"]) or 0) + u.get("searches", 0) * SEARCH for m, u in used.items())
+        return sum((minds.cost(u["mind"], m, u) or 0) if u.get("mind") in minds.MINDS
+                   else (price(m, u["new"], u["kept"], u["again"], u["written"]) or 0) + u.get("searches", 0) * SEARCH for m, u in used.items())
 
     def _count(self, used: dict[str, dict]) -> None:
         for model, u in used.items():
+            if u.get("mind") in minds.MINDS:
+                self._spending.minded(u["mind"], model, {k: u[k] for k in ("new", "again", "written", "cost") if k in u}, "Cloud agents")
+                continue
             self._spending.tokens(model, u["new"], u["kept"], u["again"], u["written"], "Cloud agents")
             self._spending.searched(u.get("searches", 0), "Cloud agents")

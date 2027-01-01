@@ -35,7 +35,7 @@ In **Settings > Models and keys** you can add as many companies to think with as
 
 | AI provider | How | Good to know |
 | --- | --- | --- |
-| [Claude](https://platform.claude.com/settings/keys) | Paste a key | Eevee was made for it. Only Claude can click and type in your apps, and run cloud agents |
+| [Claude](https://platform.claude.com/settings/keys) | Paste a key | Eevee was made for it. Only Claude can click and type in your apps |
 | [OpenRouter](https://openrouter.ai) | Sign in, or paste a key | One account for Claude, GPT, Gemini and hundreds more, some of them free |
 | ChatGPT plan | Sign in | Uses the plan you already pay for. New at OpenAI, so it may change. Not for the iPhone on its own |
 | [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey) | Paste a key | Paid by use. Gemini has a free tier |

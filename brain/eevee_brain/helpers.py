@@ -82,15 +82,40 @@ class HelperError(Exception):
     ...
 
 
-_ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?[/?#][^\s<>\"')\]}]*|(?:https?://|www\.)[^\s<>\"')\]}]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?[/?#][^\s<>\"')\]}]+", re.IGNORECASE)
-_HOST = re.compile(r"(?<![\w@./-])(?:[a-z0-9-]{1,63}\.)+[a-z]{2,24}(?![\w@-])", re.IGNORECASE)
+_ADDRESS = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?[/?#][^\s<>]*|(?:https?://|www\.)[^\s<>]+|(?<![a-z0-9-])(?:[a-z0-9-]{1,63}\.){1,12}[a-z]{2,24}(?::\d{1,5})?[/?#][^\s<>]+", re.IGNORECASE)
+_HOST = re.compile(r"(?<![a-z0-9_@-])(?<![a-z0-9_]/)(?<![a-z0-9_]\.)(?:[a-z0-9_-]{1,63}\.)+[a-z]{2,24}(?![a-z0-9_@-])", re.IGNORECASE)
+_ENDS = "…。，、；：！？）」』»—"
+_QUOTES = re.compile(rf"[\"'“”‘’`)\]}}{_ENDS}]")
 _FILES = {"js", "ts", "tsx", "jsx", "pdf", "txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "json", "html", "css", "swift", "png", "jpg", "jpeg", "gif", "svg", "kt", "cpp", "yml", "yaml", "toml", "exe", "dmg", "db"}
 _SCRIPTS = {"py", "md", "rs", "sh", "pl", "java", "go", "rb", "php", "cs", "ipynb", "tf"}
 _NOT_PLACES = {"asp.net", "ado.net", "ml.net", "vb.net", "socket.io", "draw.io"}
 
 
+def _tidy(address: str) -> str:
+    a = re.sub(r"^https?://(www\.)?|^www\.", "", address, flags=re.IGNORECASE)
+    while a and len(a) < 2000 and (a[-1] in ".,;:!?/*`\"'“”‘’]}" + _ENDS or a[-1] == ")" and a.count(")") > a.count("(")):
+        a = a[:-1]
+    host = re.match(r"[^/?#]*", a)[0]
+    return host.lower() + a[len(host):]
+
+
+def _place(address: str) -> str:
+    return re.split(r"[/?#:]", address, maxsplit=1)[0].lower()
+
+
 def addresses(text: str) -> set[str]:
-    return {re.sub(r"^https?://(www\.)?|^www\.", "", a.rstrip(".,;:!?/*`"), flags=re.IGNORECASE) for a in _ADDRESS.findall(text)}
+    found = _ADDRESS.findall(re.sub(r"\]\((?=https?://)", " ", text))
+    return {_tidy(a) for a in found if "://" in a or _place(_tidy(a)).rsplit(".", 1)[-1] not in _FILES} - {""}
+
+
+def known(text: str) -> set[str]:
+    found = addresses(text)
+    return found | {_tidy(_QUOTES.split(a, maxsplit=1)[0]) for a in found} - {""} | hosts(text)
+
+
+def pages(text: str) -> list[str]:
+    found = addresses(text)
+    return sorted(f"https://{a}" for a in found | hosts(text) - {_place(a) for a in found})[:20]
 
 
 def hosts(text: str) -> set[str]:
@@ -101,7 +126,7 @@ def hosts(text: str) -> set[str]:
 
 
 def stray(text: str, known: set[str]) -> bool:
-    places = {re.split(r"[/?#:]", a, maxsplit=1)[0].lower() for a in known}
+    places = {_place(a) for a in known}
     return bool(addresses(text) - known or hosts(text) - places)
 
 

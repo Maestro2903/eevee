@@ -66,7 +66,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **My iPhone says my Mac is asleep or offline.** The Mac has to be on, awake and online with Eevee open. With the lid closed most Macs sleep. In **System Settings > Battery > Options** you can stop it sleeping while it's plugged in.
 
-**A cloud agent says Claude refused the key.** It was cancelled, or it ran out of credit. Put a working one in **Settings > Models and keys**, then turn cloud agents off and on again under **iPhone**.
+**A cloud agent says your AI refused the key.** The key was cancelled or changed. Put a working one in **Settings > Models and keys**, then turn cloud agents off and on again under **iPhone**.
 
 **Files or Terminal isn't on my iPhone.** Turn it on for that phone on the Mac, in **Settings > iPhone**. If a folder says macOS is keeping Eevee out, turn Eevee on in **System Settings > Privacy & Security > Full Disk Access**. A film that won't play is probably not MP4 or MOV: share it to an app that plays it.
 

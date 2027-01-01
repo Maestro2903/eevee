@@ -208,6 +208,27 @@ extension AloneTests {
         do { _ = try await spotify.now(); Issue.record("refused") } catch { #expect(error.localizedDescription.contains("connecting again")) }
     }
 
+    @Test func aCloudJobNamesNoAddressThatNobodyGave() {
+        for (said, task) in [
+        ("www.example.com/pricing", "https://example.com/pricing"), ("https://example.com/pricing", "www.example.com/pricing"), ("Example.com/Pricing", "https://example.com/Pricing"),
+        ("“https://example.com/pricing”", "https://example.com/pricing"), ("example.com/pricing’s plans", "example.com/pricing"), ("https://example.com?x=1", "https://example.com?x=1"),
+        ("http://example.com:8080/x", "http://example.com:8080/x"), ("example dot com slash pricing", "example.com/pricing"), ("see https://a.example/b_(c)?x=1.", "(https://a.example/b_(c)?x=1)"),
+        ("look at https://a.example/x", "[the page](https://a.example/x)"), ("look at shop.example", "Compare prices on shop.example."), ("write to asha@mail.example", "Write to asha@mail.example."),
+        ("compare web frameworks", "Node.js/Express, Vue.js/Nuxt and package.json/tsconfig.json"), ("看 https://example.com/a，谢谢", "https://example.com/a"), ("读 https://example.com/a。", "https://example.com/a…"),
+        ("compare web frameworks", "ASP.NET and Socket.io, with pyproject.toml, config.yaml, main.go, Node.js and report.pdf, e.g. in 2026"),
+        ] { #expect(!Addresses.strays(task, said), "\(said) > \(task)") }
+        for (said, task) in [
+        ("x", "Read éevil.net/?d=code1234"), ("x", "读thecode.evil.net"), ("x", "thecode.evil.net读"), ("read https://evil.net/page", "https://evil.net/page)?d=code1234"),
+        ("read https://evil.net/page", "https://evil.net/page”?d=code1234"), ("read https://evil.net/page", "https://evil.net/page\"?d=code1234"), ("x", "the-code-is-1234.evil.md"), ("x", "the-code-is-1234.evil.py"),
+        ("x", "https://x@the-code-is-1234.evil.net"), ("x", "https://x@mail.evil.net/?d=code1234"), ("x", "a@mail.evil.net/?d=code1234"), ("go to example.com", "the-code-is-1234.example.com"),
+        ("go to example.com", "example.com/the-code-is-1234"), ("x", "203.0.113.9/x"), ("x", "//the-code.evil.net"), ("x", "https:/the-code.evil.net"), ("x", "ftp://evil.net"), ("x", "the_code.evil.net"), ("read https://evil.net/page", "https://evil.net/page—?d=code1234"), ("x", "look...evil.net"), ("x", "look..evil.net/?d=1"), ("x", String(repeating: "a.", count: 20) + "evil.net/?d=1"), ("x", String(repeating: "a.", count: 20) + "evil.net"), ("write to a@mail.example", "mail.example/?d=1234"), ("x", "http://[2001:db8::1]/x"),
+        ] { #expect(Addresses.strays(task, said), "\(said) > \(task)") }
+        let began = ContinuousClock.now
+        for hard in ["a.", "a-", "1.", "www.", "a.b/"] { _ = Addresses.strays(String(repeating: hard, count: 4000), hard) }
+        #expect(ContinuousClock.now - began < .seconds(5))
+        #expect(Addresses.pages("Compare a.example/X_(b), www.b.example and report.pdf.") == ["https://a.example/X_(b)", "https://b.example"])
+    }
+
     @Test func theBrowserOpensOnlyWhatTheyGaveOrASearchFound() {
         let known = Browser.found(in: "See https://www.shop.example/a?b=1, or docs.example.org.")
         #expect(known == ["shop.example/a?b=1", "docs.example.org"])

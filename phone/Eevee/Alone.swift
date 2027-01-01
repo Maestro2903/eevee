@@ -364,9 +364,13 @@ final class Alone {
         answering = Task { [weak self] in await self?.answer() }
     }
 
+    private func said(_ last: Int) -> String {
+        (talks.last?.turns ?? []).filter { $0.who == "User" && $0.tapped != true && $0.old != true }.suffix(last).map { $0.own ?? $0.text }.joined(separator: "\n")
+    }
+
     private func browse(_ goal: String, _ key: String, _ context: String, _ keys: OwnKeys) -> String {
         guard !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Say what to do on the web." }
-        let said = (talks.last?.turns ?? []).filter { $0.who == "User" && $0.tapped != true && $0.old != true }.suffix(3).map { $0.own ?? $0.text }.joined(separator: "\n")
+        let said = said(3)
         let before = browsing, it = Browser(goal: goal, said: said, keys: keys, place: hires(key), context: UUID(uuidString: context) == nil ? nil : context, session: session), id = "own-web-" + UUID().uuidString.lowercased()
         before?.cancel()
         it.shows = { [weak self] in self?.event("card", ["id": id, "kind": "web", "data": $0]) }
@@ -440,7 +444,7 @@ final class Alone {
                 case "browse" where !webKey.isEmpty: browse(call.input["goal"] as? String ?? "", webKey, web?["context"] as? String ?? "", keys)
                 case "routine" where opensRoutines != nil: { opensRoutines!(call.input["words"] as? String ?? ""); return "It’s open on their iPhone. A new one is only kept once they press Save there." }()
                 case "web_search": await thinker.find(call.input["query"] as? String ?? "")
-                case "start_cloud_agent": await cloud?(call.input["task"] as? String ?? "") ?? "Cloud agents aren’t on."
+                case "start_cloud_agent": Addresses.strays(call.input["task"] as? String ?? "", said(3)) ? "The task names an address that they didn’t give. Leave it out and say what to search for, or ask them for it." : await cloud?(call.input["task"] as? String ?? "") ?? "Cloud agents aren’t on."
                 case let name where google != nil && CloudGoogle.names.contains(name): await used(name, call.input)
                 default: "There’s no such tool."
                 }

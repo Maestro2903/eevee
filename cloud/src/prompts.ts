@@ -60,3 +60,17 @@ export const DELEGATE = {
   },
   strict: true,
 };
+
+export const SEARCH = {
+  name: "web_search",
+  description: "Search the web for current facts. Gives an answer with the addresses it came from.",
+  input_schema: { type: "object" as const, properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+  strict: true,
+};
+
+export const READ = {
+  name: "read_page",
+  description: "Read a page in full, by the exact address that a search gave or the user named.",
+  input_schema: { type: "object" as const, properties: { address: { type: "string" } }, required: ["address"], additionalProperties: false },
+  strict: true,
+};

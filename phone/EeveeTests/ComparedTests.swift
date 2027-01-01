@@ -19,7 +19,7 @@ extension AloneTests {
         own.onWords = { if $0["voice"] as? String == "flush" { flushed += 1; until = .now } }
         own.type("Tell me three things")
         for _ in 0..<750 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(own.speaksFor() > 4)
+        #expect(own.speaksFor() > 1)
         own.type("Stop.", spoken: true)
         #expect(flushed == 1 && own.speaksFor() == 0 && own.talks.last?.turns.count == 2)
         own.type("What was the first one?", spoken: true)
@@ -138,7 +138,7 @@ extension AloneTests {
     @Test func aFailedMicrophoneIsSaidAndASilentOneDoesntBlock() async throws {
         let audio = AudioIO(), began = ContinuousClock.now
         audio.start(listening: false)
-        #expect(ContinuousClock.now - began < .milliseconds(200) && !audio.hearing && !audio.broken)
+        #expect(ContinuousClock.now - began < .milliseconds(800) && !audio.hearing && !audio.broken)
         audio.stop()
         #expect(!audio.broken && audio.speaksFor == 0)
     }

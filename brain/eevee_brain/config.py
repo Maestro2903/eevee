@@ -26,12 +26,13 @@ class Relay:
     key: str = field(default="", repr=False)
     mac: str = field(default="", repr=False)
     agents: bool = False
+    mind: str = "claude"
 
 
 def relay(data_dir: str) -> Relay:
     try:
         found = json.loads((Path(data_dir) / "cloud.json").read_text())
-        return Relay(str(found["url"]), str(found["key"]), str(found.get("mac") or found["key"]), found.get("agents") is True)
+        return Relay(str(found["url"]), str(found["key"]), str(found.get("mac") or found["key"]), found.get("agents") is True, str(found.get("mind") or "claude"))
     except (OSError, ValueError, KeyError, TypeError):
         return Relay()
 

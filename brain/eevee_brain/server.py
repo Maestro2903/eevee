@@ -129,7 +129,7 @@ def create_app(config: Config) -> FastAPI:
     switching = asyncio.Lock()
 
     async def phones_changed(**now) -> None:
-        await hub.send("phones", agents=clouds.on, **now)
+        await hub.send("phones", agents=clouds.on, mind=clouds.mind, **now)
         if "saved" in now:
             await clouds.allow(link.passes())
             if google:
@@ -295,7 +295,7 @@ def create_app(config: Config) -> FastAPI:
         if session := current["session"]:
             await session.tell(f"{note}\nTell the user the outcome in a few words.")
 
-    clouds = Cloud(far.url, far.mac, far.agents, hub, knowledge, spending, job_done)
+    clouds = Cloud(far.url, far.mac, far.agents, hub, knowledge, spending, job_done, far.mind)
     agent = Agent(claude, config.agent_model, config.best_model, knowledge, hub, job_done, helper=config.model, spending=spending, thinks=MINDS[config.mind].name)
     google = GoogleMail(far.url, far.mac, config.google_key, config.google_address) if config.google_key and far.url else None
     mail = google or Mail(config.mail_address, config.mail_password)

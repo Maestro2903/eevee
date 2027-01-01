@@ -41,6 +41,7 @@ private final class Cloudflare: @unchecked Sendable {
         func ok(_ result: Any) -> (Int, Any) { (200, ["success": true, "errors": [], "result": result]) }
         func no(_ status: Int, _ code: Int, _ text: String) -> (Int, Any) { (status, ["success": false, "errors": [["code": code, "message": text]]]) }
         if r.path.hasSuffix("workers.dev/link"), let owner, r.auth != "Bearer \(owner)" { return (401, [:]) }
+        if r.path.hasSuffix("workers.dev/health") { return (200, ["ok": true, "service": "eevee-link", "version": 8]) }
         if r.path.hasSuffix("workers.dev/link") { waits -= 1; return (waits < 0 ? 426 : 404, [:]) }
         guard r.auth == "Bearer \(token)" else { return no(400, 6003, "Invalid request headers") }
         let path = r.path.replacingOccurrences(of: "api.cloudflare.com/client/v4/", with: "")
@@ -55,7 +56,7 @@ private final class Cloudflare: @unchecked Sendable {
         }
         if path.hasSuffix("/scripts/eevee-link/subdomain") { return ok(["enabled": true]) }
         if path.hasSuffix("/secrets") { secrets.insert((try! JSONSerialization.jsonObject(with: r.body) as! [String: String])["name"]!); return ok([:]) }
-        if path.contains("/secrets/") { return secrets.remove("ANTHROPIC_API_KEY") == nil ? no(404, 10056, "Secret not found") : ok([:]) }
+        if path.contains("/secrets/") { return secrets.remove(String(path.split(separator: "/").last!)) == nil ? no(404, 10056, "Secret not found") : ok([:]) }
         if path.hasSuffix("/scripts/eevee-link") {
             let m = Self.metadata(r.body), steps = m["migrations"] as? [String: Any]
             if (steps?["old_tag"] as? String ?? "") != scripts["eevee-link", default: ""], steps != nil { return no(412, 10079, "Migration tag precondition failed") }
@@ -138,10 +139,18 @@ private final class Cloudflare: @unchecked Sendable {
         let there = Cloudflare()
         let (setup, kept) = setup(there)
         try await setup.run { _ in }
-        try await setup.agents("sk-ant-made-up")
-        #expect(there.secrets == ["ANTHROPIC_API_KEY"] && RelaySetup.read(kept)?.agents == true)
+        try await setup.agents(.init(mind: .claude, key: "sk-ant-made-up"))
+        #expect(there.secrets == ["ANTHROPIC_API_KEY"] && RelaySetup.read(kept)?.agents == true && RelaySetup.read(kept)?.mind == "claude")
+        Pretend.lock.withLock { Pretend.asked = [] }
+        try await setup.agents(.init(mind: .gemini, key: "made-up", lead: "gemini-4-neon"))
+        #expect(there.secrets == ["AGENT"] && RelaySetup.read(kept)?.mind == "gemini")
+        #expect(Pretend.asked.contains { $0.path.hasSuffix("/scripts/eevee-link") && $0.method == "PUT" }, "an older relay is brought up to date first")
+        let sent = Pretend.asked.first { $0.path.hasSuffix("/secrets") }.flatMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: String] }
+        #expect(sent?["text"] == #"{"key":"made-up","lead":"gemini-4-neon","mind":"gemini"}"# && sent?["type"] == "secret_text")
+        try await setup.agents(.init(mind: .claude, key: "sk-ant-made-up"))
+        #expect(there.secrets == ["ANTHROPIC_API_KEY"])
         try await setup.agents(nil)
-        #expect(there.secrets.isEmpty && RelaySetup.read(kept)?.agents == false)
+        #expect(there.secrets.isEmpty && RelaySetup.read(kept)?.agents == false && RelaySetup.read(kept)?.mind == nil)
         try await setup.agents(nil)
     }
 

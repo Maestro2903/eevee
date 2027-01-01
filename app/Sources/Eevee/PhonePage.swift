@@ -7,11 +7,12 @@ struct Phones: Equatable {
         let on: Bool
         var shell = false, files = false, keys = false, google = false, chats = false, logins = false, open = false
     }
-    var ready = false, connected = false, agents = false, problem = "", items: [One] = []
+    var ready = false, connected = false, agents = false, mind = Service.claude, problem = "", items: [One] = []
 
     init(_ e: [String: Any]) {
         (ready, connected, problem) = (e["ready"] as? Bool ?? false, e["connected"] as? Bool ?? false, e["problem"] as? String ?? "")
         agents = e["agents"] as? Bool ?? false
+        mind = Service(rawValue: e["mind"] as? String ?? "") ?? .claude
         items = (e["items"] as? [[String: Any]] ?? []).compactMap {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
             return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, chats: $0["chats"] as? Bool ?? false, logins: $0["logins"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
@@ -25,6 +26,7 @@ struct PhonePage<Group: View, Line: View>: View {
     let line: (_ icon: String, _ title: String, _ detail: String, _ lit: Bool, _ control: AnyView) -> Line
     @State private var removing: Phones.One?
     @State private var asking = false
+    @State private var picked: Service?
     @State private var adding = false
     @State private var relayIsOld: Bool?
     @State private var wants = ""
@@ -136,26 +138,42 @@ struct PhonePage<Group: View, Line: View>: View {
     }
 
     private func cloud(_ phones: Phones) -> some View {
-        let ring = model.ring
+        let ring = model.ring, who = picked ?? (phones.agents ? phones.mind : ring.agentMind), its = who?.name ?? "AI"
+        let all = Service.agents.filter { ring.works($0) || phones.agents && $0 == phones.mind }
+        let moving = phones.agents && picked != nil && picked != phones.mind
         return group("Cloud agents", phones.agents
               ? "To use one, say “in the cloud”."
-              : "This puts your Claude key on your Cloudflare account. What you give them can be read there until this Mac collects it.", AnyView(
+              : "This puts your \(its) key on your Cloudflare account. What you give them can be read there until this Mac collects it.", AnyView(
             VStack(alignment: .leading, spacing: 0) {
-                line("cloud", "Research in the cloud", phones.agents ? "Your Claude key is on your Cloudflare account" : "Works while this Mac sleeps", phones.agents, AnyView(SwiftUI.Group {
+                line("cloud", "Research in the cloud", phones.agents ? "Your \(phones.mind.name) key is on your Cloudflare account" : "Works while this Mac sleeps", phones.agents, AnyView(SwiftUI.Group {
                     if ring.agentsBusy { ProgressView().controlSize(.small) }
-                    else if ring.hasToken { Button(phones.agents ? "Turn off" : "Turn on") { ring.agents(!phones.agents) }.buttonStyle(QuietButton()) }
-                    else { Button(asking ? "Cancel" : phones.agents ? "Turn off" : "Turn on") { asking.toggle() }.buttonStyle(QuietButton()) }
+                    else if ring.hasToken { Button(phones.agents ? "Turn off" : "Turn on") { ring.agents(!phones.agents, as: picked) }.buttonStyle(QuietButton()) }
+                    else { Button(asking ? "Cancel" : phones.agents ? "Turn off" : "Turn on") { if asking || phones.agents { picked = nil }; asking.toggle() }.buttonStyle(QuietButton()) }
                 }))
+                if all.count > 1, let who {
+                    HStack {
+                        Text("AI provider")
+                        Spacer()
+                        Choice("AI provider", .init(get: { who }, set: { new in
+                            picked = new
+                            guard phones.agents else { return }
+                            guard new != phones.mind else { (picked, asking, ring.agentsProblem) = (nil, false, nil); return }
+                            if ring.hasToken { ring.agents(true, as: new) } else { asking = true }
+                        }), all.map { ($0, $0.name) }).disabled(ring.agentsBusy)
+                    }
+                    .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 14)
+                }
                 if asking, !ring.hasToken, !ring.agentsBusy {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("\(Service.cloudflare.steps)").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                        KeyField(service: .cloudflare, get: "Get a token", action: phones.agents ? "Turn off" : "Put my Claude key there and turn on") { ring.agents(!phones.agents, with: $0) }
+                        KeyField(service: .cloudflare, get: "Get a token", action: moving ? "Put my \(its) key there" : phones.agents ? "Turn off" : "Put my \(its) key there and turn on") { ring.agents(moving || !phones.agents, as: picked, with: $0) }
                     }
                     .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15).transition(.opacity)
                 }
                 if let why = ring.agentsProblem { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15) }
             }
-            .animation(.fluid, value: asking).animation(.fluid, value: ring.agentsBusy)))
+            .animation(.fluid, value: asking).animation(.fluid, value: ring.agentsBusy)
+            .onChange(of: ring.agentsBusy) { if !ring.agentsBusy, ring.agentsProblem == nil { (picked, asking) = (nil, false) } }))
     }
 
     private var scan: some View { group("", "", AnyView(PairCode(code: model.phoneCode) { model.dropCode() }.padding(.vertical, 14))) }

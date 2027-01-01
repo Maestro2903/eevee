@@ -12,7 +12,7 @@ from eevee_brain import browser, store
 from eevee_brain.agent import Agent
 from eevee_brain.approvals import FRESH, ActionError, Approvals
 from eevee_brain.browser import Browser, names
-from eevee_brain.helpers import addresses, hosts, stray
+from eevee_brain.helpers import addresses, hosts, known, pages, stray
 from eevee_brain.config import Config
 from eevee_brain.hub import from_phone
 from eevee_brain.knowledge import Knowledge, newest_facts
@@ -72,6 +72,40 @@ async def test_a_job_never_gets_an_address_from_someone_elses_text():
         kit.found.met([("https://found.example/lamp", "Lamp")])
         assert "error" not in await ask("Read https://found.example/lamp")
         assert stray("see a.example/x", addresses("a.example/y") | hosts("a.example")) and not stray("see a.example", hosts("a.example"))
+
+
+def test_a_page_from_a_report_can_be_named_again():
+    for report in ("[A](https://a.example/x)[B](https://b.example/y)", "(https://a.example/x)[1]", "| [A](https://a.example/x)|5|", "[A](https://a.example/x)—2026"):
+        assert not stray("Read https://a.example/x", known(report)), report
+
+
+def test_hard_text_is_judged_quickly():
+    for text in ("a." * 50_000 + "!", "a-" * 50_000, "a" * 100_000, "www." * 20_000, "1." * 50_000, "https://a.example/" + ")" * 20_000, "a.b/" * 20_000):
+        began = time.process_time()
+        stray(text, known(text))
+        assert time.process_time() - began < 2, text[:20]
+
+
+def test_a_cloud_job_names_only_addresses_that_were_given():
+    for said, task in (
+        ("www.example.com/pricing", "https://example.com/pricing"), ("https://example.com/pricing", "www.example.com/pricing"), ("Example.com/Pricing", "https://example.com/Pricing"),
+        ("“https://example.com/pricing”", "https://example.com/pricing"), ("example.com/pricing’s plans", "example.com/pricing"), ("https://example.com?x=1", "https://example.com?x=1"),
+        ("http://example.com:8080/x", "http://example.com:8080/x"), ("example dot com slash pricing", "example.com/pricing"), ("see https://a.example/b_(c)?x=1.", "(https://a.example/b_(c)?x=1)"),
+        ("look at https://a.example/x", "[the page](https://a.example/x)"), ("look at shop.example", "Compare prices on shop.example."), ("write to asha@mail.example", "Write to asha@mail.example."),
+        ("compare web frameworks", "Node.js/Express, Vue.js/Nuxt and package.json/tsconfig.json"), ("看 https://example.com/a，谢谢", "https://example.com/a"), ("读 https://example.com/a。", "https://example.com/a…"),
+        ("compare web frameworks", "ASP.NET and Socket.io, with pyproject.toml, config.yaml, main.go, Node.js and report.pdf, e.g. in 2026"),
+    ):
+        for word, sign in (("dot", "."), ("slash", "/")):
+            said = said.replace(f" {word} ", sign)
+        assert not stray(task, known(said)), (said, task)
+        assert all(not stray(p, known(said)) for p in pages(task)), task
+    for said, task in (
+        ("x", "Read éevil.net/?d=code1234"), ("x", "读thecode.evil.net"), ("x", "thecode.evil.net读"), ("read https://evil.net/page", "https://evil.net/page)?d=code1234"),
+        ("read https://evil.net/page", "https://evil.net/page”?d=code1234"), ("read https://evil.net/page", "https://evil.net/page\"?d=code1234"), ("x", "the-code-is-1234.evil.md"), ("x", "the-code-is-1234.evil.py"),
+        ("x", "https://x@the-code-is-1234.evil.net"), ("x", "https://x@mail.evil.net/?d=code1234"), ("x", "a@mail.evil.net/?d=code1234"), ("go to example.com", "the-code-is-1234.example.com"),
+        ("go to example.com", "example.com/the-code-is-1234"), ("x", "203.0.113.9/x"), ("x", "//the-code.evil.net"), ("x", "https:/the-code.evil.net"), ("x", "ftp://evil.net"), ("x", "the_code.evil.net"), ("read https://evil.net/page", "https://evil.net/page—?d=code1234"), ("x", "look...evil.net"), ("x", "look..evil.net/?d=1"), ("x", "a" * 70 + ".evil.net/?d=1"), ("x", "a." * 20 + "evil.net/?d=1"), ("x", "a." * 20 + "evil.net"), ("write to a@mail.example", "mail.example/?d=1234"), ("x", "http://[2001:db8::1]/x"),
+    ):
+        assert stray(task, known(said)), (said, task)
 
 
 async def test_browsing_after_someone_elses_text_waits_for_a_yes():

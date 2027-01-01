@@ -26,7 +26,7 @@ flowchart LR
     Phone <-->|"Works without this Mac"| AI["Your AI and<br/>your voice service"]
     Phone <-->|"opens what it was given<br/>the lock for"| Boxes
     Phone <-->|"Google"| Gate <--> Mail["Gmail and<br/>Google Calendar"]
-    Phone -->|"Research in the cloud"| Agents <--> Claude["Claude<br/>and the web"]
+    Phone -->|"Research in the cloud"| Agents <--> Claude["One of your AIs<br/>and the web"]
     Phone <-->|"Accounts"| Yours["Spotify, Browserbase and<br/>services such as Notion"]
 ```
 
@@ -201,7 +201,7 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 - **Web search** is Claude's own tool. For the others the translator offers a `web_search` function, runs that company's search when it's called, and gives back the answer with its sources.
 - **A model that can't follow a schema** is asked in words after its first refusal. A picture never goes to a model that can't see.
 - **Several companies at once.** `Switch` holds a client for each. A model's name carries its company (`claude::claude-sonnet-5-6`), so a job that began with one stays there when you switch the chat. Nothing restarts.
-- **What only Claude does** says so: using an app, and cloud agents.
+- **What only Claude does** says so: using an app.
 
 `voices.py` does the same for hearing and speaking, on Pipecat's own Deepgram and ElevenLabs services.
 
@@ -456,17 +456,20 @@ One agent leads each job. When the work splits into parts that don't depend on e
 
 ### Agents in the cloud
 
-`cloud/src/jobs.ts` is the same idea on the user's own Cloudflare account, for work that should go on while the Mac sleeps. It's another Durable Object in the relay's Worker, and it's off until the user puts a Claude key there, in Settings.
+`cloud/src/jobs.ts` is the same idea on the user's own Cloudflare account, for work that should go on while the Mac sleeps. It's another Durable Object in the relay's Worker, and it's off until the user puts the key of an AI there, in Settings.
 
 ```mermaid
 flowchart LR
     Phone["iPhone, when the<br/>Mac can't be reached"] -->|"a job"| Jobs["Jobs<br/>on Cloudflare"]
     Mac["Brain, when asked<br/>for the cloud"] -->|"a job"| Jobs
-    Jobs <-->|"lead and helpers"| Claude["Claude<br/>and the web"]
+    Jobs <-->|"lead and helpers"| Claude["Your AI<br/>and the web"]
     Jobs -->|"collected, then erased"| Files["Your files and<br/>Usage, on the Mac"]
 ```
 
 - **Saved step by step.** An alarm wakes it for each step, and what came of the last one is already in its database. A restart goes on from there.
+- **Any AI that can search.** Claude searches and reads pages by itself. For OpenRouter, OpenAI, Gemini and Groq, `minds.ts` translates as `minds.py` does on the Mac, and gives them `web_search` and `read_page`. What an AI wants back, such as Gemini's thought signatures, is saved with the message it belongs to. When you choose another AI, a job that is under way begins again with it.
+- **Small rounds.** Cloudflare's free plan allows 50 requests each time the alarm goes off. So a helper does one thing per alarm, a question or its searches, and that is saved before the next.
+- **Only known addresses.** The Mac or iPhone checks every address in a job (`stray` in `helpers.py`, `Addresses` in `CloudJobs.swift`) and sends the list along. `read_page` opens those and what a search found, and nothing else. So a page or an email can't have it carry words away in an address.
 - **Nothing private to lose.** It has the web and what it was told. It can't reach the Mac, and has no tool that sends anything.
 - **Two keys.** The Mac's key and the phones' are different, so a phone can't take the Mac's place. A phone also shows a pass made from its pairing secret. The Mac sends the list of passes, so a phone removed there can't start jobs either.
 - **Limits, in code:** two jobs at once, six waiting, 20 a day.
@@ -701,6 +704,7 @@ The relay, in `cloud/src`:
 | `chats.ts` | Locked chats (`Chats`) |
 | `google.ts` | Google's sign-in, Gmail and Calendar (`Google`) |
 | `jobs.ts`, `prompts.ts` | Cloud agents, and what they're told (`Jobs`) |
+| `minds.ts` | Any AI for cloud agents, searching, and reading a page |
 
 The names in brackets are Durable Objects, which are small databases with code of their own.
 

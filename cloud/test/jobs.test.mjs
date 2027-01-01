@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { KEY, MAC, claude, start } from "./here.mjs";
 
 const PHONE = "00112233445566aa", PASS = "ab".repeat(32);
+const ADDRESSED = { "Read (https://named.example/a_(b)).": true, "Read https://evil.example/?d=words": false, "Read https://named.example/a_(b))?d=words": false, "Look at 读evil.example/words": false };
 const say = (text) => [{ type: "text", text }];
 let ai, port, stop, busy = 0, hold, asked = 0;
 
@@ -15,6 +16,7 @@ before(async () => {
     if (job.includes("never enough")) return body.tool_choice?.type === "none" ? say(`What there is.\n\n${body.messages.at(-1).content.at(-1).text}`) : [{ type: "tool_use", id: `toolu_${body.messages.length}`, name: "send_helpers", input: { helpers: [] } }];
     if (job.includes("take forever")) await new Promise((r) => (hold = r));
     if (!job.includes("compare")) return say("# Tokyo is clear today.\n\nNine degrees.");
+    if (job.includes("addresses") && body.messages.length === 1) return [{ type: "tool_use", id: "toolu_a", name: "send_helpers", input: { helpers: Object.keys(ADDRESSED).map((task, i) => ({ name: `H${i}`, task })) } }];
     if (body.messages.length === 1) return [{ type: "tool_use", id: "toolu_1", name: "send_helpers", input: { helpers: [{ name: "Tea", task: "Tea" }, { name: "Coffee", task: "Coffee" }, { name: "Milk", task: "the part that breaks" }] } }];
     return say(`Tea wins.\n\n${body.messages.at(-1).content[0].content}`);
   });
@@ -82,6 +84,14 @@ test("helpers work side by side, and one failing doesn't stop the rest", async (
   assert.equal(job.used["claude-haiku-5-5"].new, 200);
   const helper = ai.asked.find((a) => a.model.includes("haiku"));
   assert.ok(!helper.tools.some((t) => t.name === "send_helpers"));
+  await ask("DELETE", `/${id}`);
+});
+
+test("a helper only gets to open pages when its task names none that is new", async () => {
+  const { id } = await ask("POST", "", { task: "compare addresses, see https://named.example/a_(b)", pages: ["https://named.example/a_(b)"] });
+  await until(id, (j) => j.status === "done");
+  const opens = Object.fromEntries(ai.asked.filter((a) => a.model.includes("haiku")).map((a) => [a.messages[0].content.split("Your part:\n")[1], a.tools.some((t) => t.name === "web_fetch")]));
+  for (const [task, may] of Object.entries(ADDRESSED)) assert.equal(opens[task], may, task);
   await ask("DELETE", `/${id}`);
 });
 

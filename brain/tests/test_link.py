@@ -343,6 +343,25 @@ async def test_a_job_in_the_cloud_is_started_collected_and_counted(monkeypatch):
         assert rig.far.state.allowed == []
 
 
+async def test_a_job_on_another_ai_costs_what_that_ai_asks(monkeypatch):
+    monkeypatch.setattr(cloud, "SOON", 0.1)
+    async with paired([HELLO], agents=True) as rig, Pocket.scan(rig.code) as phone:
+        await phone.until(ready)
+        await phone.say(ask={"type": "text", "text": "find the train times in the cloud"})
+        await phone.say(voice="open")
+        await phone.until(lambda e: e.get("type") == "card" and e["kind"] == "task")
+        none = {"kept": 0, "again": 0, "searches": 0}
+        rig.far.state.jobs[0].update(status="done", summary="At six.", body="", used={
+            "gpt-6.2-sol": {**none, "new": 1_000_000, "written": 100_000, "mind": "openai"}, "a/model": {**none, "new": 5, "written": 5, "mind": "openrouter", "cost": 0.25}})
+        done = await phone.until(lambda e: e.get("type") == "card" and e["data"].get("status") == "done")
+        assert done["data"]["cost"] == 3.25
+        await rig.until(lambda e: e["type"] == "job_done")
+        await rig.control.send(json.dumps({"type": "spending"}))
+        rows = (await rig.until(lambda e: e["type"] == "spending"))["rows"]
+        assert round(sum(r["cost"] for r in rows if r["work"] == "Cloud agents"), 4) == 3.25
+
+
+
 def test_the_two_ends_agree_on_the_sums():
     phone, mac = X25519PrivateKey.from_private_bytes(bytes(range(32))), X25519PrivateKey.from_private_bytes(bytes(range(32, 64)))
     key = bytes(range(64, 96))

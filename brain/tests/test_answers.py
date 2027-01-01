@@ -76,8 +76,9 @@ async def test_it_says_when_something_is_done(monkeypatch):
         await rig.open_voice(**WOKEN)
         await rig.say("Eevee, open chat.")
         await rig.until(lambda e: e["type"] == "open_eevee")
-        await rig.until(lambda e: e.get("state") == "speaking")
-        assert rig.fake.state.spoken and not set(rig.fake.state.spoken) & lines(CALLED, "chief")
+        async with asyncio.timeout(15):
+            while not set(rig.fake.state.spoken) - lines(CALLED, "chief"):
+                await asyncio.sleep(0.05)
 
 
 @pytest.mark.parametrize("did,failed,said", [(["open_app"], False, True), (["play_music"], False, False), (["open_app"], True, False)])

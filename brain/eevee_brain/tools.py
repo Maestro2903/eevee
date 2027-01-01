@@ -15,7 +15,7 @@ from . import chats, computer, github, mail, music, pictures, pointing, replies,
 from .agent import JobError
 from .approvals import ActionError
 from .browser import names
-from .helpers import addresses, hosts, stray
+from .helpers import hosts, known, pages, stray
 from .hub import Hub, from_phone, whose
 from .kit import Kit
 from .loops import hidden
@@ -720,14 +720,16 @@ def build_tools(kit: Kit, end_conversation) -> list:
             careful: True only when the user asks for the best or most careful work. It costs them about twice as much.
             in_the_cloud: True only when the user asks for the cloud, or wants it to go on while this Mac sleeps or is off. It can search the web, but it can't see their files, so put in the task whatever it needs, leaving out anything private they didn't ask to include.
         """
-        asked = re.sub(r"\s+dot\s+(?=\w)", ".", f"{kit.asked()}\n{kit.said}", flags=re.IGNORECASE)
+        asked = f"{kit.asked()}\n{kit.said}"
+        for word, sign in (("dot", "."), ("slash", "/")):
+            asked = re.sub(rf"\s+{word}\s+(?=\w)", sign, asked, flags=re.IGNORECASE)
         given = f"{asked}\n{kit.found.links()}"
         named = {h for h in hosts(f"{title}\n{task}") if names(h, asked)}
-        if stray(f"{title}\n{task}", addresses(given) | hosts(given) | named):
+        if stray(f"{title}\n{task}", known(given) | named):
             await params.result_callback({"error": "The task names an address that the user didn't give and no search found. Leave the address out and say what to search for, or ask the user for it."})
             return
         try:
-            await (kit.cloud.start(title.strip()[:80], task) if in_the_cloud else agent.start(title.strip()[:80], task, careful))
+            await (kit.cloud.start(title.strip()[:80], task, pages(task)) if in_the_cloud else agent.start(title.strip()[:80], task, careful))
         except JobError as e:
             await params.result_callback({"error": str(e)})
             return

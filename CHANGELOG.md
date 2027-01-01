@@ -18,7 +18,7 @@ Eevee was compared with leading open source projects, and what it did worse was 
 - On a keyboard that isn't QWERTY, Eevee presses the key it asked about.
 - A card for a command says when there is more than it shows, and refuses characters that can't be seen.
 - A yes given long after a card appeared doesn't count, and cards don't wait for ever.
-- Background work only opens addresses that you gave or a search found.
+- Background work only opens addresses that you gave or a search found. That now holds for jobs the iPhone starts without the Mac, too.
 - More kinds of key are recognised and taken out before text goes to your AI.
 
 **Nothing lost**
@@ -26,6 +26,10 @@ Eevee was compared with leading open source projects, and what it did worse was 
 - What you asked it to remember is never pushed out by newer things.
 - Long work that runs out of steps hands over what it has.
 - A job on Cloudflare no longer stands still or gives up too early.
+
+**Cloud agents**
+- They run on OpenRouter, OpenAI, Gemini or Groq too, not only on Claude. Choose in **Settings > iPhone > Cloud agents**.
+- Helpers save every step, so a restart doesn't repeat what was paid for.
 
 **On the Mac**
 - Choose your own keys in **Settings > Shortcuts**.

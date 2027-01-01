@@ -241,7 +241,7 @@ private struct PrivacyPage: View {
         ("mic", "The microphone", "It’s on while you talk, and while Eevee listens for its name. The orange dot at the top says so. What it hears stays on this iPhone until it hears “Eevee”. Choose when it listens in Settings, under Answer to “Eevee”."),
         ("image", "Pictures and files", "Only the ones you choose go to your Mac, which keeps them in Eevee’s folder, under From iPhone. What you have copied here is in the Files app until you delete it."),
         ("phone", "Contacts and other apps", "Contacts are looked at when you ask to call or write to someone. The number stays here, and the name goes to your Mac and Claude. Eevee can open other apps, but never see or press anything in them."),
-        ("cloud", "Cloud agents", "If you turned them on, what you type while your Mac sleeps goes to Cloudflare and Claude, and can be read on your account until your Mac collects it."),
+        ("cloud", "Cloud agents", "If you turned them on, what you type while your Mac sleeps goes to Cloudflare and your AI, and can be read on your account until your Mac collects it."),
         ("lock_closed", "On this iPhone", "The pairing and any keys are in the keychain. Chats you have while your Mac sleeps are kept here until your Mac has them, or you clear them."),
     ]
 
