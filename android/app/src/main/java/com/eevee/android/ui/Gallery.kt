@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,12 +68,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -100,7 +105,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private const val STRIP = 64
+private const val STRIP = 76
 private const val LOST = "The connection to your Mac was lost."
 
 @Composable
@@ -184,13 +189,18 @@ private fun BoxScope.Pages(eevee: Eevee, shown: Eevee.Showing, full: () -> Boole
     var zoomed by remember { mutableStateOf(false) }
     val here = shown.all[pager.currentPage.coerceIn(shown.all.indices)]
     val motion = MaterialTheme.motionScheme
+    val density = LocalDensity.current
+    val safe = WindowInsets.safeDrawing
+    val room = with(density) { Room(safe.getTop(density) + 68.dp.toPx(), if (shown.all.size > 1) WindowInsets.navigationBars.getBottom(density) + 66.dp.toPx() else 0f) }
+    val barred by animateFloatAsState(if (bare) 0f else 1f, motion.defaultEffectsSpec(), label = "barred")
+    val now = { Room(room.top * barred, room.bottom * barred) }
     val there by remember { derivedStateOf(full) }
     LaunchedEffect(pager.currentPage) { zoomed = false; bare = false; if (pager.currentPage != shown.at) moved() }
     HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { "$it ${shown.all[it].path}" }) { i ->
         val file = shown.all[i]
         when {
-            file.kind == MacFile.Kind.Picture -> Photo(eevee, file, i == pager.settledPage && still, { zoomed = it }) { if (still) bare = !bare }
-            else -> if (i == pager.settledPage && still) Playing(eevee, file, if (shown.all.size > 1) STRIP else 0) { if (still) bare = !it } else Poster(file)
+            file.kind == MacFile.Kind.Picture -> Photo(eevee, file, i == pager.settledPage && still, now, { zoomed = it; if (it && still) bare = true }) { if (still) bare = !bare }
+            else -> if (i == pager.settledPage && still) Playing(eevee, file, if (shown.all.size > 1) STRIP else 0, room) { if (still) bare = !it } else Poster(file, now)
         }
     }
     if (shown.all.size > 1) AnimatedVisibility(!bare && there, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 10.dp), enter = motion.rises(), exit = motion.sinks()) { Strip(eevee, shown.all, pager, hold) }
@@ -209,7 +219,7 @@ private fun BoxScope.Pages(eevee: Eevee, shown: Eevee.Showing, full: () -> Boole
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Photo(eevee: Eevee, file: MacFile, here: Boolean, zoomed: (Boolean) -> Unit, tap: () -> Unit) {
+private fun Photo(eevee: Eevee, file: MacFile, here: Boolean, room: () -> Room, zoomed: (Boolean) -> Unit, tap: () -> Unit) {
     val sharp = LocalContext.current.resources.displayMetrics.let { minOf(2000, minOf(it.widthPixels, it.heightPixels) * 4 / 3) }
     var picture by remember { mutableStateOf<ImageBitmap?>(Pictures.known(file, sharp) ?: Pictures.known(file, 360) ?: Pictures.known(file, 160)) }
     var problem by remember { mutableStateOf("") }
@@ -268,20 +278,35 @@ private fun Photo(eevee: Eevee, file: MacFile, here: Boolean, zoomed: (Boolean) 
         Alignment.Center,
     ) {
         val now = picture
-        if (now != null) Image(now, file.name, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = place.x; translationY = place.y }, contentScale = ContentScale.Fit)
+        if (now != null) Image(now, file.name, Modifier.fillMaxSize().graphicsLayer { between(now, room(), scale, place) }, contentScale = ContentScale.Fit)
         else if (problem.isNotEmpty()) Text(problem, Modifier.padding(40.dp), color = Color.White, textAlign = TextAlign.Center) else LoadingIndicator(color = Color.White)
     }
 }
 
+private fun GraphicsLayerScope.between(picture: ImageBitmap, room: Room, scale: Float = 1f, place: Offset = Offset.Zero) {
+    val (small, down) = room.place(picture.width.toFloat(), picture.height.toFloat(), size.width, size.height)
+    scaleX = scale * small
+    scaleY = scale * small
+    translationX = place.x
+    translationY = place.y + down * scale
+}
+
 @Composable
-private fun Poster(file: MacFile) {
+private fun Poster(file: MacFile, room: () -> Room) {
     val picture = Pictures.known(file, 360) ?: Pictures.known(file, 160)
-    if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else Box(Modifier.fillMaxSize())
+    if (picture != null) Image(picture, null, Modifier.fillMaxSize().graphicsLayer { between(picture, room()) }, contentScale = ContentScale.Fit) else Box(Modifier.fillMaxSize())
+}
+
+@OptIn(UnstableApi::class)
+private fun PlayerView.between(room: Room, moving: Boolean) {
+    val film = findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+    val (small, down) = room.place(film.width.toFloat(), film.height.toFloat(), width.toFloat(), height.toFloat())
+    film.animate().scaleX(small).scaleY(small).translationY(down).setDuration(if (moving) 220 else 0).start()
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Playing(eevee: Eevee, file: MacFile, below: Int, controls: (Boolean) -> Unit) {
+private fun Playing(eevee: Eevee, file: MacFile, below: Int, room: Room, controls: (Boolean) -> Unit) {
     val context = LocalContext.current
     var problem by remember { mutableStateOf("") }
     var time by remember { mutableStateOf(0) }
@@ -307,6 +332,7 @@ private fun Playing(eevee: Eevee, file: MacFile, below: Int, controls: (Boolean)
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
         AndroidView({ c ->
             PlayerView(c).apply {
+                var shows = true
                 this.player = player
                 setShowNextButton(false)
                 setShowPreviousButton(false)
@@ -314,7 +340,9 @@ private fun Playing(eevee: Eevee, file: MacFile, below: Int, controls: (Boolean)
                 keepScreenOn = true
                 findViewById<ProgressBar>(androidx.media3.ui.R.id.exo_buffering)?.indeterminateTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
                 findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.setPadding(0, 0, 0, (below * resources.displayMetrics.density).toInt())
-                setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { controls(it == View.VISIBLE) })
+                setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { shows = it == View.VISIBLE; controls(shows); between(if (shows) room else Room(), true) })
+                findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> between(if (shows) room else Room(), false) }
+                showController()
             }
         }, Modifier.fillMaxSize(), onRelease = { it.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?); it.player = null })
     }

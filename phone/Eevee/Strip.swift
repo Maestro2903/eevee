@@ -24,6 +24,21 @@ struct Slices {
     }
 }
 
+struct Room: Equatable {
+    var top: CGFloat = 0, bottom: CGFloat = 0
+
+    @MainActor static func now(strip: Bool) -> Room {
+        let safe = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets ?? .zero
+        return Room(top: safe.top + 58, bottom: strip ? safe.bottom + Slices.tall + 20 : 0)
+    }
+
+    func place(_ size: CGSize, in all: CGSize) -> CGRect {
+        guard size.width > 0, size.height > 0, all.width > 0, all.height > top + bottom else { return CGRect(origin: .zero, size: all) }
+        let scale = min(all.width / size.width, (all.height - top - bottom) / size.height), wide = size.width * scale, tall = size.height * scale
+        return CGRect(x: (all.width - wide) / 2, y: min(max((all.height - tall) / 2, top), all.height - bottom - tall), width: wide, height: tall)
+    }
+}
+
 @MainActor @Observable
 final class Along {
     var at: CGFloat = 0

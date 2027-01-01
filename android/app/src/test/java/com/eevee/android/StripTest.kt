@@ -1,5 +1,6 @@
 package com.eevee.android
 
+import com.eevee.android.ui.Room
 import com.eevee.android.ui.Slices
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -32,5 +33,16 @@ class StripTest {
         assertEquals(slices.step / 2, a - b, 0.01f)
         assertEquals(1, slices.places(0f, 1, 390f, 1f) { 40f }.size)
         assertTrue(slices.places(0f, 0, 390f, 1f) { 40f }.isEmpty())
+    }
+
+    @Test fun tallPicturesStayBetweenTheBarsAndOthersDoNotMove() {
+        val bars = Room(120f, 100f)
+        assertEquals(1f to 0f, bars.place(1600f, 1200f, 400f, 900f))
+        val (small, down) = bars.place(1080f, 1920f, 400f, 900f)
+        val tall = 400f * 1920 / 1080 * small
+        assertTrue(450 + down - tall / 2 >= 119.9f && 450 + down + tall / 2 <= 800.1f && small < 1f)
+        assertEquals(1f to 0f, Room().place(1080f, 1920f, 400f, 900f))
+        assertEquals(1f to 0f, bars.place(0f, 0f, 400f, 900f))
+        assertEquals(1f to 0f, bars.place(9f, 9f, 50f, 50f))
     }
 }

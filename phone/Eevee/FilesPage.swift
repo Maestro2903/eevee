@@ -263,6 +263,7 @@ struct Gallery: View {
     }
 
     private var here: MacFile? { items.first { $0.id == at } }
+    private var room: Room { bare ? Room() : Room.now(strip: hasStrip) }
     private var hasStrip: Bool { items.count > 1 && (height != .compact || here?.kind == .picture) }
 
     var body: some View {
@@ -280,7 +281,6 @@ struct Gallery: View {
             .onChange(of: scroll.viewID(type: String.self)) { _, now in if let now, !along.held, now != at { at = now } }
         }
         .ignoresSafeArea().background(.black)
-        .onTapGesture { if here?.kind == .picture, !along.held { withAnimation(.easeOut(duration: 0.2)) { bare.toggle() } } }
         .overlay(alignment: .top) {
             if !bare {
                 HStack(spacing: 12) {
@@ -306,7 +306,7 @@ struct Gallery: View {
 
     @ViewBuilder private func page(_ f: MacFile) -> some View {
         let here = at == f.id && !along.held
-        if f.kind == .film { Playing(model: model, file: f, here: here, below: hasStrip ? Slices.tall + 12 : 0) } else { Photo(model: model, file: f, here: here) }
+        if f.kind == .film { Playing(model: model, file: f, here: here, room: room) } else { Photo(model: model, file: f, here: here, room: room) { all in if !along.held, all == nil || all != bare { withAnimation(.easeOut(duration: 0.2)) { bare = all ?? !bare } } } }
     }
 
     private func lead(_ i: Int, gliding: Bool) {
@@ -347,12 +347,14 @@ private struct Photo: View {
     let model: PhoneModel
     let file: MacFile
     let here: Bool
+    let room: Room
+    let fill: (Bool?) -> Void
     @State private var close = false
     @State private var image: UIImage?
     @State private var problem = ""
     var body: some View {
         ZStack {
-            if let image { Zoom(image: image) { if !close { close = true } } } else if problem.isEmpty { ProgressView().tint(.white) } else { Text(problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) }
+            if let image { Zoom(image: image, room: room, fill: fill) { if !close { close = true } } } else if problem.isEmpty { ProgressView().tint(.white) } else { Text(problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
@@ -373,32 +375,77 @@ private struct Photo: View {
 
 private struct Zoom: UIViewRepresentable {
     let image: UIImage
+    let room: Room
+    let fill: (Bool?) -> Void
     let closer: () -> Void
 
-    func makeUIView(context: Context) -> UIScrollView {
-        let scroll = UIScrollView(), picture = context.coordinator.picture
-        (scroll.maximumZoomScale, scroll.delegate, scroll.showsVerticalScrollIndicator, scroll.showsHorizontalScrollIndicator, scroll.contentInsetAdjustmentBehavior) = (6, context.coordinator, false, false, .never)
-        (picture.contentMode, picture.frame, picture.autoresizingMask) = (.scaleAspectFit, scroll.bounds, [.flexibleWidth, .flexibleHeight])
-        scroll.addSubview(picture)
+    func makeUIView(context: Context) -> Board {
+        let board = Board()
+        board.delegate = context.coordinator
         let twice = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.twice))
         twice.numberOfTapsRequired = 2
-        scroll.addGestureRecognizer(twice)
-        return scroll
+        board.addGestureRecognizer(twice)
+        let once = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.once))
+        once.require(toFail: twice)
+        board.addGestureRecognizer(once)
+        return board
     }
 
-    func updateUIView(_ scroll: UIScrollView, context: Context) { context.coordinator.picture.image = image }
-    func makeCoordinator() -> Coordinator { Coordinator(closer) }
+    func updateUIView(_ board: Board, context: Context) {
+        (context.coordinator.fill, context.coordinator.closer) = (fill, closer)
+        board.show(image, room)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(fill, closer) }
+
+    final class Board: UIScrollView {
+        let sheet = UIView()
+        private let picture = UIImageView()
+        private var room = Room(), placed = CGSize.zero
+
+        init() {
+            super.init(frame: .zero)
+            (maximumZoomScale, showsVerticalScrollIndicator, showsHorizontalScrollIndicator, contentInsetAdjustmentBehavior) = (6, false, false, .never)
+            sheet.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            picture.accessibilityIgnoresInvertColors = true
+            sheet.addSubview(picture)
+            addSubview(sheet)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func show(_ image: UIImage, _ new: Room) {
+            let first = picture.image == nil, moves = new != room
+            if picture.image !== image { picture.image = image }
+            room = new
+            guard !first, moves, window != nil else { place(); return }
+            UIView.animate(springDuration: 0.38, bounce: 0) { place() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if sheet.bounds.size != placed { place() }
+        }
+
+        private func place() {
+            placed = sheet.bounds.size
+            picture.frame = room.place(picture.image?.size ?? .zero, in: placed)
+        }
+    }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
-        let picture = UIImageView(), closer: () -> Void
-        init(_ closer: @escaping () -> Void) { self.closer = closer }
+        var fill: (Bool?) -> Void, closer: () -> Void
+        init(_ fill: @escaping (Bool?) -> Void, _ closer: @escaping () -> Void) { (self.fill, self.closer) = (fill, closer) }
+        func scrollViewWillBeginZooming(_ scroll: UIScrollView, with view: UIView?) { if scroll.pinchGestureRecognizer?.state == .began || scroll.pinchGestureRecognizer?.state == .changed { fill(true) } }
+        @objc func once() { fill(nil) }
         func scrollViewDidEndZooming(_ scroll: UIScrollView, with view: UIView?, atScale scale: CGFloat) { if scale > 1.2 { closer() } }
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+        func viewForZooming(in scroll: UIScrollView) -> UIView? { (scroll as? Board)?.sheet }
         @objc func twice(_ tap: UITapGestureRecognizer) {
-            guard let scroll = tap.view as? UIScrollView else { return }
-            if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: true); return }
-            let at = tap.location(in: picture), size = CGSize(width: scroll.bounds.width / 2.6, height: scroll.bounds.height / 2.6)
-            scroll.zoom(to: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height), animated: true)
+            guard let board = tap.view as? Board else { return }
+            if board.zoomScale > 1 { board.setZoomScale(1, animated: true); return }
+            fill(true)
+            let at = tap.location(in: board.sheet), size = CGSize(width: board.bounds.width / 2.6, height: board.bounds.height / 2.6)
+            board.zoom(to: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
     }
 }
@@ -407,11 +454,14 @@ private struct Playing: View {
     let model: PhoneModel
     let file: MacFile
     let here: Bool
-    var below: CGFloat = 0
+    let room: Room
     @State private var film: Film?
     @State private var poster: UIImage?
     var body: some View {
-        FilmScreen(player: film?.player, poster: poster, below: below)
+        GeometryReader { g in
+            let size = poster?.size ?? .zero, isTall = poster != nil && room.place(size, in: g.size) != Room().place(size, in: g.size)
+            FilmScreen(player: film?.player, poster: poster, below: isTall ? 0 : room.bottom).padding(.top, isTall ? room.top : 0).padding(.bottom, isTall ? room.bottom : 0)
+        }
             .overlay { if let film, !film.problem.isEmpty { Text(film.problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) } }
             .onChange(of: here, initial: true) {
                 if here, film == nil { film = Film(file, from: model.files) } else if !here { end() }

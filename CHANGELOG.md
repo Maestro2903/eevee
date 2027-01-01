@@ -5,7 +5,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 ## 0.31.1
 
 **New**
-- **A strip of the folder's photos and films** under the one you're looking at, on the iPhone and Android. Slide it to skim, tap one to go there, or swipe the big picture and the strip follows.
+- **A strip of the folder's photos and films** under the one you're looking at, on the iPhone and Android. Slide it to skim, tap one to go there, or swipe the big picture and the strip follows. A tall picture stays between the buttons and the strip, and a tap lets it fill the screen.
 
 **Changed**
 - Everything else from your Mac opens in the phone's own apps. On Android, a PDF, song or spreadsheet opens in the app you have for it. On the iPhone it opens in Apple's Quick Look, and from there in any other app.

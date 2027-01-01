@@ -57,6 +57,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+data class Room(val top: Float = 0f, val bottom: Float = 0f) {
+    fun place(wide: Float, tall: Float, across: Float, down: Float): Pair<Float, Float> {
+        if (wide <= 0f || tall <= 0f || across <= 0f || down <= top + bottom) return 1f to 0f
+        val full = minOf(across / wide, down / tall)
+        val scale = minOf(across / wide, (down - top - bottom) / tall)
+        val middle = ((down - tall * scale) / 2).coerceIn(top, maxOf(top, down - bottom - tall * scale)) + tall * scale / 2
+        return scale / full to middle - down / 2
+    }
+}
+
 data class Slice(val index: Int, val middle: Float, val wide: Float)
 
 class Slices(private val slice: Float, private val gap: Float, private val air: Float) {
