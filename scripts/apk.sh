@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
-cd "${0:A:h}/../android"
 out=${1:A}
+cd "${0:A:h}/../android"
 stop() { echo "$1" >&2; exit 1 }
 [[ -n ${JAVA_HOME:-} ]] || export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 [[ -x $JAVA_HOME/bin/java ]] || stop "This needs Android Studio, or JAVA_HOME."

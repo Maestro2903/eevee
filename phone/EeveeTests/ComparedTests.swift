@@ -39,7 +39,7 @@ extension AloneTests {
         own.onSound = { sound += $0.count }
         own.onWords = { if ($0["event"] as? [String: Any])?["type"] as? String == "error" { problems += 1 } }
         own.type("Show me")
-        for _ in 0..<750 where own.talks.last?.turns.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where own.talks.last?.turns.count != 2 || sound < 1920 || problems == 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(plain == ["Here it is.", "All of it."] && sound == 1920 && problems == 1)
         #expect(own.talks.last?.turns.last?.text == "Here it is. All of it.")
         own.forget()
