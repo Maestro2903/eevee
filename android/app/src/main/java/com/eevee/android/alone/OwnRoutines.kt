@@ -254,11 +254,12 @@ class OwnRoutines(private val scope: CoroutineScope, read: () -> String? = { nul
             later[id] = -1.0
             job.cancel()
         }
-        try { job.join() } finally {
+        job.invokeOnCompletion {
             limit.cancel()
             jobs.remove(id)
             if (later[id] == -1.0) later.remove(id)
         }
+        job.join()
     }
 
     private suspend fun work(r: Doc, id: String, at: Double?) {

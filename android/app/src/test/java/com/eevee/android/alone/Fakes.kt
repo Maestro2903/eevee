@@ -3,11 +3,18 @@ package com.eevee.android.alone
 import com.eevee.android.core.Pairing
 import java.io.File
 import java.util.Collections
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -63,9 +70,20 @@ class Memory : Shelf {
 fun shared(name: String): String = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "brain/tests/alike/$name.json") }.first(File::exists).readText()
 fun repo(path: String): File = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, path) }.first(File::exists)
 
-fun running(secs: Long = 20, what: suspend CoroutineScope.() -> Unit) = runBlocking {
-    withTimeout(secs * 1000) { what() }
-    coroutineContext[Job]!!.cancelChildren()
+private class Immediate(private val thread: Thread, private val loop: CoroutineDispatcher) : CoroutineDispatcher() {
+    override fun isDispatchNeeded(context: CoroutineContext) = Thread.currentThread() !== thread
+    override fun dispatch(context: CoroutineContext, block: Runnable) = loop.dispatch(context, block)
+}
+
+fun running(secs: Long = 20, what: suspend CoroutineScope.() -> Unit) = runBlocking<Unit> {
+    val at = Immediate(Thread.currentThread(), coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+    var wrong: Throwable? = null
+    var main: Job? = null
+    val scope = CoroutineScope(SupervisorJob() + at + CoroutineExceptionHandler { _, e -> wrong = wrong ?: e; main?.cancel() })
+    val work = async(SupervisorJob()) { withTimeout(secs * 1000) { withContext(at) { delay(1); scope.what() } } }
+    main = work
+    try { work.await() } catch (e: Throwable) { throw wrong ?: e } finally { scope.cancel() }
+    wrong?.let { throw it }
 }
 
 suspend fun until(what: () -> Boolean) { while (!what()) delay(5) }

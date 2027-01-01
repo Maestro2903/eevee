@@ -83,10 +83,10 @@ fun Drawer(eevee: Eevee, rest: FocusRequester, close: () -> Unit, go: (String) -
             if ("files" in eevee.given) NavigationDrawerItem({ Text("Files") }, false, { go("files") }, icon = { Icon(painterResource(R.drawable.ic_folder), null) })
             if ("shell" in eevee.given) NavigationDrawerItem({ Text("Terminal") }, false, { go("terminal") }, icon = { Icon(painterResource(R.drawable.ic_terminal), null) })
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), list) {
-                val groups = if (query.isBlank()) Talk.grouped(eevee.talks) else listOf("Found" to eevee.found.toList())
+                val groups = if (query.isBlank()) Talk.grouped(eevee.listed) else listOf("Found" to eevee.found.toList())
                 for ((name, talks) in groups) {
                     item(key = name) { Text(if (query.isNotBlank() && talks.isEmpty()) "Nothing found" else name, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    items(talks, key = { it.id }) { talk -> Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.fastEffectsSpec())) { Entry(talk, talk.id == eevee.here, { eevee.open(talk); close() }, { eevee.pin(talk) }, { renames = talk }) { deletes = talk } } }
+                    items(talks, key = { it.id }) { talk -> Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.fastEffectsSpec())) { Entry(talk, eevee.isHere(talk), { eevee.open(talk); close() }, { eevee.pin(talk) }, { renames = talk }) { deletes = talk } } }
                 }
             }
             Column(Modifier.padding(vertical = 8.dp)) {

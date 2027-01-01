@@ -87,6 +87,9 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit) {
                 }
                 Listed({ s -> Switched(s, R.drawable.ic_palette, "Colors from your wallpaper", prefs.wallpaper) { prefs.wallpaper = it } })
             }
+            eevee.own?.takeIf { it.keys != null }?.let { own ->
+                Group("Without your Mac", { s -> Switched(s, R.drawable.ic_smartphone, "Work on this phone alone", own.standalone) { own.standalone = it } })
+            }
             Group("Talking", { s -> Switched(s, R.drawable.ic_smartphone, "Keep the screen on", prefs.staysOn) { prefs.staysOn = it } })
             Group(
                 "About",

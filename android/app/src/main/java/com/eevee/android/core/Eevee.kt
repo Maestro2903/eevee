@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.eevee.android.alone.Own
 import com.eevee.android.core.Line.Status
 import com.eevee.android.sound.Voice
 import java.io.File
@@ -95,9 +96,20 @@ class Eevee(
     val felt: SharedFlow<Felt> = _felt
 
     val ready get() = link == Status.On
+    var own: Own? = null
+    var hereOwn by mutableStateOf<String?>(null); private set
+    var byItself = false; private set
+    private var fromHere = false
+    val alone get() = own?.isAlone == true
+    val canTalk get() = ready || alone
+    val canType get() = canTalk || own?.inCloud == true
+    val inFront get() = leftAt == null
+    val listed: List<Talk> get() = if (ready) talks else own?.listed?.ifEmpty { null } ?: talks
+    val shelves: List<Company> get() = if (alone) own!!.companies else companies
+    fun isHere(talk: Talk) = if (talk.kept) hereOwn?.replace("-", "")?.lowercase() == talk.uid else talk.id == here
     val busy get() = phase in setOf(Phase.Thinking, Phase.Working, Phase.Speaking)
-    val thinksWith get() = if (newPage) chosen.onNewPage else chosen
-    val newPage get() = here == null && rows.none { it.what is Row.Eevee || it.what is Row.Mine && it.sent == Row.Sent.Yes }
+    val thinksWith get() = (if (alone) own?.chosen else null) ?: if (newPage) chosen.onNewPage else chosen
+    val newPage get() = here == null && hereOwn == null && rows.none { it.what is Row.Eevee || it.what is Row.Mine && it.sent == Row.Sent.Yes }
 
     private var session = Session.None
     private var pen = false
@@ -126,6 +138,7 @@ class Eevee(
         line.onGiven = {
             scope.launch {
                 given = it
+                own?.given(it)
                 if ("files" !in it) {
                     files.shut()
                     bringing?.cancel()
@@ -182,6 +195,8 @@ class Eevee(
     fun unpair() {
         stop()
         line.close()
+        own?.unpair()
+        hereOwn = null
         pairing = null
         forget()
         saving.values.forEach { it.cancel() }
@@ -218,6 +233,7 @@ class Eevee(
             line.open(it)
             line.hurry()
         }
+        own?.came()
     }
 
     fun left() {
@@ -280,7 +296,9 @@ class Eevee(
             tidy()
         }
         if (before == Status.On && now != Status.On) lost()
-        if (now == Status.Refused || now == Status.Offline || now == Status.Unreachable) waits.filter { !it.value.out }.keys.toList().forEach(::unsent)
+        own?.turned(now)
+        if (alone) waits.filter { (id, w) -> !w.out && rows.any { it.id == id && it.sent == Row.Sent.Going } }.keys.toList().forEach(::deliver)
+        else if (now == Status.Refused || now == Status.Offline || now == Status.Unreachable) waits.filter { !it.value.out }.keys.toList().forEach(::unsent)
     }
 
     private fun lost() {
@@ -290,6 +308,7 @@ class Eevee(
         joining = null
         tidying?.cancel()
         putBack()
+        if (byItself) return
         if (talking) notice = "The connection to your Mac was lost."
         finished()
     }
@@ -304,7 +323,7 @@ class Eevee(
         }
     }
 
-    val away: String get() = when (link) {
+    val away: String get() = own?.why ?: when (link) {
         Status.Offline -> "Your phone is offline."
         Status.Refused -> "Your Mac doesn’t know this phone any more. Pair it again in Settings."
         else -> "Your Mac isn’t answering. Wake it, and check that Eevee is open."
@@ -312,7 +331,7 @@ class Eevee(
 
     fun talk() {
         if (talking) return
-        if (!ready) { notice = away; line.hurry(); return }
+        if (!canTalk) { notice = away; line.hurry(); return }
         before.clear()
         if (!voice.start()) { notice = "Eevee couldn’t use the microphone. Another app may be using it."; return }
         talking = true
@@ -329,6 +348,14 @@ class Eevee(
         }
         session = Session.Opening
         phase = Phase.Listening
+        byItself = alone
+        if (byItself) {
+            starting?.cancel()
+            own!!.whenHere { here ->
+                if (session == Session.Opening && byItself) if (here) { own!!.bringAlong(); own!!.alone.open() } else finished()
+            }
+            return
+        }
         giveUpIfSilent { session == Session.Opening }
         line.say(JSONObject().put("voice", "open").put("talk", shows))
     }
@@ -350,17 +377,23 @@ class Eevee(
 
     private fun mic(sound: ByteArray) {
         if (!talking || muted) return
-        if (session == Session.Open) line.hear(sound) else {
+        if (session == Session.Open) hear(sound) else {
             before += sound
             while (before.size > 300) before.removeFirst()
         }
     }
 
+    private fun hear(sound: ByteArray) { if (byItself) own?.alone?.hear(sound) else line.hear(sound) }
+
     fun mute() { muted = !muted }
 
     fun stop() {
         if (!talking && session == Session.None) return
-        if (session != Session.None) {
+        if (byItself) {
+            byItself = false
+            session = Session.None
+            own?.alone?.shut()
+        } else if (session != Session.None) {
             closing += 1
             line.ask("sleep")
             line.say(JSONObject().put("voice", "close"))
@@ -371,7 +404,7 @@ class Eevee(
 
     fun interrupt() {
         voice.hush()
-        line.ask("interrupt")
+        if (byItself) own?.alone?.interrupt() else line.ask("interrupt")
         if (busy) phase = if (session == Session.None) Phase.Asleep else Phase.Listening
     }
 
@@ -390,15 +423,17 @@ class Eevee(
         starting?.cancel()
         session = Session.None
         pen = false
+        byItself = false
         talking = false
         muted = false
         phase = Phase.Asleep
         liveMine = null
         before.clear()
         voice.stop()
+        own?.giveBack()
     }
 
-    private val shows get() = if (newPage) "new" else here?.toString().orEmpty()
+    private val shows get() = if (newPage) "new" else here?.toString() ?: hereOwn?.replace("-", "")?.lowercase().orEmpty()
 
     fun type(text: String, tapped: Boolean = false, with: List<Given> = emptyList()) {
         val said = Given.asks(text.trim().take(4000), with)
@@ -421,6 +456,7 @@ class Eevee(
         val one = waits[id] ?: return
         one.tries += 1
         mark(id, Row.Sent.Going)
+        if (byItself || alone) return byMyself(id, one)
         if (ready && one.given.isNotEmpty() && one.there == null) take(id, one) else if (ready) {
             voice.hush()
             one.there?.let { line.ask("handed", "paths" to JSONArray(it)) }
@@ -430,6 +466,11 @@ class Eevee(
             line.ask("text", *more.toTypedArray())
             expire(id)
             if (session == Session.None) answerTyped()
+        } else if (own?.inCloud == true && one.given.isEmpty()) {
+            one.out = true
+            own!!.toCloud(one.text) { problem ->
+                if (problem == null) { arrived(id); asked = null } else { unsent(id); notice = problem }
+            }
         } else if (link == Status.Connecting || link == Status.WaitingForMac || link == Status.Off) {
             came()
             expire(id)
@@ -454,6 +495,30 @@ class Eevee(
                 unsent(id)
             }
         }
+    }
+
+    private fun byMyself(id: String, one: Waiting) {
+        val own = own ?: return unsent(id)
+        if (!own.hasKeys) return own.whenHere { here -> if (waits[id] === one) if (here) deliver(id) else unsent(id) }
+        voice.hush()
+        one.out = true
+        own.post(one.text, id, one.tapped, one.given, again = false) {
+            if (id in waits) unsent(id) else if (session == Session.None) open()
+        }
+    }
+
+    fun ask(type: String, vararg more: Pair<String, Any?>) = line.ask(type, *more)
+    fun begun(id: String) { if (here == null && hereOwn == null) hereOwn = id }
+    fun moved(id: String) { here = null; hereOwn = id }
+    fun kept(id: String, talk: Int) { if (hereOwn == id) { here = talk; hereOwn = null } }
+    fun show(card: Card) {
+        if (cards[card.id] != card) cards[card.id] = card
+        if (rows.none { (it.what as? Row.Shows)?.card == card.id }) add(Row.Shows(card.id))
+    }
+
+    fun fromOwn(words: JSONObject) {
+        fromHere = true
+        try { told(words) } finally { fromHere = false }
     }
 
     private fun answerTyped() {
@@ -514,9 +579,12 @@ class Eevee(
 
     fun retry() {
         val one = asked ?: return
-        if (!ready) { notice = away; return }
+        if (!canTalk) { notice = away; return }
         val row = rows.lastOrNull { it.what is Row.Failed } ?: return
         rows.removeAll { it.what is Row.Failed }
+        if (byItself || alone) return own!!.whenHere { here ->
+            if (!here) rows += row else own!!.post(one.text, "", one.tapped, one.given, again = true) { if (session == Session.None) open() }
+        }
         retrying = row
         val more = buildList<Pair<String, Any?>> { add("text" to one.text); add("again" to true); if (one.tapped) add("tapped" to true) }
         line.ask("text", *more.toTypedArray())
@@ -549,14 +617,27 @@ class Eevee(
         rows.clear()
         rows += kept
         here = null
+        hereOwn = null
         asked = null
         retrying = null
         joining = null
         opening = false
         page += 1
+        own?.freshPage()
     }
 
     fun open(talk: Talk) {
+        if (talk.kept) {
+            stop()
+            val past = own?.open(talk) ?: return
+            asked = null
+            retrying = null
+            joining = null
+            used = null
+            opening = false
+            show(past + standing())
+            return
+        }
         if (!ready) { notice = "Your Mac has to be awake to open that."; return }
         stop()
         val kept = standing()
@@ -565,6 +646,7 @@ class Eevee(
         asked = null
         retrying = null
         joining = null
+        hereOwn = null
         here = talk.id
         used = null
         opening = true
@@ -577,9 +659,10 @@ class Eevee(
         line.ask("continue_talk", "id" to id)
     }
 
-    fun pin(talk: Talk) = line.ask("pin_talk", "id" to talk.id, "on" to !talk.pinned)
-    fun rename(talk: Talk, title: String) { title.trim().take(80).takeIf { it.isNotEmpty() }?.let { line.ask("rename_talk", "id" to talk.id, "title" to it) } }
+    fun pin(talk: Talk) = if (talk.kept) own?.pin(talk) ?: Unit else line.ask("pin_talk", "id" to talk.id, "on" to !talk.pinned)
+    fun rename(talk: Talk, title: String) { title.trim().take(80).takeIf { it.isNotEmpty() }?.let { if (talk.kept) own?.rename(talk, it) else line.ask("rename_talk", "id" to talk.id, "title" to it) } }
     fun delete(talk: Talk) {
+        if (talk.kept) { own?.delete(talk); return }
         if (!ready) { notice = away; return }
         line.ask("delete_talk", "id" to talk.id)
         talks.remove(talk)
@@ -603,8 +686,8 @@ class Eevee(
 
     fun approve(card: Card, fields: Map<String, String>) {
         val now = card.content as? Card.Approval ?: return
-        if (!ready) { notice = away; return }
-        if (now.verb in GUARDED) scope.launch { if (confirm("Approve this on your Mac")) asShown(card, now, fields) } else asShown(card, now, fields)
+        if (!ready && !card.id.startsWith(Own.MINE)) { notice = away; return }
+        if (now.verb in GUARDED) scope.launch { if (confirm(if (card.id.startsWith(Own.MINE)) "Approve this" else "Approve this on your Mac")) asShown(card, now, fields) } else asShown(card, now, fields)
     }
 
     private fun asShown(card: Card, now: Card.Approval, fields: Map<String, String>) {
@@ -612,6 +695,7 @@ class Eevee(
     }
 
     private fun carryOut(card: Card, now: Card.Approval, fields: Map<String, String>) {
+        if (card.id.startsWith(Own.MINE)) { own?.approve(card, fields); return }
         if (!ready) { notice = away; return }
         if (now.status != "waiting") return
         cards[card.id] = card.copy(content = now.copy(fields = fields, status = "acting"))
@@ -619,22 +703,26 @@ class Eevee(
     }
 
     fun reject(card: Card) {
-        if (!ready) { notice = away; return }
-        line.ask("reject", "id" to card.id)
+        if (card.id.startsWith(Own.MINE)) { own?.reject(card); return }
+        declined += card.id
+        if (ready) line.ask("reject", "id" to card.id)
         remove(card.id)
     }
 
-    fun stopWork(card: Card) { if (ready) line.ask("cancel_job", "id" to card.id) else notice = away }
-    fun stopBrowsing() { if (ready) line.ask("browse_stop") }
+    private val declined = HashSet<String>()
+
+    fun stopWork(card: Card) { if (card.id.startsWith("cloud-")) own?.stopJob(card) else if (ready) line.ask("cancel_job", "id" to card.id) else notice = away }
+    fun stopBrowsing() { if (own?.alone?.browser != null) own?.alone?.stopBrowsing() else if (ready) line.ask("browse_stop") }
     fun play(uri: String) { if (ready) line.ask("play", "uri" to uri) else notice = away }
     fun music(action: String) { if (ready) line.ask("music", "action" to action, "value" to 0) else notice = away }
-    fun choose(company: String, model: String) { if (ready) line.ask("choose_model", "service" to company, "model" to model, "fresh" to newPage) else notice = away }
+    fun choose(company: String, model: String) { if (alone) own?.choose(company, model) else if (ready) line.ask("choose_model", "service" to company, "model" to model, "fresh" to newPage) else notice = away }
 
     fun makeFirst() = if (!ready) notice = away else chosen.let { line.ask("default_model", "service" to it.company, "model" to if (it.auto) "" else it.model) }
     fun lookUpModels() { if (ready) line.ask("models") }
 
     fun weigh(effort: String) {
-        if (!ready) { notice = away; return }
+        own?.weigh(effort)
+        if (!ready) { if (!alone) notice = away; return }
         chosen = chosen.copy(effort = effort)
         line.ask("choose_effort", "effort" to effort)
     }
@@ -681,7 +769,7 @@ class Eevee(
     }
 
     fun told(words: JSONObject) {
-        if (pairing == null) return
+        if (pairing == null || own?.heard(words) == true) return
         if (words.has("file")) {
             files.ended(words)
             return
@@ -694,19 +782,20 @@ class Eevee(
     private fun voiced(what: String) {
         when (what) {
             "open" -> {
-                if (pen && session == Session.None && closing == 0) {
+                if (pen && session == Session.None && closing == 0 && !fromHere) {
                     starting?.cancel()
                     waits.filter { it.value.out }.keys.forEach { waits[it]!!.tries += 1; expire(it) }
-                } else if (session == Session.Opening && closing == 0) {
+                } else if (session == Session.Opening && (closing == 0 || fromHere) && byItself == fromHere) {
                     session = Session.Open
                     starting?.cancel()
-                    if (!muted) before.forEach(line::hear)
+                    if (!muted) before.forEach(::hear)
                     before.clear()
                 }
             }
             "flush" -> voice.hush()
             "busy", "closed" -> {
-                if (closing > 0) { closing -= 1; return }
+                if (closing > 0 && !fromHere) { closing -= 1; return }
+                if (byItself != fromHere) return
                 putBack()
                 waits.filter { it.value.out }.keys.toList().forEach(::unsent)
                 if (what == "busy") notice = "Eevee is busy on your Mac. Try again in a moment."
@@ -762,6 +851,7 @@ class Eevee(
                 val card = Card.of(id, e.text("kind"), e.optJSONObject("data") ?: JSONObject()) ?: return
                 if (id.isEmpty()) return
                 val old = cards[id]
+                if (id in declined && card.waits) { if (ready) line.ask("reject", "id" to id); return }
                 stale = stale - id
                 if ((old?.content as? Card.Approval)?.fields != (card.content as? Card.Approval)?.fields) edits.remove(id)
                 cards[id] = card

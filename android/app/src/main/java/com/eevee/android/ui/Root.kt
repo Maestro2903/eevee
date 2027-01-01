@@ -88,6 +88,7 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     }
     if (models) ModelSheet(eevee) { models = false }
     Gallery(eevee)
+    eevee.own?.let { TurnPage(it) }
     var front by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { front = true }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { front = false }

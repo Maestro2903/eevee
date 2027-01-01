@@ -1,6 +1,7 @@
 package com.eevee.android
 
 import android.app.Application
+import android.app.KeyguardManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
@@ -13,14 +14,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.eevee.android.alone.Folder
+import com.eevee.android.alone.Own
+import com.eevee.android.alone.Steady
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Keep
 import com.eevee.android.core.Kept
 import com.eevee.android.core.Link
 import com.eevee.android.core.Prefs
+import com.eevee.android.sound.PhoneEar
+import com.eevee.android.sound.PlainVoice
 import com.eevee.android.ui.EeveeTheme
 import com.eevee.android.ui.Root
 import com.eevee.android.ui.isOwner
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +57,24 @@ class EeveeApp : Application() {
             save = { kept.save(files, it) }
             fetch = { file, share, progress -> kept.fetch(files, file, progress).let { uri -> { kept.show(uri, file, share) || !share && kept.show(uri, file, true) } } }
             forget = kept::forget
+            own = madeOwn(this, keep)
             begin(keep.pairing())
+            own?.begin()
+        }
+    }
+
+    private fun madeOwn(eevee: Eevee, keep: Keep): Own {
+        Steady.nanos = SystemClock::elapsedRealtimeNanos
+        val lock = getSystemService(KeyguardManager::class.java)
+        val places = File(filesDir, "own")
+        val voice = PlainVoice(this)
+        return Own(scope, eevee, object : Own.Safe {
+            override fun read(name: String) = keep.read("own-$name")
+            override fun write(name: String, value: String?) = (value == null || lock.isDeviceSecure) && keep.write("own-$name", value)
+        }, prefs, { Folder(File(places, it)) }).apply {
+            alone.plainly = voice::sound
+            alone.hushes = voice::stop
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && PhoneEar.works(this@EeveeApp)) alone.near = { PhoneEar(this@EeveeApp) }
         }
     }
 

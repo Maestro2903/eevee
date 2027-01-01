@@ -140,7 +140,7 @@ fun ChatPage(eevee: Eevee, menu: () -> Unit, draft: TextFieldState, talk: () -> 
 
 private val MINE = RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp)
 
-private fun whereNow(eevee: Eevee) = when (eevee.link) {
+private fun whereNow(eevee: Eevee) = if (eevee.alone && eevee.link != Status.Offline) "Without your Mac" else when (eevee.link) {
     Status.On -> null
     Status.Off, Status.Connecting -> "Connecting"
     Status.WaitingForMac -> "Your Mac is asleep"
@@ -160,9 +160,9 @@ private fun Welcome(eevee: Eevee, inside: PaddingValues, talk: () -> Unit) {
             Flower(eevee.phase, Modifier.size(size).clip(CircleShape).clickable(onClickLabel = if (eevee.talking) "Stop talking" else "Talk to Eevee") { if (eevee.phase == Phase.Speaking) eevee.interrupt() else if (eevee.talking) eevee.stop() else talk() }, { if (eevee.phase == Phase.Speaking) eevee.voice.said else eevee.voice.heard })
             if (eevee.talking) Text(eevee.now, Modifier.padding(top = 22.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
             else Text(remember { when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } }, Modifier.padding(top = 22.dp), style = MaterialTheme.typography.headlineMedium)
-            AnimatedVisibility(eevee.ready && !eevee.talking && !writing, enter = motion.rises() + expandVertically(motion.defaultSpatialSpec()), exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())) {
+            AnimatedVisibility(eevee.canTalk && !eevee.talking && !writing, enter = motion.rises() + expandVertically(motion.defaultSpatialSpec()), exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())) {
                 Column(Modifier.padding(top = 32.dp).widthIn(max = 480.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    val all = listOf(R.drawable.ic_calendar_today to "What’s on my calendar today?", R.drawable.ic_mail to "Read my latest email", R.drawable.ic_computer to "How’s my Mac doing?")
+                    val all = listOf(R.drawable.ic_calendar_today to "What’s on my calendar today?", R.drawable.ic_mail to "Read my latest email") + if (eevee.ready) listOf(R.drawable.ic_computer to "How’s my Mac doing?") else emptyList()
                     all.forEachIndexed { i, (icon, words) ->
                         SegmentedListItem({ eevee.type(words) }, ListItemDefaults.segmentedShapes(i, all.size), leadingContent = { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) { Text(words) }
                     }

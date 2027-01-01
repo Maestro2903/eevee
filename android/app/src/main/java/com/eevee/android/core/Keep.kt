@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import com.eevee.android.alone.Own
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -57,11 +58,13 @@ class Keep(context: Context) {
     }
 }
 
-class Prefs(private val place: SharedPreferences) {
+class Prefs(private val place: SharedPreferences) : Own.Choices {
     enum class Look { System, Light, Dark }
 
     private var _look by mutableStateOf(runCatching { Look.valueOf(place.getString("look", "")!!) }.getOrDefault(Look.System))
     private var _wallpaper by mutableStateOf(place.getBoolean("wallpaper", false))
+    private var _standalone by mutableStateOf(place.getBoolean("standalone", false))
+    private var _effort by mutableStateOf(place.getString("effort", "low") ?: "low")
     private var _staysOn by mutableStateOf(place.getBoolean("staysOn", true))
 
     var look: Look
@@ -70,6 +73,12 @@ class Prefs(private val place: SharedPreferences) {
     var wallpaper: Boolean
         get() = _wallpaper
         set(value) { _wallpaper = value; place.edit { putBoolean("wallpaper", value) } }
+    override var standalone: Boolean
+        get() = _standalone
+        set(value) { _standalone = value; place.edit { putBoolean("standalone", value) } }
+    override var effort: String
+        get() = _effort
+        set(value) { _effort = value; place.edit { putString("effort", value) } }
     var staysOn: Boolean
         get() = _staysOn
         set(value) { _staysOn = value; place.edit { putBoolean("staysOn", value) } }

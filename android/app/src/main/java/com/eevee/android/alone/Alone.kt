@@ -306,7 +306,8 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         rest()
     }
 
-    fun type(text: String, spoken: Boolean = false, sending: String? = null, pictures: List<String> = emptyList(), tapped: Boolean = false, words: String? = null, again: Boolean = false) {
+    fun type(text: String, spoken: Boolean = false, sending: String? = null, pictures: List<String> = emptyList(), tapped: Boolean = false, words: String? = null, again: Boolean = false, n: String? = null) {
+        fun mine() = event("user_text", "text" to text, "final" to true, "n" to n.orEmpty())
         if (keys == null) return
         if (again) {
             silence()
@@ -314,18 +315,18 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
             if (i >= 0 && i >= talk.size - 2) talk = talk.subList(0, i).toMutableList()
         } else if (!tapped && isAsking()) {
             when (settles(text)) {
-                Settled.Yes -> { event("user_text", "text" to text, "final" to true); keep("User", text); return }
-                Settled.Wait -> return event("user_text", "text" to text, "final" to true)
+                Settled.Yes -> { mine(); keep("User", text); return }
+                Settled.Wait -> return mine()
                 Settled.No -> {}
             }
             if (answering != null && CloudGoogle.isPlainYes(text)) {
-                event("user_text", "text" to text, "final" to true)
+                mine()
                 return hints()
             }
         }
         val speaking = answering != null || speaksFor() > 0.1
         if (speaking) silence()
-        if (!again) event("user_text", "text" to text, "final" to true)
+        if (!again) mine()
         if (spoken && (speaking || Steady.secs() - cutAt < 4) && OwnVoice.isStop(text)) {
             state("listening")
             return rest()

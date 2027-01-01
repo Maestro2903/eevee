@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.eevee.android.R
 import com.eevee.android.core.Card as Shown
+import com.eevee.android.alone.Own
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Item
 import kotlinx.coroutines.delay
@@ -54,7 +55,7 @@ fun CardView(eevee: Eevee, card: Shown, modifier: Modifier = Modifier) {
         when (val c = card.content) {
             is Shown.Approval -> {
                 val drawn = c.fields + eevee.edits[card.id].orEmpty()
-                Approval(c, eevee.ready, drawn, { field, text -> eevee.edit(card.id, field, text) }, { eevee.approve(card, drawn) }) { eevee.reject(card) }
+                Approval(c, eevee.ready || card.id.startsWith(Own.MINE), drawn, { field, text -> eevee.edit(card.id, field, text) }, { eevee.approve(card, drawn) }) { eevee.reject(card) }
             }
             is Shown.Work -> Framed(if (c.status == "failed") R.drawable.ic_error else R.drawable.ic_description, c.title) {
                 if (c.status == "working") {
