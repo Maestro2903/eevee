@@ -130,7 +130,7 @@ fun ChatPage(eevee: Eevee, menu: () -> Unit, draft: TextFieldState, talk: () -> 
             AnimatedContent(shows, Modifier.fillMaxSize(), transitionSpec = { motion.swaps() }, label = "chat") { now ->
                 when (now) {
                     "opening" -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-                    "welcome" -> Welcome(eevee, inside, talk)
+                    "welcome" -> Welcome(eevee, inside, talk, go)
                     else -> Messages(eevee, inside)
                 }
             }
@@ -151,7 +151,7 @@ private fun whereNow(eevee: Eevee) = when (eevee.link) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun Welcome(eevee: Eevee, inside: PaddingValues, talk: () -> Unit) {
+private fun Welcome(eevee: Eevee, inside: PaddingValues, talk: () -> Unit, go: (String) -> Unit) {
     val motion = MaterialTheme.motionScheme
     val writing = WindowInsets.isImeVisible
     val size by animateDpAsState(if (eevee.talking) 200.dp else if (writing) 104.dp else 156.dp, motion.defaultSpatialSpec(), label = "flower")
@@ -162,6 +162,9 @@ private fun Welcome(eevee: Eevee, inside: PaddingValues, talk: () -> Unit) {
             else Text(remember { when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } }, Modifier.padding(top = 22.dp), style = MaterialTheme.typography.headlineMedium)
             AnimatedVisibility(eevee.ready && !eevee.talking && !writing, enter = motion.rises() + expandVertically(motion.defaultSpatialSpec()), exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())) {
                 Column(Modifier.padding(top = 32.dp).widthIn(max = 480.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    val waiting = eevee.waiting.size
+                    if (waiting > 0) Listed({ s -> Entry(s, R.drawable.ic_notifications, if (waiting == 1) "One thing is waiting for you" else "$waiting things are waiting for you") { go("waiting") } })
+                    eevee.track?.let { track -> Box(Modifier.padding(bottom = 10.dp)) { NowPlaying(eevee, track) { go("music") } } }
                     val all = listOf(R.drawable.ic_calendar_today to "What’s on my calendar today?", R.drawable.ic_mail to "Read my latest email", R.drawable.ic_computer to "How’s my Mac doing?")
                     all.forEachIndexed { i, (icon, words) ->
                         SegmentedListItem({ eevee.type(words) }, ListItemDefaults.segmentedShapes(i, all.size), leadingContent = { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) { Text(words) }

@@ -27,7 +27,7 @@ interface Voice {
     val speaksFor: Double
     var onMic: (ByteArray) -> Unit
     var onLost: () -> Unit
-    fun start(): Boolean
+    fun start(hears: Boolean = true): Boolean
     fun stop()
     fun play(sound: ByteArray)
     fun say(text: String)
@@ -51,6 +51,7 @@ class Sound(context: Context) : Voice {
     private class Going { @Volatile var on = true }
 
     @Volatile private var going: Going? = null
+    private var listens = false
     @Volatile override var heard = 0f
         private set
     override val said get() = speech.level
@@ -59,9 +60,16 @@ class Sound(context: Context) : Voice {
     override var onLost: () -> Unit = {}
 
     @SuppressLint("MissingPermission")
-    override fun start(): Boolean {
-        if (going != null) return true
+    override fun start(hears: Boolean): Boolean {
+        if (going != null) { if (listens || !hears) return true; stop() }
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        listens = hears
+        if (!hears) {
+            val now = Going()
+            going = now
+            thread(name = "eevee speaks") { speak(now) }
+            return true
+        }
         manager.mode = AudioManager.MODE_IN_COMMUNICATION
         val least = AudioRecord.getMinBufferSize(MIC, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val mic = runCatching { AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MIC, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(least, PIECE * 4)) }.getOrNull()
@@ -117,7 +125,7 @@ class Sound(context: Context) : Voice {
         var out: AudioTrack? = null
         try {
             val least = AudioTrack.getMinBufferSize(Playback.RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            out = AudioTrack.Builder().setAudioAttributes(ABOUT)
+            out = AudioTrack.Builder().setAudioAttributes(if (listens) ABOUT else READS)
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(Playback.RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                 .setBufferSizeInBytes(maxOf(least, Playback.FRAME * 2 * 6)).setTransferMode(AudioTrack.MODE_STREAM).build()
             val frame = ShortArray(Playback.FRAME)
@@ -164,6 +172,7 @@ class Sound(context: Context) : Voice {
         const val MIC = 16_000
         const val PIECE = 1280
         private val ABOUT = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        private val READS = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         private val WORN = listOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
         fun loudness(piece: ByteArray): Float {

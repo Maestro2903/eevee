@@ -53,7 +53,7 @@ class Eevee(
     var opening by mutableStateOf(false); private set
     var more by mutableStateOf(false); private set
     var chosen by mutableStateOf(Chosen()); private set
-    var track by mutableStateOf<Track?>(null); private set
+    val track get() = music.track
     var notice by mutableStateOf<String?>(null)
     val rows = mutableStateListOf<Row>()
     val cards = mutableStateMapOf<String, Card>()
@@ -66,6 +66,23 @@ class Eevee(
     val edits = mutableStateMapOf<String, Map<String, String>>()
     val files = MacFiles(scope, { ready }, { "files" in given }, line::say)
     val shell = ShellLine(scope, line)
+    val mail = Mail({ type, more -> line.ask(type, *more) }) { ready }
+    val music = Music({ type, more -> line.ask(type, *more) }) { ready }
+    val routines = Routines(scope, { type, more -> line.ask(type, *more) }) { ready }
+    var spending by mutableStateOf<Spending?>(null); private set
+    var checks: (String) -> Boolean = { it in GUARDED }
+    var stays: () -> Boolean = { false }
+    var aloud: () -> Boolean = { false }
+    var onPhone: () -> Boolean = { false }
+    var apps: suspend (JSONObject) -> JSONObject = { JSONObject().put("problem", "This phone can’t do that.") }
+    var home by mutableIntStateOf(0); private set
+    var closings by mutableIntStateOf(0); private set
+    var onScreen: List<Pair<String, List<String>>> = emptyList()
+    var goes by mutableStateOf<String?>(null)
+    var added by mutableStateOf<String?>(null)
+    var glimpse by mutableStateOf<ByteArray?>(null); private set
+    var turn by mutableStateOf<Turn?>(null); private set
+    private var looking = false
     val folders = mutableStateMapOf<String, List<MacFile>>()
     var showing by mutableStateOf<Showing?>(null)
     var confirm: suspend (String) -> Boolean = { false }
@@ -89,17 +106,20 @@ class Eevee(
     private var copying = 0
     private var tired = false
 
+    data class Turn(val id: String, val url: String)
     data class Showing(val all: List<MacFile>, val at: Int)
 
     private val _felt = MutableSharedFlow<Felt>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val felt: SharedFlow<Felt> = _felt
 
     val ready get() = link == Status.On
+    val waiting get() = cards.values.filter { it.waits }.sortedBy { card -> rows.indexOfFirst { (it.what as? Row.Shows)?.card == card.id } }
     val busy get() = phase in setOf(Phase.Thinking, Phase.Working, Phase.Speaking)
     val thinksWith get() = if (newPage) chosen.onNewPage else chosen
     val newPage get() = here == null && rows.none { it.what is Row.Eevee || it.what is Row.Mine && it.sent == Row.Sent.Yes }
 
     private var session = Session.None
+    @Volatile private var reads = false
     private var pen = false
     private var closing = 0
     private var starting: Job? = null
@@ -142,7 +162,7 @@ class Eevee(
             saved
         }
         line.onStatus = { scope.launch { turned(it) } }
-        line.onSound = { if (talking) voice.play(it) }
+        line.onSound = { if (talking || reads) voice.play(it) }
         line.onFile = { scope.launch { files.came(it) } }
         line.onShell = { scope.launch { shell.came(it) } }
         voice.onMic = { scope.launch { mic(it) } }
@@ -194,7 +214,10 @@ class Eevee(
         used = null
         rows.clear(); cards.clear(); talks.clear(); found.clear(); companies.clear(); waits.clear(); reached.clear(); edits.clear()
         here = null
-        track = null
+        mail.clear(); music.clear(); routines.clear()
+        glimpse = null
+        turn = null
+        spending = null
         given = emptySet()
         folders.clear()
         showing = null
@@ -221,7 +244,7 @@ class Eevee(
     }
 
     fun left() {
-        stop()
+        if (!talking || !stays()) stop()
         pack()
         leftAt = clock()
     }
@@ -268,6 +291,13 @@ class Eevee(
             }
         }
     }
+
+    fun shared(text: String, all: List<suspend () -> Given?>) {
+        leavePages()
+        if (text.isNotBlank()) added = text.trim().take(4000)
+        attach(all)
+    }
+
     fun online(network: Long?) = line.moved(network)
 
     private fun turned(now: Status) {
@@ -277,6 +307,8 @@ class Eevee(
             here?.takeIf { opening }?.let(::fetch)
             waits.keys.toList().forEach { id -> if (rows.any { it.id == id && it.sent == Row.Sent.Going } && waits[id]?.out == false) deliver(id) }
             line.ask("models")
+            routines.refresh()
+            line.ask("plays", "here" to onPhone())
             tidy()
         }
         if (before == Status.On && now != Status.On) lost()
@@ -287,6 +319,8 @@ class Eevee(
         waits.filter { it.value.out }.keys.toList().forEach(::unsent)
         closing = 0
         files.lost()
+        mail.lost(); music.lost(); routines.lost()
+        turn = null
         joining = null
         tidying?.cancel()
         putBack()
@@ -396,6 +430,11 @@ class Eevee(
         liveMine = null
         before.clear()
         voice.stop()
+        reads = false
+        if (leftAt != null) scope.launch {
+            delay(20.seconds)
+            if (leftAt != null && !talking && copying == 0) sleeps()
+        }
     }
 
     private val shows get() = if (newPage) "new" else here?.toString().orEmpty()
@@ -458,6 +497,12 @@ class Eevee(
 
     private fun answerTyped() {
         if (talking) finished()
+        if (aloud() && voice.start(false)) {
+            reads = true
+            open()
+            phase = Phase.Thinking
+            return
+        }
         phase = Phase.Thinking
         if (pen) return
         pen = true
@@ -604,7 +649,7 @@ class Eevee(
     fun approve(card: Card, fields: Map<String, String>) {
         val now = card.content as? Card.Approval ?: return
         if (!ready) { notice = away; return }
-        if (now.verb in GUARDED) scope.launch { if (confirm("Approve this on your Mac")) asShown(card, now, fields) } else asShown(card, now, fields)
+        if (checks(now.verb)) scope.launch { if (confirm("Approve this on your Mac")) asShown(card, now, fields) } else asShown(card, now, fields)
     }
 
     private fun asShown(card: Card, now: Card.Approval, fields: Map<String, String>) {
@@ -625,9 +670,34 @@ class Eevee(
     }
 
     fun stopWork(card: Card) { if (ready) line.ask("cancel_job", "id" to card.id) else notice = away }
+    fun lookAtBrowser() {
+        if (!ready || looking || "shell" !in given) return
+        looking = true
+        line.ask("browse_look")
+        scope.launch { delay(8.seconds); looking = false }
+    }
+
+    fun finishTurn(done: Boolean) {
+        val one = turn ?: return
+        turn = null
+        line.ask("phone_reply", "id" to one.id, "done" to done)
+        if (!done) stopBrowsing()
+    }
+
+    fun broke(card: String, why: String) { if (ready) line.ask("widget_failed", "id" to card, "error" to why) }
     fun stopBrowsing() { if (ready) line.ask("browse_stop") }
     fun play(uri: String) { if (ready) line.ask("play", "uri" to uri) else notice = away }
-    fun music(action: String) { if (ready) line.ask("music", "action" to action, "value" to 0) else notice = away }
+    fun playsHere(here: Boolean) { if (ready) line.ask("plays", "here" to here) }
+    fun queue(uri: String) { if (ready) line.ask("queue", "uri" to uri) else notice = away }
+    fun music(action: String, value: Double = 0.0) { if (ready) music.does(action, value) else notice = away }
+    fun askSpending() { if (ready) line.ask("spending") }
+    fun leavePages() { home += 1 }
+
+    fun answer(letter: Letter, words: String) {
+        if (words.isBlank()) return
+        leavePages()
+        type("Reply to the email from ${letter.from.ifEmpty { letter.address }} called “${letter.subject}”: ${words.trim()}")
+    }
     fun choose(company: String, model: String) { if (ready) line.ask("choose_model", "service" to company, "model" to model, "fresh" to newPage) else notice = away }
 
     fun makeFirst() = if (!ready) notice = away else chosen.let { line.ask("default_model", "service" to it.company, "model" to if (it.auto) "" else it.model) }
@@ -713,7 +783,7 @@ class Eevee(
                 if (pen && session == Session.None) {
                     pen = false
                     phase = Phase.Asleep
-                } else if (what == "closed" && talking && voice.speaksFor > 0.05) lastWords() else finished()
+                } else if (what == "closed" && (talking || reads) && voice.speaksFor > 0.05) lastWords() else finished()
             }
         }
     }
@@ -740,7 +810,7 @@ class Eevee(
                     if (next == Phase.Thinking) { liveEevee = null; voice.hush() }
                 }
             }
-            "say" -> if (session == Session.Open && talking) voice.say(e.text("text"))
+            "say" -> if (session == Session.Open && (talking || reads)) voice.say(e.text("text"))
             "user_text" -> mine(e)
             "false_wake" -> {
                 rows.lastOrNull()?.let { if (it.what is Row.Mine && it.sent == Row.Sent.Yes) rows.remove(it) }
@@ -765,7 +835,8 @@ class Eevee(
                 stale = stale - id
                 if ((old?.content as? Card.Approval)?.fields != (card.content as? Card.Approval)?.fields) edits.remove(id)
                 cards[id] = card
-                (card.content as? Card.Music)?.let { track = it.track }
+                (card.content as? Card.Web)?.let { if (it.status != "working" || it.turn.isEmpty()) turn?.let { open -> turn = null; line.ask("phone_reply", "id" to open.id, "done" to false) } }
+                (card.content as? Card.Music)?.let { music.came(it.track) }
                 if (rows.none { (it.what as? Row.Shows)?.card == id }) add(Row.Shows(id))
                 if (card.waits && old?.waits != true) _felt.tryEmit(Felt.Asks)
                 if (old?.unfinished == true && !card.unfinished) _felt.tryEmit(if (failed(card)) Felt.Failed else Felt.Done)
@@ -816,7 +887,12 @@ class Eevee(
                     show(past(e) + standing())
                 }
             }
-            "now_playing" -> track = Track.of(e.optJSONObject("track"))
+            "now_playing" -> music.came(Track.of(e.optJSONObject("track")))
+            "music_found" -> music.found(e)
+            "mail_list", "mail_letter" -> mail.came(e)
+            "routines", "routine_drafted" -> routines.came(e)
+            "routine_talk" -> e.whole("talk")?.let { id -> talks.firstOrNull { it.id == id } }?.let { open(it); leavePages() }
+            "spending" -> spending = Spending.of(e)
             "models" -> e.objects("companies").mapNotNull(Company::of).distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let { companies.clear(); companies += it }
             "model_now" -> chosen = Chosen.of(e)
             "room" -> used = e.whole("used")
@@ -827,9 +903,19 @@ class Eevee(
                 if (here) line.ask("phone_reply", "id" to e.text("id"), "ok" to true) else line.ask("phone_reply", "id" to e.text("id"), "ok" to false, "problem" to "It’s on a card on the phone. Eevee isn’t in front there, so it isn’t open yet.")
             }
             "take_files" -> take(e.text("id"), e.objects("files").mapNotNull(MacFile::of))
-            "use_phone" -> line.ask("phone_reply", "id" to e.text("id"), "ok" to false, "problem" to "This Android app can’t do that yet.")
-            "close_shown" -> line.ask("phone_reply", "id" to e.text("id"), "closed" to "")
-            "browse_live" -> line.ask("phone_reply", "id" to e.text("id"), "done" to false)
+            "use_phone" -> scope.launch { reply(e.text("id"), apps(e)) }
+            "close_shown" -> {
+                val open = onScreen
+                val which = e.text("which").ifEmpty { "latest" }
+                val at = if (open.isEmpty()) -1 else if (which == "latest" || which == "all") 0 else picked(which, open)
+                if (at >= 0) { showing = null; closings += 1 }
+                line.ask("phone_reply", "id" to e.text("id"), "closed" to open.getOrNull(at)?.first.orEmpty())
+            }
+            "browse_live" -> if ("shell" in given && isLive(e.text("url"))) turn = Turn(e.text("id"), e.text("url")) else line.ask("phone_reply", "id" to e.text("id"), "done" to false)
+            "browse_seen" -> {
+                looking = false
+                glimpse = runCatching { java.util.Base64.getDecoder().decode(e.text("image")) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            }
             "notice", "error" -> {
                 val message = e.text("message").ifEmpty { e.text("text") }
                 if (e.text("type") == "error" && e.optBoolean("failed") && asked != null && !talking) {
@@ -893,6 +979,8 @@ class Eevee(
         }
     }
 
+    private fun reply(id: String, said: JSONObject) = line.ask("phone_reply", "id" to id, *said.keys().asSequence().filter { it != "id" && it != "type" }.map { it to said.opt(it) }.toList().toTypedArray())
+
     private fun take(id: String, wanted: List<MacFile>) {
         scope.launch {
             val problem = kept(wanted)
@@ -918,11 +1006,25 @@ class Eevee(
 
     private fun String.plain() = trim().split(SPACE).joinToString(" ")
 
-    private companion object {
-        val ONCE = setOf("files", "songs", "music")
-        val GUARDED = setOf("run", "control", "press", "tool")
-        val SPACE = Regex("\\s+")
-        const val NEW_AFTER = 300_000L
-        const val UNKNOWN = -1
+    companion object {
+        private val FILLER = setOf("the", "a", "an", "my", "that", "this", "it", "one", "of", "on", "in", "for", "you", "i", "opened", "close", "please", "mac", "iphone", "android", "phone", "named", "called")
+        private val APART = Regex("[^\\p{L}\\p{N}.]+")
+
+        fun picked(said: String, open: List<Pair<String, List<String>>>): Int {
+            fun plain(text: String) = text.lowercase().filter(Char::isLetterOrDigit)
+            fun fits(name: String, part: String) = plain(name).let { part.length > 1 && it.length > 1 && (part in it || it in part) }
+            val kinds = open.flatMap { it.second }.toSet()
+            val all = said.lowercase().split(APART).filter { it.isNotEmpty() && it !in FILLER }
+            val core = plain(all.filter { it !in kinds }.joinToString(""))
+            val whole = plain(all.joinToString(""))
+            val at = open.indexOfFirst { fits(it.first, core) || fits(it.first, whole) }
+            return if (at >= 0 || core.isNotEmpty()) at else open.indexOfFirst { one -> one.second.any { it in all } }
+        }
+
+        private val ONCE = setOf("files", "songs", "music")
+        private val GUARDED = setOf("run", "control", "press", "tool")
+        private val SPACE = Regex("\\s+")
+        private const val NEW_AFTER = 300_000L
+        private const val UNKNOWN = -1
     }
 }

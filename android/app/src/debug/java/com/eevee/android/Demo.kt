@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object Demo {
+    var attack = ""
     class Nobody : Line {
         override val status = MutableStateFlow(Line.Status.Off)
         override var onWords: (JSONObject) -> Unit = {}
@@ -29,6 +30,7 @@ object Demo {
         override var onPairing: (Pairing) -> Boolean = { true }
         override var onStatus: (Line.Status) -> Unit = {}
         val said = mutableListOf<JSONObject>()
+        var letters = JSONArray()
 
         override fun open(pairing: Pairing) { status.value = Line.Status.On; onStatus(Line.Status.On) }
         override fun close() {}
@@ -43,6 +45,10 @@ object Demo {
             words.optJSONObject("ask")?.let { ask ->
                 when (ask.optString("type")) {
                     "text" -> onWords(event("user_text", "text" to ask.optString("text"), "final" to true, "n" to ask.optString("n")))
+                    "mail_list" -> onWords(event("mail_list", "query" to ask.optString("query"), "items" to letters))
+                    "mail_open" -> (0 until letters.length()).map(letters::getJSONObject).firstOrNull { it.optString("id") == ask.optString("id") }?.let { onWords(event("mail_letter", "letter" to JSONObject(it.toString()).put("text", it.optString("text") + "\n\nI’ll bring the cake. Tell me if anyone doesn’t eat nuts, and whether I should pick you up on the way.\n\nSee you then"))) }
+                    "music_find" -> onWords(event("music_found", "query" to ask.optString("query"), "items" to JSONArray((if (ask.optString("query").isEmpty()) listOf("Evening walk", "Focus", "Old favorites", "Rain") else listOf("Midnight City", "Wait", "Outro", "Solitude")).mapIndexed { i, n -> JSONObject().put("uri", "spotify:track:demo$i").put("title", n).put("by", "M83") })))
+                    "spending" -> onWords(event("spending", "rows" to JSONArray((0L..29L).flatMap { d -> listOf("Talking" to "claude-haiku-5-5", "Voice" to "speaking", "Longer work" to "claude-opus-5-6").mapIndexed { i, (w, m) -> JSONObject().put("day", java.time.LocalDate.now().minusDays(d).toString()).put("work", w).put("model", m).put("cost", (1 + (d * 7 + i * 5) % 9) * 0.012) } }), "models" to JSONArray("""[{"id":"claude-haiku-5-5","name":"Haiku 5.5"},{"id":"claude-opus-5-6","name":"Opus 5.6"},{"id":"speaking","name":"Deepgram voice"}]"""), "work" to JSONArray(listOf("Talking", "Voice", "Longer work"))))
                     "reject" -> onWords(event("card_removed", "id" to ask.optString("id")))
                 }
             }
@@ -56,7 +62,7 @@ object Demo {
         override val speaksFor = 0.0
         override var onMic: (ByteArray) -> Unit = {}
         override var onLost: () -> Unit = {}
-        override fun start() = true
+        override fun start(hears: Boolean) = true
         override fun stop() {}
         override fun play(sound: ByteArray) {}
         override fun say(text: String) {}
@@ -67,8 +73,9 @@ object Demo {
         private var going = false
         override var onMic: (ByteArray) -> Unit = {}
 
-        override fun start(): Boolean {
-            if (going || !real.start()) return going
+        override fun start(hears: Boolean): Boolean {
+            if (!hears) return real.start(false)
+            if (going || !real.start(true)) return going
             going = true
             thread {
                 val all = file.readBytes().let { it.copyOfRange(44, it.size) }
@@ -88,7 +95,7 @@ object Demo {
         }
     }
 
-    fun voice(app: Context): Voice = File(app.filesDir, "said.wav").let { if (it.exists()) Recorded(Sound(app), it) else Sound(app) }
+    fun voice(app: Context): Voice = File(app.filesDir, "attack.html").let { if (it.exists()) attack = it.readText(); File(app.filesDir, "said.wav").let { if (it.exists()) Recorded(Sound(app), it) else Sound(app) } }
 
     fun event(type: String, vararg more: Pair<String, Any?>) = JSONObject().put("event", JSONObject().put("type", type).also { e -> more.forEach { (k, v) -> e.put(k, v) } })
     private fun card(id: String, kind: String, data: String) = event("card", "id" to id, "kind" to kind, "data" to JSONObject(data))
@@ -111,6 +118,21 @@ object Demo {
         eevee.told(event("model_now", "service" to "claude", "model" to "claude-sonnet-5-6", "auto" to false, "effort" to "medium", "talk" to 1, "default" to JSONObject("""{"service":"claude","model":"claude-haiku-5-5","runs":"claude-haiku-5-5"}""")))
         eevee.told(event("room", "used" to 48_200))
         if (part != "pair") line.onGiven(setOf("files", "shell"))
+        val today = java.time.LocalDate.now()
+        fun letter(id: Int, from: String, address: String, subject: String, text: String, unread: Boolean, ago: Long, at: String) = JSONObject().put("id", "m$id").put("from", from).put("address", address).put("subject", subject).put("text", text).put("unread", unread).put("date", "${today.minusDays(ago)}T$at:00+05:30")
+        line.letters = JSONArray(listOf(
+            letter(1, "Meera Iyer", "meera@example.com", "Dinner on Saturday", "Shall we say eight? The place by the water has a table outside, and it should stay dry.", true, 0, "09:12"),
+            letter(2, "Blue Door Studio", "hello@bluedoor.example", "Your invoice for December", "Thank you for your order. The invoice is attached, and it’s due on the 15th.", true, 0, "08:40"),
+            letter(3, "Asha", "asha@example.com", "Re: Photos from the trip", "These are lovely! Can you send me the one on the bridge in full size?", false, 1, "21:05"),
+            letter(4, "City Library", "desk@library.example", "A book you asked for is here", "We keep it for you until next Friday.", false, 1, "16:30"),
+            letter(5, "Dr. Rao’s practice", "practice@example.org", "Your appointment on Tuesday at half past four, and what to bring along", "Please bring your card and the last report.", false, 3, "11:00"),
+            letter(6, "Kabir", "kabir@example.com", "", "Call me when you’re free?", false, 6, "19:20"),
+        ))
+        eevee.told(event("routines", "items" to JSONArray("""[
+            {"id":"r1","name":"Morning briefing","what":"Tell me what’s on my calendar today, who has emailed me and needs an answer, and today’s weather.","said":"Every day at 8:00","on":true,"aloud":true,"next":${now + 50_000},"when":{"kind":"days","days":[0,1,2,3,4,5,6],"at":"08:00"},"runs":[{"at":${now - 9_000},"how":"done","line":"Two things today, and Meera is waiting for an answer.","body":"- The dentist at **4:30**\n- Dinner at 8\n\nMeera asks if Saturday still works. It stays dry until six.","cost":0.012,"seen":false},{"at":${now - 95_000},"how":"quiet","line":"Nothing new.","body":"","cost":0.004,"seen":true}]},
+            {"id":"r2","name":"Evening email","what":"Tell me who is waiting for an answer from me.","said":"Weekdays at 18:00","on":true,"aloud":false,"next":${now + 90_000},"when":{"kind":"days","days":[0,1,2,3,4],"at":"18:00"},"runs":[]},
+            {"id":"r3","name":"News on a topic","what":"This week’s news about batteries.","said":"Fridays at 17:00","on":false,"aloud":true,"when":{"kind":"days","days":[4],"at":"17:00"},"runs":[{"at":${now - 400_000},"how":"failed","line":"The search didn’t work.","body":"","cost":0,"seen":true}]}]""")))
+        if (part in setOf("music", "welcome")) eevee.told(event("now_playing", "track" to JSONObject("""{"title":"Midnight City","artist":"M83","album":"Hurry Up, We’re Dreaming","playing":true,"position":63,"duration":243,"volume":60,"shuffling":true}""")))
         line.onGiven(setOf("shell", "files"))
         when (part) {
             "chat", "chats", "settings", "models", "thinking" -> {
@@ -133,6 +155,15 @@ object Demo {
                 eevee.told(card("m1", "music", """{"title":"Blue in Green","artist":"Miles Davis","playing":true,"position":74,"duration":337}"""))
                 eevee.told(card("t1", "task", """{"title":"Compare three desk lamps","status":"working","step":"Reading reviews","helpers":[{"name":"Prices in India"},{"name":"Reviews"}]}"""))
                 eevee.told(card("r1", "approval", """{"verb":"run","status":"waiting","fields":{"what":"Show how full the disk is","command":"df -h /","on":"your Mac"}}"""))
+            }
+            "sealed", "widget" -> {
+                eevee.type("Make me something to split a bill")
+                val html = if (part == "sealed") attack else """<label>Bill <input id="b" type="number" value="1200"></label><p>People: <b id="n">4</b></p><input id="r" type="range" min="1" max="12" value="4"><h2 id="o"></h2><button class="main" onclick="eevee.ask('Write Meera what her part is: ' + o.textContent)">Tell Meera</button><script>const f=()=>{n.textContent=r.value;o.textContent='Each pays ₹'+(b.value/r.value).toFixed(0)};b.oninput=r.oninput=f;f()</script>"""
+                eevee.told(card("w1", "widget", JSONObject().put("title", "Split the bill").put("html", html).put("status", "done").toString()))
+            }
+            "video" -> {
+                eevee.type("Show me the newest film of the sea")
+                eevee.told(card("v1", "show", """{"title":"","blocks":[{"type":"video","items":[{"id":"aqz-KE-bpKQ","title":"Big Buck Bunny","by":"Blender","picture":"https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg"}]}]}"""))
             }
             "voice", "speaking", "muted" -> {
                 eevee.talk()

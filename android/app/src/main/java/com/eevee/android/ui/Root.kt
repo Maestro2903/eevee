@@ -1,5 +1,18 @@
 package com.eevee.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -37,11 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.eevee.android.Goes
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.MacFile
 import com.eevee.android.core.Prefs
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun Root(eevee: Eevee, prefs: Prefs, start: String = "chat") {
@@ -60,6 +76,13 @@ fun Root(eevee: Eevee, prefs: Prefs, start: String = "chat") {
     }
 }
 
+private val PAGES = setOf("settings", "files", "terminal", "mail", "music", "routines", "waiting", "usage")
+private val WORDS = mapOf(
+    "mail" to ("Mail" to listOf("mail", "email")), "music" to ("Music" to listOf("music")), "files" to ("Files" to listOf("files", "folder")), "routines" to ("Routines" to listOf("routines")),
+    "settings" to ("Settings" to listOf("settings")), "terminal" to ("Terminal" to listOf("terminal")), "usage" to ("Usage" to listOf("usage", "spending")), "waiting" to ("Waiting for you" to listOf("waiting")),
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     val drawer = rememberDrawerState(if (start == "chats") DrawerValue.Open else DrawerValue.Closed)
@@ -67,17 +90,39 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     val rest = remember { FocusRequester() }
     val pages = rememberSaveableStateHolder()
     val context = LocalContext.current
-    var page by rememberSaveable { mutableStateOf(if (start in setOf("settings", "files", "terminal")) start else "chat") }
+    var page by rememberSaveable { mutableStateOf(if (start in PAGES) start else "chat") }
     var models by rememberSaveable { mutableStateOf(start == "models") }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> if (yes) eevee.talk() else eevee.notice = "Eevee can’t hear you. Allow the microphone for Eevee in your phone’s Settings." }
     val draft = rememberTextFieldState()
     val talk = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) eevee.talk() else ask.launch(Manifest.permission.RECORD_AUDIO) }
     LaunchedEffect(drawer.targetValue) { if (drawer.targetValue == DrawerValue.Open) runCatching { rest.requestFocus() } }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
-    Stacked(page, if (page == "chat") null else "chat", { if (it == "chat") 0 else 1 }, { page = "chat" }) { there ->
+    fun under(there: String) = if (there == "chat") null else if (there == "usage") "settings" else "chat"
+    LaunchedEffect(page) { eevee.onScreen = WORDS[page]?.let { (name, words) -> listOf(name to words + listOf("page", "tab", "window")) }.orEmpty() }
+    val home = eevee.home
+    val closings = eevee.closings
+    var atHome by remember { mutableStateOf(home to closings) }
+    LaunchedEffect(home, closings) { if (atHome != home to closings) { atHome = home to closings; page = "chat"; drawer.snapTo(DrawerValue.Closed) } }
+    LaunchedEffect(eevee.goes) {
+        val what = eevee.goes ?: return@LaunchedEffect
+        drawer.snapTo(DrawerValue.Closed)
+        page = when (what) { Goes.MAIL -> "mail"; Goes.MUSIC -> "music"; Goes.WAITING -> if (eevee.waiting.isEmpty()) "chat" else "waiting"; else -> "chat" }
+        if (what == Goes.TALK && !eevee.talking) {
+            withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.ready }.first { it } }
+            talk()
+        }
+        eevee.goes = null
+    }
+    LaunchedEffect(Unit) { if (prefs.startsListening && start == "chat" && eevee.goes == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.ready }.first { it } } == true) talk() }
+    Stacked(page, under(page), { if (it == "chat") 0 else if (it == "usage") 2 else 1 }, { page = under(page) ?: "chat" }) { there ->
         pages.SaveableStateProvider(there) {
-            val back = { page = "chat" }
-            if (there == "settings") SettingsPage(eevee, prefs, back)
+            val back = { page = under(there) ?: "chat" }
+            if (there == "settings") SettingsPage(eevee, prefs, back) { page = it }
+            else if (there == "usage") UsagePage(eevee, back)
+            else if (there == "mail") MailPage(eevee, back)
+            else if (there == "music") MusicPage(eevee, prefs, back)
+            else if (there == "routines") RoutinesPage(eevee, back)
+            else if (there == "waiting") WaitingPage(eevee, back)
             else if (there == "files") FilesPage(eevee, back)
             else if (there == "terminal") TerminalPage(eevee, back)
             else ModalNavigationDrawer(
@@ -88,6 +133,19 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     }
     if (models) ModelSheet(eevee) { models = false }
     Gallery(eevee)
+    eevee.turn?.let { turn ->
+        Dialog({ eevee.finishTurn(false) }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.safeDrawingPadding().imePadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
+                        FilledTonalButton(onClick = { eevee.finishTurn(false) }, shapes = ButtonDefaults.shapes()) { Text("Stop") }
+                        Button(onClick = { eevee.finishTurn(true) }, shapes = ButtonDefaults.shapes()) { Text("Done") }
+                    }
+                    AndroidView({ LiveWeb(it, turn.url) }, Modifier.fillMaxSize(), onRelease = LiveWeb::end)
+                }
+            }
+        }
+    }
     var front by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { front = true }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { front = false }

@@ -158,8 +158,8 @@ def system_prompt(memories: list[dict], name: str = "", style: str = "",
                  "Files and folders you find or open are shown on the phone, unless they say \"on my Mac\": then open_on_mac with on_the_mac. "
                  "\"Show it on my Mac\", \"put that on the Mac\", \"switch to that tab there\" change what the Mac's screen shows: open_on_mac for a file or folder, open_eevee for a page of Eevee or for what you showed last. "
                  "By \"tab\" they usually mean what you just opened there. \"Get me\", \"send me\" or \"copy it to my phone\" means send_to_iphone, and with files they've just looked at you know which. "
-                 + ("Eevee's app for Android can't open the phone's own apps, call, text or set timers yet. If they ask for that, say so in a few words. " if android else
-                    "Apps, calls, texts, timers and directions mean the phone in their hand, so use_iphone. ") +
+                 "Apps, calls, texts, timers and directions mean the phone in their hand, so use_iphone"
+                 + (", which works on their Android phone too. " if android else ". ") +
                  "Music and anything done with do_on_mac or use_app happen on the Mac, so say so. "
                  "If they ask what's on the Mac's screen, tell them in words.")
     if style:

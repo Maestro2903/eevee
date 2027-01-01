@@ -14,6 +14,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 import org.json.JSONObject
 
 class Keep(context: Context) {
@@ -59,6 +61,9 @@ class Keep(context: Context) {
 
 class Prefs(private val place: SharedPreferences) {
     enum class Look { System, Light, Dark }
+    enum class Check(val title: String) { Never("Never"), Commands("For commands"), Always("Always");
+        fun covers(verb: String) = this == Always || this == Commands && verb in setOf("run", "control", "press", "tool")
+    }
 
     private var _look by mutableStateOf(runCatching { Look.valueOf(place.getString("look", "")!!) }.getOrDefault(Look.System))
     private var _wallpaper by mutableStateOf(place.getBoolean("wallpaper", false))
@@ -70,6 +75,21 @@ class Prefs(private val place: SharedPreferences) {
     var wallpaper: Boolean
         get() = _wallpaper
         set(value) { _wallpaper = value; place.edit { putBoolean("wallpaper", value) } }
+    var playsHere by kept("playsHere", true)
+    var readsAloud by kept("readsAloud", false)
+    var startsListening by kept("startsListening", false)
+    var staysTalking by kept("staysTalking", false)
+    private var _check by mutableStateOf(runCatching { Check.valueOf(place.getString("check", "")!!) }.getOrDefault(Check.Commands))
+    var check: Check
+        get() = _check
+        set(value) { _check = value; place.edit { putString("check", value.name) } }
+
+    private fun kept(key: String, usual: Boolean) = object : ReadWriteProperty<Prefs, Boolean> {
+        private var now by mutableStateOf(place.getBoolean(key, usual))
+        override fun getValue(thisRef: Prefs, property: KProperty<*>) = now
+        override fun setValue(thisRef: Prefs, property: KProperty<*>, value: Boolean) { now = value; place.edit { putBoolean(key, value) } }
+    }
+
     var staysOn: Boolean
         get() = _staysOn
         set(value) { _staysOn = value; place.edit { putBoolean("staysOn", value) } }

@@ -31,6 +31,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import android.view.ContextThemeWrapper
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +84,12 @@ fun CardView(eevee: Eevee, card: Shown, modifier: Modifier = Modifier) {
             is Shown.Web -> Framed(R.drawable.ic_language, c.goal.ifBlank { c.site }) {
                 if (c.status == "working") LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 Text(c.turn.ifBlank { c.step.ifBlank { c.steps.lastOrNull() ?: c.site } }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (c.turn.isNotBlank()) Text("Do this part on your Mac.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (c.status == "working" && "shell" in eevee.given) {
+                    LaunchedEffect(Unit) { while (true) { eevee.lookAtBrowser(); delay(1_200) } }
+                    val seen = remember(eevee.glimpse) { eevee.glimpse?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                    if (seen != null) Image(seen, "What Eevee sees", Modifier.fillMaxWidth().aspectRatio((seen.width.toFloat() / seen.height).coerceIn(0.6f, 2.4f)).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
+                }
+                if (c.turn.isNotBlank() && eevee.turn == null) Text("Do this part on your Mac.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (c.status == "working") FilledTonalButton(onClick = eevee::stopBrowsing, shapes = ButtonDefaults.shapes()) { Text("Stop") }
             }
             is Shown.Music -> Music(eevee, c)
@@ -91,9 +109,23 @@ fun CardView(eevee: Eevee, card: Shown, modifier: Modifier = Modifier) {
                 Text(c.text)
             }
             is Shown.Shown -> ShownCard(c.title, c.blocks) { eevee.type(it, tapped = true) }
-            is Shown.Widget -> Framed(R.drawable.ic_auto_awesome, c.title) { Text("This one is on your Mac.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            is Shown.Widget -> Column(Modifier.padding(top = 14.dp)) {
+                if (c.title.isNotBlank()) Text(c.title, Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.titleMedium)
+                if (c.html.isEmpty()) Row(Modifier.padding(18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { LoadingIndicator(Modifier.size(32.dp)); Text("Making it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else if (!Sealed.works) Text("Update Android System WebView to see this one here.", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (eevee.turn == null) Played(c.html, c.busy, { eevee.added = it }) { eevee.broke(card.id, it) }
+            }
         }
     }
+}
+
+@Composable
+private fun Played(html: String, busy: Boolean, ask: (String) -> Unit, broke: (String) -> Unit) {
+    var tall by rememberSaveable { mutableIntStateOf(160) }
+    val asks by rememberUpdatedState(ask)
+    val breaks by rememberUpdatedState(broke)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    key(dark) { AndroidView({ SealedWeb(ContextThemeWrapper(it, if (dark) android.R.style.Theme_Material else android.R.style.Theme_Material_Light), { h -> tall = h }, { t -> asks(t) }) { e -> breaks(e) } }, Modifier.fillMaxWidth().height(tall.dp).alpha(if (busy) 0.4f else 1f), onRelease = SealedWeb::end) { it.show(html) } }
 }
 
 @Composable

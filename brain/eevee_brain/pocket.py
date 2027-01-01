@@ -13,7 +13,6 @@ from .hub import Hub, from_phone
 
 MOST_AT_ONCE = 20
 NOT_GIVEN = "Files isn't turned on for that phone. It's turned on here on the Mac, in Eevee's Settings under Phone, with Touch ID."
-NOT_ON_ANDROID = "Eevee's app for Android can't do that yet. Say so in a few words."
 
 
 class Pocket:

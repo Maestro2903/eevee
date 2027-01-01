@@ -140,6 +140,12 @@ fun Composer(eevee: Eevee, text: TextFieldState, files: () -> Unit, pickModel: (
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ear.stop() }
     LaunchedEffect(ear.words) { if (ear.on && !ending && ear.words.isNotEmpty()) text.setTextAndPlaceCursorAtEnd(Dictation.join(before, ear.words)) }
+    LaunchedEffect(eevee.added) {
+        eevee.added?.let {
+            text.setTextAndPlaceCursorAtEnd(listOf(text.text.toString().trim(), it).filter(String::isNotEmpty).joinToString("\n"))
+            eevee.added = null
+        }
+    }
     LaunchedEffect(eevee.suggested) {
         eevee.suggested?.let {
             text.setTextAndPlaceCursorAtEnd(it)

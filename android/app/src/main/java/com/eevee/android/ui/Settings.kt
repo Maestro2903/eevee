@@ -36,6 +36,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import android.Manifest
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -58,7 +70,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit) {
+fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit, go: (String) -> Unit) {
     val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var leaves by remember { mutableStateOf(false) }
     var licences by remember { mutableStateOf(false) }
@@ -71,8 +83,8 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit) {
             Group(
                 "Your Mac",
                 { s -> Entry(s, R.drawable.ic_desktop_mac, eevee.pairing?.mac ?: "Mac", when (eevee.link) { Status.On -> "Connected"; Status.WaitingForMac -> "Asleep"; Status.Refused -> "Not paired any more"; Status.Offline -> "This phone is offline"; Status.Unreachable -> "Can’t be reached"; else -> "Connecting" }) },
-                { s -> Entry(s, R.drawable.ic_folder, "Files", if ("files" in eevee.given) "On. They’re in the menu beside the chats" else "Turn them on at your Mac, in Settings, under Phone") },
-                { s -> Entry(s, R.drawable.ic_terminal, "Terminal", if ("shell" in eevee.given) "On. It’s in the menu beside the chats" else "Turn it on at your Mac, in Settings, under Phone") },
+                { s -> Entry(s, R.drawable.ic_folder, "Files", if ("files" in eevee.given) "On" else "Turn them on at your Mac, in Settings, under Phone") },
+                { s -> Entry(s, R.drawable.ic_terminal, "Terminal", if ("shell" in eevee.given) "On" else "Turn it on at your Mac, in Settings, under Phone") },
                 { s -> Entry(s, R.drawable.ic_close, "Unpair this phone") { leaves = true } },
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,7 +99,27 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit) {
                 }
                 Listed({ s -> Switched(s, R.drawable.ic_palette, "Colors from your wallpaper", prefs.wallpaper) { prefs.wallpaper = it } })
             }
-            Group("Talking", { s -> Switched(s, R.drawable.ic_smartphone, "Keep the screen on", prefs.staysOn) { prefs.staysOn = it } })
+            Listed({ s -> Entry(s, R.drawable.ic_bar_chart, "Usage") { go("usage") } })
+            val context = LocalContext.current
+            var notes by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+            var assists by remember { mutableStateOf(context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)) }
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notes = it }
+            fun allow() { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                notes = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                assists = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+            }
+            Group(
+                "Talking",
+                { s -> Entry(s, R.drawable.ic_power_settings_new, "Hold the power button to talk", if (assists) "On" else "Choose Eevee as the assistant app") { runCatching { context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } } },
+                { s -> Switched(s, R.drawable.ic_headphones, "Talk in the background", prefs.staysTalking) { prefs.staysTalking = it; if (it && !notes) allow() } },
+                { s -> Switched(s, R.drawable.ic_mic, "Listen when it opens", prefs.startsListening) { prefs.startsListening = it } },
+                { s -> Switched(s, R.drawable.ic_volume_up, "Read replies aloud", prefs.readsAloud) { prefs.readsAloud = it } },
+                { s -> Switched(s, R.drawable.ic_smartphone, "Keep the screen on", prefs.staysOn) { prefs.staysOn = it } },
+            )
+            if (!notes) Listed({ s -> Entry(s, R.drawable.ic_notifications, "Notifications", "Allow them, to hear when something waits for you") { allow() } })
+            val scope = rememberCoroutineScope()
+            Group("Screen lock", { s -> Picked(s, R.drawable.ic_shield, "Ask for approvals", prefs.check, Prefs.Check.entries.map { it to it.title }) { how -> if (how < prefs.check) scope.launch { if (eevee.confirm("Ask less often")) prefs.check = how } else prefs.check = how } })
             Group(
                 "About",
                 { s -> Entry(s, R.drawable.ic_info, "Version", BuildConfig.VERSION_NAME) },
@@ -115,10 +147,10 @@ private fun Licences(close: () -> Unit) {
 }
 
 @Composable
-private fun Heading(name: String) = Text(name, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+fun Heading(name: String) = Text(name, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 
 @Composable
-private fun Group(name: String, vararg all: @Composable (ListItemShapes) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun Group(name: String, vararg all: @Composable (ListItemShapes) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Heading(name)
     Listed(*all)
 }
@@ -130,18 +162,18 @@ fun Listed(vararg all: @Composable (ListItemShapes) -> Unit) = Column(verticalAr
 }
 
 @Composable
-private fun colors() = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+fun rowColors() = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Entry(shapes: ListItemShapes, icon: Int, title: String, detail: String = "", press: (() -> Unit)? = null) {
+fun Entry(shapes: ListItemShapes, icon: Int, title: String, detail: String = "", press: (() -> Unit)? = null) {
     val under: (@Composable () -> Unit)? = detail.ifEmpty { null }?.let { { Text(it) } }
     val lead: @Composable () -> Unit = { Icon(painterResource(icon), null) }
-    if (press == null) SegmentedListItem(shapes, supportingContent = under, leadingContent = lead, colors = colors()) { Text(title) }
-    else SegmentedListItem(press, shapes, supportingContent = under, leadingContent = lead, colors = colors()) { Text(title) }
+    if (press == null) SegmentedListItem(shapes, supportingContent = under, leadingContent = lead, colors = rowColors()) { Text(title) }
+    else SegmentedListItem(press, shapes, supportingContent = under, leadingContent = lead, colors = rowColors()) { Text(title) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Switched(shapes: ListItemShapes, icon: Int, title: String, on: Boolean, change: (Boolean) -> Unit) =
-    SegmentedListItem({ change(!on) }, shapes, Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(on) }, leadingContent = { Icon(painterResource(icon), null) }, trailingContent = { Switch(on, null) }, colors = colors()) { Text(title) }
+fun Switched(shapes: ListItemShapes, icon: Int, title: String, on: Boolean, change: (Boolean) -> Unit) =
+    SegmentedListItem({ change(!on) }, shapes, Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(on) }, leadingContent = { Icon(painterResource(icon), null) }, trailingContent = { Switch(on, null) }, colors = rowColors()) { Text(title) }

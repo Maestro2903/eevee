@@ -1,5 +1,26 @@
 package com.eevee.android.ui
 
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -115,8 +136,10 @@ fun Linked(item: Item, icon: Int, address: String?, press: (() -> Unit)? = null)
 @Composable
 private fun Strip(all: List<Item>, tall: Int, wide: Int, plays: Boolean = false) {
     val open = LocalUriHandler.current
+    var playing by rememberSaveable { mutableStateOf<String?>(null) }
+    playing?.let { code -> key(code) { Player(code) { playing = null } } }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (one in all) Column(Modifier.width(wide.dp).clip(MaterialTheme.shapes.large).press { one.link?.let { runCatching { open.openUri(it) } } }) {
+        for (one in all) Column(Modifier.width(wide.dp).clip(MaterialTheme.shapes.large).press { if (plays && one.play != null) playing = one.play else one.link?.let { runCatching { open.openUri(it) } } }) {
             Box(Modifier.fillMaxWidth().height(tall.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHighest), Alignment.Center) {
                 AsyncImage(one.picture, one.title, Modifier.fillMaxWidth().height(tall.dp), contentScale = ContentScale.Crop)
                 if (plays) Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Icon(painterResource(R.drawable.ic_play_arrow_fill1), null, tint = MaterialTheme.colorScheme.onPrimary) }
@@ -124,6 +147,25 @@ private fun Strip(all: List<Item>, tall: Int, wide: Int, plays: Boolean = false)
             if (one.title.isNotEmpty()) Text(one.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (one.detail.isNotEmpty()) Text(one.detail, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Player(code: String, close: () -> Unit) {
+    val open = LocalUriHandler.current
+    var full by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback?>?>(null) }
+    Column(Modifier.padding(horizontal = 18.dp)) {
+        AndroidView({ TubeWeb(it, code) { view, callback -> full = view?.let { v -> v to callback } } }, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large), onRelease = TubeWeb::end)
+        Row(Modifier.fillMaxWidth(), Arrangement.End) {
+            TextButton(onClick = { close(); runCatching { open.openUri("https://www.youtube.com/watch?v=$code") } }, shapes = ButtonDefaults.shapes()) { Text("Open in YouTube") }
+            TextButton(onClick = close, shapes = ButtonDefaults.shapes()) { Text("Close") }
+        }
+    }
+    full?.let { (view, callback) ->
+        Dialog({ callback?.onCustomViewHidden(); full = null }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            AndroidView({ view.also { v -> (v.parent as? ViewGroup)?.removeView(v) } }, Modifier.fillMaxSize().background(Color.Black))
         }
     }
 }
@@ -144,8 +186,16 @@ fun Grid(columns: List<String>, rows: List<List<String>>) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+fun ticks(low: Double, high: Double): List<Double> {
+    if (!low.isFinite() || !high.isFinite() || high - low < 1e-9 || high - low > 1e15) return if (low.isFinite() && low != 0.0) listOf(low - abs(low), low, low + abs(low)) else listOf(0.0, 1.0)
+    val rough = (high - low) / 3
+    val ten = 10.0.pow(floor(log10(rough)))
+    val step = ten * (listOf(1.0, 2.0, 2.5, 5.0, 10.0).first { it * ten >= rough * 0.999 })
+    return (floor(low / step + 1e-9).toLong()..ceil(high / step - 1e-9).toLong()).map { it * step }
+}
+
 @Composable
-private fun Chart(chart: Block.Chart) {
+fun Chart(chart: Block.Chart, key: Boolean = true, value: (Double) -> String = { NumberFormat.getInstance().apply { maximumFractionDigits = 2 }.format(it) + chart.unit }) {
     val colors = MaterialTheme.colorScheme
     val tints = listOf(colors.primary, colors.tertiary, colors.secondary, colors.error, colors.outline)
     val grid = colors.outlineVariant
@@ -169,38 +219,47 @@ private fun Chart(chart: Block.Chart) {
             return@Column
         }
         val values = chart.series.flatMap { it.values }.filterNotNull()
-        val low = if (chart.kind == "line") values.minOrNull() ?: 0.0 else min(0.0, values.minOrNull() ?: 0.0)
-        val high = values.maxOrNull() ?: 1.0
-        val (from, to) = if (high - low < 1e-9) low - 1 to high + 1 else low - (if (low < 0 || chart.kind == "line") (high - low) * 0.08 else 0.0) to high + (high - low) * 0.08
-        Canvas(Modifier.fillMaxWidth().height(180.dp)) {
-            fun y(v: Double) = (size.height * (1 - (v - from) / (to - from))).toFloat()
-            for (i in 0..3) drawLine(grid, Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3), 1f)
-            val n = chart.labels.size
+        val marks = ticks(if (chart.kind == "line") values.minOrNull() ?: 0.0 else min(0.0, values.minOrNull() ?: 0.0), if (chart.kind == "line") values.maxOrNull() ?: 1.0 else max(0.0, values.maxOrNull() ?: 1.0))
+        val (from, to) = marks.first() to marks.last()
+        val n = chart.labels.size
+        val measure = rememberTextMeasurer()
+        val small = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
+        val sides = remember(marks, small) { marks.map { measure.measure(value(it), small) } }
+        val names = remember(chart.labels, small) { chart.labels.map { measure.measure(it, small, maxLines = 1) } }
+        Canvas(Modifier.fillMaxWidth().height(196.dp)) {
+            val left = sides.maxOf { it.size.width } + 10.dp.toPx()
+            val top = sides[0].size.height / 2f
+            val low = size.height - names.maxOf { it.size.height } - 8.dp.toPx()
+            val across = size.width - left
+            fun y(v: Double) = (low - (low - top) * (v - from) / (to - from)).toFloat()
+            fun middle(i: Int) = left + if (chart.kind == "bar" || n == 1) across / n * (i + 0.5f) else across * i / (n - 1)
+            marks.forEachIndexed { i, v ->
+                drawLine(grid, Offset(left, y(v)), Offset(size.width, y(v)), 1f)
+                drawText(sides[i], topLeft = Offset(left - 10.dp.toPx() - sides[i].size.width, y(v) - sides[i].size.height / 2f))
+            }
             if (chart.kind == "bar") {
-                val room = size.width / n
-                val wide = min(room * 0.7f / chart.series.size, 34.dp.toPx())
+                val wide = min(across / n * 0.64f / chart.series.size, 32.dp.toPx())
                 chart.series.forEachIndexed { s, one ->
                     one.values.forEachIndexed { i, v ->
-                        if (v == null) return@forEachIndexed
-                        val x = room * i + room / 2 - wide * chart.series.size / 2 + wide * s
-                        val top = min(y(v), y(0.0))
-                        drawRoundRect(tints[s % tints.size], Offset(x + 1, top), Size(wide - 2, max(2f, abs(y(v) - y(0.0)))), CornerRadius(min(wide / 3, 8.dp.toPx())))
+                        if (v == null || v == 0.0) return@forEachIndexed
+                        val tall = max(2f, abs(y(v) - y(0.0)))
+                        drawRoundRect(tints[s % tints.size], Offset(middle(i) - wide * chart.series.size / 2 + wide * s + 1, min(y(v), y(0.0))), Size(wide - 2, tall), CornerRadius(min(min(wide / 3, tall / 2), 8.dp.toPx())))
                     }
                 }
             } else chart.series.forEachIndexed { s, one ->
-                fun x(i: Int) = if (n == 1) size.width / 2 else size.width * i / (n - 1)
                 val path = Path()
                 var on = false
-                one.values.forEachIndexed { i, v -> if (v == null) on = false else { if (on) path.lineTo(x(i), y(v)) else path.moveTo(x(i), y(v)); on = true } }
+                one.values.forEachIndexed { i, v -> if (v == null) on = false else { if (on) path.lineTo(middle(i), y(v)) else path.moveTo(middle(i), y(v)); on = true } }
                 drawPath(path, tints[s % tints.size], style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                one.values.forEachIndexed { i, v -> if (v != null && n <= 16) drawCircle(tints[s % tints.size], 4.dp.toPx(), Offset(x(i), y(v))) }
+                one.values.forEachIndexed { i, v -> if (v != null && n <= 16) drawCircle(tints[s % tints.size], 4.dp.toPx(), Offset(middle(i), y(v))) }
+            }
+            val step = (1..n).first { s -> names.indices.filter { it % s == 0 }.zipWithNext().all { (a, b) -> middle(b) - middle(a) >= (names[a].size.width + names[b].size.width) / 2f + 8.dp.toPx() } }
+            for (i in names.indices) if (i % step == 0) {
+                val wide = names[i].size.width
+                drawText(names[i], topLeft = Offset((middle(i) - wide / 2f).coerceIn(0f, max(0f, size.width - wide)), size.height - names[i].size.height))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val step = max(1, (chart.labels.size + 4) / 5)
-            chart.labels.forEachIndexed { i, l -> if (i % step == 0 || chart.labels.size <= 6) Text(l, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (key) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             chart.series.forEachIndexed { s, one -> one.values.lastOrNull { it != null }?.let { Key(tints[s % tints.size], "${one.name.ifBlank { "Now" }}  ${number.format(it)}${chart.unit}") } }
         }
     }

@@ -2,6 +2,7 @@ package com.eevee.android.core
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -15,6 +16,11 @@ fun JSONObject.texts(key: String): List<String> = optJSONArray(key).texts()
 fun JSONArray?.objects(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
 fun JSONArray?.texts(): List<String> = this?.let { a -> (0 until a.length()).map { i -> a.opt(i).let { if (it == null || it == JSONObject.NULL) "" else it.toString() } } }.orEmpty()
 fun web(address: String): String? = address.takeIf { Regex("https://[^\\s/@]+(/\\S*)?(\\?\\S*)?").matches(it) }
+
+fun isLive(address: String): Boolean {
+    val to = runCatching { java.net.URI(address) }.getOrNull() ?: return false
+    return to.scheme == "https" && to.rawUserInfo == null && to.port in setOf(-1, 443) && to.host?.lowercase()?.let { it == "browserbase.com" || it.endsWith(".browserbase.com") } == true
+}
 
 enum class Phase { Asleep, Listening, Thinking, Working, Speaking;
     companion object { fun of(name: String) = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
@@ -64,19 +70,11 @@ data class Talk(val id: Int, val title: String, val last: String, val started: L
     }
 }
 
-data class Track(val title: String, val artist: String, val artwork: String?, val playing: Boolean, val position: Double, val duration: Double, val at: Long = System.currentTimeMillis()) {
+data class Letter(val id: String, val from: String, val address: String, val subject: String, val text: String, val unread: Boolean, val at: Instant? = null) {
     companion object {
-        fun of(d: JSONObject?): Track? {
-            val title = d?.text("title").orEmpty()
-            if (title.isEmpty()) return null
-            return Track(title, d!!.text("artist"), web(d.text("artwork")), d.optBoolean("playing"), d.optDouble("position", 0.0), d.optDouble("duration", 0.0))
+        fun of(d: JSONObject): Letter? = d.text("id").takeIf { it.isNotEmpty() }?.let {
+            Letter(it, d.text("from"), d.text("address"), d.text("subject"), d.text("text"), d.optBoolean("unread"), runCatching { OffsetDateTime.parse(d.text("date")).toInstant() }.getOrNull())
         }
-    }
-}
-
-data class Letter(val id: String, val from: String, val address: String, val subject: String, val text: String, val unread: Boolean) {
-    companion object {
-        fun of(d: JSONObject): Letter? = d.text("id").takeIf { it.isNotEmpty() }?.let { Letter(it, d.text("from"), d.text("address"), d.text("subject"), d.text("text"), d.optBoolean("unread")) }
     }
 }
 

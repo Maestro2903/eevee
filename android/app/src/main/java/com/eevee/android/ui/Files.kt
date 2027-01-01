@@ -154,9 +154,16 @@ fun FilesPage(eevee: Eevee, back: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Bar(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}) = CenterAlignedTopAppBar(
+fun Bar(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}) = CenterAlignedTopAppBar(
     { Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
     navigationIcon = { IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") } }, actions = { actions() },
+)
+
+@Composable
+fun SearchField(query: String, hint: String, modifier: Modifier = Modifier, change: (String) -> Unit) = TextField(
+    query, change, modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), singleLine = true, shape = CircleShape, placeholder = { Text(hint) }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+    trailingIcon = if (query.isEmpty()) null else { { IconButton(onClick = { change("") }) { Icon(painterResource(R.drawable.ic_close), "Clear") } } },
+    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
 )
 
 private fun icon(name: String) = when (name) {
@@ -193,11 +200,7 @@ private fun Places(eevee: Eevee, back: () -> Unit, open: (Pair<String, String>) 
     }
     Scaffold(topBar = { Bar("Files", back) }) { inside ->
         androidx.compose.foundation.layout.Column(Modifier.padding(top = inside.calculateTopPadding())) {
-            TextField(
-                query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), singleLine = true, shape = CircleShape, placeholder = { Text("Search your Mac") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                trailingIcon = if (query.isEmpty()) null else { { IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), "Clear") } } },
-                colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            )
+            SearchField(query, "Search your Mac") { query = it }
             Away(eevee) {
                 val all = places
                 when {

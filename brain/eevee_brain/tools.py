@@ -26,7 +26,7 @@ from .mail import MailError
 from .routines import clean as clean_routine
 from .routines import clearly, ordered, said
 from .skills import plainly, taught
-from .pocket import NOT_GIVEN, NOT_ON_ANDROID
+from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
 from .tunes import Asleep
@@ -534,20 +534,21 @@ def build_tools(kit: Kit, end_conversation) -> list:
         action: Literal["open_app", "music", "call", "text", "whatsapp", "directions", "timer", "flashlight", "battery", "run_shortcut"],
         what: str = "", words: str = "", minutes: float = 0,
     ):
-        """Do something with the apps on the iPhone the user is talking from. A call, text or WhatsApp message is only got ready: they press the last button themselves. iOS lets no app see or press things inside another, so for anything else they can make a shortcut in the Shortcuts app, and you can run it.
+        """Do something with the apps on the phone the user is talking from, an iPhone or an Android phone. A call, text or WhatsApp message is only got ready: they press the last button themselves. No app may see or press things inside another. On an iPhone they can make a shortcut in the Shortcuts app for anything else, and you can run it.
 
         Args:
             action: What to do. flashlight turns it on, or off with what "off".
-            what: For open_app the app's name. For music a song, artist or playlist, which opens in Spotify on the iPhone. Use it only when they ask to open Spotify. For call, text and whatsapp a person's name as in their contacts, or a number. For directions the place. For timer what it's for. For run_shortcut the shortcut's exact name.
+            what: For open_app the app's name. For music a song, artist or playlist, which opens in Spotify on the phone. Use it only when they ask to open Spotify. For call, text and whatsapp a person's name as in their contacts, or a number. For directions the place. For timer what it's for. For run_shortcut the shortcut's exact name.
             words: The message for text and whatsapp, or what to hand a shortcut.
             minutes: For timer, how long.
         """
         phone = from_phone.get()
         if not phone:
-            await params.result_callback({"error": "They aren't on their iPhone."})
+            await params.result_callback({"error": "They aren't on their phone."})
             return
-        if kit.pocket.kind(phone) == "android":
-            await params.result_callback({"error": NOT_ON_ANDROID})
+        android = kit.pocket.kind(phone) == "android"
+        if android and action == "run_shortcut":
+            await params.result_callback({"error": "Shortcuts are an iPhone's. An Android phone has none that Eevee can run."})
             return
         ask = {"action": action, "what": what.strip()[:200], "words": words.strip()[:2000], "minutes": max(0.0, min(float(minutes), 24 * 60))}
         if action == "run_shortcut":
@@ -562,7 +563,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             return
         reply = await hub.ask_phone(phone, "use_phone", 45, **ask)
         if reply is None:
-            await params.result_callback({"error": "The iPhone didn't answer. Eevee has to be open on it."})
+            await params.result_callback({"error": f"The {'phone' if android else 'iPhone'} didn't answer. Eevee has to be open on it."})
             return
         await params.result_callback({"error": reply["problem"]} if reply.get("problem") else {k: v for k, v in reply.items() if k not in ("type", "id")})
 

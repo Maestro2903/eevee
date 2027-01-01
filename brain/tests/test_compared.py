@@ -608,3 +608,5 @@ def test_the_apps_know_every_word_the_brain_uses():
     phone = {w for line in re.findall(r"case (\"[^\n]*?):", (root / "phone/Eevee/PhoneApps.swift").read_text()) for w in re.findall(r'"(\w+)"', line)}
     alone = set(re.findall(r'"(\w+)"', re.search(r'"enum": \[("open_app".*?)\]', (root / "phone/Eevee/Alone.swift").read_text())[1]))
     assert actions == alone and actions <= phone, (actions ^ alone, actions - phone)
+    android = {w for line in re.findall(r'^\s+("[^\n]*?") ->', (root / "android/app/src/main/java/com/eevee/android/core/PhoneApps.kt").read_text(), re.M) for w in re.findall(r'"(\w+)"', line)}
+    assert actions - {"run_shortcut"} <= android, actions - android

@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.termlib)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.webkit)
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
     debugImplementation(libs.compose.tooling)

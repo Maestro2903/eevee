@@ -68,7 +68,7 @@ private class PretendVoice : Voice {
     override var speaksFor = 0.0
     override var onMic: (ByteArray) -> Unit = {}
     override var onLost: () -> Unit = {}
-    override fun start(): Boolean { on = works; return works }
+    override fun start(hears: Boolean): Boolean { on = works; return works }
     override fun stop() { on = false }
     override fun play(sound: ByteArray) { played += sound }
     val spoken = mutableListOf<String>()

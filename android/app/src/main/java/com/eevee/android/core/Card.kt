@@ -15,7 +15,7 @@ data class Card(val id: String, val content: Content) {
     data class Results(val kind: Kind, val title: String, val text: String, val busy: Boolean, val items: List<Item>) : Content { enum class Kind { Web, GitHub, Songs, Files } }
     data class Note(val text: String) : Content
     data class Shown(val title: String, val blocks: List<Block>) : Content
-    data class Widget(val title: String) : Content
+    data class Widget(val title: String, val html: String, val busy: Boolean) : Content
 
     val unfinished: Boolean get() = when (content) {
         is Approval -> content.status in setOf("waiting", "acting")
@@ -51,7 +51,7 @@ data class Card(val id: String, val content: Content) {
                 "connect_mail" -> Note("Connect your email in Eevee’s Settings on your Mac first.")
                 "connect_spotify" -> Note("Connect Spotify in Eevee’s Settings on your Mac first.")
                 "show" -> Shown(d.text("title"), d.objects("blocks").mapNotNull(Block::of).ifEmpty { return null })
-                "widget" -> Widget(d.text("title"))
+                "widget" -> Widget(d.text("title"), d.text("html").takeIf { it.length < 200_000 }.orEmpty(), d.text("status") == "loading")
                 else -> return null
             }
             return Card(id, content)
@@ -83,7 +83,7 @@ sealed interface Block {
                 "text" -> b.text("text").takeIf { it.isNotEmpty() }?.let(::Words)
                 "code" -> b.text("text").takeIf { it.isNotEmpty() }?.let(::Code)
                 "pictures" -> items.mapNotNull { i -> (web(i.text("small")) ?: web(i.text("url")))?.let { Item(i.text("title"), i.text("site"), it, link = web(i.text("link")) ?: web(i.text("url"))) } }.ifEmpty { null }?.let(::Pictures)
-                "video" -> items.mapNotNull { i -> i.text("id").takeIf(VIDEO::matches)?.let { Item(i.text("title"), i.text("by"), web(i.text("picture")), link = "https://www.youtube.com/watch?v=$it") } }.ifEmpty { null }?.let(::Videos)
+                "video" -> items.mapNotNull { i -> i.text("id").takeIf(VIDEO::matches)?.let { Item(i.text("title"), i.text("by"), web(i.text("picture")), play = it, link = "https://www.youtube.com/watch?v=$it") } }.ifEmpty { null }?.let(::Videos)
                 "chart" -> {
                     val labels = b.texts("labels")
                     val series = b.objects("series").mapNotNull { s ->

@@ -628,7 +628,7 @@ async def test_using_the_phones_own_apps():
                 heard.append(result)
 
         await tools["use_iphone"](Asked(), "call", "Asha")
-        assert "aren't on their iPhone" in heard[-1]["error"]
+        assert "aren't on their phone" in heard[-1]["error"]
         token = from_phone.set(phone.id)
         try:
             async def answer(**reply):
@@ -659,7 +659,7 @@ async def test_an_android_phone_is_told_apart(monkeypatch, tmp_path):
             await phone.say(ask={"type": "text", "text": "hello"})
             await phone.until(lambda e: e.get("type") == "eevee_done")
             told = json.dumps(rig.fake.state.requests[-1]["system"])
-            assert "from their Android phone" in told and "from their iPhone" not in told and "can't open the phone's own apps" in told
+            assert "from their Android phone" in told and "from their iPhone" not in told and "works on their Android phone too" in told
             heard, tools = [], {t.__name__: t for t in build_tools(rig.kit, lambda: True)}
 
             class Asked:
@@ -668,8 +668,8 @@ async def test_an_android_phone_is_told_apart(monkeypatch, tmp_path):
 
             token = from_phone.set(phone.id)
             try:
-                await tools["use_iphone"](Asked(), "call", "Asha")
-                assert "app for Android" in heard[-1]["error"]
+                await tools["use_iphone"](Asked(), "run_shortcut", "Good night")
+                assert "Android phone has none" in heard[-1]["error"] and not any(e.get("event", {}).get("kind") == "approval" for e in phone.words)
                 await rig.control.send(json.dumps({"type": "phone_give", "id": phone.id, "what": "files", "on": True}))
                 await phone.until(lambda e: e.get("given") == ["files"])
                 (note := tmp_path / "note.txt").write_text("hi")
@@ -679,13 +679,14 @@ async def test_an_android_phone_is_told_apart(monkeypatch, tmp_path):
                     asked = await phone.until(lambda e: e.get("type") == kind)
                     await phone.say(ask={"type": "phone_reply", "id": asked["id"], **reply})
 
+                await asyncio.gather(tools["use_iphone"](Asked(), "call", "Asha"), answer("use_phone", ready_for_them_to_press="Asha Rao"))
+                assert heard[-1] == {"ready_for_them_to_press": "Asha Rao"}
                 shown, _ = await asyncio.gather(rig.kit.pocket.show(str(note)), answer("show_file", ok=True))
                 assert shown == {"open_on_their_iphone": "note.txt"}
                 copied, _ = await asyncio.gather(rig.kit.pocket.give([str(note)]), answer("take_files", ok=True))
                 assert copied["copied"] == ["note.txt"] and "Downloads" in copied["where"]
             finally:
                 from_phone.reset(token)
-            assert not any(w.get("event", {}).get("type") == "use_phone" for w in phone.words)
 
 
 async def test_keys_go_only_to_a_phone_that_was_given_them(monkeypatch, capfd):

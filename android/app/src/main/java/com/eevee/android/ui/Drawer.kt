@@ -80,13 +80,19 @@ fun Drawer(eevee: Eevee, rest: FocusRequester, close: () -> Unit, go: (String) -
                 )
                 FilledTonalIconButton(onClick = { eevee.newTalk(); close() }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) { Icon(painterResource(R.drawable.ic_edit_square), "New chat") }
             }
+            val waiting = eevee.waiting.size
+            val news = eevee.routines.all.count { it.unread }
+            if (waiting > 0) NavigationDrawerItem({ Text("Waiting for you") }, false, { go("waiting") }, icon = { Icon(painterResource(R.drawable.ic_notifications), null) }, badge = { Text("$waiting") })
+            NavigationDrawerItem({ Text("Mail") }, false, { go("mail") }, icon = { Icon(painterResource(R.drawable.ic_mail), null) })
+            NavigationDrawerItem({ Text("Music") }, false, { go("music") }, icon = { Icon(painterResource(R.drawable.ic_music_note), null) })
+            NavigationDrawerItem({ Text("Routines") }, false, { go("routines") }, icon = { Icon(painterResource(R.drawable.ic_event_repeat), null) }, badge = { if (news > 0) Text("$news") })
             if ("files" in eevee.given) NavigationDrawerItem({ Text("Files") }, false, { go("files") }, icon = { Icon(painterResource(R.drawable.ic_folder), null) })
             if ("shell" in eevee.given) NavigationDrawerItem({ Text("Terminal") }, false, { go("terminal") }, icon = { Icon(painterResource(R.drawable.ic_terminal), null) })
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), list) {
                 val groups = if (query.isBlank()) Talk.grouped(eevee.talks) else listOf("Found" to eevee.found.toList())
                 for ((name, talks) in groups) {
                     item(key = name) { Text(if (query.isNotBlank() && talks.isEmpty()) "Nothing found" else name, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    items(talks, key = { it.id }) { talk -> Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.fastEffectsSpec())) { Entry(talk, talk.id == eevee.here, { eevee.open(talk); close() }, { eevee.pin(talk) }, { renames = talk }) { deletes = talk } } }
+                    items(talks, key = { it.id }) { talk -> Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.fastEffectsSpec())) { Chat(talk, talk.id == eevee.here, { eevee.open(talk); close() }, { eevee.pin(talk) }, { renames = talk }) { deletes = talk } } }
                 }
             }
             Column(Modifier.padding(vertical = 8.dp)) {
@@ -113,7 +119,7 @@ fun Drawer(eevee: Eevee, rest: FocusRequester, close: () -> Unit, go: (String) -
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entry(talk: Talk, now: Boolean, open: () -> Unit, pin: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
+private fun Chat(talk: Talk, now: Boolean, open: () -> Unit, pin: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Surface(
         Modifier.fillMaxWidth().clip(CircleShape).combinedClickable(onLongClickLabel = "More", onLongClick = { menu = true }, role = Role.Tab, onClick = open).semantics { selected = now },
