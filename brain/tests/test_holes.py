@@ -260,12 +260,14 @@ async def test_a_message_is_not_cut_off_by_the_wait_before_it(monkeypatch, tmp_p
         await there.close()
 
 
-async def test_a_cloud_result_is_saved_once():
+async def test_a_cloud_result_is_saved_once(tmp_path):
     far = relay(KEY, MAC)
     server, port, task = await serve(far)
     saved = []
 
     class Knowledge:
+        data = tmp_path
+
         async def run(self, do, *what):
             return do(*what)
 

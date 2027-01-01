@@ -8,11 +8,12 @@ struct Thinker {
 
     struct Problem: LocalizedError, Equatable {
         let status: Int, who: String
-        var isFreeLimit = false
+        var isFreeLimit = false, noCredit = false
+        var isCredit: Bool { status == 402 || noCredit }
         var errorDescription: String? {
-            switch status {
+            if isCredit { return "Your \(who) account is out of credit." }
+            return switch status {
             case 401, 403: "\(who) didn’t accept its key. Open Eevee on your Mac to send this iPhone a new one."
-            case 402: "Your \(who) account is out of credit."
             case 429 where isFreeLimit: "Today’s free requests on \(who) are used up. Pick another model, or go on tomorrow."
             case 429: "\(who) is busy, or your limit there is reached. Try again in a moment."
             case 0: "Eevee can’t reach \(who). Check your connection."
@@ -56,8 +57,8 @@ struct Thinker {
             let status = (reply as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else {
                 var said = ""
-                if status == 429 { for try await line in bytes.lines { said += line; if said.count > 4_000 { break } } }
-                throw Problem(status: status == 0 ? 1 : status, who: keys.thinks, isFreeLimit: said.contains("free-models-per-day"))
+                if [400, 403, 429].contains(status) { for try await line in bytes.lines { said += line; if said.count > 4_000 { break } } }
+                throw Problem(status: status == 0 ? 1 : status, who: keys.thinks, isFreeLimit: said.contains("free-models-per-day"), noCredit: said.contains("insufficient_quota") || said.lowercased().contains("credit balance"))
             }
             for try await line in bytes.lines where line.hasPrefix("data:") {
                 try Task.checkCancellation()

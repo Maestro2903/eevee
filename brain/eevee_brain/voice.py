@@ -61,7 +61,7 @@ from .config import Config
 from .hands import STOP
 from .hub import Hub
 from .kit import Kit
-from .minds import MINDS, client
+from .minds import MINDS, client, too_small
 from .persona import system_prompt
 from .redact import redact
 from .tools import build_tools
@@ -79,6 +79,7 @@ SPEAKER_RATE = 24000
 ON_THE_MAC = {"teach", "lesson", "let_user_draw"}
 IN_THE_HAND = {"use_iphone"}
 CROWDED = 90_000
+_TOOL = "Error executing function call"
 _TOO_LONG = re.compile(r"prompt is too long|context[ _](?:length|window|limit)|maximum context|too many (?:input )?tokens|input is too long|request_too_large|request too large", re.IGNORECASE)
 
 
@@ -266,17 +267,26 @@ def sureness(result: Any) -> float:
         return 1.0
 
 
-def explain_error(error: str, thinks: str = "Claude", speaks: str = "Deepgram") -> str:
+def out_of_credit(error: str) -> bool:
     low = error.lower()
+    return bool(re.search(r"\bcredits?\b|\b402\b|billing|insufficient_quota", low)) and "free_tier" not in low and "free-models" not in low
+
+
+def explain_error(error: str, thinks: str = "Claude", speaks: str = "Deepgram", who: str = "") -> str:
+    low = error.lower()
+    if limit := too_small(error):
+        return f"This {who or thinks} plan allows {limit:,} tokens a minute, and Eevee needs more than that for one answer. Choose a bigger plan at {who or thinks}, or another AI."
     if "401" in low or "403" in low or "authentication" in low or "invalid_auth" in low:
-        who = thinks if any(w in low for w in ("anthropic", "x-api-key", "'type': 'error'", f"{thinks.lower()}:")) else speaks
+        who = who or (thinks if any(w in low for w in ("anthropic", "x-api-key", "'type': 'error'", f"{thinks.lower()}:")) else speaks)
         return f"{who} didn't accept its key. Check it in Settings."
     if "free-models-per-day" in low:
         return f"Today's free requests on {thinks} are used up. Pick another model, or go on tomorrow."
     if "free-models-per-min" in low:
         return f"{thinks} allows only a few free requests a minute. Try again in a minute, or pick another model."
-    if "credit" in low or "402" in low or "billing" in low:
-        return f"An account is out of credit. Check {thinks} and {speaks} billing."
+    if "free_tier" in low:
+        return f"The free requests on {who or thinks} are used up for now. Try again later, or pick another model."
+    if out_of_credit(error):
+        return f"Your {who} account is out of credit. Add some there{', or pick another AI' if who == thinks else ''}." if who else f"An account is out of credit. Check {thinks} and {speaks} billing."
     if "429" in low or "rate" in low and "limit" in low or "overloaded" in low or "529" in low:
         return "The service is busy. Try again in a moment."
     if any(w in low for w in ("connect", "network", "timeout", "timed out", "getaddrinfo")):
@@ -359,12 +369,14 @@ class WindowObserver(BaseObserver):
             logger.warning(f"pipeline error: {frame.error}")
             if await s.shorten(str(frame.error)):
                 return
-            problem = s.explain(str(frame.error))
+            fault = s.fault(frame)
+            problem = s.explain(str(frame.error), fault)
             if frame.processor is s.tts:
                 s.voiceless = True
             if problem != s.told or frame.processor is s.llm:
                 s.told = problem
-                await s.hub.send("error", message=problem)
+                await s.hub.send("error", message=problem, **({"failed": True} if s.written and frame.processor is s.llm and not str(frame.error).startswith(_TOOL) else {}),
+                                 **({"credit": fault} if fault and out_of_credit(str(frame.error)) else {}))
             if frame.processor is s.llm:
                 await s.aside(problem)
             if frame.processor is s.ears and not getattr(s.ears, "is_usable", True) and s.free and not s._ending:
@@ -444,9 +456,9 @@ class VoiceSession:
 
         kit.words[:] = kit.knowledge.vocabulary()
         self._topic, self._off_topic = "", 0
-        stt = self.ears = NoEars() if written else ears(config, kit.words, self.expected())
+        stt = self.ears = NoEars() if written else ears(config, kit.words, self.expected(), hub)
         stt.just_called = lambda: called and not self.said and not self.pieces
-        tts = self.tts = None if written else mouth(config)
+        tts = self.tts = None if written else mouth(config, hub)
         self._claude, self._before = client(config, kit.spending, "Talking"), []
         self._minds = {config.model: config.mind}
         llm = self.llm = Talker(
@@ -620,8 +632,11 @@ class VoiceSession:
         if translator := getattr(self._claude, "translator", None):
             translator.key = key
 
-    def explain(self, error: str) -> str:
-        return explain_error(error, MINDS[self.config.mind].name, SPEECH[self.config.speech])
+    def fault(self, frame: ErrorFrame) -> str:
+        return self.config.mind if frame.processor is self.llm else self.config.speech if frame.processor and frame.processor in (self.tts, self.ears) else ""
+
+    def explain(self, error: str, fault: str = "") -> str:
+        return explain_error(error, MINDS[self.config.mind].name, SPEECH[self.config.speech], MINDS[fault].name if fault in MINDS else SPEECH.get(fault, ""))
 
     def expected(self) -> list[str]:
         return self.kit.expect.terms(self._topic, [v["meant"] for v in reversed(self.kit.words)])
@@ -683,20 +698,34 @@ class VoiceSession:
         else:
             await self.hub.set_state(self.resting)
 
-    async def say_typed(self, text: str, tapped: bool = False) -> None:
+    async def _again(self, text: str, tapped: bool, partly: bool) -> None:
+        if not self.said:
+            self.said.append(text)
+            self.kit.said, self.kit.outside = "" if tapped else text, tapped or self.memory.did_since
+            self.kit.tainted = self.kit.tainted or tapped
+        await self.hub.set_state("thinking")
+        note = "Something went wrong before your last answer was whole. Answer their last message again, from the start." if partly else ""
+        told = [{"role": "developer", "content": one} for one in (self.kit.work.still(), note) if one]
+        await self.worker.queue_frames([InterruptionFrame(), LLMMessagesAppendFrame(messages=told, run_llm=True) if told else LLMRunFrame()])
+
+    async def say_typed(self, text: str, tapped: bool = False, n: str = "", again: bool = False) -> None:
         self.touch()
         self._hush()
         self.typed, self._ending, self.unsure = True, False, False
         self.kit.aloud = self.written
         self.answers.turn()
         self._typed_over = self._answering
+        tapped = tapped or again and self.memory.was_tapped(text)
+        if again and (left := self.memory.unanswered(text)):
+            await self._again(text, tapped, left == "partly")
+            return
         self.memory.add("User", text, given=not tapped)
         self.said.append(text)
         if tapped:
             self.kit.said, self.kit.outside, self.kit.tainted = "", True, True
         else:
             self.hear(text)
-        await self.hub.send("user_text", text=text, final=True)
+        await self.hub.send("user_text", text=text, final=True, **({"n": n} if n else {}))
         await self.hub.set_state("thinking")
         still = [{"role": "developer", "content": note}] if (note := self.kit.work.still()) else []
         await self.worker.queue_frames(

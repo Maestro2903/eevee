@@ -14,7 +14,7 @@ struct ContentView: View {
             case .failed(let why):
                 Blank(text: why) {
                     HStack(spacing: 8) {
-                        Button("Try again") { model.retry() }.buttonStyle(InkButton())
+                        Button(model.retrying ? "Trying" : "Try again") { model.retry() }.buttonStyle(InkButton()).disabled(model.retrying)
                         if model.vault.on, !model.vault.isOpen { Button("Paste keys on this Mac") { forgetting = true }.buttonStyle(QuietButton()) }
                     }
                     .modifier(PasteAgain(vault: model.vault, asks: $forgetting))
@@ -126,7 +126,7 @@ struct Shell: View {
         case .routines: RoutinesPage(model: model)
         case .settings: SettingsView(model: model)
         case .past(let id):
-            if let talk = model.talks.first(where: { $0.id == id }) { PastView(model: model, talk: talk) }
+            PastView(model: model, talk: model.talk(id)).id(id)
         }
     }
 }
@@ -189,7 +189,7 @@ private struct Toast: View {
     }
 }
 
-private struct Sidebar: View {
+struct Sidebar: View {
     @Bindable var model: EeveeModel
     let hide: () -> Void
     @AppStorage("pinnedOpen") private var pinnedOpen = true
@@ -200,7 +200,7 @@ private struct Sidebar: View {
 
     private var marked: Place? { openTalk == nil && Self.places.contains { $0.0 == model.place } ? model.place : nil }
 
-    private static let places: [(Place, String, String)] = [
+    static let places: [(Place, String, String)] = [
         (.chat, "home", "Home"), (.mail, "mail", "Mail"), (.music, "music_note_2", "Music"),
         (.files, "folder", "Files"), (.routines, "routine", "Routines"),
     ]
@@ -225,7 +225,7 @@ private struct Sidebar: View {
 
             VStack(spacing: 1) {
                 ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
-                    item(p.0, p.1, p.2).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                    item(p.0, p.1, p.2)
                         .matchedGeometryEffect(id: p.0, in: slide)
                 }
             }
@@ -261,6 +261,7 @@ private struct Sidebar: View {
                     let pinned = model.talks.filter(\.pinned), recent = model.talks.filter { !$0.pinned }
                     if !pinned.isEmpty { section("Pinned", pinned, $pinnedOpen) }
                     if !recent.isEmpty { section("Recents", recent, $recentOpen) }
+                    if model.moreTalks, recentOpen { Color.clear.frame(height: 30).id("older-\(model.talks.count)").onAppear { model.olderTalks() } }
                 }
                 .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 44)
             }
@@ -426,7 +427,7 @@ private struct Account: View {
     private var here: Bool { model.place == .settings }
 
     private var status: String {
-        model.phase != .asleep ? model.phase.status : model.micDenied ? "Microphone is off" : model.wakeEnabled ? "Say “Eevee”" : "Press \(HotKey.label)"
+        model.phase != .asleep ? model.phase.status : model.hearing.short
     }
 
     var body: some View {
@@ -534,6 +535,7 @@ private struct PastView: View {
                         case .eevee(let text): EeveeText(model: model, text: text, old: true)
                         case .card(let id): if let card = model.cards[id] { CardView(model: model, card: card) }
                         case .given(let urls): GivenRow(urls: urls)
+                        case .failed: EmptyView()
                         }
                     }
                     if !model.pastMoments.isEmpty {

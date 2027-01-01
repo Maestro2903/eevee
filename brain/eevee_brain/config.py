@@ -54,6 +54,7 @@ class Config:
     speech: str = "deepgram"
     eleven_key: str = field(default="", repr=False)
     eleven_voice: str = "EXAVITQu4vr4xnSDxMaL"
+    mac_voice: str = ""
     spotify_token: str = field(default="", repr=False)
     mail_address: str = ""
     mail_password: str = field(default="", repr=False)
@@ -65,6 +66,7 @@ class Config:
     spotify_client_id: str = field(default_factory=lambda: _spotify_client_id())
     phones: str = field(default="", repr=False)
     relay: Relay | None = None
+    away: bool = False
     mac_name: str = ""
     voice: str = "aura-2-thalia-en"
     language: str = "en-IN"
@@ -106,7 +108,7 @@ class Config:
     def settle(self) -> None:
         if self.mind not in MINDS or self.mind == "own" and not safe_address(self.mind_url):
             self.mind = "claude"
-        if self.speech not in ("deepgram", "elevenlabs"):
+        if self.speech not in ("deepgram", "elevenlabs", "mac"):
             self.speech = "deepgram"
         mind = MINDS[self.mind]
         if self.mind != "own":

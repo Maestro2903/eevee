@@ -41,10 +41,9 @@ struct Setting<Control: View>: View {
     @Environment(\.tight) private var tight
 
     var body: some View {
-        HStack(alignment: detail.count > 110 ? .top : .center, spacing: 13) {
+        HStack(alignment: detail.count > 110 ? .top : .center, spacing: 14) {
             if !logo.isEmpty { KeyTile(logo: logo) } else if !icon.isEmpty {
-                Icon(icon, size: 18).foregroundStyle(lit ? Color.onMarker : .marker).frame(width: 34, height: 34)
-                    .background(lit ? Color.marker : .soft, in: .rect(cornerRadius: 10, style: .continuous))
+                Icon(icon, size: 20).foregroundStyle(.secondary).frame(width: 20)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -383,6 +382,10 @@ private struct LookPart: View {
             .animation(.fluid, value: act)
         }
         Group_ {
+            Setting(title: "Text in the chat") {
+                Choice("Text in the chat", Bindable(Reading.shared).step, zip(0..., ["Small", "Usual", "Large", "Larger", "Very large", "Largest"]).map { ($0, $1) })
+            }
+            Rule()
             Setting(title: "Theme") { Segments("Theme", model.theme, EeveeModel.Theme.allCases.map { ($0, $0.name) }) { model.theme = $0 } }
         }
         Group_(title: "Character") {
@@ -424,12 +427,17 @@ private struct VoicePart: View {
 
     @State private var mine: [Voices]?
     @State private var failed = false
-    private var voices: [Voices] { model.ring.speech == .elevenlabs ? mine ?? [] : Voices.deepgram }
+    private var voices: [Voices] { switch model.ring.speech { case .elevenlabs: mine ?? []; case .mac: NearVoice.voices(for: model.english); default: Voices.deepgram } }
 
     var body: some View {
         Group_ {
             Setting(title: "Your accent") {
                 Choice("Your accent", $model.english, [("en-IN", "Indian"), ("en-US", "American"), ("en-GB", "British"), ("en-AU", "Australian")])
+            }
+        }
+        Group_(title: "Writing what you say") {
+            Setting(title: "Tidy it with \(model.ring.mind.name)", detail: model.dictating.tidies ? "Your words are sent there, and appear about a second later." : "") {
+                Toggle("Tidy it with \(model.ring.mind.name)", isOn: Bindable(model.dictating).tidies).labelsHidden().toggleStyle(InkToggle())
             }
         }
         Group_(title: "Answers") {
@@ -444,7 +452,7 @@ private struct VoicePart: View {
             }
         }
         .animation(.fluid, value: model.answersAloud)
-        Group_(title: "Eevee’s voice", note: model.ring.speech == .elevenlabs ? "From your ElevenLabs account." : "") {
+        Group_(title: "Eevee’s voice", note: model.ring.speech == .elevenlabs ? "From your ElevenLabs account." : model.ring.speech == .mac ? "Better ones are free to download in System Settings, under Accessibility, Spoken Content." : "") {
             if model.ring.speech == .elevenlabs, mine == nil {
                 HStack { if failed { Text("Your voices couldn’t be read. The key has to allow reading Voices.").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) } }.frame(maxWidth: .infinity).padding(20)
             }
@@ -493,24 +501,26 @@ private struct AccountsPart: View {
     var body: some View {
         Group_ {
             GoogleRow(model: model)
-            Rule(inset: 62)
+            Rule(inset: 49)
             if model.google.access == nil { Setting(title: "Gmail", detail: model.mailAddress, logo: "gmail") {
                 if model.mailAddress.isEmpty { Button("Connect") { model.place = .mail }.buttonStyle(QuietButton()) }
                 else { OnBadge(text: "Connected"); Disconnect("Gmail", "Eevee forgets the password it uses. To connect again, you’d paste it again.") { model.disconnectMail() } }
             }
-            Rule(inset: 62) }
+            Rule(inset: 49) }
             Setting(title: "Spotify", logo: "spotify") {
                 if model.spotifyConnected { OnBadge(text: "Connected"); Disconnect("Spotify", "Eevee can’t search or queue music until you connect again.") { model.disconnectSpotify() } }
                 else { Button("Connect") { model.connectSpotify() }.buttonStyle(QuietButton()) }
             }
-            Rule(inset: 62)
+            Rule(inset: 49)
             WhatsAppRow(model: model)
-            Rule(inset: 62)
+            Rule(inset: 49)
             InstagramRow(model: model)
+            Rule(inset: 49)
+            TextsRow(model: model)
         }
         .animation(.fluid, value: model.spotifyConnected).animation(.fluid, value: model.mailAddress)
         Group_(title: "New messages", note: model.news == .off ? "" : "Codes are never read out. What’s read aloud goes to \(model.ring.speech.name).") {
-            Setting(title: "Tell me when one arrives", detail: model.whatsapp.connected || model.whatsapp.linked || model.instagram.connected ? "" : "Connect WhatsApp or Instagram first.") {
+            Setting(title: "Tell me when one arrives", detail: model.whatsapp.connected || model.whatsapp.linked || model.instagram.connected || model.readsTexts ? "" : "Connect WhatsApp, Instagram or Messages first.") {
                 Choice("Tell me when one arrives", $model.news, EeveeModel.News.allCases.map { ($0, $0.name) })
             }
             if model.news != .off {
@@ -548,7 +558,7 @@ private struct Unofficial: View {
             Text(text).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             Button(action, action: go).buttonStyle(InkButton())
         }
-        .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18).transition(.fluid(from: 0.96, anchor: .top))
+        .padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18).transition(.fluid(from: 0.96, anchor: .top))
     }
 }
 
@@ -582,7 +592,7 @@ private struct GoogleRow: View {
                     }
                     RelayRenewal(model: model)
                 }
-                .padding(.leading, 62).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
+                .padding(.leading, 49).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
             }
         }
         .animation(.fluid, value: open).animation(.fluid, value: it.state).animation(.fluid, value: it.access).animation(.fluid, value: whole)
@@ -604,7 +614,7 @@ private struct GoogleRow: View {
             if it.state == .looking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking at your relay").foregroundStyle(.secondary) } }
             else if step == 1 { relay } else { sign }
         }
-        .padding(.leading, 62).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
+        .padding(.leading, 49).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 20).transition(.fluid(from: 0.97, anchor: .top))
     }
 
     @ViewBuilder private var relay: some View {
@@ -691,6 +701,23 @@ private struct GoogleRow: View {
     }
 }
 
+private struct TextsRow: View {
+    @Bindable var model: EeveeModel
+    @State private var asking = false
+
+    var body: some View {
+        Setting(title: "Messages", detail: model.readsTexts ? model.textsProblem : "Texts and iMessage.", icon: "chat") {
+            if model.readsTexts, !model.textsProblem.isEmpty {
+                Button("Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!) }.buttonStyle(QuietButton())
+            }
+            Toggle("Messages", isOn: .init(get: { model.readsTexts }, set: { if $0 { asking = true } else { model.readsTexts = false } })).labelsHidden().toggleStyle(InkToggle())
+        }
+        .confirmationDialog("Let Eevee read your texts?", isPresented: $asking) {
+            Button("Turn on") { model.readsTexts = true }
+        } message: { Text("macOS only allows this with Full Disk Access, which opens every file on this Mac to Eevee, not only Messages. Texts you ask about go to \(model.ring.mind.name). Codes are left out, and nothing is sent without your yes.") }
+    }
+}
+
 private struct InstagramRow: View {
     let model: EeveeModel
     @State private var warning = false
@@ -731,7 +758,7 @@ private struct WhatsAppRow: View {
             if !it.connected && (!it.linked || !it.problem.isEmpty) {
                 if !it.code.isEmpty { scan.transition(.fluid(from: 0.96, anchor: .top)) }
                 else if it.asked && it.problem.isEmpty {
-                    HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Asking WhatsApp for a code").foregroundStyle(.secondary) }.padding(.leading, 62).padding(.bottom, 18)
+                    HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Asking WhatsApp for a code").foregroundStyle(.secondary) }.padding(.leading, 49).padding(.bottom, 18)
                 } else if warning {
                     Unofficial(text: "This isn’t an official WhatsApp app. WhatsApp can restrict or ban accounts that use one, and Eevee can’t undo that. It never sends without your yes, and at most 30 messages an hour.",
                                action: "I understand, show the code") { warning = false; model.connectWhatsApp() }
@@ -753,7 +780,7 @@ private struct WhatsAppRow: View {
             }
             .padding(.top, 6)
         }
-        .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 20)
+        .padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 20)
     }
 
     private static func square(_ text: String) -> NSImage? {
@@ -779,7 +806,7 @@ private struct MacPart: View {
     var body: some View {
         Group_(title: "Permissions", aside: "\(allowed.count) of \(Self.all.count) on") {
             ForEach(Self.all, id: \.0) { kind, icon, name, why in
-                if kind != Self.all[0].0 { Rule(inset: 62) }
+                if kind != Self.all[0].0 { Rule(inset: 49) }
                 row(kind, icon, name, why, allowed.answers[kind] ?? .off)
             }
         }
@@ -812,11 +839,7 @@ private struct OnBadge: View {
     @Environment(\.tight) private var tight
 
     var body: some View {
-        HStack(spacing: 7) {
-            Icon("checkmark", size: 12).foregroundStyle(Color.page).frame(width: 18, height: 18).background(Color.allowed, in: .circle)
-            if !tight { Text(text).fontWeight(.medium).foregroundStyle(Color.allowed) }
-        }
-        .padding(.trailing, tight ? 0 : 4)
+        Text(tight ? "" : text).foregroundStyle(.secondary).padding(.trailing, tight ? 0 : 4)
         .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }
@@ -824,18 +847,18 @@ private struct OnBadge: View {
 private struct ShortcutsPart: View {
     private static let groups: [(String, [(String, [String])])] = [
         ("In the window", [("Search everything", ["⌘", "K"]), ("New chat", ["⌘", "N"]), ("Talk to Eevee, or stop", ["⌘", "T"]), ("Stop what Eevee’s doing", ["⌘", "."]),
-                           ("Home, Mail, Music, Files, Routines", ["⌘", "1–5"]), ("Show or hide the sidebar", ["⌃", "⌘", "S"]), ("Settings", ["⌘", ","])]),
+                           ("Home, Mail, Music, Files, Routines", ["⌘", "1–5"]), ("Show or hide the sidebar", ["⌃", "⌘", "S"]), ("Bigger or smaller text in the chat", ["⌘", "+ −"]), ("Settings", ["⌘", ","])]),
         ("In Files and Mail", [("Move through files", ["←", "→", "↑", "↓"]), ("Move through emails", ["↑", "↓"]), ("Quick Look at a file", ["Space"]), ("Open", ["Return"])]),
     ]
 
-    private static let own: [(String, HotKey.Keys)] = [("Talk to Eevee, or stop", .talk), ("Circle something to ask about", .draw), ("Change or explain the selected text", .select)]
+    private static let own: [(String, HotKey.Keys)] = [("Talk to Eevee, or stop", .talk), ("Circle something to ask about", .draw), ("Change or explain the selected text", .select), ("Write what I say, in any app", .dictate)]
     @State private var choosing: HotKey.Keys?
     @State private var problem: String?
     @State private var round = 0
     @State private var watching: Any?
 
     var body: some View {
-        Group_(title: "Anywhere") {
+        Group_(title: "Anywhere", note: "To write, hold the keys while you speak. Or press them once, and again when you’re done.") {
             ForEach(Self.own, id: \.0) { what, keys in
                 if keys != .talk { Rule() }
                 RowButton(radius: 0, action: { choosing == keys ? stop() : choose(keys) }) {
@@ -906,22 +929,22 @@ private struct PrivacyPart: View {
     var body: some View {
         Group_(title: "Leaves this Mac") {
             Setting(title: "To \(model.ring.speech.name)", detail: "Your voice after you say “Eevee”, what Eevee says back, and names to listen for: ones you taught it, and unless you turn that off in Voice, people you message, music you play and your folders.", icon: "device_eq") { EmptyView() }
-            Rule(inset: 62)
+            Rule(inset: 49)
             Setting(title: "To \(model.ring.mind.name)", detail: "The conversation, what Eevee remembers, how you write, and any file, email or screen you ask about.", icon: "chat") { EmptyView() }
         }
         Group_(title: "Stays on this Mac") {
             Setting(title: "Listening for its name", detail: "Nothing is sent until Eevee hears it.", icon: "mic") { EmptyView() }
-            Rule(inset: 62)
+            Rule(inset: 49)
             Setting(title: "Keys and passwords", detail: model.vault.on ? "Locked on your Cloudflare. Eevee never reads files that hold them." : "In your keychain. Eevee never reads files that hold them.", icon: "lock_closed") { EmptyView() }
-            Rule(inset: 62)
+            Rule(inset: 49)
             Setting(title: "Eevee’s own browser", detail: "Its sign-ins and history.", icon: "globe") {
                 HStack(spacing: 8) {
                     Button("Open") { model.browser.show() }.buttonStyle(QuietButton()).accessibilityLabel("Open Eevee’s browser")
                     Button("Clear") { Task { await model.browser.clear(); model.say("Eevee’s browser is empty now.") } }.buttonStyle(QuietButton()).accessibilityLabel("Clear Eevee’s browser")
                 }
             }
-            Rule(inset: 62)
-            Setting(title: model.talks.count == 1 ? "1 saved chat" : "\(model.talks.count) saved chats", icon: "document_text") {
+            Rule(inset: 49)
+            Setting(title: model.moreTalks ? "More than \(model.talks.count) saved chats" : model.talks.count == 1 ? "1 saved chat" : "\(model.talks.count) saved chats", icon: "document_text") {
                 Button("Delete all") { clearing = true }.buttonStyle(QuietButton()).disabled(model.talks.isEmpty)
             }
         }
@@ -958,25 +981,25 @@ private struct AboutPart: View {
                 default: Button("Check") { Task { await model.updates.check() } }.buttonStyle(QuietButton())
                 }
             }
-            Rule(inset: 62)
+            Rule(inset: 49)
             Setting(title: "Install updates by itself", detail: model.updates.canInstall ? "When Eevee isn’t busy." : Updates.misplaced(Bundle.main.bundleURL) ? "Move Eevee to Applications first." : "This copy can only tell you about them.", icon: "arrow_clockwise") {
                 Toggle("Install updates by itself", isOn: Binding(get: { model.updates.itself && model.updates.canInstall }, set: { model.updates.itself = $0 })).labelsHidden().toggleStyle(InkToggle()).disabled(!model.updates.canInstall)
             }
         }
         Group_ {
             link("Source code", "code", "https://github.com/Maestro2903/eevee")
-            Rule(inset: 62)
+            Rule(inset: 49)
             link("Report a problem", "chat", "https://github.com/Maestro2903/eevee/issues")
-            Rule(inset: 62)
+            Rule(inset: 49)
             row("Show the log", "document_text") { NSWorkspace.shared.activateFileViewerSelecting([Brain.logURL]) }
             if let crash {
-                Rule(inset: 62)
+                Rule(inset: 49)
                 row("Show the last crash report", "error_circle") { NSWorkspace.shared.activateFileViewerSelecting([crash]) }
             }
         }
         Group_ {
             link("What’s new", "star", "https://github.com/Maestro2903/eevee/blob/main/CHANGELOG.md")
-            Rule(inset: 62)
+            Rule(inset: 49)
             row("Licences", "document") { if let file = Bundle.main.url(forResource: "Licences", withExtension: "txt") { NSWorkspace.shared.open(file) } }
         }
     }
@@ -1058,6 +1081,7 @@ struct MemoryView: View {
         .animation(.fluid, value: model.files)
         .fileImporter(isPresented: $choosing, allowedContentTypes: EeveeModel.readable.sorted().compactMap { UTType(filenameExtension: $0) },
                       allowsMultipleSelection: true) { if case .success(let urls) = $0 { model.add(urls) } }
+        Group_(title: "Backup", note: "Memories, chats, skills and routines. Keys and sign-ins aren’t in it.") { BackupForm(it: model.backup).padding(15) }
     }
 }
 

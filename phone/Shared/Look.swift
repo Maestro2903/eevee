@@ -109,8 +109,7 @@ struct Badge: View {
     var on = false
     init(_ icon: String, on: Bool = false) { (self.icon, self.on) = (icon, on) }
     var body: some View {
-        Icon(icon, size: 19).foregroundStyle(on ? Color.onMarker : .marker).frame(width: 34, height: 34)
-            .background(on ? Color.marker : .soft, in: .rect(cornerRadius: 10, style: .continuous))
+        Icon(icon, size: 22).foregroundStyle(.secondary).frame(width: 24)
     }
 }
 

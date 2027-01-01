@@ -15,13 +15,15 @@ from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
 from websockets.protocol import State
 
 from .config import Config
+from .hub import Hub
+from .near import VOICE, NearEars, NearMouth, speak
 from .words import COMMON, fix, own_name
 
 DOUBT = 0.55
 MOST_NAMES = 50
 KEPT_SOUND = 320_000
 TRIES = 5
-SPEECH = {"deepgram": "Deepgram", "elevenlabs": "ElevenLabs"}
+SPEECH = {"deepgram": "Deepgram", "elevenlabs": "ElevenLabs", "mac": "This Mac"}
 VOICE_ID = re.compile(r"[A-Za-z0-9]{10,40}")
 ELEVEN_MODEL = "eleven_flash_v2_5"
 
@@ -171,7 +173,9 @@ class ElevenEars(Listening, ElevenLabsRealtimeSTTService):
         await super()._process_response(data)
 
 
-def ears(config: Config, vocabulary: list[dict], names: list[str]) -> Ears | ElevenEars:
+def ears(config: Config, vocabulary: list[dict], names: list[str], hub: Hub) -> Ears | ElevenEars | NearEars:
+    if config.speech == "mac":
+        return NearEars(hub.tell_mac, vocabulary, names, config.language)
     if config.speech == "elevenlabs":
         return ElevenEars(vocabulary, config.eleven_ws, api_key=config.eleven_key,
                           settings=ElevenLabsRealtimeSTTService.Settings(language=config.language[:2], keyterms=names[:MOST_NAMES], no_verbatim=True))
@@ -179,26 +183,36 @@ def ears(config: Config, vocabulary: list[dict], names: list[str]) -> Ears | Ele
         model="nova-3", language=config.language, keyterm=names, redact_usage=True, smart_format=True, endpointing=200))
 
 
-def mouth(config: Config) -> DeepgramTTSService | ElevenLabsTTSService:
+def mouth(config: Config, hub: Hub) -> DeepgramTTSService | ElevenLabsTTSService | NearMouth:
+    if config.speech == "mac":
+        return NearMouth(hub.ask, config.mac_voice, config.language)
     if config.speech == "elevenlabs":
         return ElevenLabsTTSService(api_key=config.eleven_key, url=config.eleven_ws, settings=ElevenLabsTTSService.Settings(
             voice=config.eleven_voice, model=ELEVEN_MODEL, stability=0.5, similarity_boost=0.75))
     return DeepgramTTSService(api_key=config.deepgram_key, base_url=config.deepgram_ws, mip_opt_out=True, settings=DeepgramTTSService.Settings(voice=config.voice))
 
 
-async def spoken(config: Config, text: str, voice: str = "") -> bytes:
+def wav(sound: bytes) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(24000)
+        file.writeframes(sound)
+    return out.getvalue()
+
+
+async def spoken(config: Config, text: str, voice: str, hub: Hub) -> bytes:
+    if config.speech == "mac":
+        if (sound := await speak(hub.ask, text, voice or config.mac_voice, config.language)) is None:
+            raise httpx.ReadError("the voice on this Mac didn't answer")
+        return wav(sound)
     async with httpx.AsyncClient(timeout=15) as http:
         if config.speech == "elevenlabs":
             reply = await http.post(f"{config.eleven_http}/v1/text-to-speech/{voice or config.eleven_voice}", json={"text": text, "model_id": ELEVEN_MODEL},
                                     params={"output_format": "pcm_24000"}, headers={"xi-api-key": config.eleven_key})
             reply.raise_for_status()
-            out = io.BytesIO()
-            with wave.open(out, "wb") as sound:
-                sound.setnchannels(1)
-                sound.setsampwidth(2)
-                sound.setframerate(24000)
-                sound.writeframes(reply.content)
-            return out.getvalue()
+            return wav(reply.content)
         reply = await http.post(f"{config.deepgram_http}/v1/speak", json={"text": text}, headers={"Authorization": f"Token {config.deepgram_key}"},
                                 params={"model": voice or config.voice, "encoding": "linear16", "container": "wav", "sample_rate": 24000, "mip_opt_out": "true"})
         reply.raise_for_status()
@@ -206,7 +220,7 @@ async def spoken(config: Config, text: str, voice: str = "") -> bytes:
 
 
 def known_voice(config: Config, voice: str) -> bool:
-    return bool((VOICE_ID if config.speech == "elevenlabs" else re.compile(r"aura-2-[a-z]+-en")).fullmatch(voice))
+    return bool((VOICE if config.speech == "mac" else VOICE_ID if config.speech == "elevenlabs" else re.compile(r"aura-2-[a-z]+-en")).fullmatch(voice))
 
 
 def for_the_ear(text: str, most: int = 1500) -> list[str]:

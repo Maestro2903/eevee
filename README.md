@@ -41,7 +41,7 @@ You need an Apple silicon Mac with macOS 26 or later.
 | For | Choose one | Cost |
 | --- | --- | --- |
 | Thinking | [Claude](https://platform.claude.com/settings/keys), [OpenRouter](https://openrouter.ai), a ChatGPT plan, [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [NVIDIA](https://build.nvidia.com/settings/api-keys), [Groq](https://console.groq.com/keys), or your own address | You pay that company for what you use. OpenRouter and NVIDIA have free models |
-| Hearing and speaking | [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) | You pay that company. Deepgram starts with free credit |
+| Hearing and speaking | This Mac, with no key, or [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) for a better voice | Free with this Mac. Otherwise you pay that company, and Deepgram starts with free credit |
 | Your iPhone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token, if you want it | Free |
 
 **Settings > Usage** shows what you've spent, by day, by model and for what.

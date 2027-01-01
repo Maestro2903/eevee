@@ -23,13 +23,15 @@ interface Env extends MindEnv, GoogleEnv {
 const PHONES = 4;
 const MOST_BYTES = 1024 * 1024;
 const TO_ANSWER = 10_000;
+const UNKNOWN = 4;
+const NOT_KNOWN = "The Mac doesn't know this phone";
 
 type Who = { role: "mac" } | { role: "phone"; slot: number; since: number; answered: boolean };
 
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 9 });
+    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 10 });
     const work = /^\/jobs(\/|$)/.test(url.pathname);
     const mail = /^\/google(\/|$)/.test(url.pathname);
     const held = /^\/keys(\/|$)/.test(url.pathname);
@@ -86,7 +88,7 @@ export class Link extends DurableObject<Env> {
         for (const [n, phone] of taken) {
           const who = phone.deserializeAttachment() as Who;
           if (who.role !== "phone" || who.answered || Date.now() - who.since < TO_ANSWER) continue;
-          phone.close(4002, "The Mac doesn't know this phone");
+          phone.close(4002, NOT_KNOWN);
           slot = n;
           break;
         }
@@ -115,6 +117,10 @@ export class Link extends DurableObject<Env> {
       const bytes = new Uint8Array(message);
       const phone = this.phones().get(bytes[0]!);
       if (!phone || bytes.length < 2) return;
+      if (bytes.length === 2 && bytes[1] === UNKNOWN) {
+        pass(phone, bytes.subarray(1));
+        return phone.close(4002, NOT_KNOWN);
+      }
       const known = phone.deserializeAttachment() as Who;
       if (known.role === "phone" && !known.answered) phone.serializeAttachment({ ...known, answered: true } satisfies Who);
       pass(phone, bytes.subarray(1));

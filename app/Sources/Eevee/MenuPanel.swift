@@ -32,7 +32,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
 
     private func show() {
         withObservationTracking {
-            let awake = model.phase != .asleep, off = model.micDenied || !model.wakeEnabled || model.micWith != nil
+            let awake = model.phase != .asleep, off = !model.hearing.calls
             item.button?.image = MenuBarIcon.image(awake ? .awake : off ? .off : .resting)
             item.button?.setAccessibilityLabel(awake ? "Eevee, listening" : "Eevee")
         } onChange: { [weak self] in
@@ -62,7 +62,7 @@ struct MenuPanel: View {
         case .listening: "Listening"
         case .thinking, .working: "Thinking"
         case .speaking: "Speaking"
-        case .asleep: model.micDenied ? "The microphone is off" : model.micWith != nil ? "Quiet while \(model.micWith ?? "") uses the microphone" : model.wakeEnabled ? "Say “Eevee” to start" : "Press \(HotKey.label) to start"
+        case .asleep: model.hearing.whole
         }
     }
 
@@ -125,6 +125,7 @@ struct MenuPanel: View {
 
             VStack(spacing: 0) {
                 row("edit", "Circle something to ask about") { model.board.draw() }
+                if !model.dictating.last.isEmpty { row("copy", "Copy what I said") { model.dictating.copyLast() } }
                 if !model.floating.isEmpty { row("dismiss", "Close all panels") { model.closeAll() } }
                 row("window", "Open Eevee") { model.openWindow() }
                 row("power", "Quit Eevee") { NSApp.terminate(nil) }

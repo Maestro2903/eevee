@@ -56,9 +56,17 @@ NO_SEARCH = "This AI can't search the web. Say so in a few words, and answer fro
 _WEB = {"type": "function", "function": {
     "name": "web_search", "description": "Search the web for current facts. Gives an answer with its sources.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": False}}}
+_PLAN = re.compile(r"tokens per min(?:ute)? \((?:I|O)?TPM\): Limit ([\d,]{1,15}), (?:Used [\d,]{1,15}, )?Requested ([\d,]{1,15})", re.IGNORECASE)
 _LINK = re.compile(r"https?://[^\s<>\"')\]}]+")
 _KINDS = {400: "invalid_request_error", 401: "authentication_error", 402: "billing_error", 403: "permission_error", 404: "not_found_error", 413: "request_too_large",
           429: "rate_limit_error", 529: "overloaded_error"}
+
+
+def too_small(error: str) -> int:
+    if not (m := _PLAN.search(error)):
+        return 0
+    limit, asked = (int(n.replace(",", "") or 0) for n in m.groups())
+    return limit if asked > limit else 0
 
 
 class Refused(Exception):
@@ -243,8 +251,9 @@ class Translator(httpx2.AsyncBaseTransport):
             assert turn is not None
             for k, v in turn.used.items():
                 total[k] = total.get(k, 0) + v
-            mine = [c for c in turn.calls if looks and c["name"] == "web_search"]
-            theirs = [c for c in turn.calls if c not in mine]
+            cut = turn.stop in ("max_tokens", "refusal")
+            mine = [c for c in turn.calls if looks and not cut and c["name"] == "web_search"]
+            theirs = [c for c in turn.calls if not (looks and c["name"] == "web_search")]
             if mine:
                 results = []
                 for call in mine:
@@ -260,7 +269,7 @@ class Translator(httpx2.AsyncBaseTransport):
                     continue
             for call in theirs:
                 yield "block", {"type": "tool_use", "id": call["id"], "name": call["name"], "input": call["input"]}
-            yield "end", ("tool_use" if theirs else turn.stop, total)
+            yield "end", (turn.stop if cut or not theirs else "tool_use", total)
             return
 
     async def _ask(self, body: dict, talk: list[dict], looks: bool) -> AsyncIterator[tuple[str, Any]]:
@@ -481,6 +490,8 @@ class Translator(httpx2.AsyncBaseTransport):
             ended = isinstance(why, dict) and "insufficient_quota" in (why.get("code"), why.get("type"))
         except (ValueError, AttributeError, IndexError):
             message = ""
+        if too_small(message):
+            raise Refused(413, message, ended=True)
         wait = r.headers.get("retry-after", "")
         raise Refused(r.status_code if r.status_code >= 400 else 502, (message.replace(self.key, "…") if self.key else message) or f"it answered {r.status_code}", wait if wait.isdigit() else "", ended)
 

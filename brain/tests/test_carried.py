@@ -127,6 +127,26 @@ async def test_a_deleted_chat_is_gone_everywhere_and_stays_gone(tmp_path):
         assert a.k.talks() == [] and all(c.get("gone") for c in far.state.chats.values())
 
 
+async def test_a_full_relay_is_said_once_and_tried_again_when_there_is_room(tmp_path):
+    async with two(tmp_path) as (far, a, b):
+        ids = []
+        for n in range(4):
+            ids.append(a.k.new_talk(f"Chat {n}"))
+            a.k.add_turn(ids[-1], "User", f"Chat {n}")
+        far.state.room, told = 2, []
+
+        async def filled():
+            told.append(1)
+        a.filled = filled
+        assert await a.sync() and await a.sync()
+        assert len(far.state.chats) == 2 and told == [1]
+        for uid in list(far.state.chats)[:1]:
+            a.k.delete_talk(a.k.talk_named(uid))
+        for _ in range(3):
+            assert await a.sync()
+        assert len([c for c in far.state.chats.values() if not c.get("gone")]) == 2 and told == [1, 1]
+
+
 async def test_what_was_changed_on_the_way_is_not_taken(tmp_path):
     async with two(tmp_path) as (far, a, b):
         for name in ("First", "Second"):

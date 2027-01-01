@@ -15,6 +15,8 @@ def companies(script: list[str] | None = None, key: str = "good") -> FastAPI:
     app = FastAPI()
     s = app.state
     s.asked, s.searched, s.heard, s.names, s.voices, s.schemas, s.answer, s.calls = [], [], 0, [], [], True, "I'm right here.", []
+    s.cut = False
+    s.breaks = []
     script = script or ["Are you there?"]
 
     def lines(events: list[dict]):
@@ -42,6 +44,8 @@ def companies(script: list[str] | None = None, key: str = "good") -> FastAPI:
             return {"choices": [{"message": {"role": "assistant", "content": "It opened in 1889. See https://example.org/history.", "annotations": [
                 {"type": "url_citation", "url_citation": {"url": "https://example.com/tower", "title": "The tower"}}]}}], "usage": {"prompt_tokens": 50, "completion_tokens": 9, "cost": 0.004}}
         s.asked.append(body)
+        if s.breaks:
+            return JSONResponse(*s.breaks.pop(0))
         if body.get("response_format") and not s.schemas:
             return JSONResponse({"error": {"message": "response_format isn't supported", "code": 400}}, 400)
         text, calls = turn(body, body["messages"])
@@ -52,7 +56,7 @@ def companies(script: list[str] | None = None, key: str = "good") -> FastAPI:
             events.append({"choices": [{"index": 0, "delta": {"tool_calls": [{"index": i, "id": id_, "type": "function", "function": {"name": name, "arguments": ""},
                                                                               **({"extra_content": SIGNED} if i == 0 else {})}]}}]})
             events += [{"choices": [{"index": 0, "delta": {"tool_calls": [{"index": i, "function": {"arguments": given[j:j + 7]}}]}}]} for j in range(0, len(given), 7)]
-        events.append({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if calls else "stop"}]})
+        events.append({"choices": [{"index": 0, "delta": {}, "finish_reason": "length" if s.cut else "tool_calls" if calls else "stop"}]})
         events.append({"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10, "cost": 0.0025, "prompt_tokens_details": {"cached_tokens": 60}}})
         return lines(events)
 
@@ -69,6 +73,8 @@ def companies(script: list[str] | None = None, key: str = "good") -> FastAPI:
             part = {"type": "output_text", "text": "It opened in 1889.", "annotations": [{"type": "url_citation", "url": "https://example.com/tower", "title": "The tower"}]}
             return lines([{"type": "response.output_item.done", "item": {"type": "message", "content": [part]}}, done])
         s.asked.append(body)
+        if s.cut:
+            done = {"type": "response.incomplete", "response": {**done["response"], "incomplete_details": {"reason": "max_output_tokens"}}}
         text, calls = turn(body, body["input"])
         events = [{"type": "response.output_text.delta", "delta": w + " "} for w in text.split(" ") if text]
         if calls:

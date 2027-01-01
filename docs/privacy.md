@@ -7,6 +7,8 @@
 | What | Where it goes | When |
 | --- | --- | --- |
 | Your speech | Your voice service | From the moment Eevee wakes until it sleeps |
+| Your speech and Eevee's replies, if you chose **This Mac** as the voice | Nowhere. macOS does both on your Mac | While you talk |
+| What you dictate into another app | Nowhere. It's heard and typed on your Mac. If you let your AI tidy it, the words go to your AI, and never the sound | While you hold the keys |
 | Names and words you taught it | Your voice service | With your speech, so it recognises them |
 | Your words, and anything Eevee reads for you: emails, files, search results | Your AI | While you talk |
 | Remembered facts, `How I write.md` and `About me.md` | Your AI | With each conversation |
@@ -16,6 +18,9 @@
 | Pictures of the one app you let Eevee use, and nothing else on the screen | Your AI | From when you choose **Allow** until it's done or you stop it |
 | Text you select, when you press ⌃⌥S, or the keys you chose | Your AI | When you choose what to do with it. If it looks like it has a password or key in it, it isn't sent. What was on your clipboard is put back |
 | A question to GitHub about the newest version, and the download | GitHub | Twice a day. GitHub sees your internet address, as any site does. Turn off **Install updates by itself** in **Settings > About** and Eevee only tells you |
+| Texts you ask about, and the ones you send | Your AI, to answer you. Apple or your carrier, to be sent | Only if you turn on **Messages** in **Settings > Accounts** and give Eevee Full Disk Access. Codes are left out |
+| A page you asked Eevee to watch | That page's own site | Every so often, until it changes or you remove it. What it says isn't sent to your AI |
+| The names of your devices at home, and what you ask of them | Your own Home Assistant, and your AI | If you connect it, when you ask |
 | WhatsApp messages you ask about, and the ones you send | Your AI, to answer you. WhatsApp, to be sent | If you connect it. New messages arrive on this Mac as they do on any linked device |
 | Instagram messages you ask about, and the ones you send | Your AI, to answer you. Instagram, to be sent | If you connect it, and only when you ask |
 | New messages, if you turn on **Read it aloud** | Your voice service, to be spoken | As they arrive, while your Mac is unlocked. Codes are left out |

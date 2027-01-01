@@ -26,6 +26,7 @@ struct Orb: View {
     var sample = false
     var resting = false
     var saving = false
+    var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View { Drawn(orb: self, calm: reduceMotion) }
@@ -41,6 +42,13 @@ struct Orb: View {
     private func update(_ view: MTKView, _ c: Renderer, calm: Bool) {
         (c.phase, c.shape, c.tint, c.feeling, c.sample, c.resting, c.saving, c.calm) = (phase, shape, tint, feeling, sample, resting, saving, calm)
         view.preferredFramesPerSecond = resting ? 30 : 60
+        if view.isPaused != paused { (view.enableSetNeedsDisplay, view.isPaused) = (paused, paused) }
+        guard paused else { return }
+        #if os(macOS)
+        view.needsDisplay = true
+        #else
+        view.setNeedsDisplay()
+        #endif
     }
 
     #if os(macOS)
@@ -237,7 +245,7 @@ struct Orb: View {
             #if os(macOS)
             if saving, drawn, view.window?.occlusionState.contains(.visible) != true { return }
             #endif
-            if saving, !drawn { for _ in 0..<80 { step(1 / 60) } }
+            if saving && !drawn || view.isPaused { for _ in 0..<80 { step(1 / 60) } }
             step(dt, pointer: sample ? nil : Self.pointer(from: view))
             drawn = true
             guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,

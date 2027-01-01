@@ -52,7 +52,7 @@ struct SealedBox {
 
 @MainActor @Observable
 final class KeyVault {
-    struct Trouble: LocalizedError { let words: String; var errorDescription: String? { words } }
+    struct Trouble: LocalizedError { let words: String; var away = false; var errorDescription: String? { words } }
     enum State: Equatable { case still, busy, old, others, failed(String) }
     private struct Locked: Error {}
     typealias Device = (read: (Keychain.Key) -> String, write: (Keychain.Key, String) -> Bool)
@@ -99,7 +99,7 @@ final class KeyVault {
         r.httpMethod = method
         r.setValue("Bearer \(relay.mac)", forHTTPHeaderField: "Authorization")
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        guard let (data, reply) = try? await session.data(for: r, delegate: Straight()), let status = (reply as? HTTPURLResponse)?.statusCode else { throw Trouble(words: "Your keys are on your Cloudflare, and it couldn’t be reached. Check your connection.") }
+        guard let (data, reply) = try? await session.data(for: r, delegate: Straight()), let status = (reply as? HTTPURLResponse)?.statusCode else { throw Trouble(words: "Your keys are on your Cloudflare, and it couldn’t be reached. Check your connection.", away: true) }
         return (status, (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:])
     }
 

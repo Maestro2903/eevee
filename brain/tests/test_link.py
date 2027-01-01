@@ -151,7 +151,7 @@ async def test_a_phone_pairs_types_and_approves():
             assert sum(e["type"] == "phone_code" for e in rig.events) == 1
         old = Pocket.scan(rig.code)
         old.patience = 1.5
-        with pytest.raises(TimeoutError):
+        with pytest.raises(websockets.ConnectionClosed):
             async with old:
                 pass
         async with Pocket(phone.url, KEY, phone.id, phone.key) as again:
@@ -297,7 +297,7 @@ async def test_nobody_else_gets_in():
         for id_, key in ((good.id, bytes(32)), ("00" * 8, good.key)):
             stranger = Pocket(good.url, KEY, id_, key)
             stranger.patience = 1.5
-            with pytest.raises(TimeoutError):
+            with pytest.raises(websockets.ConnectionClosed):
                 async with stranger:
                     pass
         async with good:

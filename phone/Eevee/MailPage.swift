@@ -13,7 +13,7 @@ struct MailPage: View {
             .listStyle(.plain).plainPage().refreshable { model.findMail(query); try? await Task.sleep(for: .seconds(0.8)) }
             .overlay { blank }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all your mail")
-            .task(id: "\(model.link == .waitingForMac) \(model.ready) \(query)") {
+            .task(id: "\(model.macAway) \(model.ready) \(query)") {
                 if !query.isEmpty { try? await Task.sleep(for: .milliseconds(450)) }
                 if !Task.isCancelled { model.findMail(query) }
             }
@@ -88,7 +88,7 @@ struct LetterPage: View {
             }
             .floating(.rect(cornerRadius: Space.field)).padding(.horizontal, 16).padding(.bottom, 8)
         }
-        .task(id: model.link == .waitingForMac || model.ready) { model.fetchLetter(letter) }
+        .task(id: model.macAway || model.ready) { model.fetchLetter(letter) }
     }
 
     private var empty: Bool { words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.canTalk }

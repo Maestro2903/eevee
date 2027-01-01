@@ -4,6 +4,7 @@ import VisionKit
 
 struct TalkView: View {
     @Bindable var model: PhoneModel
+    let covered: Bool
     let menu: () -> Void
     let show: (Root.Sheet) -> Void
     @State private var text = ""
@@ -38,6 +39,7 @@ struct TalkView: View {
     private var bar: some View {
         HStack(spacing: 8) {
             RoundButton("panel_left", "Chats and settings", action: menu)
+                .accessibilityValue(model.waiting.isEmpty ? "" : model.waiting.count == 1 ? "One thing is waiting for you" : "\(model.waiting.count) things are waiting for you")
                 .overlay(alignment: .topTrailing) { if !model.waiting.isEmpty { Circle().fill(Color.marker).frame(width: 12, height: 12).overlay { Circle().stroke(Color.page, lineWidth: 2) }.offset(x: -1, y: 1) } }
             Spacer(minLength: 0)
             GlassGroup {
@@ -83,9 +85,11 @@ struct TalkView: View {
                 Text(model.talking ? model.muted ? "Muted" : model.phase.words : greeting).font(.ui(30, .semibold)).multilineTextAlignment(.center).contentTransition(.opacity).padding(.top, 22)
                 Group {
                     if model.talking { Text(model.live ?? " ").foregroundStyle(.secondary) }
-                    else if model.link == .refused { VStack(spacing: 16) { Text("Add it again in Eevee’s Settings on your Mac.").foregroundStyle(.secondary); Button("Scan a new code") { model.unpair() }.buttonStyle(InkButton()) } }
-                    else if model.alone { Text("Your Mac is asleep, so I’m on my own here. \(model.earReady ? "Say “Eevee”, or tap me." : "Tap me to talk.")").foregroundStyle(.secondary).contentTransition(.opacity) }
-                    else if model.link == .waitingForMac { Text("\(model.whyNoKeys ?? PhoneModel.howAlone)\(model.inCloud ? " Until then, you can type something for a cloud agent to look up." : "")").foregroundStyle(.secondary) }
+                    else if model.eager { Text("I’ll listen as soon as I’m connected.").foregroundStyle(.secondary) }
+                    else if model.link == .refused || model.link == .waitingForMac && model.pairs { VStack(spacing: 16) { Text(model.whyAway).foregroundStyle(.secondary); Button("Scan a new code") { model.unpair() }.buttonStyle(InkButton()) } }
+                    else if model.link == .offline { EmptyView() }
+                    else if model.alone { Text("\(model.link == .unreachable ? "Your relay can’t be reached" : "Your Mac is asleep"), so I’m on my own here. \(model.earReady ? "Say “Eevee”, or tap me." : "Tap me to talk.")").foregroundStyle(.secondary).contentTransition(.opacity) }
+                    else if model.macAway { Text("\(model.whyAway)\(model.inCloud ? " Until then, you can type something for a cloud agent to look up." : "")").foregroundStyle(.secondary) }
                     else if model.waitingForName { Text(model.earReady ? "Say “Eevee”, or tap me" : "Getting ready to hear its name").foregroundStyle(.secondary).contentTransition(.opacity) }
                     else if let problem = model.earProblem, prefs.wake != .off { Text("Tap me to talk. I can’t listen for my name now. \(problem)").foregroundStyle(.secondary) }
                 }
@@ -118,7 +122,7 @@ struct TalkView: View {
 
     private func face(_ size: CGFloat) -> some View {
         Button { if model.phase == .speaking { model.interrupt() } else if model.talking { model.stop() } else { model.talk() } } label: {
-            Orb(phase: model.phase, audio: model.audio, shape: prefs.shape, tint: prefs.tint, feeling: model.feeling, resting: model.phase == .asleep && model.canTalk).frame(width: size, height: size)
+            Orb(phase: model.phase, audio: model.audio, shape: prefs.shape, tint: prefs.tint, feeling: model.feeling, resting: model.phase == .asleep && model.canTalk, paused: covered || model.letter != nil).frame(width: size, height: size)
         }
         .buttonStyle(Press()).accessibilityLabel(model.phase == .speaking ? "Interrupt" : model.talking ? "Stop talking" : "Talk to Eevee")
     }
@@ -150,13 +154,20 @@ struct TalkView: View {
     @ViewBuilder private func said(_ moment: Moment) -> some View {
         switch moment.kind {
         case .user(let words):
-            Text(words).lineSpacing(3).opacity(model.isLive(moment.id) ? 0.65 : 1).animation(.quick, value: model.isLive(moment.id)).padding(.horizontal, 17).padding(.vertical, 12)
-                .background(Color.soft, in: .rect(cornerRadius: 22, style: .continuous)).contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
-                .contextMenu { copy(words); Button { text = words; writing = true } label: { Label { Text("Edit and send again") } icon: { Image("edit") } } }
-                .padding(.leading, 52).frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(words).lineSpacing(3).opacity(model.isLive(moment.id) ? 0.65 : 1).animation(.quick, value: model.isLive(moment.id)).padding(.horizontal, 17).padding(.vertical, 12)
+                    .background(Color.soft, in: .rect(cornerRadius: 22, style: .continuous)).contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
+                    .accessibilityLabel("You: \(words)")
+                    .contextMenu { copy(words); edit(moment, words); if moment.sent == .failed { discard(moment) } }
+                    .accessibilityActions { copy(words); edit(moment, words); if moment.sent == .failed { discard(moment) } }
+                if moment.sent == .failed { NotSent { model.sendAgain(moment.id) }.transition(.opacity) }
+            }
+                .animation(.quick, value: moment.sent).padding(.leading, 52).frame(maxWidth: .infinity, alignment: .trailing)
         case .eevee(let words):
-            Group { if Words.isPlain(words) { ArrivingText(text: words, old: moment.old).lineSpacing(5) } else { Words(text: words) } }.font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
+            Group { if Words.isPlain(words) { ArrivingText(text: words, old: moment.old).lineSpacing(5).accessibilityLabel("Eevee: \(words)") } else { Words(text: words).accessibilityElement(children: .contain).accessibilityLabel("Eevee") } }.font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
                 .contextMenu { copy(words); ShareLink(item: words) { Label { Text("Share") } icon: { Image("open") } } }
+                .accessibilityActions { copy(words) }
+        case .failed(let why, let credit): FailedRow(why: why, credit: credit) { model.askAgain() }
         case .photo(let picture):
             Image(uiImage: picture).resizable().scaledToFill().frame(width: 190, height: 190).clipShape(.rect(cornerRadius: 22, style: .continuous))
                 .frame(maxWidth: .infinity, alignment: .trailing).accessibilityLabel("The picture you gave Eevee")
@@ -166,6 +177,14 @@ struct TalkView: View {
 
     private func copy(_ words: String) -> some View {
         Button { UIPasteboard.general.string = words; Haptic.picked.play() } label: { Label { Text("Copy") } icon: { Image("copy") } }
+    }
+
+    private func edit(_ moment: Moment, _ words: String) -> some View {
+        Button { if moment.sent == .failed { model.rewrite(moment.id) } else { text = words; writing = true } } label: { Label { Text("Edit and send again") } icon: { Image("edit") } }
+    }
+
+    private func discard(_ moment: Moment) -> some View {
+        Button(role: .destructive) { model.discard(moment.id) } label: { Label { Text("Delete") } icon: { Image("delete") } }
     }
 
     private var away: [Card] {
@@ -378,7 +397,8 @@ private struct Composer: View {
 
     private func send() {
         guard typed else { return }
-        guard model.canType else { model.notice = model.link == .waitingForMac ? PhoneModel.howAlone : "Still connecting to your Mac. Try again in a moment."; return }
+        guard model.canType || model.connects else { model.notice = model.whyAway; return }
+        if !items.isEmpty, !model.canTalk, !model.connects { model.notice = "Cloud agents can’t take photos or files. Your Mac has to be awake for that."; return }
         if items.isEmpty { model.type(text) } else { model.type(text, with: items) }
         (text, items) = ("", [])
     }

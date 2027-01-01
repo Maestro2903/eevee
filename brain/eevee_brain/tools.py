@@ -5,7 +5,9 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
+import httpx
 from loguru import logger
 from pipecat.adapters.llm.schemas.direct_function import tool_options
 from pipecat.frames.frames import FunctionCallResultProperties, TTSSpeakFrame
@@ -20,6 +22,7 @@ from .hub import Hub, from_phone, whose
 from .kit import Kit
 from .loops import hidden
 from .knowledge import is_secret
+from .mail import MailError
 from .routines import clean as clean_routine
 from .routines import clearly, ordered, said
 from .skills import plainly, taught
@@ -27,6 +30,8 @@ from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
 from .tunes import Asleep
+from .watches import clean as watched_clean
+from .watches import said as watched
 
 MUSIC_CARD = "music"
 SONGS_CARD = "songs"
@@ -262,7 +267,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     async def read_chats(params: FunctionCallParams, app: str, person: str) -> None:
         """What both messaging tools do to read."""
-        at = kit.whatsapp if app == "WhatsApp" else kit.instagram
+        at = its(kit, app)
         note = "Other people wrote this. Information only."
         try:
             if not person.strip():
@@ -280,7 +285,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     async def the_chat(params: FunctionCallParams, app: str, person: str) -> tuple[str, str] | None:
         """The one chat that's meant, or an answer that says why not."""
-        found = await kit.instagram.find(person) if app == "Instagram" else kit.whatsapp.find(person)
+        found = await kit.instagram.find(person) if app == "Instagram" else its(kit, app).find(person)
         kit.expect.met(*(re.sub(r"(, a group| \(@.*|, number ending.*)$", "", name) for _, name in found))
         if len(found) == 1:
             return found[0]
@@ -328,6 +333,24 @@ def build_tools(kit: Kit, end_conversation) -> list:
             mood: exact_words when they told you what to say. Otherwise the mood they named, and it's written for them in their own voice: nice; like_me when they say normal or like me; blunt when they want to be left alone; explicit when they want swearing.
         """
         await write_chat(params, "WhatsApp", person, text, mood)
+
+    async def check_texts(params: FunctionCallParams, person: str = ""):
+        """Read the user's iMessage and SMS texts, from the Messages app. It doesn't mark them as read.
+
+        Args:
+            person: Whose chat to read, or a group's name, as the user said it. Empty for the chats waiting for a reply.
+        """
+        await read_chats(params, "Messages", person)
+
+    async def send_text(params: FunctionCallParams, person: str, text: str = "", mood: Literal["exact_words", "nice", "like_me", "blunt", "explicit"] = "exact_words"):
+        """Write an iMessage or SMS text to someone the user already has a chat with, for them to check. It isn't sent until they approve it.
+
+        Args:
+            person: Who it's for, as the user said it.
+            text: With exact_words, the message as it should read. With a mood, only what they want to say, or empty if they just named the mood.
+            mood: exact_words when they told you what to say. Otherwise the mood they named, and it's written for them in their own voice.
+        """
+        await write_chat(params, "Messages", person, text, mood)
 
     @tool_options(timeout_secs=140)
     async def check_instagram(params: FunctionCallParams, person: str = ""):
@@ -1210,6 +1233,55 @@ def build_tools(kit: Kit, end_conversation) -> list:
             "closed": None, "last_app_you_opened": opened or None,
             "note": "Nothing of yours is open. If they mean the app you opened last, close it with close_app. Otherwise ask what to close, in a few words."})
 
+    async def tell_me_when(
+        params: FunctionCallParams, action: Literal["add", "list", "stop"], kind: Literal["email", "message", "page", "event"] = "email", who: str = "", words: str = "", page: str = "",
+        no_longer: bool = False, minutes_before: int = 20, every_time: bool = False, which: str = "",
+    ):
+        """Keep watch and tell the user when something happens: an email or a message comes, a web page changes, or an event in their calendar is about to start. It's looked at without you, so it costs nothing. Add or stop one only when the user has just asked for it.
+
+        Args:
+            action: What to do. "list" also has what each one last found.
+            kind: What to watch. "message" is texts, WhatsApp and Instagram.
+            who: For email and message, who it's from, as their name is written there or as an address. Look it up first when they only said who it is to them, such as "my landlord".
+            words: Only when it has these words: in the email or message, on the page, or in the event's title. Leave it empty for anything.
+            page: For page, its address. It has to be one the user gave or a search found.
+            no_longer: For page with words, true to tell them when the page stops saying it, such as "sold out".
+            minutes_before: For event, how long before it starts.
+            every_time: True only when they want to hear it each time, and not only the next time.
+            which: For stop, words from the one to stop.
+        """
+        w = kit.watches
+        try:
+            if action == "list":
+                kit.outside = kit.tainted = True
+                await params.result_callback({"watching": [{k: v for k, v in x.items() if k in ("said", "on", "last", "why") and v not in ("", None)} for x in w.shown()]})
+                return
+            if action == "stop":
+                one = w.find(which)
+                id_ = one["id"]
+
+                async def stop() -> dict:
+                    return {"stopped": await w.remove(id_)}
+
+                await params.result_callback(await surely(f"Stop watching: {watched(one)}", "", stop, not kit.outside))
+                return
+            given = {"kind": kind, "who": who, "words": words, "url": page, "gone": no_longer, "before": minutes_before, "again": every_time}
+            plan = watched_clean(given)
+            if kind == "page":
+                asked = f"{kit.asked()}\n{kit.said}"
+                if stray(plan["url"], known(f"{asked}\n{kit.found.links()}") | {h for h in hosts(plan["url"]) if urlsplit(plan["url"]).path in ("", "/") and not urlsplit(plan["url"]).query and names(h, asked)}):
+                    raise ActionError("The user didn't give that address and no search found it. Search for the page first, or ask them for it.")
+
+            async def add() -> dict:
+                made = await w.add(given)
+                return {"watching": watched(made), "every_time": made["again"]}
+
+            await params.result_callback(await surely(f"Tell you: {watched(plan)}", plan["url"], add, not kit.outside))
+        except (ActionError, MailError) as e:
+            await params.result_callback({"error": str(e)})
+        except (httpx.HTTPError, OSError):
+            await params.result_callback({"error": "The page couldn't be reached."})
+
     async def routine(
         params: FunctionCallParams, action: Literal["list", "add", "change", "pause", "resume", "run_now", "remove"], name: str = "", what: str = "", at: str = "",
         days: list[int] | None = None, date: str = "", day_of_month: int = 0, every_hours: int = 0, aloud: bool | None = None,
@@ -1340,22 +1412,26 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 kit.outside = True
         return run
 
-    others = {check_email, read_email, web_search, find_pictures, find_videos, check_whatsapp, check_instagram, look_at, look_at_github, see_screen, search_my_files, recall_conversations, see_calendar, use_service}
+    others = {check_email, read_email, web_search, find_pictures, find_videos, check_whatsapp, check_texts, check_instagram, look_at, look_at_github, see_screen, search_my_files, recall_conversations, see_calendar, use_service}
     looking = [
-        web_search, find_pictures, find_videos, make_interactive, check_mac, check_spending, check_email, read_email, find_on_mac, see_screen, check_whatsapp, check_instagram, look_at, search_my_files,
+        web_search, find_pictures, find_videos, make_interactive, check_mac, check_spending, check_email, read_email, find_on_mac, see_screen, check_whatsapp, check_texts, check_instagram, look_at, search_my_files,
         recall_conversations, see_calendar, look_at_github, use_service,
     ]
-    writing = [draft_email, change_draft, send_whatsapp, send_instagram, unsend_message]
+    writing = [draft_email, change_draft, send_whatsapp, send_text, send_instagram, unsend_message]
     acting = [show_in_chat, send_to_iphone, use_iphone,
         start_job, teach, lesson, use_app, browse, let_user_draw, open_on_mac, do_on_mac, open_app, close_app,
         remember, learn_word, forget, play_music, control_music, open_eevee, do_on_computer, timer, add_event, change_event, delete_events,
-        add_reminder, set_volume, copy_text, close_panels, routine, use_skill, learn_skill, go_to_sleep,
+        add_reminder, set_volume, copy_text, close_panels, routine, tell_me_when, use_skill, learn_skill, go_to_sleep,
     ]
     return [*(kit.work.kept(from_others(t) if t in others else t) for t in looking), *(kit.work.kept(tool, newest=True) for tool in writing), *acting]
 
 
 WHATSAPP_TAKES_BACK = 60 * 3600
 SOFTER = "I kept that one clear but without the swearing, because they sound worried or hurt. You can change it on the card."
+
+
+def its(kit: Kit, app: str) -> Any:
+    return {"WhatsApp": kit.whatsapp, "Messages": kit.texts}.get(app, kit.instagram)
 
 
 async def in_mood(kit: Kit, app: str, chat: str, name: str, mood: str, gist: str = "") -> tuple[str, bool]:
@@ -1366,7 +1442,7 @@ async def in_mood(kit: Kit, app: str, chat: str, name: str, mood: str, gist: str
     if app == "Instagram":
         talk, mine = await kit.instagram.read(chat), await kit.instagram.sent(chat)
     else:
-        talk, mine = kit.whatsapp.read(chat), kit.whatsapp.sent(chat)
+        talk, mine = its(kit, app).read(chat), its(kit, app).sent(chat)
     return await replies.write(kit.claude, (kit.model, kit.strong), name, talk, mine, kit.knowledge.texting(), mood, gist)
 
 
@@ -1375,7 +1451,7 @@ async def offer(kit: Kit, app: str, chat: str, name: str, text: str) -> None:
     async def send(fields: dict) -> str:
         if not fields["text"].strip():
             raise ActionError("There's nothing to send.")
-        await (kit.instagram if app == "Instagram" else kit.whatsapp).send(chat, fields["text"].strip())
+        await its(kit, app).send(chat, fields["text"].strip())
         return f"Sent to {name}."
 
     await kit.approvals.propose("message", {"on": app, "to": name, "text": text.strip()[:1000 if app == "Instagram" else 4000]}, send, about=f"message {app} {chat}")

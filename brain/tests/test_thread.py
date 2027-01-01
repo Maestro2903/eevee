@@ -49,7 +49,7 @@ async def test_a_long_chat_becomes_notes_and_its_newest_part(k):
     assert "User: Never call me before nine" in record and "Question 59" not in record
     opening = memory.opening()
     assert opening[0]["role"] == "developer" and "never before nine" in opening[0]["content"]
-    assert "Question 59" in opening[-2]["content"] and opening[-2]["role"] == "user" and opening[-1]["role"] == "assistant"
+    assert "Question 59" in opening[-3]["content"] and opening[-3]["role"] == "user" and opening[-2]["role"] == "assistant" and opening[-1]["content"].startswith("It is ")
     assert "Question 3 " not in text_of(opening) and len(text_of(opening)) < thread.LONG
     assert not memory.long and not await memory.tidy(claude, "m") and len(claude.asked) == 1
     assert len([t for t in k.talk(memory.talk) if t["who"] == "User"]) == 60
@@ -63,10 +63,56 @@ async def test_nothing_is_lost_when_the_notes_fail(k):
     memory.add("User", "Never call me before nine")
     talk_long(memory, 90)
     for bad in (Claude((RuntimeError("busy"), "")), Claude(("", "end_turn")), Claude(("Rules: half of", "max_tokens"))):
-        assert not await memory.tidy(bad, "m")
+        assert not await memory.tidy(bad, "m") and len(bad.asked) == 1
+        k.notes_kept(memory.talk)
     assert k.gist(memory.talk) == (0, "")
     opening = text_of(memory.opening())
     assert "Question 89" in opening and len(opening) < thread.MOST + 6_000 and "They also said" in opening
+
+
+def test_what_was_sent_before_is_sent_again_word_for_word(k, monkeypatch):
+    clock = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    memory = Memory(k)
+    talk_long(memory, 10)
+    memory.did("open_app", {"name": "Notes"}, {"opened": "Notes"})
+    first = memory.opening()
+    clock[0] += 200
+    memory.add("User", "And now?")
+    memory.add("Eevee", "Still here.")
+    clock[0] += 200
+    later = memory.opening(going=["a card"])
+    assert later[:len(first) - 1] == first[:-1] and "It is " not in text_of(first[:-1]) and "a card" in later[-1]["content"] and "last spoke" in later[-1]["content"]
+
+
+def test_the_question_stays_the_last_thing_said(k):
+    memory = Memory(k)
+    talk_long(memory, 2)
+    memory.add("User", "Well?")
+    opening = memory.opening()
+    assert opening[-1] == {"role": "user", "content": "Well?"} and opening[-2]["role"] == "developer" and "last spoke" in opening[-2]["content"]
+
+
+async def test_notes_that_fail_are_tried_less_and_less(k, monkeypatch):
+    clock = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    memory, bad = Memory(k), Claude(*[("Rules: half of", "max_tokens")] * 99)
+    talk_long(memory)
+    for _ in range(10):
+        memory.add("User", "and then?")
+        assert not await memory.tidy(bad, "m")
+    assert len(bad.asked) == 1
+    for n in range(2, 6):
+        clock[0] += thread.PATIENCE[min(n - 2, 4)] + 1
+        for _ in range(3):
+            assert not await Memory(k).tidy(bad, "m")
+        assert len(bad.asked) == n
+    clock[0] += 7 * 3600
+    good = Claude()
+    memory.carry_on(memory.talk)
+    assert await memory.tidy(good, "m")
+    talk_long(memory)
+    assert await memory.tidy(good, "m"), "after it worked there's nothing to wait for"
 
 
 async def test_a_huge_message_never_pushes_out_what_was_just_said(k):
@@ -87,7 +133,7 @@ def test_the_same_chat_goes_on_all_day_and_after_a_restart(k, monkeypatch):
     first = memory.talk
     clock[0] = noon + 9 * 3600
     memory.begin()
-    assert memory.talk == first and "you last spoke earlier today at 12:00 PM" in memory.opening()[0]["content"]
+    assert memory.talk == first and "you last spoke earlier today at 12:00 PM" in memory.opening()[-1]["content"]
     assert Memory(k).talk == first
     clock[0] = noon + 15.5 * 3600
     memory.add("User", "Still up")

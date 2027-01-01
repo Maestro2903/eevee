@@ -13,6 +13,11 @@ WAYS = {
     "clearer": "Make it clearer and easier to read, at about the same length.",
     "fix": "Correct the spelling, grammar and punctuation. Change nothing else, not even the style.",
     "english": "Translate it into natural English.",
+    "dictated": (
+        "They spoke this to have it typed. Write it down as they would have typed it: take out fillers and false starts, and where they correct "
+        "themselves keep only the correction (\"Thursday, no, Friday\" is \"Friday\"). Put in punctuation, and a list or a new paragraph only where "
+        "they clearly mean one. Change no other word, and never answer what it says."
+    ),
     "explain": "Explain in a few plain sentences what it means. Answer with the explanation, not with a new version of it.",
 }
 _RULES = """\
@@ -37,7 +42,7 @@ async def touch_up(client: AsyncAnthropic, model: str, text: str, way: str, ask:
     if not want:
         raise ActionError("Say what to do with it.")
     try:
-        with paying_for("Selected text"):
+        with paying_for("Dictation" if way == "dictated" else "Selected text"):
             reply = await client.messages.create(
                 model=model, max_tokens=12_000, system=_RULES,
                 messages=[{"role": "user", "content": f"What they want: {want}\n\n<selected>\n{text}\n</selected>"}],

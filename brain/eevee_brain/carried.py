@@ -99,6 +99,9 @@ class Chats:
         self._phones: list[dict[str, str]] = []
         self._told = self._turning = False
         self._refused: dict[str, str] = {}
+        self._full: set[str] = set()
+        self._warned = False
+        self.filled: Callable[[], Awaitable[None]] | None = None
         self._poke, self._due, self._runner, self._tries = asyncio.Event(), None, None, 0
 
     @property
@@ -352,11 +355,23 @@ class Chats:
             elif status != 200:
                 logger.warning(f"a chat couldn't be kept on the relay: {status}")
                 self._refused[uid] = f"{seq} {stamp}"
+                if status == 507:
+                    self._full.add(uid)
+                    if not self._warned and self.filled:
+                        self._warned = True
+                        await self.filled()
             else:
+                self._warned = self._warned and seq > 0
                 await self._k.run(self._kept, talk, int(said["seq"]), doc["n"], stamp)
         for uid in await self._k.run(self._ended):
-            _, said = await self._ask("PUT", f"/{uid}", {"sealed": seal(self._lock, uid, {"id": uid, "gone": True}), "was": 0, "gone": True})
+            _, said = await self._ask("PUT", f"/{uid}", {"sealed": seal(self._lock, uid, {"id": uid, "gone": True}), "was": 0, "gone": True}, fine=(507,))
+            if "seq" not in said:
+                continue
             await self._k.run(self._settled, uid, int(said["seq"]))
+            if self._full:
+                self._refused = {u: mark for u, mark in self._refused.items() if u not in self._full}
+                self._full.clear()
+                self.soon(1)
         return clash
 
     def _ended(self) -> list[str]:

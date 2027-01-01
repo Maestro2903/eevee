@@ -8,14 +8,14 @@
   <key>CFBundleExecutable</key><string>Eevee</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.28.0</string>
-  <key>CFBundleVersion</key><string>49</string>
+  <key>CFBundleShortVersionString</key><string>0.29.0</string>
+  <key>CFBundleVersion</key><string>50</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Eevee listens for its name on this Mac. After it hears it, your speech goes to the voice service you chose, Deepgram or ElevenLabs, to be transcribed.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Eevee uses on-device speech recognition to hear its name.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Eevee controls Spotify when you ask for music.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Eevee controls Spotify when you ask for music, and sends the texts you approve.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Eevee shows your day and adds events when you ask.</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>Eevee shows your reminders and adds new ones when you ask.</string>
   <key>NSDesktopFolderUsageDescription</key><string>Eevee finds and reads files here when you ask.</string>

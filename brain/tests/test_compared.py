@@ -230,7 +230,7 @@ def test_a_half_finished_upgrade_is_finished(tmp_path):
     assert k.talks()[0]["title"] == "Old" and k.memories()[0]["at"] == 5 and not k.repaired
     assert store.copy_of(tmp_path / "d" / "eevee.db").exists(), "kept as it was before the change"
     k._db.close()
-    assert Knowledge(tmp_path / "d", tmp_path / "f", embedder=lambda *_a, **_k: None)._db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert Knowledge(tmp_path / "d", tmp_path / "f", embedder=lambda *_a, **_k: None)._db.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
 def test_what_was_asked_to_be_remembered_never_falls_out(tmp_path):

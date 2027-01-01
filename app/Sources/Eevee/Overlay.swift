@@ -214,6 +214,12 @@ struct OverlayView: View {
         .buttonStyle(.plain)
         .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { _ in drag(false) }.onEnded { _ in drag(true) })
         .accessibilityLabel(model.phase == .speaking ? "Interrupt Eevee" : model.phase == .asleep ? "Talk to Eevee" : "Stop talking")
+        .accessibilityActions {
+            Button(model.typing ? "Close chat" : "Type to Eevee") { if model.typing { model.stopTyping() } else { model.startTyping() } }
+            if model.track != nil { Button("Show the player") { model.showPlayer() } }
+            Button("Open Eevee’s window") { model.openWindow() }
+            Button("Close Eevee and its panels") { model.leave() }
+        }
         .overlay(alignment: model.orbAt.x > Overlay.width / 2 ? .leading : .trailing) {
             HStack(spacing: 8) {
                 side("chat", model.typing ? "Close chat" : "Type to Eevee") {
@@ -283,7 +289,7 @@ private struct ChatBubble: View {
             switch $0.kind {
             case .user(let t): Line(id: $0.id, text: t, mine: true)
             case .eevee(let t): Line(id: $0.id, text: t, mine: false, old: $0.old)
-            case .card, .given: nil
+            case .card, .given, .failed: nil
             }
         }
     }

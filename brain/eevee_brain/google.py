@@ -43,9 +43,11 @@ class GoogleMail(Mail):
     def disconnect(self) -> None:
         self.address = self.lock = ""
 
-    async def allow(self, phones: list[dict[str, str]]) -> None:
+    async def allow(self, phones: list[dict[str, str]]) -> bool:
         with contextlib.suppress(MailError):
             await self._ask("PUT", "/phones", phones=phones)
+            return True
+        return False
 
     async def find(self, query: str = "", limit: int = 8) -> list[dict]:
         return (await self._ask("POST", do="mail_find", query=query, limit=limit))["items"]

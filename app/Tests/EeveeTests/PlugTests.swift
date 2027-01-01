@@ -54,4 +54,25 @@ import Testing
         plugs.remove(one)
         #expect(plugs.all.map(\.name) == ["Notion 2"] && Plugs(kept: "not json") { _ in }.all.isEmpty)
     }
+
+    @Test func aHomeIsReachedOnItsOwnNetworkOnly() throws {
+        #expect(try Plug.home("homeassistant.local:8123", token: " abc ").url == "http://homeassistant.local:8123/api/mcp")
+        #expect(try Plug.home("http://192.168.1.20:8123/lovelace", token: "abc").token == "abc")
+        #expect(try Plug.home("https://my.ui.nabu.casa", token: "abc").url == "https://my.ui.nabu.casa/api/mcp")
+        for bad in ["http://example.com:8123", "http://8.8.8.8", "file:///etc", "http://a:b@192.168.1.2"] { #expect(throws: Plug.Unclear.address) { try Plug.home(bad, token: "abc") } }
+    }
+
+    @Test @MainActor func nothingIsSavedWhileTheKeysAreAway() throws {
+        var kept: [String] = []
+        let plugs = Plugs(kept: "") { kept.append($0) }
+        plugs.locked = { true }
+        plugs.add(try Plug.read("https://mcp.todoist.com/mcp", name: "Todoist"))
+        #expect(kept.isEmpty && plugs.all.isEmpty)
+        plugs.locked = { false }
+        plugs.add(try Plug.read("https://mcp.todoist.com/mcp", name: "Todoist"))
+        #expect(kept.count == 1 && plugs.all.count == 1)
+        plugs.locked = { true }
+        plugs.remove(plugs.all[0])
+        #expect(kept.count == 1 && plugs.all.count == 1)
+    }
 }

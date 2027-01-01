@@ -24,7 +24,9 @@ MOST_PART, MOST_PARTS = 20_000_000, 200
 MAX_BYTES = 25_000_000
 CHUNK, OVERLAP = 900, 150
 MAX_MEMORIES = 300
-SCHEMA = 1
+MERGED = 200
+MOST_LISTED = 200
+SCHEMA = 2
 STYLE_FILE = "How I write.md"
 TEXT_FILE = "How I text.md"
 ABOUT_FILE = "About me.md"
@@ -208,7 +210,38 @@ class Knowledge:
             yield
         self._left(by_user)
 
+    def _emptied(self) -> None:
+        with self._lock, suppress(sqlite3.Error):
+            self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def _noted(self, name: str) -> str:
+        row = self._db.execute("SELECT value FROM carried WHERE name = ?", (name,)).fetchone()
+        return row[0] if row else ""
+
+    def clean_words(self) -> bool:
+        with self._lock:
+            with self._db:
+                for index in ("said", "words"):
+                    now = self._noted(f"clean {index}")
+                    if now == "done":
+                        continue
+                    if not now:
+                        self._db.execute(f"INSERT INTO {index}({index}, rank) VALUES ('secure-delete', 1)")
+                    before = self._db.total_changes
+                    self._db.execute(f"INSERT INTO {index}({index}, rank) VALUES ('merge', ?)", (MERGED if now else -MERGED,))
+                    over = now and self._db.total_changes - before < 2
+                    self._db.execute("INSERT OR REPLACE INTO carried VALUES (?, ?)", (f"clean {index}", "done" if over else "begun"))
+                    return True
+                if self._noted("clean copy"):
+                    return False
+            self._emptied()
+            store.copy(self._path)
+            with self._db:
+                self._db.execute("INSERT OR REPLACE INTO carried VALUES ('clean copy', 'done')")
+        return False
+
     def _left(self, by_user: bool = True) -> None:
+        self._emptied()
         store.drop_copy(self._path)
         if by_user:
             store.drop_damaged(self._path)
@@ -278,6 +311,8 @@ class Knowledge:
             add("talks", "learned", "INTEGER NOT NULL DEFAULT 0", "UPDATE talks SET learned = COALESCE((SELECT MAX(id) FROM turns WHERE talk = talks.id), 0)")
             add("talks", "tries", "INTEGER NOT NULL DEFAULT 0")
             add("talks", "mind", "TEXT NOT NULL DEFAULT ''")
+            add("talks", "notes_tries", "INTEGER NOT NULL DEFAULT 0")
+            add("talks", "notes_next", "REAL NOT NULL DEFAULT 0")
             add("memories", "talk", "INTEGER")
             add("memories", "changed", "REAL", "UPDATE memories SET changed = created")
             add("turns", "given", "INTEGER NOT NULL DEFAULT 0")
@@ -449,20 +484,29 @@ class Knowledge:
                 for table in ("deeds", "shown"):
                     self._db.execute(f"UPDATE {table} SET after = ? WHERE talk = ? AND after = ?", (new, talk, last[0]))
 
-    def talks(self, limit: int = 200) -> list[dict]:
-        with self._lock:
-            rows = self._db.execute(
-                "SELECT id, title, touched, pinned, (SELECT text FROM turns WHERE talk = talks.id AND who = 'Eevee' ORDER BY id DESC LIMIT 1), uid "
-                "FROM talks ORDER BY pinned DESC, touched DESC, id DESC LIMIT ?", (limit,)
-            ).fetchall()
-            named = []
-            for id_, title, touched, pinned, last, uid in rows:
-                if not _title(title):
-                    said = self._db.execute("SELECT text FROM turns WHERE talk = ? AND who != 'Eevee' ORDER BY id", (id_,))
-                    title = next((t for (text,) in said if (t := _title(text))), "")
-                if title:
-                    named.append({"id": id_, "title": title, "started": touched, "pinned": bool(pinned), "last": (last or "")[:160], "uid": uid})
+    def _listed(self, which: str, given: tuple) -> list[dict]:
+        rows = self._db.execute(
+            "SELECT id, title, touched, pinned, (SELECT text FROM turns WHERE talk = talks.id AND who = 'Eevee' ORDER BY id DESC LIMIT 1), uid "
+            f"FROM talks {which}", given
+        ).fetchall()
+        named = []
+        for id_, title, touched, pinned, last, uid in rows:
+            if not _title(title):
+                said = self._db.execute("SELECT text FROM turns WHERE talk = ? AND who != 'Eevee' ORDER BY id", (id_,))
+                title = next((t for (text,) in said if (t := _title(text))), "")
+            named.append({"id": id_, "title": title, "started": touched, "pinned": bool(pinned), "last": (last or "")[:160], "uid": uid})
         return named
+
+    def talks_page(self, limit: int = MOST_LISTED, before: int = 0) -> tuple[list[dict], bool]:
+        with self._lock:
+            at = self._db.execute("SELECT pinned, touched, id FROM talks WHERE id = ?", (before,)).fetchone() if before else None
+            if before and not at:
+                return [], False
+            found = self._listed(f"{'WHERE (pinned, touched, id) < (?, ?, ?)' if at else ''} ORDER BY pinned DESC, touched DESC, id DESC LIMIT ?", (*(at or ()), limit + 1))
+        return [t for t in found[:limit] if t["title"]], len(found) > limit
+
+    def talks(self, limit: int = MOST_LISTED) -> list[dict]:
+        return self.talks_page(limit)[0]
 
     def has_talk(self, id_: int) -> bool:
         with self._lock:
@@ -492,6 +536,10 @@ class Knowledge:
         lines = [(i, 0, {"id": i, "who": w, "text": t, "at": at}) for i, w, t, at in turns] + [(i, 1, {"id": i, "who": "Did", "text": t, "at": at}) for i, t, at in deeds]
         return [line for _, _, line in sorted(lines, key=lambda x: x[:2])]
 
+    def was_given(self, turn: int) -> bool:
+        with self._lock:
+            return bool((self._db.execute("SELECT given FROM turns WHERE id = ?", (turn,)).fetchone() or (0,))[0])
+
     def given(self, talk: int) -> str:
         with self._lock:
             return "\n".join(t for (t,) in self._db.execute("SELECT text FROM turns WHERE talk = ? AND given ORDER BY id", (talk,)))
@@ -509,6 +557,17 @@ class Knowledge:
         with self._lock, self._db:
             if self._db.execute("SELECT 1 FROM talks WHERE id = ?", (talk,)).fetchone():
                 self._db.execute("INSERT OR REPLACE INTO gists(talk, upto, text, at) VALUES (?, ?, ?, ?)", (talk, upto, text, time.time()))
+
+    def notes_wait(self, talk: int) -> tuple[int, float]:
+        with self._lock:
+            return self._db.execute("SELECT notes_tries, notes_next FROM talks WHERE id = ?", (talk,)).fetchone() or (0, 0.0)
+
+    def notes_failed(self, talk: int, tries: int, until: float) -> None:
+        with self._lock, self._db:
+            self._db.execute("UPDATE talks SET notes_tries = ?, notes_next = ? WHERE id = ?", (tries, until, talk))
+
+    def notes_kept(self, talk: int) -> None:
+        self.notes_failed(talk, 0, 0.0)
 
     def show(self, talk: int, card: str, kind: str, data: dict) -> None:
         with self._lock, self._db:
@@ -576,11 +635,12 @@ class Knowledge:
                 "SELECT turns.talk, snippet(said, 0, '', '', '…', 12) FROM said JOIN turns ON turns.id = said.rowid "
                 "WHERE said MATCH ? ORDER BY rank LIMIT 60", (" ".join(f'"{t}"*' for t in terms),),
             ).fetchall()
-        titles, found = {t["id"]: t["title"] for t in self.talks()}, {}
-        for talk, text in hits:
-            if talk in titles:
-                found.setdefault(talk, {"id": talk, "title": titles[talk], "text": " ".join(text.split())})
-        return list(found.values())[:limit]
+            first: dict[int, str] = {}
+            for talk, text in hits:
+                first.setdefault(talk, text)
+            some = list(first)[:limit]
+            there = {t["id"]: t for t in self._listed(f"WHERE id IN ({', '.join('?' * len(some))})", tuple(some))}
+        return [{**there[talk], "text": " ".join(first[talk].split())} for talk in some if talk in there and there[talk]["title"]]
 
     def vocabulary(self) -> list[dict]:
         with self._lock:

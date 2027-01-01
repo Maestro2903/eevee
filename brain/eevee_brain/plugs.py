@@ -17,7 +17,9 @@ from mcp.client.streamable_http import create_mcp_http_client, streamable_http_c
 from mcp.client.stdio import StdioServerParameters, get_default_environment
 from mcp.types import Implementation
 
+from . import home
 from .approvals import NOT_FROM_PHONE, ActionError, Approvals
+from .config import safe_address
 from .hub import Hub, whose
 from .logins import Logins
 from .loops import last_call
@@ -93,7 +95,7 @@ def clean(given: dict) -> dict | None:
     one: dict[str, Any] = {"id": id_, "name": name, "on": given.get("on") is not False, "allowed": [str(t) for t in given.get("allowed") or []], "secrets": {str(k): str(v) for k, v in (given.get("secrets") or {}).items()}}
     if url := str(given.get("url") or ""):
         at = urlparse(url)
-        if at.scheme != "https" and not (at.scheme == "http" and at.hostname in ("127.0.0.1", "localhost", "::1")) or not at.hostname:
+        if not at.hostname or not safe_address(url.partition("#")[0].partition("?")[0]):
             return None
         return {**one, "url": url, "token": str(given.get("token") or ""), "headers": {str(k): str(v) for k, v in (given.get("headers") or {}).items()}}
     if command := str(given.get("command") or ""):
@@ -370,7 +372,7 @@ class Plugs:
     async def _one(self, plug: Plug, tool: Any, args: Any) -> tuple[str, bool]:
         if not tool or not isinstance(args, dict):
             return "There's no such tool.", True
-        if not reads(tool) and mark(tool) not in plug.spec["allowed"]:
+        if not reads(tool) and (mark(tool) not in plug.spec["allowed"] or not await self._may_go(plug, tool, args)):
             if unattended.get():
                 return "This needs the user's yes, and nobody is there now. Leave it, and say so.", True
             answer = await self._allowed(plug, tool, args)
@@ -378,6 +380,14 @@ class Plugs:
                 title = tool.name.replace("_", " ")
                 raise Refused(f"The user said no to “{title}”, so it stopped there." if answer is False else f"The user didn't answer whether to do “{title}”, so it stopped there.")
         return await plug.call(tool.name, args)
+
+    @staticmethod
+    async def _may_go(plug: Plug, tool: Any, args: dict) -> bool:
+        names = [t.name for t in plug.tools]
+        if not home.is_home(names):
+            return True
+        look = home.looks(names)
+        return await home.harmless(tool.name, args, (lambda where: plug.call(look, where)) if look else None)
 
     async def _allowed(self, plug: Plug, tool: Any, args: dict) -> bool | None:
         answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()

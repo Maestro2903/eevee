@@ -233,7 +233,7 @@ final class AudioIO: @unchecked Sendable {
     }
 }
 
-private final class PlainMic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class PlainMic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     struct Missing: LocalizedError { var errorDescription: String? { "No microphone was found." } }
 
     var onSound: ((AVAudioPCMBuffer) -> Void)?

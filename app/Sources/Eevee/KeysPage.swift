@@ -19,6 +19,13 @@ struct SetupView: View {
                     Text("You can also do this later, in Settings.").foregroundStyle(.secondary)
                     KeyPanel { PhoneSetup(model: model) }.padding(.top, 4).opacity(ring.enough ? 1 : 0.45).disabled(!ring.enough)
                 }
+                if ring.enough, model.setup == .ready {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Coming from another Mac").font(.ui(17, .semibold))
+                        KeyPanel { BackupForm(it: model.backup, bringsOnly: true).padding(15) }.padding(.top, 4)
+                    }
+                    .transition(.fluid)
+                }
                 HStack(spacing: 14) {
                     Button("Start using Eevee") { withAnimation(.fluid) { model.introducing = false } }.buttonStyle(InkButton()).disabled(!ring.enough || model.setup != .ready)
                     if ring.enough, model.setup == .starting { ProgressView().controlSize(.small) }
@@ -43,21 +50,18 @@ struct KeyPanel<Content: View>: View {
     }
 }
 
-private struct Line: View { var body: some View { Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15) } }
+private struct Line: View { var body: some View { Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15) } }
 
 struct KeyTile: View {
     let logo: String
-    var body: some View { Logo(name: logo, size: 18).foregroundStyle(Color.ink).frame(width: 34, height: 34).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
+    var body: some View { Logo(name: logo, size: 20).foregroundStyle(Color.ink).frame(width: 20)
     }
 }
 
 private struct Works: View {
     var text = "Connected"
     var body: some View {
-        HStack(spacing: 7) {
-            Icon("checkmark", size: 12).foregroundStyle(Color.page).frame(width: 18, height: 18).background(Color.allowed, in: .circle)
-            Text(text).fontWeight(.medium).foregroundStyle(Color.allowed)
-        }
+        Text(text).foregroundStyle(.secondary)
         .transition(.fluid(from: 0.7, anchor: .trailing))
     }
 }
@@ -123,9 +127,23 @@ struct Minds: View {
         VStack(spacing: 0) {
             Choose(title: "Voice provider", all: Service.speakers, chosen: ring.speech) { ring.speech = $0 }
             Line()
-            KeyRow(ring: ring, service: ring.speech).id(ring.speech)
+            if ring.speech == .mac { NearRow() } else { KeyRow(ring: ring, service: ring.speech).id(ring.speech) }
         }
         .animation(.fluid, value: ring.speech)
+    }
+}
+
+private struct NearRow: View {
+    var body: some View {
+        HStack(alignment: .center, spacing: 13) {
+            Icon("desktop", size: 20).foregroundStyle(.secondary).frame(width: 20)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Service.mac.name).fontWeight(.medium)
+                Text(Service.mac.about).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(15)
     }
 }
 
@@ -169,7 +187,7 @@ struct KeyRow: View {
             }
             if works, service == .own, let size = ring.tooSmall {
                 Text("Ollama gives this model room for \(size.formatted()) tokens. Eevee needs \(OwnAI.needs.formatted()), or it forgets what it can do. Raise **Context length** in Ollama’s settings.")
-                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.leading, 47).transition(.opacity)
+                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.leading, 33).transition(.opacity)
             }
             if !works, state != .checking, !folded {
                 VStack(alignment: .leading, spacing: 12) {
@@ -191,7 +209,7 @@ struct KeyRow: View {
                         }.buttonStyle(.plain).foregroundStyle(.secondary).underline() }
                     }
                 }
-                .padding(.leading, 47).transition(.opacity)
+                .padding(.leading, 33).transition(.opacity)
             }
         }
         .padding(15).onAppear { if service == .own { ring.measure(loading: false) } }.onDisappear { ring.keep(service) }.onChange(of: state) { if case .works = state { (changing, adding) = (false, false) } }
@@ -256,7 +274,7 @@ struct PhoneSetup: View {
                     }
                 }
             }
-            .padding(.leading, model.phoneCode.isEmpty ? 47 : 0).transition(.opacity)
+            .padding(.leading, model.phoneCode.isEmpty ? 33 : 0).transition(.opacity)
         }
         .padding(15).onDisappear { model.dropCode() }
     }
@@ -388,19 +406,19 @@ private struct VaultRow: View {
                     Text("Your Cloudflare needs an update first.").foregroundStyle(.secondary)
                     RelayRenewal(model: model)
                 }
-                .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
+                .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15)
             case .failed(let why):
                 VStack(alignment: .leading, spacing: 10) {
                     Text(why).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     if vault.on { Button("Paste them again on this Mac") { forgetting = true }.buttonStyle(QuietButton()) }
                 }
-                .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
+                .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15)
             case .others:
                 VStack(alignment: .leading, spacing: 10) {
                     Text("There are keys on your Cloudflare that this Mac can’t open, perhaps from another Mac. Replacing them deletes them.").font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     Button("Replace them") { Task { await vault.turnOn(replacing: true) } }.buttonStyle(QuietButton())
                 }
-                .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15)
+                .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15)
             default: EmptyView()
             }
         }

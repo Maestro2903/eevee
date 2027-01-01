@@ -153,7 +153,9 @@ extension EnvironmentValues {
 
 enum Size {
     #if os(macOS)
-    static let text: CGFloat = 15, small: CGFloat = 13, side: CGFloat = 16, press: CGFloat = 38, segment: CGFloat = 28
+    @MainActor static var text: CGFloat { 15 * Reading.shared.scale }
+    @MainActor static var small: CGFloat { 13 * Reading.shared.scale }
+    static let side: CGFloat = 16, press: CGFloat = 38, segment: CGFloat = 28
     #else
     static let text: CGFloat = 16, small: CGFloat = 14, side: CGFloat = 16, press: CGFloat = 48, segment: CGFloat = 36
     #endif

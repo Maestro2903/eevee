@@ -19,7 +19,11 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 | "Unsend my last message to Nachos on Instagram" | Shows you the message, and takes it back for everyone when you say "unsend it" |
 | "How's my battery?", "Is Bluetooth on?" | Tells you at once. It only looks, so there's nothing to approve |
 | A new message arrives | If you turn it on, reads it to you and asks how to answer: nice, like you, blunt, or explicit. It writes the reply in your voice and waits for your yes |
-| "Read my last text from Dad" | Opens Messages, once you allow it |
+| "Read my last text from Dad" | Reads it to you, once you turn on Messages in **Settings > Accounts** |
+| "Text Dad that I landed" | Writes it and waits for your yes, then sends it as iMessage or SMS |
+| "Tell me when Priya emails", "Tell me when this page changes" | Watches for it and tells you, once or every time. It's listed under **Routines** |
+| "Turn off the bedroom lights" | Does it through your own Home Assistant. Locks and doors ask first |
+| Hold <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd> in any app and speak | Types what you say where your cursor is |
 | "What's on my calendar tomorrow?" | Shows your day |
 | "Set a ten minute timer" | Sets it |
 | "Compare these two phones" | Puts a table, a chart and the facts that matter in the chat, and says which it would take |
@@ -48,6 +52,8 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 - **Your chats on both.** Go on with a chat on your iPhone while the Mac is off. They're kept locked on your own Cloudflare, where nobody can read them.
 - **You choose what it thinks with, and can use several at once.** Claude, OpenRouter, OpenAI, Gemini, NVIDIA, Groq, OpenCode, your ChatGPT plan, or Ollama on your own Mac. Switch models in the middle of a chat, from the message box. The list shows each one's context, price where it's known, and how full the chat is. It speaks with Deepgram or ElevenLabs.
 - **It shows what it costs.** Every call is counted on your Mac, and a finished job tells you its price.
+- **It can hear and speak without a key.** Choose **This Mac** as the voice and macOS does both, free and on your Mac.
+- **It can move.** **Settings > Memory > Backup** puts your chats, memories, routines and settings in one locked file, which a new Mac can open. Your keys and sign-ins aren't in it.
 - **Type or talk.** Type, and the answer is written, with the microphone and the voice left alone. Press the voice button or say "Eevee", and it's a conversation out loud. Both are the same chat, and any answer can be read aloud.
 - **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.

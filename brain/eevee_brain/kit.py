@@ -42,6 +42,8 @@ class Kit:
     cloud: Cloud
     pocket: Pocket
     routines: Any = None
+    watches: Any = None
+    texts: Any = None
     plugs: Any = None
     browser: Any = None
     skills: Any = None

@@ -303,7 +303,7 @@ struct NotchView: View {
     private var tint: Color { model.bodyColor == .black ? .white : model.bodyColor.color }
 
     private var status: String {
-        model.phase != .asleep ? model.phase.status : model.micDenied ? "Microphone is off" : model.wakeEnabled ? "Say “Eevee”" : "Press \(HotKey.label)"
+        model.phase != .asleep ? model.phase.status : model.hearing.short
     }
 
     private var inside: some View {

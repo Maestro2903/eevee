@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import json
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -7,9 +8,9 @@ from typing import Any
 import httpx
 from loguru import logger
 
-from . import minds
+from . import minds, store
 from .agent import JobError
-from .hub import Hub
+from .hub import Hub, Place, its_talk, within
 from .knowledge import Knowledge
 from .spending import SEARCH, Spending, price
 
@@ -27,6 +28,22 @@ class Cloud:
         self._look = asyncio.Event()
         self._shown: dict[str, dict] = {}
         self._saved: dict[str, str] = {}
+        self._file = knowledge.data / "cloud-jobs.json"
+        self._talks: dict[str, int] = {}
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            self._talks = {str(i): talk for i, talk in json.loads(self._file.read_text()).items() if isinstance(talk, int)}
+
+    def _belongs(self, id_: str, talk: int | None) -> None:
+        if talk == self._talks.get(id_):
+            return
+        if talk:
+            self._talks[id_] = talk
+        else:
+            del self._talks[id_]
+        store.write(self._file, json.dumps(self._talks))
+
+    def _place(self, id_: str) -> Place | None:
+        return Place(self._talks[id_]) if id_ in self._talks else None
 
     async def _ask(self, method: str, path: str = "/jobs", **more: Any) -> dict:
         try:
@@ -46,6 +63,7 @@ class Cloud:
         if not self.on:
             raise JobError("Cloud agents aren't set up. The user can turn them on in Settings, under iPhone, Cloud agents.")
         id_ = (await self._ask("POST", json={"title": title, "task": task[:8000], "pages": pages or []}))["id"]
+        self._belongs(id_, its_talk())
         await self._show({"id": id_, "title": title, "status": "working", "step": "Getting started"})
         self.begin()
         self._look.set()
@@ -55,12 +73,14 @@ class Cloud:
         if ID.fullmatch(id_):
             await self._ask("DELETE", f"/jobs/{id_}")
             self._shown.pop(id_, None)
+            self._belongs(id_, None)
             await self._hub.send("card_removed", id=card)
 
-    async def allow(self, phones: list[dict[str, str]]) -> None:
-        if self.on:
-            with contextlib.suppress(JobError):
-                await self._ask("PUT", "/jobs/phones", json={"phones": phones})
+    async def allow(self, phones: list[dict[str, str]]) -> bool:
+        with contextlib.suppress(JobError):
+            await self._ask("PUT", "/jobs/phones", json={"phones": phones})
+            return True
+        return False
 
     async def close(self) -> None:
         if self._watching:
@@ -82,7 +102,10 @@ class Cloud:
                 await asyncio.wait_for(self._look.wait(), SOON if busy else LATER)
 
     async def _collect(self) -> bool:
+        known = set(self._talks)
         jobs = (await self._ask("GET")).get("jobs", [])
+        for id_ in known - {j["id"] for j in jobs}:
+            self._belongs(id_, None)
         for id_ in set(self._shown) - {j["id"] for j in jobs}:
             del self._shown[id_]
             await self._hub.send("card_removed", id=f"cloud-{id_}")
@@ -98,9 +121,11 @@ class Cloud:
             await self._ask("DELETE", f"/jobs/{job['id']}")
             self._saved.pop(job["id"], None)
             self._count(job.get("used") or {})
-            await self._show(job, documents=documents)
-            self._shown.pop(job["id"], None)
-            await self._done(job["title"], job["summary"] if job["status"] == "done" else f"It didn't work. {job['summary']}")
+            with within(self._place(job["id"])):
+                await self._show(job, documents=documents)
+                self._shown.pop(job["id"], None)
+                await self._done(job["title"], job["summary"] if job["status"] == "done" else f"It didn't work. {job['summary']}")
+            self._belongs(job["id"], None)
         return any(j["status"] == "working" for j in jobs)
 
     async def _show(self, job: dict, **more: Any) -> None:

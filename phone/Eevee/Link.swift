@@ -4,13 +4,14 @@ import Network
 
 struct Pairing: Codable, Equatable {
     var url: String, access: String, id: String, key: Data, mac: String
+    var fresh: Bool?
 
     init?(code: String) {
         guard let parts = URLComponents(string: code), parts.scheme == "eevee", parts.host == "pair" else { return nil }
         let q = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
         guard let url = q["u"], let access = q["a"], let id = q["i"], id.count == 16, Data(hex: id) != nil, let key = q["k"].flatMap(Data.init(base64URL:)), key.count == 32,
               let there = URL(string: url), there.scheme == "https" || Self.isTest(there), access.count >= 32 else { return nil }
-        (self.url, self.access, self.id, self.key, mac) = (url, access, id, key, q["n"] ?? "Mac")
+        (self.url, self.access, self.id, self.key, mac, fresh) = (url, access, id, key, q["n"] ?? "Mac", true)
     }
 
     private static func isTest(_ url: URL) -> Bool {
@@ -78,7 +79,7 @@ struct Seal {
 
 @MainActor
 final class Link {
-    enum Status: Equatable { case off, connecting, waitingForMac, refused, on }
+    enum Status: Equatable { case off, connecting, waitingForMac, offline, unreachable, refused, on }
 
     private(set) var status = Status.off { didSet { if status != oldValue { onStatus?(status) } } }
     var onStatus: ((Status) -> Void)?
@@ -93,7 +94,7 @@ final class Link {
     private var socket: URLSessionWebSocketTask?
     private var seal: Seal?
     private var running: Task<Void, Never>?
-    private var heardAt = ContinuousClock.now
+    private var heardAt = ContinuousClock.now, reachedAt = ContinuousClock.now, online = true
     private var paths: NWPathMonitor?
     private var way = "", nap: Task<Void, Never>?
     private let session = URLSession(configuration: { let c = URLSessionConfiguration.ephemeral; c.waitsForConnectivity = false; c.timeoutIntervalForRequest = 20; return c }())
@@ -101,17 +102,19 @@ final class Link {
     func open(_ pairing: Pairing) {
         close()
         self.pairing = pairing
+        (reachedAt, online) = (.now, true)
         watchPaths()
         running = Task { [weak self] in
             var wait = 0.5
             while !Task.isCancelled {
                 guard let self else { return }
                 let began = Date.now
-                if self.status != .refused, self.status != .waitingForMac { self.status = .connecting }
+                if self.status == .off { self.status = .connecting }
                 await self.connect()
-                self.seal = nil
                 if Task.isCancelled { return }
-                if self.status == .on { self.status = .connecting }
+                self.seal = nil
+                if self.status == .on { (self.status, self.reachedAt) = (.connecting, .now) }
+                self.judge()
                 if Date.now.timeIntervalSince(began) > 10 { wait = 0.5 }
                 let secs = self.status == .refused ? 30 : wait, nap = Task<Void, Never> { try? await Task.sleep(for: .seconds(secs)) }
                 self.nap = nap
@@ -126,20 +129,39 @@ final class Link {
         let paths = NWPathMonitor()
         self.paths = paths
         paths.pathUpdateHandler = { [weak self] path in
-            let new = path.status == .satisfied ? path.availableInterfaces.first.map { "\($0.type) \($0.name)" } ?? "" : ""
-            Task { @MainActor in self?.moved(to: new) }
+            let on = path.status == .satisfied, new = on ? path.availableInterfaces.first.map { "\($0.type) \($0.name)" } ?? "" : ""
+            Task { @MainActor in self?.moved(to: new, online: on) }
         }
         paths.start(queue: .global())
     }
 
-    private func moved(to new: String) {
+    func moved(to new: String, online now: Bool) {
         defer { way = new }
+        if now != online {
+            online = now
+            if now {
+                reachedAt = .now
+                if status == .offline { status = .connecting }
+                nap?.cancel()
+            } else {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !online, running != nil else { return }
+                    if status == .on { socket?.cancel(with: .abnormalClosure, reason: nil) } else { judge() }
+                }
+            }
+        }
         guard !new.isEmpty, new != way, running != nil else { return }
         nap?.cancel()
         guard let socket, !way.isEmpty || status == .on else { return }
         let asked = ContinuousClock.now
         socket.send(.string("ping")) { _ in }
         Task { try? await Task.sleep(for: .seconds(4)); if self.socket === socket, heardAt < asked { socket.cancel(with: .abnormalClosure, reason: nil) } }
+    }
+
+    private func judge() {
+        guard ![.off, .on, .refused].contains(status) else { return }
+        if !online { status = .offline } else if .now - reachedAt > .seconds(Self.doubt) { status = .unreachable }
     }
 
     func close() {
@@ -197,8 +219,12 @@ final class Link {
                 socket.send(.string("ping")) { _ in }
             }
         }
+        let doubting = Task {
+            try? await Task.sleep(for: .seconds(Self.doubt) - (.now - reachedAt) + .milliseconds(50))
+            if !Task.isCancelled { judge() }
+        }
         var asking: Task<Void, Never>?
-        defer { alive.cancel(); asking?.cancel(); socket.cancel(with: .goingAway, reason: nil) }
+        defer { alive.cancel(); doubting.cancel(); asking?.cancel(); socket.cancel(with: .goingAway, reason: nil) }
 
         var mine: Curve25519.KeyAgreement.PrivateKey?
         func hello() async throws {
@@ -210,12 +236,13 @@ final class Link {
         do {
             while !Task.isCancelled {
                 let came = try await socket.receive()
-                heardAt = .now
+                (heardAt, reachedAt) = (.now, .now)
+                doubting.cancel()
                 switch came {
                 case .string(let text):
                     guard let said = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], let mac = said["mac"] as? Bool else { continue }
                     if mac {
-                        if status == .on { status = .connecting }
+                        if [.on, .offline, .unreachable].contains(status) { status = .connecting }
                         try await hello()
                         asking?.cancel()
                         asking = Task {
@@ -252,7 +279,10 @@ final class Link {
                             if let changed = self.pairing { onPairing?(changed) }
                             say(["rekeyed": true])
                         } else if words["ready"] as? Bool == true {
-                            if let mac = words["mac"] as? String, !mac.isEmpty, mac != self.pairing?.mac { self.pairing?.mac = mac; if let changed = self.pairing { onPairing?(changed) } }
+                            let before = self.pairing
+                            if let mac = words["mac"] as? String, !mac.isEmpty { self.pairing?.mac = mac }
+                            self.pairing?.fresh = nil
+                            if let now = self.pairing, now != before { onPairing?(now) }
                             status = .on
                         } else { onWords?(words) }
                     }
@@ -267,4 +297,5 @@ final class Link {
     static var name = "iPhone"
     static var patience = 6.0
     static var beat = 15.0
+    static var doubt = 10.0
 }

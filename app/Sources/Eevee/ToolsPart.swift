@@ -18,7 +18,7 @@ struct ToolsPart: View {
         if !plugs.all.isEmpty {
             Group_(title: "Connected") {
                 ForEach(plugs.all) { one in
-                    if one.id != plugs.all.first?.id { Rule(inset: 62) }
+                    if one.id != plugs.all.first?.id { Rule(inset: 49) }
                     row(one)
                 }
             }
@@ -28,11 +28,12 @@ struct ToolsPart: View {
         if !left.isEmpty {
             Group_(title: "Popular") {
                 ForEach(left) { k in
-                    if k.id != left.first?.id { Rule(inset: 62) }
+                    if k.id != left.first?.id { Rule(inset: 49) }
                     Setting(title: k.plug.name, icon: "plug_connected", logo: k.plug.logo) { Button("Add") { add([k.plug], k.note) }.buttonStyle(QuietButton()).accessibilityLabel("Add \(k.plug.name)") }
                 }
             }
         }
+        if !plugs.all.contains(where: { $0.url?.hasSuffix("/api/mcp") == true }) { HomeForm { finish([$0]) } }
         Group_(title: "Custom connector", note: "Works with any MCP server.") {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -88,9 +89,36 @@ struct ToolsPart: View {
                 }
                 Button("Remove \(one.name)") { removing = one }.buttonStyle(QuietButton())
             }
-            .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 16).transition(.opacity)
+            .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 16).transition(.opacity)
         }
     }
+}
+
+private struct HomeForm: View {
+    let add: (Plug) -> Void
+    @State private var open = false
+    @State private var address = "http://homeassistant.local:8123"
+    @State private var token = ""
+    @State private var problem: String?
+
+    var body: some View {
+        Group_(title: "Your home") {
+            Setting(title: "Home Assistant", icon: "home") { Button(open ? "Cancel" : "Add") { open.toggle() }.buttonStyle(QuietButton()).accessibilityLabel(open ? "Cancel" : "Add Home Assistant") }
+            if open {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("In Home Assistant, add the integration “Model Context Protocol Server”. Then make a long-lived access token in your profile, under Security.").font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    InputBox(label: "Its address", text: $address, problem: problem)
+                    InputBox(label: "Access token", prompt: "Paste it here", text: $token, secret: true, onSubmit: go)
+                    if address.lowercased().hasPrefix("http:") { Text("Your home network sees this token, because the address isn’t https.").font(.ui(13)).foregroundStyle(.secondary) }
+                    Button("Connect", action: go).buttonStyle(InkButton()).disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).count < 20)
+                }
+                .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 16).transition(.opacity)
+            }
+        }
+        .animation(.fluid, value: open).onChange(of: address) { problem = nil }
+    }
+
+    private func go() { do throws(Plug.Unclear) { add(try Plug.home(address, token: token)) } catch { problem = error.words } }
 }
 
 private struct BrowsePart: View {
@@ -101,11 +129,11 @@ private struct BrowsePart: View {
         Group_(title: "Browser", note: place.cloud ? "Pages, and what’s typed into them, go through Browserbase." : "") {
             Setting(title: "Runs on", icon: "globe") { Choice("Runs on", $place.cloud, [(false, "This Mac"), (true, "Browserbase")]) }
             if place.cloud {
-                Rule(inset: 62)
+                Rule(inset: 49)
                 switch place.state {
                 case .on(let used):
                     Setting(title: "Browserbase", detail: used.map { $0 == 1 ? "1 minute used" : "\($0) minutes used" } ?? "", logo: "browserbase") { Button("Remove key") { Task { await place.remove() } }.buttonStyle(QuietButton()) }
-                    Rule(inset: 62)
+                    Rule(inset: 49)
                     Setting(title: "Stay signed in", detail: "Browserbase keeps your sign-ins until you turn this off.", icon: "lock_closed") { Toggle("Stay signed in", isOn: $place.stays).labelsHidden().toggleStyle(InkToggle()) }
                     if let why = place.trouble { Text(why).font(.ui(13)).foregroundStyle(.red).padding(.horizontal, 15).padding(.bottom, 12) }
                 case .checking: HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Checking").foregroundStyle(.secondary) }.padding(15)
@@ -142,7 +170,7 @@ struct SkillsPart: View {
         if let one = model.editingSkill { SkillEditor(model: model, skill: one).id(one.id + one.name).transition(.fluid) } else {
             Group_(title: "Your skills", note: "You can also say “learn this as a skill”.") {
                 ForEach(model.skills) { one in
-                    if one.id != model.skills.first?.id { Rule(inset: 62) }
+                    if one.id != model.skills.first?.id { Rule(inset: 49) }
                     Setting(title: one.name, detail: one.about, icon: "skill") {
                         HStack(spacing: 6) {
                             IconButton("edit", "Edit \(one.name)", size: 16) { model.editingSkill = one }
@@ -166,7 +194,7 @@ struct SkillsPart: View {
             if !ideas.isEmpty {
                 Group_(title: "Ideas") {
                     ForEach(ideas, id: \.name) { one in
-                        if one.name != ideas.first?.name { Rule(inset: 62) }
+                        if one.name != ideas.first?.name { Rule(inset: 49) }
                         Setting(title: one.name, detail: one.about, icon: "skill") { Button("View") { model.editingSkill = one }.buttonStyle(QuietButton()).accessibilityLabel("View \(one.name)") }
                     }
                 }

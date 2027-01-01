@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { DurableObject } from "cloudflare:workers";
-import { type Answer, type Block, type Left, type Mind, type MindEnv, type Said, type Spent, LAST, LOOKS, Refused, Translator, chosen, pages } from "./minds";
+import { type Answer, type Block, type Left, type Mind, type MindEnv, type Said, type Spent, LAST, LOOKS, Refused, Translator, chosen, pages, tooSmall } from "./minds";
 import { DELEGATE, HELPER, LEAD } from "./prompts";
 
 const AT_ONCE = 2;
@@ -418,6 +418,8 @@ function why(e: unknown, name: string): string {
   if (e instanceof Problem) return e.message;
   const refused = `${name} refused the key. Turn cloud agents off and on again in Eevee's Settings on your Mac, under iPhone.`;
   if (e instanceof Refused) {
+    const limit = tooSmall(e.message);
+    if (limit) return `Your ${name} plan allows ${limit} tokens a minute, and a job needs more than that. Choose a bigger plan at ${name}, or another AI for cloud agents.`;
     if (e.ended || e.status === 402) return `Your ${name} account is out of credit.`;
     if (e.status === 401 || e.status === 403) return refused;
     if (e.status === 404) return `${name} doesn't have the model that was chosen. Choose another one on your Mac, then turn cloud agents off and on again.`;

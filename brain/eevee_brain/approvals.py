@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from loguru import logger
 
-from .hub import Hub, from_phone, whose
+from .hub import Hub, Place, asked_in, from_phone, whose, within
 from .redact import redact
 
 _LEAD = r"(?:(?:yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) )*"
@@ -53,6 +53,7 @@ class Pending:
     needs: str = ""
     begins: bool = False
     shown: float = field(default_factory=time.time)
+    place: Place | None = field(default_factory=asked_in.get)
 
 
 class Approvals:
@@ -80,7 +81,8 @@ class Approvals:
         return bool(needs and (phone := from_phone.get()) and not self.may(phone, needs))
 
     async def _show(self, item: Pending, status: str, note: str = "") -> None:
-        await self._hub.card(item.id, "approval", verb=item.verb, fields=item.fields, status=status, note=note)
+        with within(item.place):
+            await self._hub.card(item.id, "approval", verb=item.verb, fields=item.fields, status=status, note=note)
 
     async def approve(self, id_: str, edits: dict | None = None) -> None:
         if (item := self._pending.get(id_)) and self._shut(item.needs):
@@ -100,7 +102,8 @@ class Approvals:
         self._edit(item, edits)
         await self._show(item, "acting")
         try:
-            note = await item.act(item.fields)
+            with within(item.place):
+                note = await item.act(item.fields)
         except ActionError as e:
             self._pending[item.id] = item
             item.shown = time.time()

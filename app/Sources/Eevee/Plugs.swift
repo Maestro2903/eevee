@@ -30,7 +30,7 @@ struct Plug: Codable, Equatable, Identifiable {
     }
 
     enum Unclear: Error, Equatable { case nothing, address, settings
-        var words: String { switch self { case .nothing: "Paste its address, its command or its settings."; case .address: "The address has to begin with https."; case .settings: "Those settings couldn’t be read. Copy all of them, from the first { to the last }." } }
+        var words: String { switch self { case .nothing: "Paste its address, its command or its settings."; case .address: "The address has to begin with https, unless it’s in your own home network."; case .settings: "Those settings couldn’t be read. Copy all of them, from the first { to the last }." } }
     }
 
     static func read(_ given: String, name: String = "") throws(Unclear) -> [Plug] {
@@ -101,8 +101,8 @@ struct Plug: Codable, Equatable, Identifiable {
     }
 
     static func safe(_ url: String) -> Bool {
-        guard let u = URL(string: url), let host = u.host(), !host.isEmpty else { return false }
-        return u.scheme == "https" || u.scheme == "http" && ["127.0.0.1", "localhost"].contains(host)
+        guard let u = URL(string: url), let host = u.host(), !host.isEmpty, u.user() == nil else { return false }
+        return u.scheme == "https" || Service.safeAddress("\(u.scheme ?? "")://\(host)") != nil
     }
 
     static func tidy(_ name: String) -> String {
@@ -123,6 +123,13 @@ struct Plug: Codable, Equatable, Identifiable {
         }
         if started || !now.isEmpty { out.append(now) }
         return out
+    }
+
+    static func home(_ address: String, token: String) throws(Unclear) -> Plug {
+        let given = address.trimmingCharacters(in: .whitespacesAndNewlines), full = given.contains("://") ? given : "http://" + given
+        guard safe(full), let url = URL(string: full), let scheme = url.scheme, let host = url.host() else { throw .address }
+        let place = "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")"
+        return Plug(name: "Home Assistant", url: place + "/api/mcp", token: token.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     struct Known: Identifiable { let plug: Plug; var note = ""; var id: String { plug.name } }
@@ -148,6 +155,7 @@ final class Plugs {
     private(set) var tools: [String: [Tool]] = [:]
     @ObservationIgnored var send: (String, [String: Any]) -> Void = { _, _ in }
     @ObservationIgnored private let keep: (String) -> Void
+    @ObservationIgnored var locked: () -> Bool = { false }
 
     init(kept: String, keep: @escaping (String) -> Void) {
         all = (try? JSONDecoder().decode([Plug].self, from: Data(kept.utf8))) ?? []
@@ -161,6 +169,7 @@ final class Plugs {
     private func save() { keep((try? JSONEncoder().encode(all)).map { String(decoding: $0, as: UTF8.self) } ?? "") }
 
     func add(_ new: [Plug]) {
+        guard !locked() else { return }
         for var one in new {
             var n = 2
             let base = one.name
@@ -172,6 +181,7 @@ final class Plugs {
     }
 
     func remove(_ one: Plug) {
+        guard !locked() else { return }
         all.removeAll { $0.id == one.id }
         (states[one.id], problems[one.id], tools[one.id]) = (nil, nil, nil)
         save(); tell()
@@ -182,7 +192,7 @@ final class Plugs {
     func signIn(_ one: Plug) { send("plug_sign_in", ["id": one.id]) }
 
     private func change(_ one: Plug, _ how: (inout Plug) -> Void) {
-        guard let i = all.firstIndex(where: { $0.id == one.id }) else { return }
+        guard !locked(), let i = all.firstIndex(where: { $0.id == one.id }) else { return }
         how(&all[i])
         if !all[i].on { (states[one.id], problems[one.id]) = (nil, nil) }
         save(); tell()

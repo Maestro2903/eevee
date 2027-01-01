@@ -15,7 +15,12 @@ struct OwnKeys: Codable, Equatable {
         "claude": "https://api.anthropic.com", "openrouter": "https://openrouter.ai/api/v1", "openai": "https://api.openai.com/v1", "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
         "nvidia": "https://integrate.api.nvidia.com/v1", "groq": "https://api.groq.com/openai/v1", "opencode": "https://opencode.ai/inference/openai/v1",
     ]
-    static let names = ["claude": "Claude", "openrouter": "OpenRouter", "openai": "OpenAI", "gemini": "Gemini", "nvidia": "NVIDIA", "groq": "Groq", "opencode": "OpenCode", "own": "your own AI", "deepgram": "Deepgram", "elevenlabs": "ElevenLabs"]
+    static let names = ["claude": "Claude", "openrouter": "OpenRouter", "openai": "OpenAI", "gemini": "Gemini", "nvidia": "NVIDIA", "groq": "Groq", "opencode": "OpenCode", "own": "your own AI", "mac": "This iPhone", "deepgram": "Deepgram", "elevenlabs": "ElevenLabs"]
+
+    static let billing = [
+        "claude": "https://platform.claude.com/settings/billing", "openrouter": "https://openrouter.ai/settings/credits", "chatgpt": "https://chatgpt.com/settings/usage", "openai": "https://platform.openai.com/settings/organization/billing",
+        "gemini": "https://aistudio.google.com/billing", "groq": "https://console.groq.com/settings/billing", "opencode": "https://opencode.ai/console", "deepgram": "https://console.deepgram.com/project/default/billing", "elevenlabs": "https://elevenlabs.io/app/subscription",
+    ]
 
     init?(_ d: [String: Any]) {
         func text(_ key: String) -> String { d[key] as? String ?? "" }
@@ -36,7 +41,7 @@ struct OwnKeys: Codable, Equatable {
             guard let place = Self.places[mind], !key.isEmpty || vault != nil else { return nil }
             url = place
         }
-        guard !model.isEmpty, ["deepgram", "elevenlabs"].contains(speech), !speechKey.isEmpty || vault != nil, voice.wholeMatch(of: #/[A-Za-z0-9-]{3,60}/#) != nil, language.wholeMatch(of: #/[a-z]{2}-[A-Z]{2}/#) != nil else { return nil }
+        guard !model.isEmpty, speech == "mac" || ["deepgram", "elevenlabs"].contains(speech) && (!speechKey.isEmpty || vault != nil) && voice.wholeMatch(of: #/[A-Za-z0-9-]{3,60}/#) != nil, language.wholeMatch(of: #/[a-z]{2}-[A-Z]{2}/#) != nil else { return nil }
     }
 
     private static func safe(_ text: String) -> String? {
@@ -45,7 +50,7 @@ struct OwnKeys: Codable, Equatable {
     }
 
     private static let slots = ["claude": "anthropic"]
-    var isWhole: Bool { !speechKey.isEmpty && (!key.isEmpty || mind == "own") }
+    var isWhole: Bool { (speech == "mac" || !speechKey.isEmpty) && (!key.isEmpty || mind == "own") }
 
     func filled(_ box: [String: String]) -> OwnKeys? {
         var new = self

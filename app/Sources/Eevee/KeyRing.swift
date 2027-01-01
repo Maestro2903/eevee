@@ -86,7 +86,7 @@ final class KeyRing {
     @ObservationIgnored private var signing: Task<Void, Never>?
 
     func refresh() {
-        for service in Service.minds + Service.speakers {
+        for service in Service.minds + Service.speakers where service != .mac {
             let key = Keychain.read(service.kept)
             let found: State? = switch service {
             case .own: own.ready ? .works(own.address) : nil
@@ -98,7 +98,7 @@ final class KeyRing {
         }
     }
 
-    func works(_ service: Service) -> Bool { if case .works = state[service] { true } else { false } }
+    func works(_ service: Service) -> Bool { if service == .mac { return true }; return if case .works = state[service] { true } else { false } }
     func model(_ service: Service) -> String { picks[service] ?? "" }
 
     func use(_ model: String, for service: Service) {
@@ -172,7 +172,7 @@ final class KeyRing {
     func stopSigningIn(_ service: Service) { signing?.cancel(); signing = nil; keep(service) }
 
     func forget(_ service: Service) {
-        guard service != .cloudflare else { return }
+        guard service != .cloudflare, service != .mac else { return }
         Keychain.write(service.kept, "")
         if service == .own { own = OwnAI(); own.keep(); picks[.own] = nil }
         (saved[service], waiting[service]) = (nil, nil)

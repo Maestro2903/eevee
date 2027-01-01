@@ -102,7 +102,11 @@ def names(host_: str, said: str) -> bool:
 def may_open(address: str, known: set[str], said: str = "") -> bool:
     at = urlparse(address if "://" in address else f"https://{address}")
     name = (at.hostname or "").lower()
-    if at.scheme not in ("http", "https") or not name or at.username or at.port:
+    try:
+        port = at.port
+    except ValueError:
+        return False
+    if at.scheme not in ("http", "https") or not name or at.username or port:
         return False
     if _same(address) in known:
         return True

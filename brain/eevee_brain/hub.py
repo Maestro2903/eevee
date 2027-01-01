@@ -2,8 +2,10 @@ import asyncio
 import itertools
 import json
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import WebSocket
@@ -14,10 +16,31 @@ limited_to: ContextVar[str] = ContextVar("limited_to", default="")
 PHONES, NOBODY = "phones:", "nobody"
 
 
+@dataclass
+class Place:
+    talk: int | None = None
+
+
+asked_in: ContextVar[Place | None] = ContextVar("asked_in", default=None)
+
+
+def its_talk() -> int | None:
+    return place.talk if (place := asked_in.get()) else None
+
+
+@contextmanager
+def within(place: Place | None) -> Iterator[None]:
+    token = asked_in.set(place)
+    try:
+        yield
+    finally:
+        asked_in.reset(token)
+
+
 def whose() -> str:
     return from_phone.get() or limited_to.get()
 _FOR_PHONE = {
-    "state", "user_text", "eevee_text", "eevee_done", "eevee_line", "say", "false_wake", "card", "card_removed", "talks", "talk", "talks_found", "notice", "error",
+    "state", "user_text", "eevee_text", "eevee_done", "eevee_line", "say", "false_wake", "card", "card_removed", "talks", "talk", "talks_found", "talks_older", "notice", "error",
     "now_playing", "music_found", "mail_list", "mail_letter", "spending", "job_done", "alone_kept", "routines", "routine_drafted", "routine_talk", "talk_now", "models", "model_now", "room", "browse_seen",
 }
 _BOTH = {"card_removed", "talks", "job_done", "routines", "model_now"}
@@ -110,6 +133,10 @@ class Hub:
                 reached |= await self._tell(socket, event)
         if self._socket and (not phone or type_ in _BOTH or watched and not reached):
             await self._tell(self._socket, event)
+
+    async def tell_mac(self, type_: str, **data: Any) -> None:
+        if self._socket:
+            await self._tell(self._socket, {"type": type_, **data})
 
     async def ask(self, type_: str, timeout: float, **data: Any) -> dict | None:
         id_ = f"ask-{next(self._ids)}"

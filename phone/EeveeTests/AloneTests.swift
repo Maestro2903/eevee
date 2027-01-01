@@ -111,7 +111,7 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
         w.hear("Then", final: false)
         #expect(w.text == "Remind me to call. Then" && w.settled == "Remind me to call.")
         w.hear("", final: true)
-        #expect(w.text == "Remind me to call." && Written.join("Hello ", "there") == "Hello there" && Written.join("Hello", ", you") == "Hello, you" && Written.join("", "a") == "a")
+        #expect(w.text == "Remind me to call. Then" && Written.join("Hello ", "there") == "Hello there" && Written.join("Hello", ", you") == "Hello, you" && Written.join("", "a") == "a")
     }
 
     @Test func onlyTakesKeysThatMakeSense() {

@@ -2,6 +2,30 @@
 
 The newest version is at [the releases](https://github.com/Maestro2903/eevee/releases/latest).
 
+## 0.29.0
+
+**New**
+- **Write by speaking, in any app.** Hold ⌃⌥W, talk, and let go: the words are typed where your cursor is. Your Mac does the listening, so it's free and the sound stays there. Your clipboard is put back.
+- **A voice without a key.** Choose **This Mac** under **Settings > Models and keys** and Eevee hears and speaks with what macOS has built in. An iPhone with iOS 26 does the same when it's on its own.
+- **"Tell me when Priya emails."** Eevee watches for an email, a message, a change on a web page or an event, and tells you. Watching costs nothing, because no AI is asked.
+- **Texts.** With your permission, Eevee reads iMessage and SMS and sends replies after your yes. It's off until you turn it on under **Settings > Accounts**.
+- **Home Assistant.** Lights and switches by voice. Locks, doors, alarms and scenes always ask first.
+- **Backup.** One file, locked with a password you choose, with your chats, memories, routines and settings. Use it to move to a new Mac.
+- **Text size.** ⌘+ and ⌘- change it in the chat. ⌘1 to ⌘5 go to the pages.
+
+**Put right**
+- An answer that failed says why and has **Try again**.
+- If the keys on your Cloudflare can't be reached, Eevee opens anyway and shows your chats.
+- If the microphone is turned off or broken, Eevee says so instead of silently not hearing you.
+- A phone you remove loses its access even if Cloudflare didn't answer at first. Eevee keeps trying and tells you until it's done.
+- The result of a job goes to the chat that asked for it.
+- Chats older than the newest 200 are in the list again, on both devices, and a search finds them.
+- What you delete also leaves the search index and the daily copy.
+- A plan too small for Eevee, such as Groq's free one, is named as the reason.
+- Messages you send from the iPhone on a bad connection wait, arrive once, and say if they didn't. It also says whether your internet, your relay or your Mac is the problem.
+- Dictation in the iPhone's message box makes fewer mistakes.
+- Icons in settings are plain, without coloured boxes.
+
 ## 0.28.0
 
 Eevee was compared with leading open source projects, and what it did worse was put right.

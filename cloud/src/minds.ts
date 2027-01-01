@@ -40,9 +40,16 @@ const WEIGHS = /(?:^|\/)(?:gpt-(?:[5-9]|\d\d)|o\d|gpt-oss|gemini-(?:2\.5|[3-9]|\
 
 export const LAST = "This is your last step, so no tool will run any more. Write the finished piece with what you have, and say what is missing.";
 
+const PLAN = /tokens per min(?:ute)? \((?:I|O)?TPM\): Limit ([\d,]{1,15}), (?:Used [\d,]{1,15}, )?Requested ([\d,]{1,15})/i;
+
+export function tooSmall(text: string): string | null {
+  const [, limit = "", asked = ""] = PLAN.exec(text) ?? [], number = (n: string) => Number(n.replaceAll(",", ""));
+  return number(asked) > number(limit) ? number(limit).toLocaleString("en-US") : null;
+}
+
 export class Refused extends Error {
   constructor(readonly status: number, message: string, readonly wait = 0, readonly ended = false) { super(message); }
-  get passes(): boolean { return !this.ended && (this.status === 0 || this.status === 408 || this.status === 429 || this.status >= 500); }
+  get passes(): boolean { return !this.ended && !tooSmall(this.message) && (this.status === 0 || this.status === 408 || this.status === 429 || this.status >= 500); }
 }
 
 export function chosen(env: MindEnv): Mind | null {

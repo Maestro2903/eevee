@@ -40,7 +40,7 @@ struct RowCard<Content: View>: View {
 private struct RowSpace: ViewModifier {
     let icon: Bool
     func body(content: Content) -> some View {
-        content.padding(.horizontal, 16).padding(.vertical, 11).frame(maxWidth: .infinity, minHeight: 58, alignment: .leading).contentShape(.rect).containerValue(\.ruleInset, icon ? 64 : 16)
+        content.padding(.horizontal, 16).padding(.vertical, 11).frame(maxWidth: .infinity, minHeight: 58, alignment: .leading).contentShape(.rect).containerValue(\.ruleInset, icon ? 54 : 16)
     }
 }
 
@@ -105,6 +105,6 @@ struct PickRow<Value: Hashable>: View {
         Menu {
             Picker(name, selection: $chosen) { ForEach(all, id: \.0) { Text($0.1).tag($0.0) } }
         } label: { CardRow(icon, name, all.first { $0.0 == chosen }?.1 ?? "", end: .picks) }
-            .buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 64)
+            .buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 54)
     }
 }

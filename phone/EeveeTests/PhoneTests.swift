@@ -334,7 +334,7 @@ private final class SmallRelay: @unchecked Sendable {
     #expect(model.link == .waitingForMac && !model.canTalk)
     model.notice = nil
     model.talk()
-    #expect(model.notice == PhoneModel.howAlone && !model.talking)
+    #expect(model.notice == PhoneModel.unanswered && !model.talking)
     try await open(pages(model))
     relay.mac = .awake
     for _ in 0..<750 where !model.ready { try await Task.sleep(for: .milliseconds(20)) }

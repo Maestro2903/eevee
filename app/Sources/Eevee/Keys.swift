@@ -2,19 +2,19 @@ import Foundation
 
 enum Service: String, CaseIterable, Identifiable {
     case claude, openrouter, chatgpt, openai, gemini, nvidia, groq, opencode, own
-    case deepgram, elevenlabs
+    case deepgram, elevenlabs, mac
     case cloudflare
     var id: String { rawValue }
 
     static let minds: [Service] = [.claude, .openrouter, .chatgpt, .openai, .gemini, .nvidia, .groq, .opencode, .own]
-    static let speakers: [Service] = [.deepgram, .elevenlabs]
+    static let speakers: [Service] = [.deepgram, .elevenlabs, .mac]
     var thinks: Bool { Self.minds.contains(self) }
     static let agents: [Service] = [.claude, .openrouter, .openai, .gemini, .groq]
     var speaks: Bool { Self.speakers.contains(self) }
     func travels(_ address: String) -> Bool { self != .chatgpt && (self != .own || address.hasPrefix("https://")) }
     var signsIn: Bool { self == .openrouter || self == .chatgpt }
-    var kept: Keychain.Key { switch self { case .claude: .anthropic; case .cloudflare: .phones; default: Keychain.Key(rawValue: rawValue)! } }
-    var takesKey: Bool { self != .chatgpt && self != .own }
+    var kept: Keychain.Key { switch self { case .claude: .anthropic; case .cloudflare, .mac: .phones; default: Keychain.Key(rawValue: rawValue)! } }
+    var takesKey: Bool { self != .chatgpt && self != .own && self != .mac }
 
     var name: String {
         switch self {
@@ -29,6 +29,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .own: "Your own address"
         case .deepgram: "Deepgram"
         case .elevenlabs: "ElevenLabs"
+        case .mac: "This Mac"
         case .cloudflare: "Cloudflare"
         }
     }
@@ -42,11 +43,12 @@ enum Service: String, CaseIterable, Identifiable {
         case .openai: "GPT models, paid by use."
         case .gemini: "Google’s models. There’s a free tier with limits."
         case .nvidia: "Open models, free to try. It can’t search the web."
-        case .groq: "Open models, very fast. It can’t see pictures or your screen."
+        case .groq: "Open models, very fast. It can’t see pictures or your screen, and its free plan is too small for Eevee."
         case .opencode: "GPT, Claude, Gemini and open models on one bill, paid by use. It can’t search the web."
         case .own: "Ollama, LM Studio, or any service that speaks OpenAI’s format. It can’t search the web."
         case .deepgram: "Hears you, and gives Eevee its voice."
         case .elevenlabs: "Hears you, and speaks in any voice from your ElevenLabs account."
+        case .mac: "Hears you and speaks without a key. Free, and the sound never leaves your Mac."
         case .cloudflare: "Joins your iPhone to this Mac, wherever you are. Free."
         }
     }
@@ -64,6 +66,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .own: "Start the server first, then put its address here. For Ollama that’s http://localhost:11434/v1."
         case .deepgram: "Sign up, choose Create a New API Key, and copy it. New accounts come with free credit."
         case .elevenlabs: "Sign up, choose Create Key, and copy it. Allow Text to Speech, Speech to Text and reading Voices."
+        case .mac: ""
         case .cloudflare: "Everything is filled in already. Choose Continue to summary, then Create Token, and copy it."
         }
     }
@@ -81,6 +84,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .own: URL(string: "https://docs.ollama.com/api/openai-compatibility")!
         case .deepgram: URL(string: "https://console.deepgram.com/project/default/keys")!
         case .elevenlabs: URL(string: "https://elevenlabs.io/app/settings/api-keys")!
+        case .mac: URL(string: "https://support.apple.com/guide/mac-help/mchlp2290/mac")!
         case .cloudflare: Self.tokenPage
         }
     }
@@ -95,7 +99,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .opencode: URL(string: "https://opencode.ai/console")
         case .deepgram: URL(string: "https://console.deepgram.com/project/default/billing")
         case .elevenlabs: URL(string: "https://elevenlabs.io/app/subscription")
-        case .nvidia, .own, .cloudflare: nil
+        case .nvidia, .own, .mac, .cloudflare: nil
         }
     }
 
@@ -195,7 +199,7 @@ struct KeyCheck: Sendable {
             r = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(Voices.usual)?output_format=pcm_16000")!)
             r.setValue(key, forHTTPHeaderField: "xi-api-key")
             r.httpBody = try? JSONSerialization.data(withJSONObject: ["text": "Hi", "model_id": "eleven_flash_v2_5"])
-        case .cloudflare, .chatgpt, .own: return .works
+        case .cloudflare, .chatgpt, .own, .mac: return .works
         }
         r.httpMethod = "POST"
         r.timeoutInterval = 20

@@ -28,7 +28,7 @@ struct RelaySetup: Sendable {
     static let script = "eevee-link"
     private static let tags: [(tag: String, classes: [String])] = [("v1", ["Link"]), ("v2", ["Jobs"]), ("v3", ["Google"]), ("v4", ["Keys"]), ("v5", ["Chats"])]
 
-    static let version = 9, anyMind = 9
+    static let version = 10, anyMind = 9
 
     let token: String
     var session = URLSession.shared

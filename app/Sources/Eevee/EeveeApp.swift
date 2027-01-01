@@ -33,7 +33,17 @@ struct EeveeApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New chat") { model.newChat(); model.showWindow?() }.keyboardShortcut("n")
                 Button("Search") { model.openWindow(); model.searching = true }
-                Button("Open Eevee") { model.openWindow() }.keyboardShortcut("0")
+                Button("Open Eevee") { model.openWindow() }
+            }
+            CommandGroup(after: .toolbar) {
+                Button("Bigger text") { Reading.shared.grow() }.keyboardShortcut("+").disabled(!Reading.shared.canGrow)
+                Button("Smaller text") { Reading.shared.shrink() }.keyboardShortcut("-").disabled(!Reading.shared.canShrink)
+                Button("Usual text size") { Reading.shared.step = 1 }.keyboardShortcut("0")
+            }
+            CommandMenu("Go") {
+                ForEach(Array(Sidebar.places.enumerated()), id: \.offset) { i, p in
+                    Button(p.2) { model.openWindow(p.0) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).disabled(model.setup != .ready)
+                }
             }
             CommandMenu("Talk") {
                 Button(model.phase == .asleep ? "Talk to Eevee" : "Stop talking") { model.toggleTalk() }.keyboardShortcut("t")
@@ -48,15 +58,17 @@ struct EeveeApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = EeveeModel()
     private func setKeys() {
-        (hotKey, drawKey, selectKey) = (nil, nil, nil)
+        (hotKey, drawKey, selectKey, dictateKey) = (nil, nil, nil, nil)
         hotKey = HotKey { [weak self] in self?.model.toggleTalk() }
         selectKey = HotKey(.select) { [weak self] in if let model = self?.model, model.setup == .ready { Task { await model.selected.begin() } } }
+        dictateKey = HotKey(.dictate, released: { [weak self] in self?.model.dictating.released() }) { [weak self] in self?.model.dictating.pressed() }
         drawKey = HotKey(.draw) { [weak self] in if self?.model.setup == .ready { self?.model.board.draw() } }
     }
 
     private var hotKey: HotKey?
     private var drawKey: HotKey?
     private var selectKey: HotKey?
+    private var dictateKey: HotKey?
     private var menuBar: MenuBar?
 
     private lazy var window: NSWindow = {
@@ -135,11 +147,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setKeys()
         model.theme.wear()
         HotKey.onChange = { [weak self] in self?.setKeys() }
-        HotKey.onPause = { [weak self] in if let self { (hotKey, drawKey, selectKey) = (nil, nil, nil) } }
+        HotKey.onPause = { [weak self] in if let self { (hotKey, drawKey, selectKey, dictateKey) = (nil, nil, nil, nil) } }
         let env = ProcessInfo.processInfo.environment
         Task {
             await model.launch()
-            if let taken = HotKey.taken([(hotKey, HotKey.Keys.talk), (drawKey, .draw), (selectKey, .select)].filter { $0.0 == nil }.map(\.1)) { model.report(taken) }
+            if let taken = HotKey.taken([(hotKey, HotKey.Keys.talk), (drawKey, .draw), (selectKey, .select), (dictateKey, .dictate)].filter { $0.0 == nil }.map(\.1)) { model.report(taken) }
             if env["EEVEE_DEMO"] == "1", let place = env["EEVEE_DEMO_PLACE"] {
                 openForDemo(place, env)
             } else if model.setup == .ready { model.greet() } else { model.openWindow() }
@@ -296,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) { model.leftWindow() }
-    func applicationDidBecomeActive(_ notification: Notification) { if model.inWindow() { model.enteredWindow() } }
+    func applicationDidBecomeActive(_ notification: Notification) { model.lookAtMicrophone(); if model.inWindow() { model.enteredWindow() } }
     func windowDidBecomeKey(_ notification: Notification) { if model.inWindow() { model.enteredWindow() } }
     func windowWillClose(_ notification: Notification) { Tube.shared.stop(in: Tube.chat); model.leftWindow() }
     func windowWillStartLiveResize(_ notification: Notification) { Dragging.on = true }

@@ -23,6 +23,7 @@ from .hub import NOBODY, Hub, from_phone, limited_to
 from . import store
 from .kit import Kit
 from .knowledge import newest_facts
+from .minds import AT, CLAUDE, MINDS
 from .plugs import unattended
 from .spending import paying_for
 from .work import Work
@@ -44,7 +45,7 @@ MOST_GONE = 300
 ROOM = 100_000
 UNSEEN = 12
 MAY = {
-    "check_email", "read_email", "draft_email", "check_whatsapp", "send_whatsapp", "check_instagram", "send_instagram", "see_calendar", "add_event", "add_reminder",
+    "check_email", "read_email", "draft_email", "check_whatsapp", "send_whatsapp", "check_texts", "send_text", "check_instagram", "send_instagram", "see_calendar", "add_event", "add_reminder",
     "web_search", "search_my_files", "recall_conversations", "look_at_github", "check_mac", "check_spending", "play_music", "control_music", "set_volume", "open_app", "find_on_mac", "use_service", "use_skill",
 }
 DAYS = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"]
@@ -638,7 +639,8 @@ class Routines:
                 except APIError as e:
                     from .voice import explain_error
 
-                    line = explain_error(f"Anthropic {e}")
+                    company = self.model.partition(AT)[0] if AT in self.model else CLAUDE
+                    line = explain_error(str(e), MINDS[company].name, who=MINDS[company].name)
                     if wait is None or asked or getattr(e, "status_code", 500) in (400, 401, 403, 404):
                         break
                     logger.info(f"a routine waits {wait:.0f}s to try again")

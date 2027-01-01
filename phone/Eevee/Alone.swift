@@ -108,6 +108,7 @@ final class Alone {
         }
         do {
             for try await piece in sound { guard play(piece) else { return CancellationError() } }
+            if keys.speech == "mac" { for await piece in plainly(text, keys.language) { guard play(piece) else { return CancellationError() } } }
             return nil
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return CancellationError() }
@@ -193,7 +194,7 @@ final class Alone {
         made.onTurn = { [weak self] in self?.type($0, spoken: true) }
         made.onLost = { [weak self] in
             guard let self, self.isOpen else { return }
-            self.event("error", ["message": "\(keys.speaks) couldn’t hear you. Check your connection and its key."])
+            self.event("error", ["message": keys.speech == "mac" ? "This iPhone can’t listen without a voice service. That needs iOS 26 and its speech download. You can type instead." : "\(keys.speaks) couldn’t hear you. Check your connection and its key."])
             self.shut()
         }
         ears = made
@@ -271,24 +272,27 @@ final class Alone {
         text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").allSatisfy { ["hey", "hi", "okay", "ok", "eevee", "evie", "eve", "ivy", "evi", "baby", "tv"].contains($0) }
     }
 
-    func type(_ text: String, spoken aloud: Bool = false, sending whole: String? = nil, pictures: [String] = [], tapped: Bool = false, own words: String? = nil) {
+    func type(_ text: String, spoken aloud: Bool = false, sending whole: String? = nil, pictures: [String] = [], tapped: Bool = false, own words: String? = nil, again: Bool = false) {
         guard keys != nil else { return }
-        if !tapped, isAsking() {
+        if again {
+            silence()
+            if let i = talk.lastIndex(where: { if case .user(let had, _) = $0 { had.contains(text) } else { false } }), i >= talk.count - 2 { talk.removeSubrange(i...) }
+        } else if !tapped, isAsking() {
             let done = settles(text)
             if done != false { event("user_text", ["text": text, "final": true]) }
             if done == true { keep("User", text) }
             if done != false { return }
         }
-        if !tapped, isAsking(), answering != nil, CloudGoogle.isPlainYes(text) { event("user_text", ["text": text, "final": true]); hints(); return }
+        if !again, !tapped, isAsking(), answering != nil, CloudGoogle.isPlainYes(text) { event("user_text", ["text": text, "final": true]); hints(); return }
         let speaking = answering != nil || speaksFor() > 0.1
         if speaking { silence() }
-        event("user_text", ["text": text, "final": true])
+        if !again { event("user_text", ["text": text, "final": true]) }
         if aloud, speaking || Date.now.timeIntervalSince(cutAt) < 4, OwnVoice.isStop(text) { state("listening"); rest(); return }
         if aloud, Self.onlyName(text) { state("listening"); rest(); if !text.filter(\.isLetter).isEmpty { answerToName() }; return }
         calling?.cancel()
         (did, failed) = (false, false)
-        keep("User", text, tapped: tapped, own: words)
-        let done = tapped ? false : settles(text)
+        if !again || talks.last?.turns.last(where: { $0.who == "User" })?.text != text { keep("User", text, tapped: tapped, own: words) }
+        let done = tapped || again ? false : settles(text)
         if done == nil { if isOpen { rest() }; return }
         if done == true {
             talk.append(.user(text))
@@ -342,8 +346,8 @@ final class Alone {
             saying.cancel()
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             settle("(This answer failed.)")
-            let problem = (error as? Thinker.Problem)?.errorDescription ?? "That didn’t work. Try again."
-            event("error", ["message": problem])
+            let trouble = error as? Thinker.Problem, problem = trouble?.errorDescription ?? "That didn’t work. Try again."
+            event("error", ["message": problem, "failed": true].merging(trouble?.isCredit == true ? ["credit": keys.mind] : [:]) { $1 })
             if isOpen { utter(problem, keys) }
         }
         spoken = ""

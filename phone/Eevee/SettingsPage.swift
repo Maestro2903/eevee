@@ -88,7 +88,7 @@ struct SettingsPage: View {
     }
 
     private func link(_ icon: String, _ name: String, _ value: String = "", @ViewBuilder to page: @escaping () -> some View) -> some View {
-        NavigationLink(destination: page) { CardRow(icon, name, value, end: .goes) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 64)
+        NavigationLink(destination: page) { CardRow(icon, name, value, end: .goes) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 54)
     }
 }
 

@@ -21,6 +21,7 @@ async function companies() {
     if (job.includes("go over it")) return !results.length ? { calls: [["send_helpers", { helpers: [{ name: "Tea", task: "Find out about tea" }] }]] } : results.length === 1 ? { calls: [["read_page", { address: `${url}/good` }]] } : { text: `Sure.\n\n${results[1]}` };
     if (job.includes("part that breaks")) return { status: 400, error: { message: "no" } };
     if (job.includes("no credit")) return { status: 429, error: { message: "over", code: "insufficient_quota", type: "insufficient_quota" } };
+    if (job.includes("small plan")) return { status: job.includes("429") ? 429 : 413, error: { message: "Request too large for x on tokens per minute (TPM): Limit 8000, Requested 18612, please reduce" } };
     if (job.includes("be busy first") && busy++ < 2) return { status: 429, error: { message: "slow down" }, wait: 1 };
     if (job.includes("wait here") && hold) return null;
     if (job.includes("never enough")) return { calls: [["web_search", { query: "more" }]] };
@@ -181,6 +182,13 @@ describe("cloud agents on other AIs", { concurrency: true }, () => {
         const job = await run("go over it");
         if (mind === "groq") assert.match(job.body, /Only a page that a search found/);
         else assert.match(job.body, /^What the page at .*Nine degrees/s);
+      });
+
+      test("a plan that is too small is said at once", async () => {
+        for (const job of await Promise.all(["small plan", "small plan 429"].map(run))) {
+          assert.equal(job.status, "failed");
+          assert.match(job.summary, /plan allows 8,000 tokens a minute/);
+        }
       });
 
       test("limits, a half call and the last step", async () => {

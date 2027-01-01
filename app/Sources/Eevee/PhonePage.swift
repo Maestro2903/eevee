@@ -7,11 +7,15 @@ struct Phones: Equatable {
         let on: Bool
         var shell = false, files = false, keys = false, google = false, chats = false, logins = false, open = false
     }
-    var ready = false, connected = false, agents = false, mind = Service.claude, problem = "", items: [One] = []
+    var ready = false, connected = false, agents = false, mind = Service.claude, problem = "", items: [One] = [], leaving: [String] = []
 
     init(_ e: [String: Any]) {
         (ready, connected, problem) = (e["ready"] as? Bool ?? false, e["connected"] as? Bool ?? false, e["problem"] as? String ?? "")
         agents = e["agents"] as? Bool ?? false
+        leaving = (e["leaving"] as? [[String: Any]] ?? []).map {
+            let what = ($0["what"] as? [String] ?? []).compactMap { ["jobs": "cloud agents", "google": "Google", "keys": "your keys"][$0] }
+            return "\($0["name"] as? String ?? "An iPhone") can still use \(what.formatted(.list(type: .and))) until your Cloudflare answers. Eevee keeps trying."
+        }
         mind = Service(rawValue: e["mind"] as? String ?? "") ?? .claude
         items = (e["items"] as? [[String: Any]] ?? []).compactMap {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
@@ -38,27 +42,28 @@ struct PhonePage<Group: View, Line: View>: View {
                 ForEach(phones.items) { phone in
                     group("", note(phone), AnyView(VStack(spacing: 0) {
                         line("phone", phone.name, phone.on ? "Connected now" : "Not connected", phone.on, AnyView(Button("Remove") { removing = phone }.buttonStyle(QuietButton())))
-                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
                         line("power", "Works without this Mac", phone.keys ? "Has a copy of your AI and voice keys" : "", phone.keys, given(phone, "keys", phone.keys))
-                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
                         if model.google.access != nil {
                             line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
-                            Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                            Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
                         }
                         line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, needsNewest(phone, "chats", "Chats", phone.chats))
-                        if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
-                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
+                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
                         if !model.lentAccounts.isEmpty || phone.logins {
                             line("account", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
-                            if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
-                            Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                            if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
+                            Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
                         }
                         line("folder", "Files", "To look at, not to change", phone.files, given(phone, "files", phone.files))
-                        Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
+                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
                         line("window_console", "Terminal", phone.open ? "Open now" : "", phone.shell, given(phone, "shell", phone.shell))
                     }))
                 }
             }
+            ForEach(phones.leaving, id: \.self) { Text($0).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 15) }
             if !phones.items.isEmpty {
                 group("Staying in reach", "", AnyView(
                     line("power", "Keep this Mac awake", model.stayAwake == .always ? "On battery too" : model.stayAwake == .plugged ? "And on battery while your iPhone is using Eevee" : "Your iPhone can’t reach a sleeping Mac", false, AnyView(
@@ -130,7 +135,7 @@ struct PhonePage<Group: View, Line: View>: View {
                         Text(Service.cloudflare.steps).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                         RelayRenewal(model: model, action: "Save")
                     }
-                    .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18).transition(.opacity)
+                    .padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18).transition(.opacity)
                 }
             }
             .animation(.fluid, value: adding).animation(.fluid, value: ring.relay)
@@ -161,16 +166,16 @@ struct PhonePage<Group: View, Line: View>: View {
                             if ring.hasToken { ring.agents(true, as: new) } else { asking = true }
                         }), all.map { ($0, $0.name) }).disabled(ring.agentsBusy)
                     }
-                    .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 14)
+                    .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 14)
                 }
                 if asking, !ring.hasToken, !ring.agentsBusy {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("\(Service.cloudflare.steps)").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                         KeyField(service: .cloudflare, get: "Get a token", action: moving ? "Put my \(its) key there" : phones.agents ? "Turn off" : "Put my \(its) key there and turn on") { ring.agents(moving || !phones.agents, as: picked, with: $0) }
                     }
-                    .padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15).transition(.opacity)
+                    .padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15).transition(.opacity)
                 }
-                if let why = ring.agentsProblem { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.leading, 62).padding(.trailing, 15).padding(.bottom, 15) }
+                if let why = ring.agentsProblem { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15) }
             }
             .animation(.fluid, value: asking).animation(.fluid, value: ring.agentsBusy)
             .onChange(of: ring.agentsBusy) { if !ring.agentsBusy, ring.agentsProblem == nil { (picked, asking) = (nil, false) } }))

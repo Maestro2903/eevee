@@ -75,6 +75,7 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
     app.state.expected = []
     app.state.doubted = []
     app.state.stubborn = False
+    app.state.breaks = []
     app.state.agent_delay = 0.0
     app.state.helped = []
     app.state.together = 1
@@ -295,6 +296,9 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                 {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}},
                 401,
             )
+        if stream and app.state.breaks:
+            status, kind, why = app.state.breaks.pop(0)
+            return JSONResponse({"type": "error", "error": {"type": kind, "message": why}}, status)
         if "block_binding" in (body.get("thinking") or {}) and "thinking-binding-controls-2026-08-01" not in request.headers.get("anthropic-beta", ""):
             return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": "thinking.block_binding: Extra inputs are not permitted"}}, 400)
         if "You are one of several helpers" in json.dumps(body.get("system", "")):
@@ -599,6 +603,17 @@ if __name__ == "__main__":
 def relay(key: str, mac: str) -> FastAPI:
     app = FastAPI()
     app.state.passed, app.state.mac, app.state.phones = [], None, {}
+    app.state.touched = 0
+
+    class Count:
+        def __init__(self, inside):
+            self.inside = inside
+
+        async def __call__(self, scope, receive, send):
+            app.state.touched += scope["type"] != "lifespan"
+            await self.inside(scope, receive, send)
+
+    app.add_middleware(Count)
     app.state.jobs, app.state.allowed = [], []
 
     def mine(request: Request) -> None:
@@ -630,6 +645,7 @@ def relay(key: str, mac: str) -> FastAPI:
         return {"ok": True}
 
     app.state.chats, app.state.chat_phones, app.state.turn, app.state.chat_lock, app.state.born, app.state.refuses = {}, [], 0, "", "b1", set()
+    app.state.room = 3000
 
     def sees(request: Request) -> None:
         if request.method in app.state.refuses:
@@ -664,6 +680,8 @@ def relay(key: str, mac: str) -> FastAPI:
             return {"seq": now["seq"]} if given.get("gone") else JSONResponse({"problem": "gone", "sealed": now["sealed"]}, 410)
         if not given.get("gone") and (now["seq"] if now else 0) != given["was"]:
             return JSONResponse({"problem": "changed"}, 409)
+        if not now and not given.get("gone") and len([c for c in app.state.chats.values() if not c.get("gone")]) >= app.state.room:
+            return JSONResponse({"problem": "full"}, 507)
         app.state.turn += 1
         app.state.chats[id_] = {"seq": app.state.turn, "sealed": given["sealed"], **({"gone": True} if given.get("gone") else {})}
         return {"seq": app.state.turn}
@@ -755,6 +773,8 @@ def relay(key: str, mac: str) -> FastAPI:
                 if there:
                     with contextlib.suppress(WebSocketDisconnect, RuntimeError):
                         await there.send_bytes(sent)
+                        if slot is None and sent == b"\x04":
+                            await there.close(4002)
         except (WebSocketDisconnect, KeyError, RuntimeError):
             if slot is None:
                 state.mac = None

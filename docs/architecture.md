@@ -331,6 +331,12 @@ An open microphone keeps a Mac awake. So Eevee also lets go of it when the scree
 
 `MicShare.swift` is told by Core Audio when another app starts to record. Eevee lets go of the microphone at once, and takes it back a second after the other app is done. Asked for by its shortcut, it listens all the same. On the iPhone, iOS decides who has the microphone: Eevee stops when it's interrupted, and when the user leaves the app.
 
+## Without a voice service
+
+With **This Mac** chosen, the two socket connections to Deepgram or ElevenLabs are replaced by the app itself. `near.py` takes their place in the voice loop, sends the sound on over the control socket, and `NearVoice.swift` answers with words from Apple's `SpeechTranscriber` or with sound from `AVSpeechSynthesizer`. Each sentence gets a listener of its own: one that is kept open swallows the last words of the second sentence. A finished sentence takes about a tenth of a second.
+
+Dictation into other apps uses the same engine and never reaches the brain, unless the user lets their AI tidy it. `Handing.swift` puts the words on the clipboard as a promise, pastes, and gives the old clipboard back once the other app has really read them.
+
 ## The voice loop
 
 `brain/eevee_brain/voice.py`, built on Pipecat.
@@ -575,7 +581,10 @@ The app, in `app/Sources/Eevee`:
 | `EeveeModel.swift` | The app's state, and every message from the brain |
 | `Brain.swift` | Starts and stops the brain, and carries messages to and from it |
 | `AudioIO.swift`, `Playback.swift`, `WakeWord.swift`, `HotKey.swift` | Sound in and out, Eevee's voice as one stream, its name, and the shortcuts |
-| `PlainVoice.swift` | The system's own voice, for when the voice service fails |
+| `PlainVoice.swift`, `NearVoice.swift` | The system's own voice, for when the voice service fails, and hearing and speaking without one |
+| `Dictation.swift`, `Dictating.swift`, `Handing.swift` | Turning speech into text on this Mac, writing it into any app, and giving the clipboard back |
+| `Hearing.swift` | What keeps Eevee from hearing, when to try again, and the chat's text size |
+| `Backup.swift`, `Watch.swift` | The locked backup file, and the list of things Eevee watches for |
 | `Overlay.swift`, `Notch.swift`, `Presence.swift` | Eevee over the screen, in the notch, and in the chat |
 | `Everywhere.swift` | Keeps those panels on every space, over full-screen apps too |
 | `Orb.swift`, `OrbShader.swift`, `Feeling.swift` | The character |
@@ -649,6 +658,12 @@ The brain, in `brain/eevee_brain`:
 | `plugs.py`, `skills.py` | Connected services, and ways of doing things |
 | `routines.py` | What runs by itself, and when |
 | `touchup.py` | Changing or explaining the selected text |
+| `near.py` | Hearing and speaking through the app, without a voice service |
+| `watches.py` | "Tell me when…": plain checks, no AI |
+| `texts.py` | Messages on this Mac: read only, sent after a yes |
+| `home.py` | What may be done in Home Assistant without asking |
+| `backup.py` | The locked file with chats, memories, routines and settings |
+| `passes.py` | Taking a removed phone's access away at the relay, until it's done |
 | `expect.py` | The names Deepgram is told to expect, by topic |
 | `work.py` | Keeps work going when the user talks over it |
 | `news.py` | Telling about new messages, and what may be said aloud |
@@ -689,7 +704,8 @@ The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the char
 | `TerminalPage.swift` | The terminal and its row of keys. The screen itself is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) |
 | `Handover.swift` | Files on their way to or from the Mac |
 | `PhoneApps.swift` | Opening other apps, and getting a call or message ready |
-| `Attached.swift`, `Dictation.swift` | Photos and files for the message box, and speaking into it |
+| `Attached.swift`, `Levels.swift` | Photos and files for the message box, and the bars that move while you speak |
+| `Outbox.swift` | Messages on their way to the Mac, kept until it has them |
 | `Prefs.swift` | Choices kept on the phone, haptics and Face ID |
 | `Look.swift`, `Page.swift`, `Rows.swift`, `SidebarPan.swift` | Type, colours and buttons, the frame of every page, rows of settings, and swiping the sidebar |
 | `Demo.swift` | Made-up data for tests and pictures, in debug builds only |

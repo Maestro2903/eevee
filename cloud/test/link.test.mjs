@@ -56,8 +56,8 @@ test("each phone reaches the Mac, and the Mac reaches the one it means", async (
   mac.send(1, 5, 6);
   assert.deepEqual(await second.next(), [5, 6]);
   mac.send(3, 1);
-  mac.send(0, 4);
-  assert.deepEqual(await early.next(), [4]);
+  mac.send(0, 3);
+  assert.deepEqual(await early.next(), [3]);
   early.socket.send("ping");
   assert.equal(await early.next(), "pong");
   await second.leave();
@@ -85,6 +85,26 @@ test("a phone the Mac never answered makes room, and one it did stays", async ()
   assert.equal(await strangers[0].closed, 4002);
   assert.equal(known.socket.readyState, 1);
   await Promise.all([known, paired, ...strangers.slice(1), mac].map((p) => p.leave()));
+});
+
+test("a phone the Mac says it doesn't know is let go at once", async () => {
+  const mac = await End.join("mac");
+  await mac.next();
+  const removed = [];
+  for (let i = 0; i < 4; i++) removed.push(await End.join("phone"));
+  for (let i = 0; i < 4; i++) await mac.next();
+  assert.equal((await End.join("phone")).status, 503);
+  removed[2].send(1, 2);
+  assert.deepEqual(await mac.next(), [2, 1, 2]);
+  mac.send(2, 4);
+  await removed[2].next();
+  assert.deepEqual(await removed[2].next(), [4]);
+  assert.equal(await removed[2].closed, 4002);
+  assert.deepEqual(await mac.next(), { phone: 2, on: false });
+  const paired = await End.join("phone");
+  assert.equal(paired.status, 101);
+  assert.deepEqual(await mac.next(), { phone: 2, on: true });
+  await Promise.all([paired, removed[0], removed[1], removed[3], mac].map((p) => p.leave()));
 });
 
 test("a Mac that connects again takes over, and there's room for four phones", async () => {

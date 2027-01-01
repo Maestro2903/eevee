@@ -31,11 +31,11 @@ final class PlainVoice {
     private var synth: AVSpeechSynthesizer?
     private var turn: Turn?
 
-    func sound(_ text: String, language: String) -> AsyncStream<Data> {
+    func sound(_ text: String, language: String, voice: String = "") -> AsyncStream<Data> {
         stop()
         let (sound, line) = AsyncStream.makeStream(of: Data.self)
         let synth = AVSpeechSynthesizer(), turn = Turn(line), words = AVSpeechUtterance(string: text)
-        words.voice = AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: "en-US")
+        words.voice = (voice.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voice)) ?? AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: "en-US")
         synth.delegate = turn
         (self.synth, self.turn) = (synth, turn)
         synth.write(words) { buffer in

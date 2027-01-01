@@ -23,10 +23,13 @@ async def test_selected_text_is_changed_as_asked():
         sent = [r for r in rig.fake.state.requests if "The user selected some text" in json.dumps(r.get("system", ""))]
         assert len(sent) == 3 and "make it a haiku" in json.dumps(sent[2]["messages"]) and "clearly shorter" in json.dumps(sent[0]["messages"])
         assert not any(r.get("tools") for r in sent)
+        assert (await answer("dictated-9", "Lunch Thursday no Friday", "dictated"))["text"] == "Lunch on Friday?"
+        said = [r for r in rig.fake.state.requests if "keep only the correction" in json.dumps(r["messages"])]
+        assert len(said) == 1 and not said[0].get("tools")
         for id_, given in (("4", ("", "shorter")), ("5", ("Lunch?",)), ("6", ("x" * 20_001, "fix")), ("7", (f"my key is {KEY}", "fix")), ("8", ("awkward", "fix"))):
             assert (await answer(id_, *given))["problem"]
         after = [r for r in rig.fake.state.requests if "The user selected some text" in json.dumps(r.get("system", ""))]
-        assert len(after) == 4 and KEY not in json.dumps(after)
+        assert len(after) == 5 and KEY not in json.dumps(after)
 
 
 def test_a_phone_may_not_ask_for_it():

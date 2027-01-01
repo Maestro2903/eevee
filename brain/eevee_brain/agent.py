@@ -18,7 +18,7 @@ from langgraph.graph import END, START, StateGraph
 
 from . import helpers, store
 from .helpers import DELEGATE, READ_FILE, SEARCH_FILES, HelperError
-from .hub import Hub
+from .hub import Hub, Place, its_talk, within
 from .knowledge import Knowledge, newest_facts
 from .loops import last_call
 from .spending import Spending, paying_for
@@ -260,6 +260,17 @@ class Agent:
             return END
         return {"tool_use": "act", "pause_turn": "think"}.get(state["stop"], END)
 
+    @staticmethod
+    async def _set_up(saver) -> None:
+        for wait in (0.1, 0.3, 1, 2, 0):
+            try:
+                await saver.setup()
+                return
+            except sqlite3.OperationalError as e:
+                if not wait or "locked" not in str(e):
+                    raise
+                await asyncio.sleep(wait)
+
     async def _open(self):
         async with self._opening:
             if self._graph is None:
@@ -268,7 +279,7 @@ class Agent:
                 self._saver_context = AsyncSqliteSaver.from_conn_string(str(path))
                 saver = await self._saver_context.__aenter__()
                 try:
-                    await saver.setup()
+                    await self._set_up(saver)
                 except sqlite3.DatabaseError as e:
                     await self._saver_context.__aexit__(None, None, None)
                     if not store.broken(e):
@@ -294,6 +305,10 @@ class Agent:
         except (OSError, ValueError):
             return {}
 
+    def _place(self, id_: str) -> Place | None:
+        talk = self._load().get(id_, {}).get("talk")
+        return Place(talk) if isinstance(talk, int) else None
+
     def titles(self) -> list[str]:
         jobs = self._load() if self._jobs else {}
         return [str(jobs[id_].get("title", "")) for id_ in self._jobs if id_ in jobs]
@@ -317,7 +332,7 @@ class Agent:
             raise JobError("Three jobs are already running. One has to finish first.")
         id_ = f"job-{uuid.uuid4().hex[:12]}"
         model = self._best if careful else self._model
-        self._note(id_, {"title": title, "task": task, "model": model, "at": time.time()})
+        self._note(id_, {"title": title, "task": task, "model": model, "at": time.time(), **({"talk": talk} if (talk := its_talk()) else {})})
         self._run(id_, title, {"task": task, "model": model, "steps": 0, "container": None, "documents": [], "helped": 0})
 
     async def resume(self) -> None:
@@ -334,7 +349,8 @@ class Agent:
             self._run(id_, job["title"], None if begun else fresh)
 
     def _run(self, id_: str, title: str, state: dict | None) -> None:
-        task = asyncio.create_task(self._work(id_, title, state))
+        with within(self._place(id_)):
+            task = asyncio.create_task(self._work(id_, title, state))
         self._jobs[id_] = task
         task.add_done_callback(lambda _: self._jobs.pop(id_, None))
 
@@ -364,7 +380,7 @@ class Agent:
             logger.warning(f"job failed: {type(e).__name__}")
             from .voice import explain_error
 
-            why = str(e) if isinstance(e, JobError) else explain_error(f"Anthropic {e}", self._thinks)
+            why = str(e) if isinstance(e, JobError) else explain_error(str(e), self._thinks, who=self._thinks)
             await self._fail(id_, title, why)
         except Exception:
             logger.exception("job failed")

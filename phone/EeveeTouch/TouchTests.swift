@@ -86,7 +86,7 @@ final class ChatTouch: Touching {
             var seen: [Int] = []
             let screen = app.frame
             func look(_ one: XCUIElementSnapshot) {
-                if one.label.hasPrefix("Question "), one.label.hasSuffix(" of chat 4"), one.frame.midY > 120, one.frame.midY < screen.height - 160, let n = Int(one.label.split(separator: " ")[1]) { seen.append(n) }
+                if one.label.hasPrefix("You: Question "), one.label.hasSuffix(" of chat 4"), one.frame.midY > 120, one.frame.midY < screen.height - 160, let n = Int(one.label.split(separator: " ")[2]) { seen.append(n) }
                 one.children.forEach(look)
             }
             look(try app.snapshot())
@@ -168,6 +168,35 @@ final class ChatTouch: Touching {
         XCTAssertFalse(app.buttons["Cancel dictation"].exists)
     }
 
+    private func write(_ words: String) {
+        app.descendants(matching: .any)["Ask anything"].firstMatch.tap()
+        app.typeText(words)
+        press("Send")
+    }
+
+    func testWhatWasNotSentCanBeSentAgain() {
+        write("From the tunnel")
+        XCTAssertTrue(app.buttons["Not sent. Try again"].waitForExistence(timeout: 5)); usleep(500_000)
+        has("You: From the tunnel"); see("not sent")
+        press("Not sent. Try again")
+        has("You said: From the tunnel"); see("sent after all")
+        XCTAssertFalse(app.buttons["Not sent. Try again"].exists)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'You: From the tunnel'")).count, 1)
+    }
+
+    func testAnAnswerThatFailedCanBeAskedAgain() {
+        write("Is there credit")
+        has("Your Claude account is out of credit"); usleep(500_000); see("no credit")
+        XCTAssertTrue(app.buttons["Add credit"].isHittable)
+        sleep(6)
+        has("Your Claude account is out of credit")
+        press("Try again")
+        has("Eevee: It works again")
+        hasNot("out of credit")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'You: Is there credit'")).count, 1)
+        see("answered after all")
+    }
+
     func testTheWholeBoxTakesTyping() {
         let box = app.descendants(matching: .any)["Ask anything"].firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 5))
@@ -213,6 +242,7 @@ final class SettingTouch: Touching {
     override var asks: String { "card" }
 
     func testMailAndWhatWaits() {
+        XCTAssertEqual(app.buttons["Chats and settings"].value as? String, "One thing is waiting for you")
         openSidebar(); press("Mail")
         has("Subject 1"); see("mail")
         app.staticTexts["Subject 1"].firstMatch.tap()

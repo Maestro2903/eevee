@@ -49,7 +49,7 @@ _LISTED = {
     "hearing": "$0.0061 a minute, by Deepgram", "speaking": "$0.03 per 1,000 characters, by Deepgram",
     "hearing-eleven": "$0.27 an hour, by ElevenLabs", "speaking-eleven": "$0.04 per 1,000 characters, by ElevenLabs",
 }
-WORK = ("Talking", "Web search", "Background jobs", "Routines", "Tools", "Helpers", "Cloud agents", "Your screen", "Selected text", "Messages", "Using apps", "Browsing", "Interactive cards", "Remembering", "Other")
+WORK = ("Talking", "Web search", "Background jobs", "Routines", "Tools", "Helpers", "Cloud agents", "Your screen", "Selected text", "Dictation", "Messages", "Using apps", "Browsing", "Interactive cards", "Remembering", "Other")
 
 _doing: ContextVar[tuple[str, list[float] | None]] = ContextVar("doing", default=("Other", None))
 
@@ -122,9 +122,13 @@ class Spending:
             self._add("search", times, times * SEARCH, work)
 
     def heard(self, seconds: float, by: str = "deepgram") -> None:
+        if by == "mac":
+            return
         self._add("hearing" if by == "deepgram" else "hearing-eleven", seconds, seconds * (HEARING if by == "deepgram" else ELEVEN_HEARING), "Talking")
 
     def said(self, characters: int, work: str = "Talking", by: str = "deepgram") -> None:
+        if by == "mac":
+            return
         self._add("speaking" if by == "deepgram" else "speaking-eleven", characters, characters * (SPEAKING if by == "deepgram" else ELEVEN_SPEAKING), work)
 
     def report(self) -> dict[str, Any]:

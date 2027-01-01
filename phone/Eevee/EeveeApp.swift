@@ -29,7 +29,7 @@ struct EeveeApp: App {
             #if DEBUG
             if scene == .active { model.rehearse() }
             #endif
-            if scene == .active { model.appeared(); if prefs.startsListening, wasGone { model.talk() }; wasGone = false } else if scene == .background { wasGone = true; model.left() }
+            if scene == .active { if wasGone { model.recover() }; model.appeared(); if prefs.startsListening, wasGone { model.talk() }; wasGone = false } else if scene == .background { wasGone = true; model.left() }
         }
     }
 }

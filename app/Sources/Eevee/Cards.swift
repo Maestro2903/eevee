@@ -452,7 +452,7 @@ private struct JobCard: View {
                     if job.status == .working { ProgressView().controlSize(.small) }
                     else { Icon(job.status == .done ? "checkmark" : "error_circle", size: 18).foregroundStyle(job.status == .done ? AnyShapeStyle(.primary) : AnyShapeStyle(.red)) }
                 }
-                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
+                .frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.title).font(.ui(15, .semibold)).lineLimit(1)
                     Text(job.status == .working ? job.step : job.status == .done ? job.finished : "Didn’t finish").font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
@@ -573,7 +573,7 @@ struct ApprovalCard: View {
                     if approval.status == .acting { ProgressView().controlSize(.small) }
                     else { Icon(approval.status == .done ? "checkmark" : approval.status == .failed ? "error_circle" : sending ? "send" : event || deletes ? "calendar_ltr" : message || unsend ? "chat" : hands ? "cursor" : "window_console", size: 18) }
                 }
-                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
+                .frame(width: 20)
                 Text(title).font(.ui(16, .semibold))
             }
             if sending {

@@ -1,4 +1,19 @@
-import Foundation
+import AVFoundation
+
+struct Silence {
+    private var floor = 100.0, top = 100.0, lasted = 0.0
+
+    mutating func hears(_ sound: Data, for secs: Double) -> Bool {
+        let loud = sound.withUnsafeBytes { raw -> Double in
+            let all = raw.bindMemory(to: Int16.self)
+            return (all.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(max(1, all.count))).squareRoot()
+        }
+        floor += (loud - floor) * min(1, secs * (loud < floor ? 8 : 0.15))
+        top = loud > top ? loud : top + (floor - top) * min(1, secs * 0.12)
+        lasted = loud > max(60, floor * 1.8, floor + 0.12 * (top - floor)) ? lasted + secs : 0
+        return lasted >= 0.05
+    }
+}
 
 @MainActor
 final class OwnEars {
@@ -8,7 +23,11 @@ final class OwnEars {
     var onLost: (() -> Void)?
     private let session: URLSession, request: URLRequest
     private var socket: URLSessionWebSocketTask?
-    private let eleven: Bool
+    private let eleven: Bool, near: Bool, language: String
+    private var ear: AnyObject?
+    private var round = 0, words = "", still: Task<Void, Never>?, ending: Task<Void, Never>?
+    private var silence = Silence(), talking = false, quiet = 0.0
+    static var rest = 0.7, noisy = 6.0
     private var said = "", waiting: Task<Void, Never>?, reading: Task<Void, Never>?, alive: Task<Void, Never>?
     private var over = false, settling = false
     private var held = Data(), unsure = Data(), sent = 0, sentAt = ContinuousClock.now
@@ -17,7 +36,7 @@ final class OwnEars {
     private static let most = 320_000
 
     init(_ keys: OwnKeys, session: URLSession, at: String? = nil) {
-        eleven = keys.speech == "elevenlabs"
+        (eleven, near, language) = (keys.speech == "elevenlabs", keys.speech == "mac", keys.language)
         self.session = session
         var c = URLComponents(string: at ?? (eleven ? "wss://api.elevenlabs.io/v1/speech-to-text/realtime" : "wss://api.deepgram.com/v1/listen"))!
         c.queryItems = (eleven
@@ -29,7 +48,63 @@ final class OwnEars {
         request = r
     }
 
+    @available(iOS 26, *) private func begin() {
+        round += 1
+        words = ""
+        let mine = round
+        let new = Dictation(onWords: { [weak self] said in Task { @MainActor in self?.came(said, in: mine) } }, onFail: { [weak self] in Task { @MainActor in self?.lose(mine) } })
+        ear = new
+        Task { [language] in do { try await new.start(in: language) } catch { lose(mine) } }
+    }
+
+    private func lose(_ mine: Int) {
+        guard !over, mine == round else { return }
+        over = true
+        onLost?()
+    }
+
+    @available(iOS 26, *) private func came(_ said: String, in mine: Int) {
+        guard !over, mine == round, !said.isEmpty, said != words else { return }
+        words = said
+        talking = true
+        part(said)
+        still?.cancel()
+        still = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.noisy))
+            if !Task.isCancelled { self?.finish() }
+        }
+    }
+
+    @available(iOS 26, *) private func listen(_ sound: Data) {
+        let lasts = Double(sound.count) / 32_000
+        if silence.hears(sound, for: lasts) {
+            (quiet, talking, settling) = (0, true, false)
+            waiting?.cancel()
+        } else { quiet += lasts }
+        if let buffer = AVAudioPCMBuffer.speech(sound) { (ear as? Dictation)?.hear(buffer) }
+        if talking, quiet >= Self.rest { finish() }
+    }
+
+    @available(iOS 26, *) private func finish() {
+        guard !over, let old = ear as? Dictation else { return }
+        still?.cancel()
+        talking = false
+        let before = ending
+        begin()
+        ending = Task { [weak self] in
+            await before?.value
+            let all = await old.finish(within: 2)
+            guard let self, !self.over else { return }
+            if !all.isEmpty { self.keep(all) }
+            if !self.talking, !self.said.isEmpty { self.settle(self.said) }
+        }
+    }
+
     func open() {
+        if near {
+            if #available(iOS 26, *) { begin() } else { Task { lose(round) } }
+            return
+        }
         reading = Task { [weak self] in
             var left = Self.tries[...]
             while let self, !self.over {
@@ -74,13 +149,16 @@ final class OwnEars {
 
     func hear(_ sound: Data) {
         guard !over else { return }
+        if near { if #available(iOS 26, *) { listen(sound) }; return }
         guard socket != nil else { held.append(sound); if held.count > Self.most { held = Data(held.suffix(Self.most)) }; return }
         send(sound)
     }
 
     func close() {
         over = true
-        [waiting, reading, alive].forEach { $0?.cancel() }
+        [waiting, reading, alive, still, ending].forEach { $0?.cancel() }
+        if #available(iOS 26, *), let old = ear as? Dictation { Task { await old.cancel() } }
+        ear = nil
         socket?.cancel(with: .normalClosure, reason: nil)
     }
 
@@ -136,6 +214,7 @@ struct OwnMouth {
 
     func sound(_ text: String) -> AsyncThrowingStream<Data, Error> {
         AsyncThrowingStream { line in
+            if keys.speech == "mac" { line.finish(); return }
             let fetching = Task {
                 do {
                     try await fetch(text) { line.yield($0) }

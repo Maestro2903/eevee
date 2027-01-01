@@ -17,12 +17,12 @@ struct Root: View {
         GeometryReader { room in
             let width = min(336, room.size.width * 0.84), at = min(width, max(0, (open ? width : 0) + pull)), part = at / width
             ZStack(alignment: .leading) {
-                Sidebar(model: model, show: { if $0 == .terminal { terminal = true } else { sheet = $0 } }, close: { settle(false) })
+                Sidebar(model: model, drawn: open || pull != 0, show: { if $0 == .terminal { terminal = true } else { sheet = $0 } }, close: { settle(false) })
                     .allowsHitTesting(ready && !sliding)
                     .frame(width: width).offset(x: still ? 0 : (part - 1) * 40).opacity(0.4 + 0.6 * part).accessibilityHidden(!open)
                 let sheetOfPaper = RoundedRectangle(cornerRadius: 46 * min(1, part * 4), style: .continuous)
                 sheetOfPaper.fill(Color.page).shadow(color: .black.opacity(0.16 * part), radius: 26).ignoresSafeArea().offset(x: at)
-                TalkView(model: model, menu: { settle(!open) }, show: { sheet = $0 }).mask { sheetOfPaper.ignoresSafeArea() }.offset(x: at).allowsHitTesting(!open).accessibilityHidden(open)
+                TalkView(model: model, covered: sheet != nil || terminal || shown != nil || model.liveTurn != nil, menu: { settle(!open) }, show: { sheet = $0 }).mask { sheetOfPaper.ignoresSafeArea() }.offset(x: at).allowsHitTesting(!open).accessibilityHidden(open)
                 sheetOfPaper.fill(.black.opacity(0.14 * part)).ignoresSafeArea().offset(x: at).allowsHitTesting(open).onTapGesture { settle(false) }
                     .accessibilityLabel("Close the sidebar").accessibilityAddTraits(.isButton).accessibilityHidden(!open)
             }
@@ -87,6 +87,7 @@ struct Root: View {
 
 struct Sidebar: View {
     let model: PhoneModel
+    let drawn: Bool
     let show: (Root.Sheet) -> Void
     let close: () -> Void
     @State private var search = ""
@@ -117,7 +118,8 @@ struct Sidebar: View {
                         line("routine", "Routines", count: model.routines.count(where: \.unread)) { show(.routines) }
                         if model.given.contains("shell") { line("window_console", "Terminal") { show(.terminal) } }
                     }
-                    let found = model.chatsInReach.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.last.localizedCaseInsensitiveContains(search) }
+                    let near = model.chatsInReach.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.last.localizedCaseInsensitiveContains(search) }
+                    let found = search.isEmpty ? near : near + model.foundTalks.filter { one in !near.contains { $0.id == one.id || $0.uid != nil && $0.uid == one.uid } }
                     let own = model.ownTalks.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }
                     if search.isEmpty, !found.isEmpty || !own.isEmpty {
                         HStack {
@@ -137,14 +139,16 @@ struct Sidebar: View {
                         Text(group.name).font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, group.name == Talk.grouped(found).first?.name && own.isEmpty ? 4 : 20).padding(.bottom, 6)
                         ForEach(group.talks) { talk($0) }
                     }
+                    if search.isEmpty, model.ready, model.moreTalks { Color.clear.frame(height: 30).id("older-\(model.talks.count)").onAppear { model.olderTalks() } }
                     if found.isEmpty, own.isEmpty { Text(search.isEmpty ? (model.ready ? "Your chats, from here and your Mac, are kept here." : "Your chats show here when your Mac is awake.") : "Nothing found").font(.ui(15)).foregroundStyle(.secondary).padding(14).padding(.top, 12) }
                 }
                 .padding(.horizontal, 10).padding(.bottom, 16)
             }
             .scrollDismissesKeyboard(.immediately).scrollIndicators(.hidden)
+            .task(id: search) { if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }; if !Task.isCancelled { model.find(search) } }
             Button { show(.settings) } label: {
                 HStack(spacing: 12) {
-                    Orb(phase: .listening, audio: model.audio, shape: Prefs.shared.shape, tint: Prefs.shared.tint, resting: true).frame(width: 38, height: 38)
+                    Orb(phase: .listening, audio: model.audio, shape: Prefs.shared.shape, tint: Prefs.shared.tint, resting: true, paused: !drawn).frame(width: 38, height: 38)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Settings").font(.ui(16, .medium))
                         HStack(spacing: 6) { Circle().fill(model.ready ? Color.allowed : .secondary.opacity(0.5)).frame(width: 7, height: 7); Text(model.status.line).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1) }
@@ -205,9 +209,12 @@ extension PhoneModel {
     var status: (title: String, line: String) {
         let mac = pairing?.mac ?? "Your Mac"
         return switch link {
-        case _ where Prefs.shared.standalone && alone: ("On its own", "Eevee is on this iPhone only")
+        case _ where Prefs.shared.standalone && alone && link != .offline: ("On its own", "Eevee is on this iPhone only")
         case .on: ("Connected", mac)
-        case .off, .connecting: ("Connecting", "Connecting to \(mac)")
+        case .offline: ("No internet", "No internet")
+        case .refused where pairs, .waitingForMac where pairs: ("Not paired", "Not paired with \(mac)")
+        case .off, .connecting: pairs ? ("Pairing", "Pairing with \(mac)") : ("Connecting", "Connecting to \(mac)")
+        case .unreachable: alone ? ("On its own", "Your relay can’t be reached. Eevee is on this iPhone") : ("No relay", "Your relay can’t be reached")
         case .waitingForMac: alone ? ("On its own", "\(mac) is asleep. Eevee is on this iPhone") : ("Mac asleep", inCloud ? "\(mac) is asleep. Cloud agents are on" : "\(mac) is asleep or offline")
         case .refused: ("Removed", "This iPhone was removed")
         }

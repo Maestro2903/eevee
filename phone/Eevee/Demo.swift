@@ -104,6 +104,11 @@ enum Demo {
         case "talk":
             let id = more["id"] as? Int ?? 0
             tell(["type": "talk", "id": id, "turns": (1...(id == 4 ? 120 : 16)).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
+        case "text" where (more["text"] as? String ?? "").contains("tunnel") && asked.count(where: { $0 == "text" }) == 1:
+            Task { try? await Task.sleep(for: .milliseconds(400)); model.pretendUnsent(); model.told(["event": ["type": "state", "state": "asleep"]]) }
+        case "text" where (more["text"] as? String ?? "").contains("credit"):
+            guard more["again"] as? Bool != true else { inTurn(["type": "eevee_text", "text": "It works again."]); return }
+            inTurn(["type": "user_text", "text": more["text"] ?? "", "final": true, "n": more["n"] ?? ""], ["type": "error", "message": "Your Claude account is out of credit.", "failed": true, "credit": "claude"])
         case "text" where (more["text"] as? String ?? "").contains("ompare"):
             inTurn(["type": "user_text", "text": more["text"] ?? "", "final": true], ["type": "card", "id": "shown", "kind": "show", "data": Self.shown], ["type": "eevee_text", "text": "The second is cheaper. The first lasts four hours longer."])
         case "text" where (more["text"] as? String ?? "").contains("calculator"):

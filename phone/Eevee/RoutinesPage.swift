@@ -17,7 +17,7 @@ struct RoutinesPage: View {
                         ForEach(groups, id: \.name) { group in
                             RowCard(title: group.name, note: group.name == groups.last?.name && !model.ownRoutinesReady ? "They run while your Mac is awake." : "") {
                                 ForEach(group.items) { one in
-                                    NavigationLink(value: one.id) { row(one) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 64)
+                                    NavigationLink(value: one.id) { row(one) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 54)
                                 }
                             }
                         }
@@ -29,7 +29,7 @@ struct RoutinesPage: View {
                         let left = Routine.examples.filter { one in !model.routines.contains { $0.name == one.routine.name } }
                         if !left.isEmpty {
                             RowCard(title: "Ideas") {
-                                ForEach(left) { one in Button { editing = one.routine } label: { CardRow(one.icon, one.routine.name, detail: one.routine.what, end: .goes) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 64) }
+                                ForEach(left) { one in Button { editing = one.routine } label: { CardRow(one.icon, one.routine.name, detail: one.routine.what, end: .goes) }.buttonStyle(RowPress(radius: 0)).containerValue(\.ruleInset, 54) }
                             }
                         }
                     }

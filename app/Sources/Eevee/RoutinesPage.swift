@@ -24,7 +24,7 @@ struct RoutinesPage: View {
                             }
                         }
                     }
-                    if model.editingRoutine?.id != "" { examples }
+                    if model.editingRoutine?.id != "" { WatchList(model: model); examples }
                 }
                 .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 40).frame(maxWidth: .infinity)
             }
@@ -60,7 +60,7 @@ struct RoutinesPage: View {
                     ForEach(left) { one in
                         Button { model.editingRoutine = one.routine } label: {
                             VStack(alignment: .leading, spacing: 8) {
-                                Icon(one.icon, size: 18).foregroundStyle(Color.marker).frame(width: 34, height: 34).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
+                                Icon(one.icon, size: 20).foregroundStyle(.secondary)
                                 Text(one.routine.name).fontWeight(.medium)
                                 Text(one.routine.what).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(1.5).lineLimit(3).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
@@ -86,10 +86,7 @@ private struct RoutineCard: View {
             HStack(spacing: 13) {
                 Button(action: toggle) {
                     HStack(spacing: 13) {
-                        ZStack {
-                            if routine.running { ProgressView().controlSize(.small) } else { Icon("routine", size: 18).foregroundStyle(routine.on ? Color.marker : .secondary) }
-                        }
-                        .frame(width: 34, height: 34).background(routine.on ? Color.soft : .primary.opacity(0.07), in: .rect(cornerRadius: 10, style: .continuous))
+                        if routine.running { ProgressView().controlSize(.small) }
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 7) {
                                 Text(routine.name).fontWeight(.medium).lineLimit(1)
@@ -106,7 +103,7 @@ private struct RoutineCard: View {
                 Toggle(routine.name, isOn: .init(get: { routine.on }, set: { model.turn(routine: routine, $0) })).labelsHidden().toggleStyle(InkToggle())
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
-            if !open, let last = routine.runs.first { Text(last.line).font(.ui(13)).foregroundStyle(last.how == .failed ? AnyShapeStyle(.red) : last.seen ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)).lineLimit(2).lineSpacing(2).padding(.leading, 62).padding(.trailing, 20).padding(.bottom, 14) }
+            if !open, let last = routine.runs.first { Text(last.line).font(.ui(13)).foregroundStyle(last.how == .failed ? AnyShapeStyle(.red) : last.seen ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)).lineLimit(2).lineSpacing(2).padding(.leading, 49).padding(.trailing, 20).padding(.bottom, 14) }
             if open {
                 Color.hairline.frame(height: 1).padding(.horizontal, 15)
                 VStack(alignment: .leading, spacing: 16) {
@@ -135,7 +132,7 @@ private struct RoutineCard: View {
                         }
                     }
                 }
-                .padding(15).padding(.leading, 47).transition(.opacity)
+                .padding(15).transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).background(Color.panel.opacity(0.8), in: .rect(cornerRadius: 16, style: .continuous)).clipShape(.rect(cornerRadius: 16, style: .continuous))
