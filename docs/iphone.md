@@ -2,6 +2,8 @@
 
 The iPhone app is a second place to talk to the Eevee on your Mac. The work is done on the Mac, so your accounts and files stay there. While the Mac sleeps, the phone can also [work on its own](#while-your-mac-is-asleep), if you let it.
 
+<img src="phone-more.webp" width="100%" alt="Eevee on an iPhone: in the Dynamic Island over the home screen, a folder of photos that are on the Mac, and a terminal" />
+
 ## What you need
 
 - Eevee set up on your Mac, with something to think with and something to speak with
@@ -61,6 +63,8 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - Settings on the phone has its character and colours, light and dark, Spending, and whether it listens as soon as it opens. The voice and accounts are set on the Mac.
 
 Eevee talks with you in one place at a time. Talk or type on the phone and the conversation moves there from the Mac.
+
+<img src="phone-look.webp" width="100%" alt="Eevee on an iPhone: Music in the colours of the album cover, Settings, and Routines in dark mode" />
 
 ## Your Mac's files
 

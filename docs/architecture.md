@@ -6,6 +6,13 @@ They're split because each is good at different things. The app needs macOS: on-
 
 ## The system
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="architecture-dark.webp" />
+<img src="architecture.webp" width="100%" alt="Your iPhone and your Mac talk through your own Cloudflare account, encrypted. The Mac runs the app, in SwiftUI, and the brain, in Python. Both devices use the services you choose, and the iPhone can use them by itself while the Mac is off." />
+</picture>
+
+In more detail, with the Mac on:
+
 ```mermaid
 flowchart TB
     subgraph Phone["Eevee on your iPhone · SwiftUI"]
