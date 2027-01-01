@@ -168,7 +168,7 @@ fun Composer(eevee: Eevee, text: TextFieldState, files: () -> Unit, pickModel: (
                     if (listening) {
                         IconButton(onClick = { last?.cancel(); ending = false; ear.stop(); text.setTextAndPlaceCursorAtEnd(before) }, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_close), "Cancel dictation") }
                         Box(Modifier.weight(1f), Alignment.Center) { Bars { ear.level } }
-                        FilledTonalIconButton(onClick = { end(false) }, shapes = IconButtonDefaults.shapes(), enabled = !ending) { Icon(painterResource(R.drawable.ic_check), "Done dictating") }
+                        FilledTonalIconButton(onClick = { end(false) }, shapes = IconButtonDefaults.shapes(), enabled = !ending) { Icon(painterResource(R.drawable.ic_stop_fill1), "Stop dictating") }
                         FilledIconButton(onClick = { end(true) }, shapes = IconButtonDefaults.shapes(), enabled = !ending) { Icon(painterResource(R.drawable.ic_arrow_upward), "Send") }
                     } else {
                         Box {

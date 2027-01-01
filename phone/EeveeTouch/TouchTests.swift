@@ -155,7 +155,7 @@ final class ChatTouch: Touching {
         XCTAssertTrue(app.buttons["Talk to Eevee"].firstMatch.waitForExistence(timeout: 3), "Cancel left words behind")
         press("Dictate")
         usleep(2_600_000)
-        press("Done dictating")
+        press("Stop dictating")
         XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 3) && app.buttons["Dictate"].exists)
         see("dictated")
         press("Send")
@@ -403,9 +403,9 @@ final class VoiceTouch: Touching {
 
     func testTheVoiceButtonsLineUpAndStayPut() {
         see("speaking")
-        let before = places(), gaps = zip(before, before.dropFirst()).map { $1.midX - $0.midX }
+        let before = places()
         XCTAssertTrue(before.allSatisfy { abs($0.midY - before[0].midY) < 1 && abs($0.width - before[0].width) < 1 }, "\(before)")
-        XCTAssertTrue(gaps.allSatisfy { abs($0 - gaps[0]) < 1 }, "\(gaps)")
+        XCTAssertTrue(before.allSatisfy { $0.width >= 44 && $0.height >= 44 } && zip(before, before.dropFirst()).allSatisfy { $0.maxX <= $1.minX + 1 }, "\(before)")
         XCTAssertEqual(before[0].midX + before[3].midX, app.frame.width, accuracy: 2)
         XCTAssertTrue(app.buttons["Stop"].isEnabled)
         press("Stop")

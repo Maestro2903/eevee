@@ -796,6 +796,7 @@ class VoiceSession:
         self.touch()
         if self.written:
             return
+        await self.hub.send("eevee_text", text=text)
         if self.voiceless:
             self._say_plainly(text)
             return

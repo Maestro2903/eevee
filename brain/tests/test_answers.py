@@ -52,7 +52,7 @@ async def test_it_answers_to_its_name():
         await asyncio.sleep(3)
         assert len([t for t in rig.fake.state.spoken if t in lines(CALLED)]) == 1
         assert rig.fake.state.requests == [] and len(rig.audio) > 10_000
-        assert not any(e["type"] == "eevee_text" for e in rig.events)
+        assert [e["text"] for e in rig.events if e["type"] == "eevee_text"] == [t for t in rig.fake.state.spoken if t in lines(CALLED)]
 
 
 async def test_it_lets_a_question_come_straight_after_its_name():

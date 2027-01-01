@@ -51,12 +51,14 @@ struct TalkView: View {
             .animation(.fluid, value: empty).animation(.fluid, value: model.talking)
         }
         .overlay { middle.padding(.horizontal, model.talking || empty ? 56 : 108) }
-        .padding(.horizontal, 16).padding(.vertical, 6).background { fade(.top) }.animation(.fluid, value: model.link).animation(.fluid, value: title)
+        .padding(.horizontal, 16).padding(.vertical, 6).background { fade(.top) }.animation(.fluid, value: model.link).animation(.fluid, value: model.talking).animation(.fluid, value: title)
     }
 
     private var middle: some View {
         Group {
-            if !model.ready {
+            if model.talking, !empty {
+                Orb(phase: model.phase, audio: model.audio, shape: prefs.shape, tint: prefs.tint, feeling: model.feeling).frame(width: 52, height: 52).accessibilityHidden(true).transition(.scale(scale: 0.5).combined(with: .opacity))
+            } else if !model.ready {
                 HStack(spacing: 8) {
                     if model.link == .connecting || model.link == .off { ProgressView().controlSize(.mini) } else { Circle().fill(model.alone ? Color.allowed : .secondary.opacity(0.6)).frame(width: 7, height: 7) }
                     Text(model.status.title).font(.ui(14, .medium)).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
@@ -350,7 +352,7 @@ private struct Composer: View {
                 Button { (text, before) = (before ?? "", nil); Haptic.picked.play(); model.cutDictation() } label: { Icon("dismiss", size: 20).foregroundStyle(.secondary).frame(width: 46, height: 52).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("Cancel dictation")
                 Waves { model.loudness }.frame(maxWidth: .infinity).frame(height: 26).padding(.leading, 6).padding(.trailing, 12)
-                round("checkmark", "Done dictating", 20, main: false) { end(sending: false) }
+                round("stop_filled", "Stop dictating", 17, main: false) { end(sending: false) }
                 round("arrow_up", "Send", 22, main: true) { end(sending: true) }
             }
             .disabled(ending).opacity(ending ? 0.6 : 1)
@@ -462,25 +464,21 @@ private struct VoiceBar: View {
     let model: PhoneModel
     let big: Bool
     let type: () -> Void
-    private let prefs = Prefs.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !big {
-                Orb(phase: model.phase, audio: model.audio, shape: prefs.shape, tint: prefs.tint, feeling: model.feeling).frame(width: 84, height: 84).accessibilityHidden(true)
-                Text(model.muted ? "Muted" : model.phase.words).font(.ui(15, .medium)).foregroundStyle(.secondary).contentTransition(.opacity).padding(.top, 10)
+        HStack(spacing: 0) {
+            button("keyboard", "Type instead", action: type)
+            HStack(spacing: 10) {
+                sound.frame(width: 54, height: 24)
+                if !big { Text(model.muted ? "Muted" : model.phase == .listening ? "Listening" : model.phase.words).font(.ui(15, .medium)).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity).accessibilityAddTraits(.updatesFrequently) }
             }
-            sound.frame(width: 72, height: 28).padding(.top, big ? 0 : 10).padding(.bottom, 20)
-            HStack(alignment: .top, spacing: 0) {
-                button("keyboard", "Type", says: "Type instead", action: type)
-                button(model.muted ? "mic_off_filled" : "mic_filled", model.muted ? "Unmute" : "Mute", size: 26, fill: model.muted ? .soft : .marker, ink: model.muted ? .marker : .onMarker, level: model.muted ? nil : { model.loudness }) { model.mute() }
-                button("stop_filled", "Stop", ink: model.busy ? .marker : .ink) { model.interrupt() }
-                    .disabled(!model.busy).opacity(model.busy ? 1 : 0.35)
-                button("dismiss", "End", says: "End the conversation", fill: .ink, ink: .page) { model.stop() }
-            }
-            .frame(maxWidth: 380)
+            .frame(maxWidth: .infinity)
+            button(model.muted ? "mic_off_filled" : "mic_filled", model.muted ? "Unmute" : "Mute", fill: model.muted ? .soft : nil, ink: .marker) { model.mute() }
+            button("stop_filled", "Stop", size: 18) { model.interrupt() }.disabled(!model.busy).opacity(model.busy ? 1 : 0.35)
+            button("dismiss", "End the conversation", size: 20, fill: .ink, ink: .page) { model.stop() }
         }
-        .frame(maxWidth: .infinity).animation(.quick, value: model.phase).animation(.quick, value: model.muted)
+        .padding(6).frame(maxWidth: 480).floating(.capsule)
+        .animation(.quick, value: model.phase).animation(.quick, value: model.muted).animation(.fluid, value: big)
     }
 
     @ViewBuilder private var sound: some View {
@@ -493,16 +491,10 @@ private struct VoiceBar: View {
         }
     }
 
-    private func button(_ icon: String, _ word: String, says: String? = nil, size: CGFloat = 24, fill: Color? = nil, ink: Color = .ink, level: (() -> Float)? = nil, action: @escaping () -> Void) -> some View {
+    private func button(_ icon: String, _ label: String, size: CGFloat = 22, fill: Color? = nil, ink: Color = .ink, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                Swap(name: icon, size: size).foregroundStyle(ink).frame(width: 60, height: 60)
-                    .background { if let fill { Circle().fill(fill) } else { Color.clear.floating(.circle) } }
-                    .background { if let level { Halo(level: level) } }
-                Text(word).font(.ui(13, .medium)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
-            }
-            .frame(maxWidth: .infinity).contentShape(.rect)
+            Swap(name: icon, size: size).foregroundStyle(ink).frame(width: 44, height: 44).background(fill ?? .clear, in: .circle).padding(2).contentShape(.circle)
         }
-        .buttonStyle(Press()).accessibilityLabel(says ?? word)
+        .buttonStyle(Press()).accessibilityLabel(label)
     }
 }

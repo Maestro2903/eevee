@@ -2,18 +2,19 @@ package com.eevee.android.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,39 +31,41 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eevee.android.R
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Phase
 import kotlin.math.max
 
+val Eevee.now get() = when {
+    phase == Phase.Speaking -> "Speaking"
+    phase == Phase.Thinking -> "Thinking"
+    phase == Phase.Working -> "Working on it"
+    muted -> "Muted"
+    else -> "Listening"
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun VoiceBar(eevee: Eevee) {
-    val word = when {
-        eevee.phase == Phase.Speaking -> "Speaking"
-        eevee.phase == Phase.Thinking -> "Thinking"
-        eevee.phase == Phase.Working -> "Working on it"
-        eevee.muted -> "Muted"
-        else -> "Listening"
-    }
-    Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), shape = MaterialTheme.shapes.extraLargeIncreased, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-            Row(Modifier.width(248.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                Bars({ if (eevee.phase == Phase.Speaking) eevee.voice.said else if (eevee.muted) 0f else eevee.voice.heard })
-                Text(word, Modifier.width(120.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
+fun VoiceBar(eevee: Eevee, type: () -> Unit) {
+    val alone = eevee.rows.isEmpty()
+    Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 680.dp).fillMaxWidth(), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = type, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_keyboard), "Type instead") }
+            Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                Bars { if (eevee.phase == Phase.Speaking) eevee.voice.said else if (eevee.muted) 0f else eevee.voice.heard }
+                if (!alone) Text(eevee.now, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val size = Modifier.size(72.dp, 64.dp)
-                FilledTonalIconToggleButton(checked = eevee.muted, onCheckedChange = { eevee.mute() }, shapes = IconButtonDefaults.toggleableShapes(), modifier = size) {
-                    Icon(painterResource(if (eevee.muted) R.drawable.ic_mic_off_fill1 else R.drawable.ic_mic_fill1), if (eevee.muted) "Unmute" else "Mute", Modifier.size(28.dp))
-                }
-                FilledTonalIconButton(onClick = eevee::interrupt, shapes = IconButtonDefaults.shapes(), modifier = size, enabled = eevee.busy) { Icon(painterResource(R.drawable.ic_stop_fill1), "Stop the answer", Modifier.size(28.dp)) }
-                FilledIconButton(
-                    onClick = eevee::stop, shapes = IconButtonDefaults.shapes(), modifier = size,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-                ) { Icon(painterResource(R.drawable.ic_call_end_fill1), "End the conversation", Modifier.size(28.dp)) }
-            }
+            IconToggleButton(
+                checked = eevee.muted, onCheckedChange = { eevee.mute() }, shapes = IconButtonDefaults.toggleableShapes(),
+                colors = IconButtonDefaults.iconToggleButtonColors(contentColor = MaterialTheme.colorScheme.primary, checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer, checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+            ) { Icon(painterResource(if (eevee.muted) R.drawable.ic_mic_off_fill1 else R.drawable.ic_mic_fill1), if (eevee.muted) "Unmute" else "Mute") }
+            IconButton(onClick = eevee::interrupt, shapes = IconButtonDefaults.shapes(), enabled = eevee.busy) { Icon(painterResource(R.drawable.ic_stop_fill1), "Stop the answer") }
+            FilledIconButton(
+                onClick = eevee::stop, shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface),
+            ) { Icon(painterResource(R.drawable.ic_close), "End the conversation") }
         }
     }
 }

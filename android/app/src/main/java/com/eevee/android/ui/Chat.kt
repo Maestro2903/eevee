@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +100,9 @@ fun ChatPage(eevee: Eevee, menu: () -> Unit, draft: TextFieldState, talk: () -> 
             CenterAlignedTopAppBar(
                 title = {
                     val title = if (eevee.rows.isEmpty()) null else eevee.talks.firstOrNull { it.id == eevee.here }?.title
-                    AnimatedContent(whereNow(eevee) to title, transitionSpec = { motion.swaps() }, label = "title") { (where, name) ->
+                    AnimatedContent(Triple(whereNow(eevee), title, eevee.talking && eevee.rows.isNotEmpty()), transitionSpec = { motion.swaps() }, label = "title") { (where, name, face) ->
+                        if (face && where == null) Flower(eevee.phase, Modifier.size(52.dp).clearAndSetSemantics {}, { if (eevee.phase == Phase.Speaking) eevee.voice.said else eevee.voice.heard })
+                        else
                         Text(where ?: name.orEmpty(), if (where != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
@@ -116,7 +119,7 @@ fun ChatPage(eevee: Eevee, menu: () -> Unit, draft: TextFieldState, talk: () -> 
             Column(Modifier.imePadding().navigationBarsPadding()) {
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
                     AnimatedContent(eevee.talking, transitionSpec = { (motion.rises() togetherWith fadeOut(motion.fastEffectsSpec())) using SizeTransform(clip = false) { _, _ -> motion.defaultSpatialSpec() } }, contentAlignment = Alignment.BottomCenter, label = "box") {
-                        if (it) VoiceBar(eevee) else Composer(eevee, draft, { go("files") }, pickModel)
+                        if (it) VoiceBar(eevee) { eevee.stop(); eevee.suggested = draft.text.toString() } else Composer(eevee, draft, { go("files") }, pickModel)
                     }
                 }
             }
@@ -155,7 +158,8 @@ private fun Welcome(eevee: Eevee, inside: PaddingValues, talk: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(inside)) {
         Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Flower(eevee.phase, Modifier.size(size).clip(CircleShape).clickable(onClickLabel = if (eevee.talking) "Stop talking" else "Talk to Eevee") { if (eevee.phase == Phase.Speaking) eevee.interrupt() else if (eevee.talking) eevee.stop() else talk() }, { if (eevee.phase == Phase.Speaking) eevee.voice.said else eevee.voice.heard })
-            if (!eevee.talking) Text(remember { when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } }, Modifier.padding(top = 22.dp), style = MaterialTheme.typography.headlineMedium)
+            if (eevee.talking) Text(eevee.now, Modifier.padding(top = 22.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
+            else Text(remember { when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } }, Modifier.padding(top = 22.dp), style = MaterialTheme.typography.headlineMedium)
             AnimatedVisibility(eevee.ready && !eevee.talking && !writing, enter = motion.rises() + expandVertically(motion.defaultSpatialSpec()), exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())) {
                 Column(Modifier.padding(top = 32.dp).widthIn(max = 480.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     val all = listOf(R.drawable.ic_calendar_today to "What’s on my calendar today?", R.drawable.ic_mail to "Read my latest email", R.drawable.ic_computer to "How’s my Mac doing?")

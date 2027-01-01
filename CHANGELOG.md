@@ -2,6 +2,15 @@
 
 The newest version is at [the releases](https://github.com/Maestro2903/eevee/releases/latest).
 
+## 0.32.0
+
+**Changed**
+- Talking on the phone is part of the chat now. One slim bar with the sound, mute, stop and close takes the place of the large panel, and Eevee's face moves to the top, so what you both say has the whole page.
+- Dictation ends with a stop button instead of a tick, on both phones.
+
+**Fixed**
+- What Eevee says on its own, such as "Yeah, boss?" and "Done", is written in the chat too. Before, it was only heard.
+
 ## 0.31.1
 
 **New**
@@ -14,6 +23,9 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - The iPhone's terminal draws full-screen programs such as Claude Code correctly, where old lines used to stay on the screen. A swipe now scrolls inside them, on Android too.
 - Coming back to a terminal on the phone no longer types stray characters into the program that's running.
 - Previews of text files are readable when the Mac is in dark mode.
+- A Finder alias can no longer show a phone a preview of a file in a place Eevee never reads.
+- Files without a preview, such as zip archives, no longer hold up Eevee on the Mac.
+- A double tap on a photo zooms in on the iPhone.
 
 ## 0.31.0
 

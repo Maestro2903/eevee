@@ -28,19 +28,6 @@ struct Level: View {
     }
 }
 
-struct Halo: View {
-    let level: () -> Float
-    @State private var ease = Level.Ease()
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { _ in
-            Circle().fill(Color.marker.opacity(0.28)).scaleEffect(still ? 1 : 1 + 0.22 * ease.to(level()))
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 struct Waves: View {
     let level: () -> Float
     @State private var trace = Trace()
