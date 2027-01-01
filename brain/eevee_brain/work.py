@@ -84,7 +84,7 @@ class Work:
             async with asyncio.timeout(MOST):
                 await tool(replace(params, result_callback=got), **given)
         except TimeoutError:
-            await got({"error": "It took too long, so it was given up."})
+            await got({"error": "It took too long, so it was given up. Part of it may be done, so look before doing it again."})
         except asyncio.CancelledError:
             job.answer.cancel()
             raise

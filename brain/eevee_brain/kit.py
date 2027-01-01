@@ -51,6 +51,7 @@ class Kit:
     finder: str = ""
     eyes: str = ""
     said: str = ""
+    asked: Any = lambda: ""
     outside: bool = False
     tainted: bool = False
     words: list[dict] = field(default_factory=list)

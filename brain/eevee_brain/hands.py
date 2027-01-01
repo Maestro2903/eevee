@@ -9,9 +9,11 @@ from loguru import logger
 
 from .approvals import ActionError, Approvals
 from .hub import Hub
+from .loops import CUT_CALL, last_call
 from .spending import paying_for
 
 MOST_TURNS = 30
+ANSWERED_WITHIN = 600.0
 SETTLE = 0.6
 _ACTIONS = {"left_click", "right_click", "double_click", "triple_click", "left_click_drag", "mouse_move", "scroll", "type", "key"}
 _WITHHELD = ("middle_click", "left_mouse_down", "left_mouse_up", "hold_key", "cursor_position")
@@ -49,7 +51,7 @@ class Hands:
 
     async def propose(self, app: str, goal: str) -> None:
         if not self._able:
-            raise ActionError("Using apps only works with Claude for now. The user can choose Claude in Settings, under Keys.")
+            raise ActionError("Using apps only works with Claude for now. The user can choose Claude in Settings, under Models and keys.")
 
         async def begin(_: dict) -> None:
             await self.stop()
@@ -95,10 +97,10 @@ class Hands:
     async def _loop(self, app: str, goal: str) -> str:
         self._typed, model = "", self._model
         messages: list[dict[str, Any]] = [{"role": "user", "content": [{"type": "text", "text": goal}, await self._look()]}]
-        for _ in range(MOST_TURNS):
+        for turn in range(MOST_TURNS):
             with paying_for("Using apps"):
                 reply = await self._client.messages.create(
-                    model=model, max_tokens=4096, tools=_TOOLS, messages=messages, output_config={"effort": "low"},
+                    model=model, max_tokens=4096, tools=_TOOLS, **(last_call(messages) if turn == MOST_TURNS - 1 and turn else {"messages": messages}), output_config={"effort": "low"},
                     cache_control={"type": "ephemeral"},
                     system=[{"type": "text", "text": _RULES.format(app=app, goal=goal), "cache_control": {"type": "ephemeral"}}],
                 )
@@ -108,10 +110,10 @@ class Hands:
             if reply.stop_reason == "refusal":
                 raise Halt("It isn't something Eevee should do.")
             calls = [b for b in reply.content if b.type == "tool_use"]
-            if not calls:
+            if not calls or turn == MOST_TURNS - 1:
                 return " ".join(b.text for b in reply.content if b.type == "text").strip() or "It stopped without saying why."
             messages.append({"role": "assistant", "content": reply.content})
-            messages.append({"role": "user", "content": await self._run(calls, app)})
+            messages.append({"role": "user", "content": await self._run(calls, app) if reply.stop_reason == "tool_use" else [{"type": "tool_result", "tool_use_id": c.id, "content": CUT_CALL, "is_error": True} for c in calls]})
         raise Halt("It was taking too many steps, so it stopped partway.")
 
     async def _run(self, calls: list, app: str) -> list[dict]:
@@ -175,8 +177,14 @@ class Hands:
             if not answer.done():
                 answer.set_result(False)
 
-        self._asking = await self._approvals.propose("press", {"label": label[:120], "app": app, "text": self._typed if len(self._typed) <= 6000 else f"… ({len(self._typed) - 6000:,} characters before this)\n{self._typed[-6000:]}"}, yes, refused=no, needs="shell")
-        ok = await answer
+        self._asking = card = await self._approvals.propose("press", {"label": label[:120], "app": app, "text": self._typed if len(self._typed) <= 6000 else f"… ({len(self._typed) - 6000:,} characters before this)\n{self._typed[-6000:]}"}, yes, refused=no, needs="shell")
+        try:
+            async with asyncio.timeout(ANSWERED_WITHIN):
+                ok = await answer
+        except TimeoutError:
+            await self._approvals.reject(card)
+            self._asking = None
+            raise Halt(f"Nobody answered whether to go on with {label}, so it stopped there.") from None
         self._asking = None
         if not ok:
             raise Halt(f"The user said no to {label}, so it stopped there.")

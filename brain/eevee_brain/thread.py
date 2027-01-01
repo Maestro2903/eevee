@@ -153,7 +153,7 @@ class Memory:
         else:
             self._pick = pick
 
-    def add(self, who: str, text: str | None) -> None:
+    def add(self, who: str, text: str | None, given: bool = False) -> None:
         text = (text or "").strip()
         if not text:
             return
@@ -162,7 +162,7 @@ class Memory:
             self._talk = self._k.new_talk(text)
             if self._pick:
                 self._k.set_mind(self._talk, self._pick)
-        self._k.add_turn(self._talk, who, text, join=same)
+        self._k.add_turn(self._talk, who, text, join=same, given=given)
         self._last, self._who = time.time(), who
 
     def cut_off(self, text: str | None) -> None:
@@ -225,6 +225,9 @@ class Memory:
                 text = row["text"] if len(row["text"]) <= ONE else row["text"][:ONE] + "… (it goes on, and was cut here)"
                 messages.append({"role": "user" if row["who"] == "User" else "assistant", "content": text})
         return messages
+
+    def asked(self) -> str:
+        return self._k.given(self._talk)[-40_000:] if self._talk else ""
 
     @property
     def outside(self) -> bool:

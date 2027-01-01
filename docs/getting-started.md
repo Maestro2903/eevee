@@ -24,16 +24,16 @@ Your chats, memories, settings and keys are kept outside the app, so they stay. 
 
 ## Keys
 
-Eevee asks for them the first time it opens, and they're in **Settings > Keys** after that. It needs two things: something to think with and something to speak with. One of each is enough to start.
+Eevee asks for them the first time it opens, and they're in **Settings > Models and keys** after that. It needs two things: something to think with and something to speak with. One of each is enough to start.
 
-In **Settings > Keys** you can add as many companies to think with as you like, and use them side by side:
+In **Settings > Models and keys** you can add as many companies to think with as you like, and use them side by side:
 
-- **New chats** is the model a chat starts with. **Auto** talks with a quick one and uses a stronger one for longer work.
-- **Longer work** can be another model, from another company too: talk with a fast one, and have jobs done by a strong one.
+- **Default model** is the one a chat starts with. **Auto** talks with a quick one and uses a stronger one for longer work.
+- **Background tasks** can have another model, from another company too: talk with a fast one, and have jobs done by a strong one.
 - To switch in a chat, press the model's name in the message box. That holds for this chat. **Use for new chats too** makes it the default. **Effort**, under the list, is how long it thinks about typed answers. More takes longer and costs more. Talking stays quick.
 - What the chat's AI can't do, such as searching the web or seeing pictures, goes to another one you've added that can. Using apps always goes to Claude.
 
-| Thinks with | How | Good to know |
+| AI provider | How | Good to know |
 | --- | --- | --- |
 | [Claude](https://platform.claude.com/settings/keys) | Paste a key | Eevee was made for it. Only Claude can click and type in your apps, and run cloud agents |
 | [OpenRouter](https://openrouter.ai) | Sign in, or paste a key | One account for Claude, GPT, Gemini and hundreds more, some of them free |
@@ -59,7 +59,7 @@ Keys are kept in your login keychain, and you pay those companies directly. The 
 
 ### Keep them on your Cloudflare
 
-Once you've [set up an iPhone](iphone.md), **Settings > Keys > Where your keys are** can move every key and sign-in from this Mac to your own Cloudflare account, locked. Your iPhone can then use them while the Mac is off. If your relay is older, Eevee asks for a Cloudflare token to update it first. Eevee then needs the internet when it opens. [Privacy](privacy.md#what-stays) says how they're locked.
+Once you've [set up an iPhone](iphone.md), **Settings > Models and keys > Key storage** can move every key and sign-in from this Mac to your own Cloudflare account, locked. Your iPhone can then use them while the Mac is off. If your relay is older, Eevee asks for a Cloudflare token to update it first. Eevee then needs the internet when it opens. [Privacy](privacy.md#what-stays) says how they're locked.
 
 ## Permissions
 
@@ -103,7 +103,7 @@ A work or school account may need its administrator to allow this. The app passw
 Playback uses the Spotify app on your Mac, which stays in the background. Searching needs a free Spotify developer app of your own:
 
 1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8765/callback`.
-2. Copy its Client ID. There is no secret to copy. In Eevee, choose **Settings > Keys > Spotify > Paste**.
+2. Copy its Client ID. There is no secret to copy. In Eevee, choose **Settings > Models and keys > Spotify > Paste**.
 3. Choose **Connect** beside it. Finish in the browser within five minutes.
 
 ## Routines
@@ -117,7 +117,7 @@ Open **Routines** in the sidebar, on the Mac or the iPhone, and describe one: "E
 
 ## Tools
 
-**Settings > Tools** connects other services through MCP, the common way for an AI to use them.
+**Settings > Connectors** connects other services through MCP, the common way for an AI to use them.
 
 - Press **Add** beside Notion, Todoist, Linear, Jira and Confluence, Miro or Swiggy, and sign in on their page.
 - LinkedIn is a project by other people that runs on your Mac and needs [uv](https://docs.astral.sh/uv). LinkedIn may restrict accounts that use tools like it.
@@ -135,7 +135,7 @@ Ask for something on a website and Eevee does it in a window of its own. It has 
 
 The chat shows its window live while it works, with each step under it. Press it to open the real one. What it saw last stays in the chat until Eevee is restarted.
 
-To have it browse in the cloud instead, choose **Browserbase** in **Settings > Tools** and paste a key from [browserbase.com](https://www.browserbase.com/settings). Its free plan has one hour a month. Everything asks you first in the same way, and when it's your turn you do it in the live view.
+To have it browse in the cloud instead, choose **Browserbase** in **Settings > Connectors** and paste a key from [browserbase.com](https://www.browserbase.com/settings). Its free plan has one hour a month. Everything asks you first in the same way, and when it's your turn you do it in the live view.
 
 Open it yourself from Search (<kbd>⌘</kbd><kbd>K</kbd>), and empty it in **Settings > Privacy**.
 
@@ -166,7 +166,7 @@ Both are sent to Claude when you talk. **Settings > Memory** lists the files Eev
 - To shut your Mac and have it go on, for music, downloads or your iPhone, turn on **Awake with lid closed** in the menu bar, or in **Settings > This Mac**. The screen turns off. Don't put it in a bag like that, because it stays warm.
 - When another app uses the microphone, Eevee stops listening at once and is back when that's done. The shortcut still works meanwhile. To have it listen all the same, turn off **Settings > General > Leave the microphone to other apps**.
 - In its window, Eevee appears in the chat. Anywhere else it's in the notch, or floats over the screen on a display without one. It moves between them when you switch.
-- To have it float on every display, choose **Settings > General > Where Eevee lives > Floating**. The notch can also open on a click instead of when you point at it.
+- To have it float on every display, choose **Settings > General > Position > Floating**. The notch can also open on a click instead of when you point at it.
 - To hide the Dock icon or the menu bar icon, use **Settings > General**. One of the two always stays.
 - To connect WhatsApp, choose **Settings > Accounts > WhatsApp > Connect** and scan the code with your phone. It isn't an official client, so read the warning first.
 - To connect Instagram, choose **Settings > Accounts > Instagram > Connect**, read the same kind of warning, and sign in on Instagram's page. It finds people only among your 20 most recent chats, and can't read end-to-end encrypted ones.
@@ -175,7 +175,7 @@ Both are sent to Claude when you talk. **Settings > Memory** lists the files Eev
 - To have it click and type for you, ask it to do something in an app, such as "fill in this form in Safari", and choose **Allow**. It needs **Accessibility** in **Settings > This Mac**. Move the mouse, press Esc or say "stop" to stop it.
 - What it opened on screen goes away when an app opens. Pin a panel to keep it.
 - To have several agents work on something, ask for them: "compare these three with three agents". Their card shows what each is doing. Up to three jobs run at once.
-- To see what it costs, open **Settings > Spending** or ask "how much have I spent?".
+- To see what it costs, open **Settings > Usage** or ask "how much have I spent?".
 - Talk over it to interrupt. It carries on looking things up or writing, until you say "stop".
 - Open a past chat from the sidebar and type or talk to go on with it. Point at one for its menu: pin, rename or delete.
 - Type during a conversation, and it still answers out loud. End it to go back to writing.
@@ -208,4 +208,12 @@ Eevee reads the screen from a picture, so it can be a little off on very small b
 | Arrow keys | Move through files, pictures and emails, with Quick Look open or not |
 | <kbd>Space</kbd> | Quick Look at the chosen file |
 
-The full list is in **Settings > Shortcuts**.
+The full list is in **Settings > Shortcuts**. The first three can be changed there: press one, then the keys you want.
+
+## Remove Eevee
+
+1. If your keys are on your Cloudflare, choose **This Mac** in **Settings > Models and keys** first, or they go with the relay.
+2. Disconnect the accounts you connected, in **Settings > Accounts**, and [take away the relay](iphone.md#take-it-away) if you have one.
+3. Quit Eevee and put it in the Bin.
+4. Its data is in `~/Library/Application Support/Eevee` and its log in `~/Library/Logs`. `~/Eevee` holds your files and what Eevee wrote for you, so look there before you delete it.
+5. What's left of its keys is in Keychain Access, under **com.eevee.app**.

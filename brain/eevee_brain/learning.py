@@ -69,7 +69,7 @@ async def learn(client: AsyncAnthropic, model: str, knowledge: Knowledge, said: 
     changed = 0
     for id_ in result["remove"][:5]:
         if id_ in ids:
-            changed += await knowledge.run(knowledge.forget, id_)
+            changed += await knowledge.run(knowledge.forget, id_, False)
     for fact in (result.get("change") or [])[:5]:
         if fact["id"] in ids:
             changed += await knowledge.run(knowledge.correct, fact["id"], str(fact["text"]), talk)

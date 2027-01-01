@@ -31,7 +31,7 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 | "Text Nachos that I'm outside", on your iPhone | Gets the message ready in Messages, and you press Send |
 | Any of these, from your iPhone | Does it on your Mac, and shows the answer and whatever needs a yes on your phone |
 | "Find the best trains to Goa, in the cloud" | An agent on your own Cloudflare account does it, even while your Mac sleeps, and the result is in your files when it wakes. You turn this on yourself |
-| "How much have I spent on you?" | Tells you, by model and by kind of work. **Settings > Spending** has the chart |
+| "How much have I spent on you?" | Tells you, by model and by kind of work. **Settings > Usage** has the chart |
 | "Every Friday at 5, sum up my week" | Makes a routine, which you see and change under **Routines**. It runs only the ones you add |
 | "Find the cheapest desk lamp on Amazon" | Looks through the site in a browser window of its own. It asks before it sends or buys, and you do any signing in |
 | "Add this to my Notion" | Uses a service you connected. Notion, Todoist, Linear, LinkedIn and anything else with an MCP server work |
@@ -99,8 +99,8 @@ Open the window and Eevee moves into the chat. It comes forward while you talk a
 
 Four shapes, six colours and six voices are in Settings, along with what it remembers about you and what macOS lets it do. The character is drawn live in a Metal shader, with a different act for each state.
 
-<img src="settings.webp" width="100%" alt="Appearance in Eevee's settings: a live preview of each act, four shapes and six colours" />
+<img src="settings.webp" width="100%" alt="Appearance in Eevee's settings: a live preview of each act, the theme, four shapes and six colours" />
 
-**Settings > Spending** shows what you've paid those companies, on which days, on which model and for what.
+**Settings > Usage** shows what you've paid those companies, on which days, on which model and for what.
 
-<img src="spending.webp" width="100%" alt="Spending in Eevee's settings, with made-up figures: the total, a bar for each day, and what each model costs" />
+<img src="spending.webp" width="100%" alt="Usage in Eevee's settings, with made-up figures: the total, a bar for each day, and what each model costs" />

@@ -16,10 +16,10 @@ import Testing
         item.setString("before", forType: .string)
         item.setData(Data([1, 2, 3]), forType: .init("com.example.shape"))
         board.writeObjects([item])
-        await Selected.lending(board) { b in b.setString("new", forType: .string); #expect(b.string(forType: .string) == "new") }
+        await Selected.lending(board) { b in b.setString("new", forType: .string); #expect(b.string(forType: .string) == "new"); return b.changeCount }
         #expect(board.string(forType: .string) == "before" && board.data(forType: .init("com.example.shape")) == Data([1, 2, 3]))
         board.clearContents()
-        await Selected.lending(board) { $0.setString("new", forType: .string) }
+        await Selected.lending(board) { $0.setString("new", forType: .string); return $0.changeCount }
         #expect(board.string(forType: .string) == nil)
         board.releaseGlobally()
     }

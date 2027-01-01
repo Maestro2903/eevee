@@ -33,7 +33,7 @@ class Cloud:
         except (httpx.HTTPError, ValueError) as e:
             raise JobError("Cloudflare couldn't be reached.") from e
         if reply.is_error:
-            raise JobError(str(given.get("problem") or "Cloudflare refused that. Set the relay up again in Settings, under Keys."))
+            raise JobError(str(given.get("problem") or "Cloudflare refused that. Set the relay up again in Settings, under Models and keys."))
         return given
 
     def begin(self) -> None:

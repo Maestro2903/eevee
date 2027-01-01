@@ -47,6 +47,8 @@ final class Updates {
         (self.app, self.version, self.rule, self.session) = (app, version, rule, session)
     }
 
+    nonisolated static func misplaced(_ app: URL) -> Bool { app.path.hasPrefix("/Volumes/") || app.path.contains("/AppTranslocation/") }
+
     var canInstall: Bool { rule != nil && FileManager.default.isWritableFile(atPath: app.path) && FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path) }
 
     nonisolated static func ownRule() -> String? {

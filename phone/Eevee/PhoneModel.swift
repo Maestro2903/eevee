@@ -288,6 +288,8 @@ final class PhoneModel {
     var liveTurn: LiveTurn?
     @ObservationIgnored private var looking = false
     @ObservationIgnored private var recent: [Data] = []
+    @ObservationIgnored private var hinted: Int?
+    @ObservationIgnored private let plainVoice = PlainVoice()
     @ObservationIgnored private var stale: Set<String> = []
     @ObservationIgnored private var restarts = 0
     @ObservationIgnored let island = Island()
@@ -369,6 +371,7 @@ final class PhoneModel {
         own.speaksFor = { [weak self] in self?.audio.speaksFor ?? 0 }
         line.onSound = { [weak self] in if let self, !self.dictating, self.talking || Prefs.shared.readsAloud { self.clear(); self.audio.play($0) } }
         line.onPairing = { [weak self] in self?.pairing = $0; Keep.write($0) }
+        audio.onFail = { [weak self] error in Task { @MainActor in self?.soundFailed(error) } }
         audio.onMic = { [weak self] sound in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.heard(sound) } }
         }
@@ -474,7 +477,7 @@ final class PhoneModel {
         if googleKey == nil, let kept = Keep.readGoogle() { googleKey = kept; joinGoogle() }
         if leaving {
             leaving = false
-            if talking { muted = mutedBefore; do { try audio.start(beside: audio.beside) } catch { stop() } }
+            if talking { muted = mutedBefore; audio.start(beside: audio.beside) }
         }
         if let pairing, link == .off { line.open(pairing) }
         if pairing != nil, Prefs.shared.wake != .off, AVAudioApplication.shared.recordPermission == .undetermined {
@@ -617,7 +620,7 @@ final class PhoneModel {
         if talking, !Prefs.shared.staysTalking {
             guard [.thinking, .working, .speaking].contains(phase) else { goQuiet(); return }
             (leaving, mutedBefore, muted) = (true, muted, true)
-            do { try audio.stopHearing() } catch { goQuiet() }
+            audio.stopHearing()
             return
         }
         if Prefs.shared.wake == .always, waitingForName { return }
@@ -706,9 +709,9 @@ final class PhoneModel {
 
     func listenForName() {
         guard #available(iOS 26, *), waitsForName, session == .none, !waitingForName else { return }
-        if !audio.hearing { recent = []; do { try audio.start(beside: true, plain: true) } catch { ear(failed: error, "microphone"); takeBack(after: 5); return } }
+        if !audio.hearing { (recent, hinted) = ([], nil); audio.start(beside: true, plain: true) }
         (waitingForName, earReady) = (true, false)
-        let wake = WakeWord { [weak self] call in Task { @MainActor in self?.wasCalled(call == .yes ? "yes" : "maybe") } } onFail: { [weak self] in Task { @MainActor in self?.lostName() } }
+        let wake = WakeWord { [weak self] call in Task { @MainActor in self?.wasCalled(call == .yes ? "yes" : "maybe") } } onHint: { [weak self] on in Task { @MainActor in if let self { self.hinted = on ? self.hinted ?? self.recent.count : nil } } } onFail: { [weak self] in Task { @MainActor in self?.lostName() } }
         ear = wake
         audio.onHeard = { wake.hear($0) }
         Task {
@@ -732,9 +735,15 @@ final class PhoneModel {
         }
     }
 
+    private func soundFailed(_ error: Error) {
+        log.error("the sound didn't start: \(error)")
+        let words = "The microphone couldn’t be started. Close other apps that use it, then try again."
+        if dictating { cutDictation(); notice = words } else if leaving { goQuiet() } else if talking { stop(); notice = words } else if waitingForName { ear(failed: error, "microphone"); hush(); takeBack(after: 5) }
+    }
+
     private func clear() {
         guard talking, !leaving, audio.plain, audio.hearing else { return }
-        do { try audio.start(beside: true) } catch { log.error("the clean microphone didn't start: \(error)"); stop() }
+        audio.start(beside: true)
     }
 
     private func ear(failed error: Error, _ part: String) {
@@ -766,30 +775,36 @@ final class PhoneModel {
         ear = nil
     }
 
-    func rest() {
+    func rest(forFilm: Bool = false) {
         cutDictation()
         guard waitingForName else { return }
         hush()
-        if !talking { audio.stop() }
+        if !talking, !forFilm { audio.stop() }
         island.show(self)
     }
 
     func quiet(_ on: Bool) {
-        guard on else { listenForName(); return }
-        rest()
-        if !talking { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback); try? AVAudioSession.sharedInstance().setActive(true) }
+        guard on else {
+            if session != .none, !talking, Prefs.shared.readsAloud { audio.start(listening: false) } else { listenForName() }
+            return
+        }
+        rest(forFilm: !talking)
+        if !talking { audio.film() }
     }
+
+    private var before: ArraySlice<Data> { recent[Self.lead(recent.count, hinted)...] }
+    static func lead(_ count: Int, _ hinted: Int?) -> Int { max(0, min(count, hinted ?? count) - 62) }
 
     private func heard(_ sound: Data) {
         if session == .open, talking { if !muted { hear(sound) }; return }
         recent.append(sound)
-        if recent.count > 62 { recent.removeFirst() }
+        if recent.count > 250 { recent.removeFirst(); hinted = hinted.map { max(0, $0 - 1) } }
     }
 
     private func mend() {
         guard audio.broken else { return }
         if dictating { cutDictation(); return }
-        if talking { do { if leaving { try audio.stopHearing() } else { try audio.start(beside: audio.beside) } } catch { stop() } } else if waitingForName { hush(); audio.stop(); listenForName() }
+        if talking { if leaving { audio.stopHearing() } else { audio.start(beside: audio.beside) } } else if waitingForName { hush(); audio.stop(); listenForName() }
     }
 
     private func pressed(_ button: Buttons) {
@@ -818,14 +833,14 @@ final class PhoneModel {
     private func listen() {
         guard canTalk, !talking else { return }
         cutDictation()
-        if !audio.hearing { recent = []; do { try audio.start() } catch { notice = "The microphone couldn’t be started. Close other apps that use it, then try again."; return } }
+        if !audio.hearing { (recent, hinted) = ([], nil); audio.start() }
         hush()
         (talking, muted) = (true, false)
         UIApplication.shared.isIdleTimerDisabled = Prefs.shared.staysOn
         Haptic.began.play()
         if session == .none { open(); return }
         if byItself { own.listen() }
-        if session == .open { for sound in recent { hear(sound) }; recent = [] }
+        if session == .open { for sound in before { hear(sound) }; (recent, hinted) = ([], nil) }
         island.show(self)
     }
 
@@ -921,7 +936,7 @@ final class PhoneModel {
         audio.hush()
         hush()
         if !(audio.hearing && audio.plain) {
-            do { try audio.start(beside: true, plain: true) } catch { notice = "The microphone couldn’t be started. Close other apps that use it, then try again."; giveMicBack(); return }
+            audio.start(beside: true, plain: true)
         }
         (dictating, dictated) = (true, "")
         UIApplication.shared.isIdleTimerDisabled = true
@@ -967,7 +982,7 @@ final class PhoneModel {
     }
 
     private func giveMicBack() {
-        if session != .none, Prefs.shared.readsAloud { try? audio.start(listening: false); return }
+        if session != .none, Prefs.shared.readsAloud { audio.start(listening: false); return }
         if session != .none || !waitsForName { audio.stop() }
         if session == .none { listenForName() }
     }
@@ -1183,7 +1198,7 @@ final class PhoneModel {
             defer { if may { url.stopAccessingSecurityScopedResource() } }
             let name = url.lastPathComponent, size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard !names.contains(name) else { continue }
-            guard size + kept.reduce(0, { $0 + ($1["data"]?.count ?? 0) * 3 / 4 }) < 18_000_000 else { notice = "Those files are too large to email. Gmail takes about 18 MB in all."; break }
+            guard size + kept.reduce(0, { $0 + ($1["data"]?.count ?? 0) * 3 / 4 }) < 10_000_000 else { notice = "Those files are too large to email. Up to 10 MB in all."; break }
             guard let data = try? Data(contentsOf: url) else { notice = "\(name) couldn’t be opened."; continue }
             kept.append(["name": name, "type": UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream", "data": data.base64EncodedString()])
             names.append(name)
@@ -1253,6 +1268,7 @@ final class PhoneModel {
 
     private func finished() {
         (talking, muted, session, phase, liveUser, liveEevee, called, recent) = (false, false, .none, .asleep, nil, nil, "", [])
+        hinted = nil
         (leaving, byItself, pen) = (false, false, false)
         if waitingForName, !waitsForName { hush() }
         if !dictating, !(waitsForName && audio.hearing && audio.plain) { audio.stop() }
@@ -1264,7 +1280,7 @@ final class PhoneModel {
 
     private func answerTyped() {
         if alone || Prefs.shared.readsAloud {
-            if Prefs.shared.readsAloud { hush(); try? audio.start(listening: false) }
+            if Prefs.shared.readsAloud { hush(); audio.start(listening: false) }
             open()
             return
         }
@@ -1694,9 +1710,9 @@ final class PhoneModel {
                 guard session == .opening, closing == 0 else { return }
                 session = .open
                 starting?.cancel()
-                if talking, !muted { for sound in recent { hear(sound) } }
-                recent = []
-            case "flush": audio.hush()
+                if talking, !muted { for sound in before { hear(sound) } }
+                (recent, hinted) = ([], nil)
+            case "flush": plainVoice.stop(); audio.hush()
             case "busy":
                 if closing > 0 { closing -= 1; return }
                 if pen, session == .none { (pen, phase) = (false, .asleep); notice = "Eevee is busy on your Mac. Try again in a moment."; return }
@@ -1725,6 +1741,11 @@ final class PhoneModel {
             own.given(id)
             sentBack.remove(id)
             if let mine = e["talk"] as? Int, hereOwn.map(AloneTalk.key) == AloneTalk.key(id) { (here, hereOwn) = (mine, nil) }
+        case "say" where session != .open || dictating || !(talking || Prefs.shared.readsAloud): break
+        case "say":
+            clear()
+            let sound = plainVoice.sound(e["text"] as? String ?? "", language: ownKeys?.language ?? "en-IN")
+            Task { for await piece in sound { audio.play(piece) } }
         case "state":
             guard let next = Phase(rawValue: e["state"] as? String ?? "") else { return }
             if session == .none, pen { phase = next == .thinking || next == .working ? next : .asleep; if next == .thinking { liveEevee = nil }; return }

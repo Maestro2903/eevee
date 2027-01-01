@@ -77,6 +77,32 @@ final class ChatTouch: Touching {
         see("new chat")
     }
 
+    func testEarlierMessagesComeWithoutAJump() throws {
+        openSidebar()
+        press("Chat number 4")
+        has("Answer 120 of chat 4")
+        usleep(600_000)
+        func top() throws -> Int? {
+            var seen: [Int] = []
+            let screen = app.frame
+            func look(_ one: XCUIElementSnapshot) {
+                if one.label.hasPrefix("Question "), one.label.hasSuffix(" of chat 4"), one.frame.midY > 120, one.frame.midY < screen.height - 160, let n = Int(one.label.split(separator: " ")[1]) { seen.append(n) }
+                one.children.forEach(look)
+            }
+            look(try app.snapshot())
+            return seen.min()
+        }
+        var before = try XCTUnwrap(try top())
+        for _ in 0..<60 where before > 1 {
+            app.swipeDown(velocity: .fast)
+            usleep(300_000)
+            guard let now = try top() else { continue }
+            XCTAssertLessThan(before - now, 30, "It jumped from \(before) to \(now)")
+            before = now
+        }
+        XCTAssertEqual(before, 1)
+    }
+
     func testDeletingAChatAsksFirst() {
         openSidebar()
         app.buttons["Chat number 1"].firstMatch.press(forDuration: 1)
@@ -91,7 +117,7 @@ final class ChatTouch: Touching {
 
     func testClearsEveryChat() {
         openSidebar()
-        press("Clear all")
+        press("Delete all")
         see("clear all")
         press("Delete all chats")
         openSidebar()
@@ -203,16 +229,16 @@ final class SettingTouch: Touching {
         has("Ideas"); see("routines empty")
         press("Morning briefing")
         has("What should Eevee do?"); see("routine editor")
-        press("How often"); press("Chosen days"); press("Friday"); usleep(500_000); see("routine days")
+        press("Repeat"); press("Custom"); press("Friday"); usleep(500_000); see("routine days")
         press("Save")
         has("Every day at 8:00 AM")
         press("Morning briefing"); has("Next "); press("Run now")
         has("You have tea with Asha at four"); see("routine found")
-        press("Remove"); usleep(400_000); press("Remove")
+        press("Delete"); usleep(400_000); press("Delete")
         has("Ideas", within: 8)
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Every Friday at 5, sum up my week'")).firstMatch
-        box.tap(); box.typeText("Every friday at 5 sum up my week"); see("routine words"); press("Set up")
-        has("New routine"); has("Chosen days"); see("routine drafted"); press("Cancel"); usleep(700_000)
+        box.tap(); box.typeText("Every friday at 5 sum up my week"); see("routine words"); press("Create")
+        has("New routine"); has("Custom"); see("routine drafted"); press("Cancel"); usleep(700_000)
         press("New routine"); has("New routine"); press("Cancel")
         press("Done")
     }
@@ -220,7 +246,7 @@ final class SettingTouch: Touching {
     func testEverySetting() {
         openSidebar(); press("Settings")
         has("MacBook Air"); see("settings 1")
-        for page in ["Character", "Spending", "Privacy", "MacBook Air"] {
+        for page in ["Character", "Usage", "Privacy", "MacBook Air"] {
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch
             for _ in 0..<8 where !row.isHittable { app.swipeUp(velocity: .slow) }
             for _ in 0..<8 where !row.isHittable { app.swipeDown(velocity: .slow) }
@@ -274,6 +300,7 @@ final class AwayTouch: Touching {
         search.typeText("Midnight")
         usleep(600_000)
         see("music away search")
+        XCTAssertTrue(app.buttons["Find “Midnight” in Spotify"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["Find “Midnight” in Spotify"].isHittable)
         app.buttons["Find “Midnight” in Spotify"].tap()
         has("Spotify isn’t on this iPhone")
@@ -325,7 +352,7 @@ final class AloneRoutinesTouch: Touching {
         has("Every day at 8:00 AM"); has("Remind me here"); see("own routines")
         press("Morning briefing"); has("Next "); press("Run now")
         has("You have tea with Asha at four"); see("own routine found")
-        press("Remove"); usleep(400_000); press("Remove")
+        press("Delete"); usleep(400_000); press("Delete")
         has("Ideas", within: 8)
         press("Done")
     }

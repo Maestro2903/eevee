@@ -288,7 +288,7 @@ private struct BoardView: View {
             .pointerStyle(.rectSelection)
             .overlay(alignment: .top) {
                 HStack(spacing: 11) {
-                    Icon("edit", size: 17)
+                    Icon("edit", size: 18)
                     Text("Circle something, then ask about it").fontWeight(.medium)
                     Text("Esc to cancel").foregroundStyle(.secondary)
                 }
@@ -350,7 +350,7 @@ private struct Number: View {
         Text(mark.number, format: .number).font(.ui(16, .bold)).foregroundStyle(tint.edge)
             .frame(width: 32, height: 32).background(tint.color, in: .circle)
             .overlay { Circle().strokeBorder(.white, lineWidth: 2.5) }
-            .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
+            .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
             .position(x: mark.rect.minX - 5, y: mark.rect.minY - 5)
     }
 }
@@ -365,7 +365,7 @@ private struct LessonBubble: View {
             HStack {
                 Text(lesson.finished ? "Finished" : "Step \(lesson.step)").font(.ui(13)).foregroundStyle(.secondary).contentTransition(.numericText())
                 Spacer(minLength: 0)
-                IconButton("dismiss", lesson.finished ? "Close" : "Stop the lesson", size: 15, action: stop)
+                IconButton("dismiss", lesson.finished ? "Close" : "Stop the lesson", size: 16, action: stop)
             }
             .frame(height: 20)
             Text(lesson.text).font(.ui(16, .medium)).lineSpacing(3).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)

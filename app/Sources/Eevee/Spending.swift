@@ -5,19 +5,19 @@ struct SpendingPage<Group: View>: View {
     let group: (_ title: String, _ note: String, _ content: AnyView) -> Group
     @State private var range = Spending.Range.month
     @State private var over: String?
-    @Namespace private var slide
     @Environment(\.tight) private var tight
 
     var body: some View {
         let spending = model.spending ?? Spending([:]), all = Spending.days(Spending.Range.month.rawValue), days = Set(all.suffix(range.rawValue))
         VStack(alignment: .leading, spacing: 26) {
+            let used = spending.byModel(days).filter { $0.used > 0 || $0.cost > 0 }
             group("", "", AnyView(headline(spending, all, days)))
-            group("By model", "", AnyView(lines(spending.byModel(days), of: spending.cost(on: days), empty: "")))
-            group("By what it did", note(spending), AnyView(lines(spending.byWork(days), of: spending.cost(on: days), empty: "Nothing in this time.")))
+            if !used.isEmpty { group("By model", "", AnyView(lines(used, of: spending.cost(on: days), empty: ""))) }
+            if !spending.rows.isEmpty { group("By activity", note(spending), AnyView(lines(spending.byWork(days), of: spending.cost(on: days), empty: "Nothing in this time."))) }
             HStack(spacing: 18) {
-                ForEach([model.ring.mind, model.ring.speech]) { s in if let page = s.billing { Link("\(s.name)’s bill", destination: page) } }
+                ForEach([model.ring.mind, model.ring.speech]) { s in if let page = s.billing { Link(destination: page) { HStack(spacing: 6) { Text("\(s.name)’s bill"); Icon("arrow_up_right", size: 14) } } } }
             }
-            .foregroundStyle(.secondary).padding(.leading, 4)
+            .foregroundStyle(.secondary).padding(.leading, 15)
         }
         .animation(.fluid, value: range).animation(.fluid, value: model.spending)
         .task {
@@ -41,32 +41,19 @@ struct SpendingPage<Group: View>: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Spending.dollars(over.map { s.cost(on: [$0]) } ?? s.cost(on: days)))
                         .font(.ui(tight ? 28 : 34, .semibold)).tracking(-0.8).lineLimit(1).contentTransition(.numericText())
-                    Text(over.flatMap(Spending.date).map { $0.formatted(.dateTime.weekday(.wide).day().month(.wide)) } ?? (s.rows.isEmpty ? "Counting starts now. Talk to Eevee and it shows up here." : range.caption))
+                    Text(over.flatMap(Spending.date).map { $0.formatted(.dateTime.weekday(.wide).day().month(.wide)) } ?? (s.rows.isEmpty ? "Nothing used yet" : range.caption))
                         .font(.ui(13)).foregroundStyle(.secondary).contentTransition(.opacity)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
                 ranges
             }
-            DayBars(all: all, days: days, cost: { s.cost(on: [$0]) }, over: $over)
+            if !s.rows.isEmpty { DayBars(all: all, days: days, cost: { s.cost(on: [$0]) }, over: $over) }
         }
         .padding(18).animation(.quick, value: over)
     }
 
-    private var ranges: some View {
-        HStack(spacing: 2) {
-            ForEach(Spending.Range.allCases, id: \.self) { each in
-                Button { range = each } label: {
-                    Text(each.name).font(.ui(tight ? 12 : 13, range == each ? .medium : .regular)).foregroundStyle(.primary.opacity(range == each ? 1 : 0.62))
-                        .padding(.horizontal, tight ? 7 : 12).frame(height: 30).contentShape(.rect)
-                }
-                .buttonStyle(Press()).matchedGeometryEffect(id: each, in: slide).accessibilityAddTraits(range == each ? .isSelected : [])
-            }
-        }
-        .fixedSize()
-        .background { Capsule().fill(.primary.opacity(0.12)).matchedGeometryEffect(id: range, in: slide, isSource: false) }
-        .padding(3).background(.primary.opacity(0.05), in: .capsule)
-    }
+    private var ranges: some View { Segments("Time", range, Spending.Range.allCases.map { ($0, $0.name) }) { range = $0 } }
 
     @ViewBuilder
     private func lines(_ totals: [Spending.Total], of whole: Double, empty: String) -> some View {
@@ -77,12 +64,12 @@ struct SpendingPage<Group: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(total.name).lineLimit(1)
-                        if !total.detail.isEmpty { Text(total.detail).font(.ui(12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        if !total.detail.isEmpty { Text(total.detail).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     }
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(Spending.dollars(total.cost)).fontWeight(.medium).monospacedDigit().contentTransition(.numericText())
-                        if !total.detail.isEmpty { Text(Spending.used(total)).font(.ui(12.5)).foregroundStyle(.secondary) }
+                        if !total.detail.isEmpty { Text(Spending.used(total)).font(.ui(13)).foregroundStyle(.secondary) }
                     }
                     .lineLimit(1).fixedSize()
                     .foregroundStyle(.primary.opacity(total.cost > 0 ? 1 : 0.5))
@@ -132,7 +119,7 @@ private struct DayBars: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         Color.hairline.frame(height: 1)
-                        Text(costs.contains { $0 > 0 } ? Self.label(top) : "").font(.ui(11.5).monospacedDigit()).foregroundStyle(.secondary)
+                        Text(costs.contains { $0 > 0 } ? Self.label(top) : "").font(.ui(12).monospacedDigit()).foregroundStyle(.secondary)
                     }
                     .frame(height: 1)
                     Spacer(minLength: 0)
@@ -145,9 +132,9 @@ private struct DayBars: View {
                 Spacer()
                 Text("Today")
             }
-            .font(.ui(11.5)).foregroundStyle(.secondary)
+            .font(.ui(12)).foregroundStyle(.secondary)
         }
-        .accessibilityElement(children: .contain).accessibilityLabel("Spending by day")
+        .accessibilityElement(children: .contain).accessibilityLabel("Cost by day")
     }
 
     private static func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }

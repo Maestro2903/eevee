@@ -206,7 +206,7 @@ struct NotchView: View {
             model.hand(urls)
             return true
         }
-        .accessibilityElement(children: .contain).accessibilityLabel("Eevee")
+        .accessibilityElement(children: .contain).accessibilityLabel("Eevee").accessibilityAction(named: open ? "Close" : "Open") { show(!open) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(motion, value: look).animation(motion, value: size)
         .task(id: model.nearNotch) {
@@ -278,7 +278,7 @@ struct NotchView: View {
             }
         }
         .frame(width: Self.wing + 28, height: bar.height).offset(x: side)
-        if look != .open, !awake, timer != nil { Icon("timer", size: 18).frame(width: Self.wing, height: bar.height).offset(x: -side).transition(.fluid(from: 0.5)) }
+        if look != .open, !awake, timer != nil { Icon("clock", size: 18).frame(width: Self.wing, height: bar.height).offset(x: -side).transition(.fluid(from: 0.5)) }
     }
 
     private var caption: some View {
@@ -316,7 +316,7 @@ struct NotchView: View {
 
     private var landing: some View {
         HStack(spacing: 14) {
-            Icon("document", size: 26)
+            Icon("document", size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Drop to ask about it").font(.ui(17, .semibold))
                 Text("The file stays where it is.").font(.ui(13)).foregroundStyle(.white.opacity(0.6))
@@ -367,7 +367,7 @@ struct NotchView: View {
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: -2) {
                 Text(model.todayIs, format: .dateTime.weekday(.wide)).font(.ui(13, .medium)).foregroundStyle(.white.opacity(0.6))
-                Text(model.todayIs, format: .dateTime.day()).font(.ui(40, .semibold)).tracking(-1)
+                Text(model.todayIs, format: .dateTime.day()).font(.ui(38, .semibold)).tracking(-1)
             }
             if let next {
                 RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 3, height: 42)

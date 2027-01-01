@@ -15,6 +15,12 @@ Of most interest:
 - An iPhone getting the Mac's keys without being given them there, or keeping them after they were taken back, or a key going to any address but its own company's
 - A file sent from an iPhone landing anywhere but `~/Eevee/From iPhone`, or replacing one that's there
 - Starting or reading a cloud job without being the Mac or a phone it lists
+- An update being installed that wasn't signed with Eevee's own key, or that is older than what is there
+- The Cloudflare token reaching a phone, an AI, a log or a box on Cloudflare
+- Eevee's browser opening an address the user didn't give and no search found, or sending a form without a yes
+- A routine doing more than it may, such as sending or changing something while nobody is there
+- A connected service making a change without a yes
+- Text from a web page, an email or a file changing what Eevee is allowed to do
 - Keys, or a WhatsApp or Instagram session, appearing in a log, an argument or another file
 
-Only the latest version on `main` is supported.
+You'll get an answer within a week. Fixes go into the newest release, and older ones aren't changed, so check that you have the newest first.

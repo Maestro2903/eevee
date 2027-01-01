@@ -36,7 +36,7 @@ struct CardView: View {
             Spacer(minLength: 0)
             if case .shown(let s) = card.content, hovering { CopyMark(text: s.plain).padding(.vertical, -8) }
         }
-        .font(.ui(13.5)).padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 4)
+        .font(.ui(14)).padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -130,7 +130,7 @@ private struct TimerCard: View {
                 Group {
                     if over { Text("Time’s up") } else { Text(timerInterval: Date.now...timer.end, countsDown: true).monospacedDigit() }
                 }
-                .font(.ui(32, .semibold)).tracking(-0.6)
+                .font(.ui(30, .semibold)).tracking(-0.6)
                 Text(over ? timer.title : "Rings at \(timer.end.formatted(date: .omitted, time: .shortened))").font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -265,9 +265,9 @@ private struct PlanRow: View {
         HStack(spacing: 14) {
             VStack(spacing: 0) {
                 Text(plan.start.map { $0.formatted(.dateTime.day()) } ?? "–").font(.ui(17, .semibold))
-                Text(plan.start.map { $0.formatted(.dateTime.month(.abbreviated)) } ?? "").font(.ui(11.5)).foregroundStyle(.secondary)
+                Text(plan.start.map { $0.formatted(.dateTime.month(.abbreviated)) } ?? "").font(.ui(12)).foregroundStyle(.secondary)
             }
-            .frame(width: 42, height: 44).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
+            .frame(width: 42, height: 44).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).fontWeight(.medium).lineLimit(2)
                 Text(plan.place.isEmpty ? when : "\(when), \(plan.place)").font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
@@ -300,7 +300,7 @@ private struct GitHubCard: View {
                         Spacer(minLength: 0)
                         if repo.isPrivate { Text("Private").font(.ui(13)).foregroundStyle(.secondary) }
                         if repo.stars > 0 {
-                            HStack(spacing: 4) { Icon("star", size: 13); Text(repo.stars, format: .number.notation(.compactName)) }
+                            HStack(spacing: 4) { Icon("star", size: 14); Text(repo.stars, format: .number.notation(.compactName)) }
                                 .font(.ui(13)).foregroundStyle(.secondary)
                         }
                         Icon("arrow_up_right", size: 14).foregroundStyle(.secondary)
@@ -344,7 +344,7 @@ private struct SearchCard: View {
         case .failed: Text("The search didn’t work. Ask again to retry.").padding(16)
         case .done(let answer, let sources):
             VStack(alignment: .leading, spacing: 14) {
-                Text(answer).font(.ui(15.5)).lineSpacing(5).textSelection(.enabled).padding(.horizontal, 16)
+                Text(answer).font(.ui(16)).lineSpacing(5).textSelection(.enabled).padding(.horizontal, 16)
                 if !sources.isEmpty {
                     let shown = Array(sources.prefix(4)), count = shown.count == 4 || width < 480 ? 2 : across
                     VStack(spacing: 8) {
@@ -371,14 +371,14 @@ private struct SourceTile: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 7) {
                     Initials(name: String(source.site.first ?? "?"), size: 20)
-                    Text(source.site).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(source.site).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 0)
-                    Icon("arrow_up_right", size: 13).foregroundStyle(.secondary).opacity(hovering ? 1 : 0)
+                    Icon("arrow_up_right", size: 14).foregroundStyle(.secondary).opacity(hovering ? 1 : 0)
                 }
-                Text(source.title).font(.ui(13.5, .medium)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+                Text(source.title).font(.ui(14, .medium)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
             }
             .padding(11).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(.primary.opacity(hovering ? 0.12 : 0.06), in: .rect(cornerRadius: 13, style: .continuous)).contentShape(.rect)
+            .background(.primary.opacity(hovering ? 0.12 : 0.06), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(.plain).pointerStyle(.link).help(source.url.absoluteString)
         .onHover { hovering = $0 }.animation(.easeOut(duration: 0.14), value: hovering)
@@ -390,7 +390,7 @@ private struct HoverRow: ButtonStyle {
         let label: Label
         @State private var hovering = false
         var body: some View {
-            label.background(.primary.opacity(hovering ? 0.07 : 0), in: .rect(cornerRadius: 11, style: .continuous)).contentShape(.rect).onHover { hovering = $0 }
+            label.background(.primary.opacity(hovering ? 0.07 : 0), in: .rect(cornerRadius: 10, style: .continuous)).contentShape(.rect).onHover { hovering = $0 }
         }
     }
     func makeBody(configuration: Configuration) -> some View { Row(label: configuration.label) }
@@ -425,7 +425,7 @@ struct FileRow: View {
     var body: some View {
         RowButton(action: open) {
             HStack(alignment: .center, spacing: 12) {
-                if Photos.isPhoto(url) { Thumb(url: url, points: 80).frame(width: 38, height: 38).clipShape(.rect(cornerRadius: 7, style: .continuous)) }
+                if Photos.isPhoto(url) { Thumb(url: url, points: 80).frame(width: 38, height: 38).clipShape(.rect(cornerRadius: 6, style: .continuous)) }
                 else { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 38, height: 38) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).lineLimit(1).truncationMode(.middle)
@@ -452,7 +452,7 @@ private struct JobCard: View {
                     if job.status == .working { ProgressView().controlSize(.small) }
                     else { Icon(job.status == .done ? "checkmark" : "error_circle", size: 18).foregroundStyle(job.status == .done ? AnyShapeStyle(.primary) : AnyShapeStyle(.red)) }
                 }
-                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
+                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.title).font(.ui(15, .semibold)).lineLimit(1)
                     Text(job.status == .working ? job.step : job.status == .done ? job.finished : "Didn’t finish").font(.ui(13)).foregroundStyle(.secondary).lineLimit(1)
@@ -467,7 +467,7 @@ private struct JobCard: View {
                         HelperRow(helper: helper)
                     }
                 }
-                .background(.primary.opacity(0.05), in: .rect(cornerRadius: 13, style: .continuous))
+                .background(.primary.opacity(0.05), in: .rect(cornerRadius: 12, style: .continuous))
                 .transition(.fluid)
             }
             if job.status != .working { Text(job.summary).lineSpacing(3).textSelection(.enabled) }
@@ -499,15 +499,15 @@ private struct HelperRow: View {
                     Circle().trim(from: 0.12, to: 0.88).stroke(Color.primary.opacity(0.75), style: .init(lineWidth: 2, lineCap: .round))
                         .phaseAnimator([0.0, 360]) { $0.rotationEffect(.degrees(still ? 0 : $1)) } animation: { $0 == 0 ? nil : .linear(duration: 1.1) }
                         .frame(width: 14, height: 14)
-                case .done: Icon("checkmark", size: 15).transition(.scale(scale: 0.5).combined(with: .opacity))
-                case .failed: Icon("error_circle", size: 15).foregroundStyle(.red).transition(.opacity)
+                case .done: Icon("checkmark", size: 16).transition(.scale(scale: 0.5).combined(with: .opacity))
+                case .failed: Icon("error_circle", size: 16).foregroundStyle(.red).transition(.opacity)
                 }
             }
             .frame(width: 20, height: 20)
-            Text(helper.name).font(.ui(13.5, .medium)).lineLimit(1).layoutPriority(1)
+            Text(helper.name).font(.ui(14, .medium)).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 6)
             Text(helper.status == .working ? helper.step : helper.status == .done ? "Done" : "Didn’t finish")
-                .font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
+                .font(.ui(13)).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
         }
         .padding(.horizontal, 12).frame(height: 38)
         .accessibilityElement(children: .combine)
@@ -573,7 +573,7 @@ struct ApprovalCard: View {
                     if approval.status == .acting { ProgressView().controlSize(.small) }
                     else { Icon(approval.status == .done ? "checkmark" : approval.status == .failed ? "error_circle" : sending ? "send" : event || deletes ? "calendar_ltr" : message || unsend ? "chat" : hands ? "cursor" : "window_console", size: 18) }
                 }
-                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 11, style: .continuous))
+                .frame(width: 38, height: 38).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
                 Text(title).font(.ui(16, .semibold))
             }
             if sending {
@@ -612,8 +612,9 @@ struct ApprovalCard: View {
             } else {
                 Text(approval.fields["what"] ?? "").lineSpacing(3)
                 TextField("Command", text: edit("command"), axis: .vertical)
-                    .textFieldStyle(.plain).font(.callout.monospaced()).lineLimit(1...10)
+                    .textFieldStyle(.plain).font(.callout.monospaced()).lineLimit(1...16)
                     .padding(13).frame(maxWidth: .infinity, alignment: .leading).background(Color.page, in: .rect(cornerRadius: 12, style: .continuous)).disabled(!open)
+                if open, let long = CommandLength.says(fields["command"] ?? approval.fields["command"] ?? "", most: 16, wide: 52) { Text(long).fontWeight(.medium) }
             }
             if !approval.note.isEmpty {
                 if open {

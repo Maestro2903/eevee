@@ -24,6 +24,13 @@ final class AudioIO: @unchecked Sendable {
     private var turn = 0
     private var soundedAt = -1.0
     private var _mayHear = true
+    private var heardAt = CACurrentMediaTime()
+    private var _came = false
+    private var failedAt = -10.0
+
+    var deafFor: TimeInterval { lock.withLock { Self.recording != nil || !_mayHear ? 0 : CACurrentMediaTime() - heardAt } }
+
+    var hasCome: Bool { lock.withLock { _came } }
 
     var mayHear: Bool { get { lock.withLock { _mayHear } } set { lock.withLock { _mayHear = newValue } } }
     var micLevel: Float { lock.withLock { _micLevel } }
@@ -37,14 +44,22 @@ final class AudioIO: @unchecked Sendable {
         plain.onChange = { [weak self] in self?.onDeviceChange?() }
     }
 
-    func wait() async throws {
+    func wait(afresh: Bool = false) async throws {
         try await done {
+            if afresh { self.plain.stop() }
+            self.lock.withLock { (self.heardAt, self._came) = (CACurrentMediaTime(), false) }
             if let recording = Self.recording { if self.script == nil { try self.play(recording: recording) } } else { try self.plain.start() }
             self.endCall()
         }
     }
 
-    func converse() async throws { try await done { try self.call() } }
+    func converse(afresh: Bool = false) async throws {
+        try await done {
+            if afresh { self.endCall() }
+            self.lock.withLock { (self.heardAt, self._came) = (CACurrentMediaTime(), false) }
+            try self.call()
+        }
+    }
 
     var speaksFor: TimeInterval {
         get async { await withCheckedContinuation { c in work.async { c.resume(returning: self.engine?.isRunning == true ? self.voice.speaksFor : 0) } } }
@@ -67,14 +82,34 @@ final class AudioIO: @unchecked Sendable {
     private func call() throws {
         if engine?.isRunning == true { return }
         endCall()
-        let engine = AVAudioEngine(), speaker = voice.node()
         let hears = mayHear && Self.recording == nil
+        if hears {
+            do { try begin(hears: true); return } catch {
+                Brain.note("the clean microphone didn't start, so the plain one is used: \((error as NSError).domain) \((error as NSError).code)")
+                try? plain.start()
+            }
+        }
+        do { try begin(hears: false) } catch {
+            failedAt = CACurrentMediaTime()
+            voice.hush()
+            throw error
+        }
+    }
+
+    private func begin(hears: Bool) throws {
+        let engine = AVAudioEngine(), speaker = voice.node()
+        _ = engine.mainMixerNode
         lock.withLock { calling = hears }
         if hears {
             let mic = engine.inputNode
-            try mic.setVoiceProcessingEnabled(true)
-            mic.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
-            try tap(mic)
+            do {
+                try mic.setVoiceProcessingEnabled(true)
+                mic.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+                try tap(mic)
+            } catch {
+                lock.withLock { (calling, clean) = (false, false) }
+                throw error
+            }
         }
         engine.attach(speaker)
         engine.connect(speaker, to: engine.mainMixerNode, format: Playback.format)
@@ -120,6 +155,7 @@ final class AudioIO: @unchecked Sendable {
     private func came(_ buffer: AVAudioPCMBuffer, clean fresh: Bool) {
         if !fresh, sounding { Self.silence(buffer) }
         let (heard, first) = lock.withLock { () -> (Bool, Bool) in
+            (heardAt, _came) = (CACurrentMediaTime(), true)
             guard fresh else { return (!clean, false) }
             guard calling else { return (false, false) }
             defer { clean = true }
@@ -164,8 +200,11 @@ final class AudioIO: @unchecked Sendable {
         let turn = lock.withLock { self.turn }
         work.async {
             guard turn == self.lock.withLock({ self.turn }) else { return }
-            if self.engine?.isRunning != true { try? self.call() }
-            self.voice.add(pcm)
+            if self.engine?.isRunning != true {
+                guard CACurrentMediaTime() - self.failedAt > 1 else { return }
+                try? self.call()
+            }
+            if self.engine?.isRunning == true { self.voice.add(pcm) }
         }
     }
 
@@ -261,4 +300,17 @@ private final class PlainMic: NSObject, AVCaptureAudioDataOutputSampleBufferDele
         buffer.frameLength = AVAudioFrameCount(size / 2)
         onSound?(buffer)
     }
+}
+
+struct Ears {
+    private var tries = 0, again = Date.distantPast
+
+    mutating func restarts(deaf: TimeInterval, heard: Bool, at now: Date = .now) -> Bool {
+        if heard { tries = 0 }
+        guard deaf > 4, tries < 4, now > again else { return false }
+        (tries, again) = (tries + 1, now.addingTimeInterval(8))
+        return true
+    }
+
+    mutating func changed(at now: Date = .now) { if now > again { tries = 0 } }
 }

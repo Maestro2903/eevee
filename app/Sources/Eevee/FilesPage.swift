@@ -45,11 +45,11 @@ struct FilesPage: View {
 
     private var bar: some View {
         HStack(spacing: 4) {
-            IconButton("chevron_left", "Back", size: 17) { if let last = back.last { go(last) } }.disabled(back.isEmpty)
+            IconButton("chevron_left", "Back", size: 18) { if let last = back.last { go(last) } }.disabled(back.isEmpty)
             ScrollView(.horizontal) {
                 HStack(spacing: 2) {
                     ForEach(places, id: \.0) { name, icon, url in
-                        RowButton(selected: model.folder == url && model.found == nil, radius: 9) { go(url) } content: {
+                        RowButton(selected: model.folder == url && model.found == nil, radius: 10) { go(url) } content: {
                             HStack(spacing: 7) { Icon(icon, size: 16); Text(name) }.padding(.horizontal, 10).frame(height: 32)
                         }
                     }

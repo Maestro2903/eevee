@@ -246,7 +246,7 @@ The other way, the phone sends a file in pieces and `take()` in `reach.py` puts 
 
 ## Setting up
 
-`KeysPage.swift` is the first screen, and **Settings > Keys**. `KeyRing.swift` holds what's shown there. `Keys.swift` knows each service: how its keys are written, where to get one, and the smallest real request that shows whether one works. Only asking whether a key exists isn't enough, because a key without credit exists too.
+`KeysPage.swift` is the first screen, and **Settings > Models and keys**. `KeyRing.swift` holds what's shown there. `Keys.swift` knows each service: how its keys are written, where to get one, and the smallest real request that shows whether one works. Only asking whether a key exists isn't enough, because a key without credit exists too.
 
 `RelaySetup.swift` puts the relay on the user's Cloudflare account through Cloudflare's own API: find the account, upload the Worker with its two keys, turn on its address, wait until it answers. The Worker is `cloud/relay.js`, which is `cloud/src` packed into one file by `npm run bundle`. CI packs it again and compares, so what ships is what's in the source. An update keeps the keys that are there, so paired phones stay paired. `scripts/cloud.sh` does the same from a terminal.
 
@@ -431,7 +431,7 @@ These are for Claude. `minds.py` has the three for each other company. `settle_m
 
 - **Talking** is the model picked in this chat, kept with the chat, or else the default for new chats.
 - **Small work beside it**, such as searching and noting facts, goes to the quick model of the same company. A chat on a costly model doesn't make everything costly.
-- **Longer work** has a setting of its own, and otherwise belongs to the default company.
+- **Background tasks** has a setting of its own, and otherwise belongs to the default company.
 - **What the chat's AI can't do** goes to another company that has a key and can.
 
 ## Window or overlay
@@ -520,7 +520,7 @@ flowchart LR
     Phone["iPhone, when the<br/>Mac can't be reached"] -->|"a job"| Jobs["Jobs<br/>on Cloudflare"]
     Mac["Brain, when asked<br/>for the cloud"] -->|"a job"| Jobs
     Jobs <-->|"lead and helpers"| Claude["Claude<br/>and the web"]
-    Jobs -->|"collected, then erased"| Files["Your files and<br/>Spending, on the Mac"]
+    Jobs -->|"collected, then erased"| Files["Your files and<br/>Usage, on the Mac"]
 ```
 
 - **Saved step by step.** An alarm wakes it for each step, and what came of the last one is already in its database. A restart goes on from there.
@@ -547,7 +547,7 @@ After changing `persona.py`, compare it with what's on GitHub. Any tag or commit
 cd brain && uv run python evals/persona.py --before origin/main
 ```
 
-## Spending
+## Usage
 
 `spending.py` prices each call as it's made and adds it to `spending.db`: the day, the kind of work, the model, how much and what it costs. `Counted` is the Claude client everything shares, so a new tool is counted without doing anything. `paying_for` says what kind of work it is. Talking is counted from what the voice library reports. The prices are in that one file.
 
@@ -624,7 +624,8 @@ The app, in `app/Sources/Eevee`:
 | `EeveeApp.swift` | Launch, the window and the menus |
 | `EeveeModel.swift` | The app's state, and every message from the brain |
 | `Brain.swift` | Starts and stops the brain, and carries messages to and from it |
-| `AudioIO.swift`, `Playback.swift`, `WakeWord.swift`, `HotKey.swift` | Sound in and out, Eevee's voice as one stream, its name, and the shortcut |
+| `AudioIO.swift`, `Playback.swift`, `WakeWord.swift`, `HotKey.swift` | Sound in and out, Eevee's voice as one stream, its name, and the shortcuts |
+| `PlainVoice.swift` | The system's own voice, for when the voice service fails |
 | `Overlay.swift`, `Notch.swift`, `Presence.swift` | Eevee over the screen, in the notch, and in the chat |
 | `Everywhere.swift` | Keeps those panels on every space, over full-screen apps too |
 | `Orb.swift`, `OrbShader.swift`, `Feeling.swift` | The character |
@@ -637,7 +638,7 @@ The app, in `app/Sources/Eevee`:
 | `Updates.swift` | Looks for a new version on GitHub, checks who signed it and puts it in place |
 | `Root.swift` | The window's frame and sidebar |
 | `ChatPage.swift`, `HomePage.swift`, `MailPage.swift`, `MusicPage.swift`, `FilesPage.swift`, `SettingsView.swift`, `Spending.swift` | The window's pages. Memory and Spending are in Settings |
-| `Cards.swift` | What Eevee can show in a chat or over the screen |
+| `Cards.swift`, `CommandLength.swift` | What Eevee can show in a chat or over the screen, and saying when a command is longer than its card |
 | `Models.swift` | The list of models, in a chat and in Settings. Shared with the iPhone |
 | `Shown.swift` | The blocks: text, tables, charts, pictures, maps and the rest |
 | `Interactive.swift` | The sealed page for an interactive card, and the YouTube player |
@@ -657,6 +658,7 @@ The app, in `app/Sources/Eevee`:
 | `Keychain.swift`, `KeyVault.swift`, `Own.swift` | Keys, locking them on the user's Cloudflare, and settings |
 | `Tune.swift`, `StayPut.swift` | Music's colours and bars, and keeping Spotify in the background |
 | `Quiet.swift` | Whether this is a moment to speak up |
+| `Crashes.swift` | Finding the last crash report |
 | `InstagramSignIn.swift` | Instagram's own sign-in page |
 | `Films.swift` | Makes a film's pieces for the iPhone, in a process of its own |
 | `Hands.swift` | Clicks and types in one approved app, and checks each action first |
@@ -681,14 +683,15 @@ The brain, in `brain/eevee_brain`:
 | `pocket.py` | Showing a file on the iPhone and copying one to it, now or when it's back |
 | `cloud.py` | Starting jobs in the cloud, and bringing their results home |
 | `minds.py`, `older.py`, `voices.py` | Any AI in Claude's format, what older Claude models don't know, and hearing and speaking |
-| `voice.py`, `words.py` | The voice loop, and spelling names right, its own included |
+| `voice.py`, `turns.py`, `words.py` | The voice loop, every tool call of one answer, and spelling names right, its own included |
 | `echo.py`, `answers.py` | Letting go of its own voice, and answering to its name |
 | `persona.py` | How it behaves |
 | `tools.py`, `kit.py` | What Eevee can do, and what the tools share |
 | `approvals.py` | What waits for a yes |
-| `agent.py`, `helpers.py` | Background jobs, and the helpers they send out |
+| `agent.py`, `helpers.py`, `loops.py` | Background jobs, the helpers they send out, and how work in steps ends |
 | `spending.py` | What everything costs |
 | `knowledge.py`, `learning.py` | Chats, memory and files, and noting facts from a chat |
+| `store.py` | Opening a database safely, its daily copy, and writing files whole |
 | `thread.py` | Which chat you're in, and what the AI gets of it |
 | `shown.py`, `pictures.py`, `widget.py` | Checking what's shown in the chat, finding pictures and videos, and writing an interactive card |
 | `pointing.py` | Finding things on the screen, and lessons |
@@ -711,7 +714,7 @@ The brain, in `brain/eevee_brain`:
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
 
-The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the character, the wake word, the voice's stream, the chat's motion, what's shown in the chat, interactive cards, the list of models, routines, music's colours, Browserbase with its rules, and the spending figures.
+The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the character, the wake word, the voice's stream, the system's own voice, how long a command is, the chat's motion, what's shown in the chat, interactive cards, the list of models, routines, music's colours, Browserbase with its rules, and the spending figures.
 
 | File | What's there |
 | --- | --- |

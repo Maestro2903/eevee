@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from anthropic import APIError
+from anthropic import APIError, APIStatusError
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from loguru import logger
 
@@ -33,7 +33,7 @@ from .pocket import Pocket
 from .instagram import Instagram
 from .kit import Kit
 from .carried import LOCK, MOST_TEXT, TALK, TURN, Chats
-from .knowledge import Knowledge
+from .knowledge import Knowledge, newest_facts
 from .learning import learn
 from .link import Link
 from .logins import Logins
@@ -183,9 +183,9 @@ def create_app(config: Config) -> FastAPI:
         having = config.having
         goes = [c for c in (first["mind"], *having) if c in having and c != "chatgpt" and (c != "own" or having[c][1].startswith("https://") and first["mind"] == "own" and first["model"])]
         if not goes and "chatgpt" in having:
-            return {"why": "A ChatGPT plan only works on the Mac for now. Add another AI in Eevee's Settings there, under Keys."}
+            return {"why": "A ChatGPT plan only works on the Mac for now. Add another AI in Eevee's Settings there, under Models and keys."}
         if not goes:
-            return {"why": "Your own AI's address only works at home. Add another AI in Eevee's Settings on your Mac, under Keys."}
+            return {"why": "Your own AI's address only works at home. Add another AI in Eevee's Settings on your Mac, under Models and keys."}
         mind = MINDS[goes[0]]
         key, url = having[mind.id]
         every = [{"id": c, "url": having[c][1] or MINDS[c].url, "key": "" if config.vault_key else having[c][0],
@@ -196,7 +196,7 @@ def create_app(config: Config) -> FastAPI:
                 "speech": config.speech, "speech_key": "" if locked else config.eleven_key if config.speech == "elevenlabs" else config.deepgram_key, "all": every, **locked,
                 "voice": config.eleven_voice if config.speech == "elevenlabs" else config.voice, "language": config.language,
                 "answers": config.answers, "calls_you": config.calls_you,
-                "prompt": alone_prompt(config.name, [m["text"] for m in facts][-40:], config.answers, config.calls_you)}
+                "prompt": alone_prompt(config.name, [m["text"] for m in newest_facts(facts, 9000, 40)], config.answers, config.calls_you, config.language)}
 
     handing = asyncio.Lock()
 
@@ -418,6 +418,26 @@ def create_app(config: Config) -> FastAPI:
         await knowledge.run(knowledge.sync)
         await send_knowledge()
 
+    def told_once() -> list[str]:
+        out = [routines.trouble] if routines.trouble else []
+        if knowledge.repaired:
+            out.append("Eevee’s memory was damaged and couldn’t be read, so it starts empty." if knowledge.repaired == "nothing" else f"Eevee’s memory was damaged, so it’s back to the copy from {knowledge.repaired}.")
+        if spending.repaired:
+            out.append("What Eevee spent before couldn’t be read, so counting starts again." if spending.repaired == "nothing" else f"What Eevee spent couldn’t be read, so it’s back to {spending.repaired}.")
+        routines.trouble = knowledge.repaired = spending.repaired = ""
+        return out
+
+    copying: list[Any] = []
+
+    async def keep_copies() -> None:
+        while True:
+            for one in (knowledge.keep_copy, spending.keep_copy):
+                try:
+                    await knowledge.run(one)
+                except Exception as e:
+                    logger.warning(f"a copy couldn't be made: {type(e).__name__}")
+            await asyncio.sleep(60)
+
     learning = asyncio.Lock()
 
     async def learn_from(talk: int | None) -> None:
@@ -433,6 +453,8 @@ def create_app(config: Config) -> FastAPI:
                 await knowledge.run(knowledge.learned, talk, upto)
             except Exception as e:
                 logger.warning(f"learning skipped: {type(e).__name__}")
+                if isinstance(e, ValueError) or isinstance(e, APIStatusError) and e.status_code in (400, 413, 422):
+                    await knowledge.run(knowledge.not_learnt, talk, upto, isinstance(e, ValueError))
 
     async def settled(session: VoiceSession) -> None:
         if memory.long or session.crowded:
@@ -1056,7 +1078,12 @@ def create_app(config: Config) -> FastAPI:
         await hub.send("prices", of=model_prices())
         await hub.send("model_now", **model_now())
         await send_talks()
+        for line in told_once():
+            await hub.send("notice", message=line)
         start(index_files())
+        if not copying:
+            copying.append(True)
+            start(keep_copies())
         start(learn_names())
         start(agent.resume())
         routines.begin()

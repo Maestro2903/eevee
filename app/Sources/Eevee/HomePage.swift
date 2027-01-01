@@ -22,14 +22,14 @@ struct Home: View {
                         HStack(alignment: .top, spacing: Self.gap) {
                             mail(rows: Int((grid - 54) / Self.letter)).frame(width: grid, height: grid)
                             VStack(spacing: Self.gap) {
-                                HStack(spacing: Self.gap) { day; music }.frame(height: cell)
+                                HStack(spacing: Self.gap) { day(cell); music }.frame(height: cell)
                                 places(4).frame(height: cell)
                             }
                             .frame(width: grid)
                         }
                     } else {
                         VStack(spacing: Self.gap) {
-                            HStack(spacing: Self.gap) { day; music }.frame(height: cell)
+                            HStack(spacing: Self.gap) { day(cell); music }.frame(height: cell)
                             mail(rows: 4)
                             places(4).frame(height: 180)
                         }
@@ -67,8 +67,9 @@ struct Home: View {
         return hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
     }
 
-    private var day: some View {
-        Widget {
+    private func day(_ cell: CGFloat) -> some View {
+        let most = cell < 158 ? 1 : 2, next = Plan.once(model.today.filter { $0.allDay || $0.kind == .reminder || ($0.end ?? $0.start ?? .distantPast) > .now }).prefix(most)
+        return Widget {
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.todayIs, format: .dateTime.weekday(.wide)).font(.ui(13, .medium)).foregroundStyle(.secondary)
                 Text(model.todayIs, format: .dateTime.day()).contentTransition(.numericText()).font(.ui(38, .semibold)).tracking(-1).padding(.top, -1)
@@ -93,16 +94,12 @@ struct Home: View {
         }
     }
 
-    private var next: ArraySlice<Plan> {
-        model.today.filter { $0.allDay || $0.kind == .reminder || ($0.end ?? $0.start ?? .distantPast) > .now }.prefix(2)
-    }
-
     private var music: some View {
         Widget {
             if let track = model.track {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top) {
-                        Button { model.place = .music } label: { Cover(url: track.artwork, size: 68, radius: 11) }
+                        Button { model.place = .music } label: { Cover(url: track.artwork, size: 68, radius: 10) }
                             .buttonStyle(Press()).accessibilityLabel("Open Music")
                         Spacer(minLength: 0)
                         Button { model.music("toggle") } label: {
@@ -124,7 +121,7 @@ struct Home: View {
                         Icon("music_note_2", size: 24)
                         Spacer(minLength: 6)
                         Text("Music").font(.ui(14, .semibold))
-                        Text(model.spotifyConnected ? "Nothing is playing" : "Connect Spotify").font(.ui(12.5)).foregroundStyle(.secondary)
+                        Text(model.spotifyConnected ? "Nothing is playing" : "Connect Spotify").font(.ui(13)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).contentShape(.rect)
                 }
@@ -164,15 +161,16 @@ struct Home: View {
     private func places(_ count: Int) -> some View {
         Widget(edge: 8) {
             VStack(alignment: .leading, spacing: 0) {
-                Heading("Recent folders") { model.place = .files }
+                Heading("Recent folders", inset: 8) { model.place = .files }
+                if folders.isEmpty { Text("No recent folders").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
                 GeometryReader { room in
                     let icon = max(44, min(84, room.size.height - 50, room.size.width / CGFloat(count) - 18))
                     HStack(spacing: 2) {
                         ForEach(folders.prefix(count), id: \.self) { url in
-                            RowButton(radius: 14) { model.show(url) } content: {
+                            RowButton(radius: 12) { model.show(url) } content: {
                                 VStack(spacing: 4) {
                                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: icon, height: icon)
-                                    Text(url.lastPathComponent).font(.ui(12.5)).lineLimit(1).truncationMode(.middle)
+                                    Text(url.lastPathComponent).font(.ui(13)).lineLimit(1).truncationMode(.middle)
                                 }
                                 .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 9).frame(maxWidth: .infinity)
                             }
@@ -180,6 +178,7 @@ struct Home: View {
                         }
                     }
                     .frame(width: room.size.width, height: room.size.height)
+                }
                 }
             }
         }
@@ -194,7 +193,7 @@ struct Home: View {
                     Widget {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(talk.title).font(.ui(14, .semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                            Text(talk.last).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(talk.last).font(.ui(13)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
                     }
@@ -233,9 +232,10 @@ private struct Widget<Content: View>: View {
 private struct Heading: View {
     let title: String
     let note: String
+    let inset: CGFloat
     let open: () -> Void
 
-    init(_ title: String, note: String = "", open: @escaping () -> Void) { (self.title, self.note, self.open) = (title, note, open) }
+    init(_ title: String, note: String = "", inset: CGFloat = 12, open: @escaping () -> Void) { (self.title, self.note, self.inset, self.open) = (title, note, inset, open) }
 
     var body: some View {
         Button(action: open) {
@@ -245,7 +245,7 @@ private struct Heading: View {
                 Spacer(minLength: 8)
                 Text(note).font(.ui(13)).foregroundStyle(.secondary)
             }
-            .padding(.leading, 8).padding(.trailing, 10).frame(height: 34).contentShape(.rect)
+            .padding(.horizontal, inset).frame(height: 34).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel("Open \(title)")
     }

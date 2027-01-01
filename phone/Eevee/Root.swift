@@ -101,7 +101,7 @@ struct Sidebar: View {
             HStack(spacing: 10) {
                 Icon("search", size: 18).foregroundStyle(.secondary)
                 TextField("Search chats", text: $search).submitLabel(.search).taps(search).autocorrectionDisabled()
-                if !search.isEmpty { Button { search = "" } label: { Icon("dismiss", size: 15).frame(width: 30, height: 30).contentShape(.rect) }.foregroundStyle(.secondary).accessibilityLabel("Clear") }
+                if !search.isEmpty { Button { search = "" } label: { Icon("dismiss", size: 16).frame(width: 30, height: 30).contentShape(.rect) }.foregroundStyle(.secondary).accessibilityLabel("Clear") }
             }
             .padding(.leading, 14).padding(.trailing, 6).frame(height: Space.touch).background(Color.primary.opacity(0.07), in: .capsule)
             Button { model.newTalk(); close() } label: { Icon("compose", size: 20).frame(width: Space.touch, height: Space.touch).background(Color.primary.opacity(0.07), in: .circle).contentShape(.circle) }.buttonStyle(Press()).accessibilityLabel("New chat")
@@ -123,7 +123,7 @@ struct Sidebar: View {
                         HStack {
                             Text("Chats").font(.ui(17, .semibold))
                             Spacer()
-                            Button("Clear all") { clearing = true }.font(.ui(15, .medium)).foregroundStyle(.secondary).frame(minHeight: Space.touch).contentShape(.rect)
+                            Button("Delete all") { clearing = true }.font(.ui(15, .medium)).foregroundStyle(.secondary).frame(minHeight: Space.touch).contentShape(.rect)
                         }
                         .padding(.horizontal, 14).padding(.top, 14)
                     }
@@ -150,7 +150,7 @@ struct Sidebar: View {
                         HStack(spacing: 6) { Circle().fill(model.ready ? Color.allowed : .secondary.opacity(0.5)).frame(width: 7, height: 7); Text(model.status.line).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
-                    Icon("settings", size: 21).foregroundStyle(.secondary)
+                    Icon("settings", size: 20).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12).frame(minHeight: 60).contentShape(.rect)
             }
@@ -173,7 +173,7 @@ struct Sidebar: View {
     private func line(_ icon: String, _ name: String, count: Int = 0, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Icon(icon, size: 21)
+                Icon(icon, size: 20)
                 Text(name).font(.ui(17, .medium))
                 Spacer(minLength: 0)
                 if count > 0 { Text("\(count)").font(.ui(13, .semibold)).foregroundStyle(Color.onMarker).frame(minWidth: 24, minHeight: 24).background(Color.marker, in: .capsule) }

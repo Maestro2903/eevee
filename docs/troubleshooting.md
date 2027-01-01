@@ -8,6 +8,14 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It doesn't wake when I say its name.** Check the menu bar icon. If it's crossed out, Eevee isn't listening: turn on **Settings > General > Wake when I say "Eevee"**, and allow the microphone and speech recognition in System Settings. **Settings > This Mac** shows what is allowed. <kbd>⌃</kbd><kbd>⌥</kbd><kbd>E</kbd> always works.
 
+**It doesn't wake while the screen is off.** Waiting for its name would keep your Mac from sleeping, so Eevee stops when the screen goes off and starts again when it's back. It goes on listening if the Mac is kept awake for your iPhone or with the lid closed.
+
+**It suddenly speaks in another voice.** Your voice service couldn't be reached or refused the key, so Eevee used the one that comes with macOS or iOS. Look in **Settings > Models and keys**.
+
+**Eevee says its memory was damaged.** The file with your chats and memories couldn't be read, for example after the disk was full. Eevee went back to the newest copy, at most a day old. The damaged file is in `~/Library/Application Support/Eevee/damaged`.
+
+**Another app already uses the keys.** Choose others in **Settings > Shortcuts**.
+
 **The menu bar icon is crossed out while I'm in another app.** That app is using the microphone, so Eevee has let go of it. Click the icon to see which one. If an app keeps it all day, such as a noise remover, turn off **Settings > General > Leave the microphone to other apps**.
 
 **A key is right, but Eevee says it has no credit.** API keys are paid for separately from any subscription you have, such as ChatGPT Plus or Claude Pro. Choose **Add credit**, then **Check again**.
@@ -40,7 +48,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **"Spotify is asleep on this iPhone."** iOS lets no app start Spotify in the background. Open Spotify once, and songs start from Eevee until iOS puts it to sleep again. Or choose **Music > Play on > On your Mac**.
 
-**The iPhone says an account needs signing in again.** Do that on the Mac: Spotify in **Settings > Keys**, services in **Settings > Tools**. The iPhone has it a few seconds later. If it says it can't open your accounts any more, open Eevee on the Mac once while the phone is connected.
+**The iPhone says an account needs signing in again.** Do that on the Mac: Spotify in **Settings > Models and keys**, services in **Settings > Connectors**. The iPhone has it a few seconds later. If it says it can't open your accounts any more, open Eevee on the Mac once while the phone is connected.
 
 **Spotify sign-in fails.** It waits five minutes for you to finish in the browser, then you have to choose **Connect** again. Another app may also be using port 8765. The redirect URI must be exactly `http://127.0.0.1:8765/callback`.
 
@@ -58,7 +66,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **My iPhone says my Mac is asleep or offline.** The Mac has to be on, awake and online with Eevee open. With the lid closed most Macs sleep. In **System Settings > Battery > Options** you can stop it sleeping while it's plugged in.
 
-**A cloud agent says Claude refused the key.** It was cancelled, or it ran out of credit. Put a working one in **Settings > Keys**, then turn cloud agents off and on again under **iPhone**.
+**A cloud agent says Claude refused the key.** It was cancelled, or it ran out of credit. Put a working one in **Settings > Models and keys**, then turn cloud agents off and on again under **iPhone**.
 
 **Files or Terminal isn't on my iPhone.** Turn it on for that phone on the Mac, in **Settings > iPhone**. If a folder says macOS is keeping Eevee out, turn Eevee on in **System Settings > Privacy & Security > Full Disk Access**. A film that won't play is probably not MP4 or MOV: share it to an app that plays it.
 
@@ -80,7 +88,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It says today's free requests are used up.** OpenRouter allows 50 requests a day to its free models, all of them together, and 1,000 once you've bought $10 of credit there. One question can take several. Pick another model in the message box, or wait for the next day. [Their limits](https://openrouter.ai/docs/api-reference/limits).
 
-**It says the AI can't search the web, see pictures or use an app.** Not every AI can. Add a second one that can, and Eevee uses it for that. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Keys > Thinks with**.
+**It says the AI can't search the web, see pictures or use an app.** Not every AI can. Add a second one that can, and Eevee uses it for that. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Models and keys > Thinks with**.
 
 **The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > iPhone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.
 
@@ -92,13 +100,13 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **Signing in with OpenRouter or ChatGPT doesn't finish.** The browser has to come back to your own Mac, at `127.0.0.1`. A VPN or a strict browser extension can stop that. With OpenRouter you can paste a key instead.
 
-**The Claude bill is higher than I'd like.** Talking and messages use Claude Haiku 5.5, the cheapest. Background jobs and clicking in apps use Claude Sonnet 5.6, at 20 times the price, so they make up most of a bill. Asking for the "best" or "most careful" job uses Claude Opus 5.6, at twice that again. Each web search is one cent on top. **Settings > Spending** shows where it went. You can set a monthly limit in the Claude Console.
+**The Claude bill is higher than I'd like.** Talking and messages use Claude Haiku 5.5, the cheapest. Background jobs and clicking in apps use Claude Sonnet 5.6, at 20 times the price, so they make up most of a bill. Asking for the "best" or "most careful" job uses Claude Opus 5.6, at twice that again. Each web search is one cent on top. **Settings > Usage** shows where it went. You can set a monthly limit in the Claude Console.
 
-**Spending doesn't match my bill.** It's an estimate at the public prices, counted from when you installed 0.8.0. It leaves out taxes, credits, discounts and anything else that uses the same keys.
+**Usage doesn't match my bill.** It's an estimate at the public prices, counted from when you installed 0.8.0. It leaves out taxes, credits, discounts and anything else that uses the same keys.
 
 **It takes its own voice for mine.** Eevee compares what it hears with what it's saying, and lets its own words go, also when they're misheard. While it speaks, one unclear word doesn't interrupt it. Say "stop", "wait" or its name, or a few words. A very loud speaker close to the microphone makes it harder, so turn it down a little or use headphones.
 
-**"Your keys are on your Cloudflare, and it couldn't be reached."** Eevee needs the internet when it opens. It tries again by itself. If that account is gone, choose **Settings > Keys > Paste them again on this Mac**.
+**"Your keys are on your Cloudflare, and it couldn't be reached."** Eevee needs the internet when it opens. It tries again by itself. If that account is gone, choose **Settings > Models and keys > Paste them again on this Mac**.
 
 **It answers before I've finished.** A sentence that sounds finished is answered at once. When it doesn't, Eevee waits about two seconds for the rest.
 
@@ -106,7 +114,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It stops partway through something.** Talking doesn't stop it checking or writing, but it does stop an action like playing a song, in case you were cut short. Saying "stop", "cancel" or "never mind" ends all of it, and so does closing Eevee. While it's clicking in an app, moving the mouse, Esc or "stop" ends it, so leave the mouse alone.
 
-**With Ollama it's confused, or says it can't do things.** Ollama gives a model a context length of 4k on most Macs and drops the rest without saying so. Raise **Context length** in Ollama's settings to 32k or more, and choose a model that fits your memory at that size. **Settings > Keys** tells you when it's too small.
+**With Ollama it's confused, or says it can't do things.** Ollama gives a model a context length of 4k on most Macs and drops the rest without saying so. Raise **Context length** in Ollama's settings to 32k or more, and choose a model that fits your memory at that size. **Settings > Models and keys** tells you when it's too small.
 
 **It can't unsend a message.** It takes back only messages you sent yourself. On WhatsApp they must be from the last two days, on Instagram among the chat's latest 15. The other person may already have read it, or seen it in a notification.
 

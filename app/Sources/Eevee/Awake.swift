@@ -18,6 +18,7 @@ final class Awake {
     private(set) var lidHeld = false
     @ObservationIgnored var onSleep: (() -> Void)?
     @ObservationIgnored var onWake: (() -> Void)?
+    @ObservationIgnored var onHold: (() -> Void)?
     @ObservationIgnored private(set) var held = false
     @ObservationIgnored private var hold = IOPMAssertionID(0)
     @ObservationIgnored private var want = (mode: StayAwake.plugged, paired: false, connected: false, lid: false)
@@ -85,6 +86,7 @@ final class Awake {
             IOPMAssertionRelease(hold)
             held = false
         }
+        onHold?()
     }
 
     private func setLid(_ on: Bool) {

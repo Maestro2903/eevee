@@ -43,6 +43,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     @objc func toggle() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
+        popover.appearance = NSApp.appearance
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         button.highlight(true)
@@ -89,7 +90,7 @@ struct MenuPanel: View {
 
             ForEach(model.timers) { t in
                 HStack(spacing: 10) {
-                    Icon("timer")
+                    Icon("clock")
                     Text(t.title).lineLimit(1)
                     Spacer(minLength: 0)
                     if t.end > .now { Text(timerInterval: Date.now...t.end, countsDown: true).monospacedDigit().foregroundStyle(.secondary).fixedSize() }

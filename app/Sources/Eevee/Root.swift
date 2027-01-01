@@ -142,7 +142,7 @@ struct Header<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(.ui(18, .medium)).lineLimit(1)
+            Text(title).font(.ui(17, .medium)).lineLimit(1)
             Spacer(minLength: 8)
             trailing
         }
@@ -173,7 +173,7 @@ private struct Toast: View {
         ZStack {
             if let text {
                 HStack(spacing: 10) {
-                    if model.problem != nil { Icon("error_circle", size: 17).foregroundStyle(.red) }
+                    if model.problem != nil { Icon("error_circle", size: 18).foregroundStyle(.red) }
                     Text(text).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 11)
@@ -183,6 +183,7 @@ private struct Toast: View {
                 .transition(.fluid(from: 0.92, anchor: .bottom))
             }
         }
+        .onChange(of: text) { if let text { AccessibilityNotification.Announcement(text).post() } }
         .animation(.fluid, value: text)
         .allowsHitTesting(false)
     }
@@ -280,7 +281,7 @@ private struct Sidebar: View {
     @ViewBuilder private func section(_ name: String, _ talks: [Talk], _ open: Binding<Bool>) -> some View {
         SectionTitle(name: name, open: open).padding(.top, 14)
             .overlay(alignment: .bottomTrailing) {
-                if name == "Recents" { Button("Clear all") { clearing = true }.buttonStyle(.plain).font(.ui(12.5, .medium)).foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 26).contentShape(.rect).help("Delete every chat") }
+                if name == "Recents" { Button("Delete all") { clearing = true }.buttonStyle(.plain).font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 26).contentShape(.rect).help("Delete every chat") }
             }
             .confirmationDialog("Delete every chat?", isPresented: name == "Recents" ? $clearing : .constant(false), titleVisibility: .visible) {
                 Button("Delete all chats", role: .destructive) { model.deleteAllTalks() }
@@ -309,7 +310,7 @@ private struct Sidebar: View {
             Spacer(minLength: 0)
             let count = place == .mail ? model.unread : place == .routines ? model.routines.count(where: \.unread) : 0
             if count > 0 {
-                Text(count, format: .number).font(.ui(12.5).monospacedDigit()).opacity(0.65).accessibilityLabel("\(count) unread")
+                Text(count, format: .number).font(.ui(13).monospacedDigit()).opacity(0.65).accessibilityLabel("\(count) unread")
             }
         }
         .accessibilityAddTraits(here ? .isSelected : [])
@@ -326,10 +327,10 @@ private struct SearchField: View {
                 Icon("search", size: 16)
                 Text("Search")
                 Spacer(minLength: 0)
-                Text("⌘K").font(.ui(12.5)).opacity(0.7)
+                Text("⌘K").font(.ui(13)).opacity(0.7)
             }
             .foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 34)
-            .background(.primary.opacity(hovering ? 0.12 : 0.07), in: .rect(cornerRadius: 10, style: .continuous)).contentShape(.rect)
+            .background(.primary.opacity(hovering ? 0.12 : 0.07), in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(.plain).onHover { hovering = $0 }.accessibilityLabel("Search everything")
     }
@@ -342,7 +343,7 @@ private struct NewChat: View {
     var body: some View {
         Button(action: start) {
             Icon("compose", size: 18).frame(width: 34, height: 34)
-                .background(.primary.opacity(hovering ? 0.12 : 0.07), in: .rect(cornerRadius: 10, style: .continuous)).contentShape(.rect)
+                .background(.primary.opacity(hovering ? 0.12 : 0.07), in: .circle).contentShape(.circle)
         }
         .buttonStyle(.plain).onHover { hovering = $0 }.accessibilityLabel("New chat").help("New chat  ⌘N")
     }
@@ -356,7 +357,7 @@ private struct SectionTitle: View {
     var body: some View {
         Button { open.toggle() } label: {
             HStack(spacing: 4) {
-                Text(name).font(.ui(12.5, .medium))
+                Text(name).font(.ui(13, .medium))
                 Icon("chevron_right", size: 12).rotationEffect(.degrees(open ? 90 : 0)).opacity(hovering || !open ? 1 : 0)
                 Spacer(minLength: 0)
             }
@@ -382,7 +383,7 @@ private struct TalkRow: View {
         .overlay(alignment: .trailing) {
             if hovering {
                 Menu { actions } label: {
-                    Icon("more_horizontal", size: 17).foregroundStyle(Color.ink).frame(width: 26, height: 26).contentShape(.rect)
+                    Icon("more_horizontal", size: 18).foregroundStyle(Color.ink).frame(width: 26, height: 26).contentShape(.rect)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.trailing, 5)
                 .accessibilityLabel("Options for \(talk.title)")
@@ -490,7 +491,7 @@ struct MiniPlayer: View {
         VStack(spacing: 6) {
             Button(action: open) {
                 HStack(spacing: 11) {
-                    Cover(url: track.artwork, size: 46, radius: 9)
+                    Cover(url: track.artwork, size: 46, radius: 10)
                     SongTitle(title: track.title, artist: track.artist, size: 14)
                     SoundBars(playing: track.playing, count: 4, width: 16, height: 14)
                 }

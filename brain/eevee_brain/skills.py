@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from . import store
 from .approvals import ActionError
 
 MOST = 60
@@ -110,7 +111,7 @@ class Skills:
     def turn(self, id_: str, on: bool) -> None:
         off = self._hidden()
         off = off - {id_} if on else off | {id_}
-        self._off.write_text(json.dumps(sorted(off)))
+        store.write(self._off, json.dumps(sorted(off)))
 
     def remove(self, id_: str) -> None:
         if id_ not in {s["id"] for s in self.all()}:

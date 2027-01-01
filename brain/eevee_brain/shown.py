@@ -68,6 +68,9 @@ class Found:
     def link(self, url: str) -> str | None:
         return self._links.get(url.strip())
 
+    def links(self) -> str:
+        return " ".join(self._links)
+
     def knows(self, url: str) -> bool:
         return url.strip() in self._links
 

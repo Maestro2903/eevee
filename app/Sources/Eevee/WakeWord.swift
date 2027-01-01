@@ -9,7 +9,9 @@ final class WakeWord: @unchecked Sendable {
     }
 
     static let names: Set<String> = ["eevee", "evie", "evee", "evy", "evvie", "yvie"]
-    private static let near: Set<String> = ["ivy", "evi", "eve", "ev", "eva", "evey", "eevi", "tv", "ee", "heavy", "evil"]
+    private static let near: Set<String> = ["ivy", "evi", "eve", "ev", "eva", "evey", "eevi", "tv", "ee", "heavy", "evil", "v"]
+    private static let openers: Set<String> = ["hey", "hi", "ok", "okay", "hello", "and", "so", "yeah", "no", "yes", "um", "uh", "oh"]
+    private static let orders: Set<String> = ["play", "pause", "close", "open", "quit", "show", "send", "call", "search", "find", "turn", "switch", "remind", "remember", "write", "message", "reply", "unlock", "lock", "set", "add", "start", "resume", "skip"]
     private static let fused: Set<String> = ["heavy", "haley", "hailey", "hayley", "amy", "av", "ev", "iv", "ivy", "eve", "ive", "highway"]
     private static let clipped: Set<String> = ["ev", "av", "iv", "pv", "ive"]
     private static let commands = Set("""
@@ -24,9 +26,16 @@ final class WakeWord: @unchecked Sendable {
 
     static func hears(_ text: String) -> Call {
         let words = text.lowercased().split { !$0.isLetter }.map(String.init)
-        if words.contains(where: names.contains) { return .yes }
+        var doubtful = false
+        for i in words.indices {
+            let two = i + 1 < words.count ? words[i] + words[i + 1] : "", long = names.contains(words[i]) ? 1 : ["eevee", "evee", "ev"].contains(two) && ["ee", "e"].contains(words[i]) ? 2 : 0
+            guard long > 0 else { continue }
+            let before = words[..<i], after = words[(i + long)...]
+            if before.count <= 2 && (after.isEmpty || before.allSatisfy(openers.contains)) || after.first.map(commands.contains) ?? before.first.map(commands.contains) ?? true { return .yes }
+            doubtful = true
+        }
+        if doubtful || words.count > 1 && words[0] == "hey" && orders.contains(words[1]) { return .maybe }
         for (first, second) in zip(words, words.dropFirst()) {
-            if first == "ee" && second == "vee" || first == "e" && ["vee", "v"].contains(second) { return .yes }
             if greetings.contains(first) && near.contains(second) { return .maybe }
         }
         var rest = words[...]
@@ -72,6 +81,7 @@ final class WakeWord: @unchecked Sendable {
 
     func start() async throws {
         await stop()
+        onHint(false)
         let locale = await DictationTranscriber.supportedLocale(equivalentTo: .current) ?? Locale(identifier: "en-US")
         let transcriber = DictationTranscriber(
             locale: locale.language.languageCode == .english ? locale : Locale(identifier: "en-US"),
@@ -106,9 +116,9 @@ final class WakeWord: @unchecked Sendable {
                     }
                     let hint = !result.isFinal && (call == .maybe || Self.hints(said.first ?? ""))
                     if hint != hinted { hinted = hint; onHint(hint) }
-                    if alone {
+                    if alone || call == .maybe {
                         doubt = Task {
-                            try? await Task.sleep(for: .seconds(0.4))
+                            try? await Task.sleep(for: .seconds(alone ? 0.4 : 0.7))
                             if !Task.isCancelled { onWake(.maybe) }
                         }
                     }

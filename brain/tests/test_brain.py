@@ -784,7 +784,7 @@ async def test_commands_run_only_after_run_it():
 async def test_spoken_approval_needs_the_exact_words(monkeypatch):
     class Quiet:
         def new_card_id(self):
-            return f"c{len(ran)}{time.monotonic()}"
+            return f"c{len(ran)}{time.time()}"
 
         async def card(self, *_a, **_k): ...
         async def send(self, *_a, **_k): ...
@@ -800,8 +800,8 @@ async def test_spoken_approval_needs_the_exact_words(monkeypatch):
     a = Approvals(Quiet(), result)
     await a.propose("send", {"to": "x"}, act)
     assert not await a.heard("send it")
-    now = time.monotonic()
-    monkeypatch.setattr(time, "monotonic", lambda: now + 5)
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 5)
     for no in ("don't send it", "send it to Ravi instead", "did you send it", "run it", "yes"):
         await a.heard(no) if no != "don't send it" else None
         assert ran == []
@@ -809,8 +809,8 @@ async def test_spoken_approval_needs_the_exact_words(monkeypatch):
     monkeypatch.undo()
     await a.propose("send", {}, act)
     await a.propose("send", {}, act)
-    now = time.monotonic()
-    monkeypatch.setattr(time, "monotonic", lambda: now + 5)
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 5)
     assert not await a.heard("send it")
 
 
@@ -1949,7 +1949,14 @@ async def test_finding_folders_and_files(monkeypatch, tmp_path):
     assert not any("node modules" in n for n in computer.names())
 
 
-def test_reading_the_mac(tmp_path):
+def test_reading_the_mac(tmp_path, monkeypatch):
+    home = tmp_path.resolve() / "home"
+    for folder in (".ssh", "Library/Keychains", "Library/Application Support/Eevee"):
+        (home / folder).mkdir(parents=True)
+    (home / ".ssh/config").write_text("x")
+    (home / "Library/Application Support/Eevee/eevee.db").write_text("x")
+    monkeypatch.setattr(computer, "HOME", home)
+    monkeypatch.setenv("HOME", str(home))
     (tmp_path / "notes.txt").write_text("hello")
     assert computer.look(computer.locate(str(tmp_path / "notes.txt")))["text"] == "hello"
     assert "notes.txt" in computer.look(computer.locate(str(tmp_path)))["newest_first"]

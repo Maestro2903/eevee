@@ -47,6 +47,13 @@ struct EeveeApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = EeveeModel()
+    private func setKeys() {
+        (hotKey, drawKey, selectKey) = (nil, nil, nil)
+        hotKey = HotKey { [weak self] in self?.model.toggleTalk() }
+        selectKey = HotKey(.select) { [weak self] in if let model = self?.model, model.setup == .ready { Task { await model.selected.begin() } } }
+        drawKey = HotKey(.draw) { [weak self] in if self?.model.setup == .ready { self?.model.board.draw() } }
+    }
+
     private var hotKey: HotKey?
     private var drawKey: HotKey?
     private var selectKey: HotKey?
@@ -125,18 +132,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.settleIcons = { [weak self] in self?.settleIcons() }
         if !UserDefaults.demo { settleIcons() }
         model.watchTimers()
-        hotKey = HotKey { [weak self] in self?.model.toggleTalk() }
-        selectKey = HotKey(.select) { [weak self] in if let model = self?.model, model.setup == .ready { Task { await model.selected.begin() } } }
-        drawKey = HotKey(.draw) { [weak self] in if self?.model.setup == .ready { self?.model.board.draw() } }
+        setKeys()
+        model.theme.wear()
+        HotKey.onChange = { [weak self] in self?.setKeys() }
+        HotKey.onPause = { [weak self] in if let self { (hotKey, drawKey, selectKey) = (nil, nil, nil) } }
         let env = ProcessInfo.processInfo.environment
         Task {
             await model.launch()
-            if hotKey == nil { model.report("Another app already uses \(HotKey.label).") }
+            if let taken = HotKey.taken([(hotKey, HotKey.Keys.talk), (drawKey, .draw), (selectKey, .select)].filter { $0.0 == nil }.map(\.1)) { model.report(taken) }
             if env["EEVEE_DEMO"] == "1", let place = env["EEVEE_DEMO_PLACE"] {
                 openForDemo(place, env)
             } else if model.setup == .ready { model.greet() } else { model.openWindow() }
             if !UserDefaults.demo {
-                if let news = model.updates.welcome() { model.report(news) }
+                if Updates.misplaced(Bundle.main.bundleURL) { model.report("Move Eevee to your Applications folder and open it from there, or it can’t update itself.") } else if let news = model.updates.welcome() { model.report(news) }
                 model.updates.begin(idle: { [model] in model.idle && !NSApp.isActive }) { NSApp.terminate(nil) }
             }
         }

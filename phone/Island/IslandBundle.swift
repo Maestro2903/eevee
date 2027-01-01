@@ -24,23 +24,27 @@ struct TalkControl: ControlWidget {
 struct TalkIsland: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TalkActivity.self) { context in
-            OnLockScreen(look: context.attributes, state: context.state).activityBackgroundTint(.black.opacity(0.72)).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark).widgetURL(context.state.phase == .resting ? TalkActivity.talk : nil)
+            OnLockScreen(look: context.attributes, state: context.now).activityBackgroundTint(.black.opacity(0.72)).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark).widgetURL(context.now.phase == .resting ? TalkActivity.talk : nil)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Face(look: context.attributes, state: context.state, size: 46).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { if context.state.asks > 0 { Asks(count: context.state.asks) } else { Mark(phase: context.state.phase, size: 22).padding(.trailing, 6).padding(.top, 10) } }
+                DynamicIslandExpandedRegion(.leading) { Face(look: context.attributes, state: context.now, size: 46).padding(.leading, 4) }
+                DynamicIslandExpandedRegion(.trailing) { if context.now.asks > 0 { Asks(count: context.now.asks) } else { Mark(phase: context.now.phase, size: 22).padding(.trailing, 6).padding(.top, 10) } }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(context.state.title).font(.ui(16, .semibold))
-                        if !context.state.words.isEmpty { Text(context.state.words).font(.ui(13)).foregroundStyle(.secondary).lineLimit(2) }
+                        Text(context.now.title).font(.ui(16, .semibold))
+                        if !context.now.words.isEmpty { Text(context.now.words).font(.ui(13)).foregroundStyle(.secondary).lineLimit(2) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                DynamicIslandExpandedRegion(.bottom) { Actions(state: context.state).padding(.top, 8) }
-            } compactLeading: { Face(look: context.attributes, state: context.state, size: 24) } compactTrailing: { Mark(phase: context.state.phase, size: 16) } minimal: { Face(look: context.attributes, state: context.state, size: 22) }
-            .widgetURL(context.state.phase == .resting ? TalkActivity.talk : nil)
+                DynamicIslandExpandedRegion(.bottom) { Actions(state: context.now).padding(.top, 8) }
+            } compactLeading: { Face(look: context.attributes, state: context.now, size: 24) } compactTrailing: { Mark(phase: context.now.phase, size: 16) } minimal: { Face(look: context.attributes, state: context.now, size: 22) }
+            .widgetURL(context.now.phase == .resting ? TalkActivity.talk : nil)
         }
     }
+}
+
+private extension ActivityViewContext<TalkActivity> {
+    var now: TalkActivity.ContentState { isStale ? .init(phase: .resting) : state }
 }
 
 private struct OnLockScreen: View {

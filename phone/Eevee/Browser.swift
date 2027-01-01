@@ -240,11 +240,20 @@ final class Browser {
         let parts = (name.hasPrefix("www.") ? String(name.dropFirst(4)) : name).split(separator: ".").map(String.init)
         return parts.count > 2 && ["co", "com", "org", "net", "gov", "ac", "edu", "gen", "nic"].contains(parts[parts.count - 2]) ? parts[parts.count - 3] : parts.count > 1 ? parts[parts.count - 2] : ""
     }
+    private static let parts: Set<String> = ["account", "accounts", "app", "apps", "blog", "book", "business", "calendar", "chat", "classroom", "community", "contacts", "developer", "developers", "docs", "drive", "earth", "finance", "forum", "help", "home", "login", "mail", "maps", "meet", "mobile", "music", "my", "myaccount", "news", "open", "photos", "play", "portal", "scholar", "secure", "sheets", "shop", "slides", "store", "studio", "support", "translate", "travel", "tv", "video", "web", "wiki", "workspace"]
+    static func names(_ host: String, _ said: String) -> Bool {
+        let low = host.lowercased(), bare = low.hasSuffix(".") ? String(low.dropLast()) : low, whole = bare.hasPrefix("www.") ? String(bare.dropFirst(4)) : bare
+        let site = site(of: whole), labels = whole.split(separator: ".").map(String.init)
+        guard site.count > 2 else { return false }
+        let front = shared.contains(where: whole.hasSuffix) ? [] : Array(labels[..<(labels.lastIndex(of: site) ?? 0)])
+        guard front.count < 2, front.allSatisfy({ $0.count <= 3 || parts.contains($0) }) else { return false }
+        let words = said.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init), wanted = site.replacingOccurrences(of: "-", with: "")
+        return words.indices.contains { i in (1...5).contains { i + $0 <= words.count && words[i..<(i + $0)].joined() == wanted } }
+    }
     static func mayOpen(_ address: String, _ known: Set<String>, _ said: String) -> Bool {
         guard let at = URLComponents(string: address.contains("://") ? address : "https://\(address)"), ["http", "https"].contains(at.scheme?.lowercased()), let name = at.host, !name.isEmpty, at.user == nil, at.port == nil else { return false }
         if known.contains(same(address)) { return true }
-        let site = site(of: name)
-        return ["", "/"].contains(at.path) && (at.query ?? "").isEmpty && site.count > 2 && said.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.contains(site.replacingOccurrences(of: "-", with: ""))
+        return ["", "/"].contains(at.path) && (at.query ?? "").isEmpty && names(name, said)
     }
 
     private static let number: [String: Any] = ["type": "integer", "description": "Its number in the newest page."]

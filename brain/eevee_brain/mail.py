@@ -18,7 +18,7 @@ from .approvals import ActionError
 _ADDRESS = re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+")
 
 
-TOO_LARGE = "Those files are too large to email. Gmail takes about 18 MB in all."
+TOO_LARGE = "Those files are too large to email. Up to 10 MB in all."
 
 
 class MailError(ActionError):
@@ -241,7 +241,7 @@ class Mail:
                     data = path.read_bytes()
                 except OSError:
                     raise MailError(f"{path.name} couldn't be read, so nothing was sent.") from None
-                if (total := total + len(data)) > 18_000_000:
+                if (total := total + len(data)) > 10_000_000:
                     raise MailError(TOO_LARGE)
                 kind = (mimetypes.guess_type(path.name)[0] or "application/octet-stream").split("/")
                 message.add_attachment(data, maintype=kind[0], subtype=kind[1], filename=path.name)

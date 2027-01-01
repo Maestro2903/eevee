@@ -4,6 +4,15 @@ import UserNotifications
 
 struct Plan: Identifiable, Equatable {
     enum Kind { case event, reminder }
+
+    static func once(_ all: [Plan]) -> [Plan] {
+        var seen: Set<String> = []
+        return all.filter { one in
+            let when = one.start.map { one.allDay ? Calendar.current.startOfDay(for: $0) : $0 }
+            return seen.insert("\(one.title.lowercased().filter { $0.isLetter || $0.isNumber }) \(one.allDay) \(when?.timeIntervalSince1970 ?? 0)").inserted
+        }
+    }
+
     let id: String
     let kind: Kind
     var title: String

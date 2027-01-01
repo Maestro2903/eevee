@@ -65,6 +65,10 @@ final class Alone {
     static var idle = 15.0
     static var afterWaking = 2.5
     static let called = ["Yeah", "I’m here", "Go ahead", "I’m listening"], done = ["Done", "That’s done", "All set"]
+    private let plainVoice = PlainVoice()
+    lazy var plainly: (String, String) -> AsyncStream<Data> = { [plainVoice] in plainVoice.sound($0, language: $1) }
+    private var lines: [(text: String, from: Date)] = []
+    private var cutAt = Date.distantPast
     private var calling: Task<Void, Never>?
     private var did = false
     private var failed = false
@@ -81,12 +85,35 @@ final class Alone {
         let mouth = OwnMouth(keys: keys, session: session)
         calling?.cancel()
         calling = Task { [weak self] in
-            guard let data = try? await mouth.sound(text), let self, !Task.isCancelled, self.isOpen, self.answering == nil else { return }
-            self.own.says(text)
-            self.quietAt = .now.addingTimeInterval(self.speaksFor() + Double(data.count) / 48_000)
-            self.state("speaking")
-            self.onSound?(data)
-            self.rest()
+            guard let self else { return }
+            _ = await self.pronounce(text, mouth.sound(text), keys) { self.isOpen && self.answering == nil }
+            if !Task.isCancelled, self.isOpen { self.rest() }
+        }
+    }
+
+    private func pronounce(_ text: String, _ sound: AsyncThrowingStream<Data, Error>, _ keys: OwnKeys, _ goes: () -> Bool = { true }) async -> Error? {
+        var began = false
+        func play(_ piece: Data) -> Bool {
+            guard !Task.isCancelled, goes() else { return false }
+            let before = speaksFor()
+            if !began {
+                began = true
+                own.says(text)
+                state("speaking")
+                lines.append((text, .now.addingTimeInterval(before)))
+            }
+            quietAt = .now.addingTimeInterval(before + Double(piece.count) / 48_000)
+            onSound?(piece)
+            return true
+        }
+        do {
+            for try await piece in sound { guard play(piece) else { return CancellationError() } }
+            return nil
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return CancellationError() }
+            guard !began else { return error }
+            for await piece in plainly(text, keys.language) { guard play(piece) else { return CancellationError() } }
+            return error
         }
     }
 
@@ -190,17 +217,28 @@ final class Alone {
 
     func interrupt() {
         guard answering != nil || now == "speaking" else { return }
-        stopAnswer()
-        tell(["voice": "flush"])
+        silence()
         if isOpen { state("listening"); rest() }
     }
 
+    private func silence() {
+        calling?.cancel()
+        stopAnswer()
+        plainVoice.stop()
+        tell(["voice": "flush"])
+    }
+
     private func stopAnswer() {
-        guard answering != nil else { return }
+        let heard = lines.filter { $0.from <= .now }, cut = heard.count < lines.count
+        lines = []
+        guard answering != nil else {
+            if cut, case .eevee? = talk.last { settle(heard.map(\.text).joined(separator: " ") + " (Interrupted here, so they never heard the rest.)") }
+            return
+        }
         answering?.cancel()
         answering = nil
         if !spoken.isEmpty { keep("Eevee", spoken) }
-        settle(spoken.isEmpty ? "(Stopped before an answer.)" : spoken)
+        settle(spoken.isEmpty ? "(Stopped before an answer.)" : cut ? heard.map(\.text).joined(separator: " ") + " (Interrupted here, so they never heard the rest.)" : spoken)
         spoken = ""
     }
 
@@ -220,9 +258,9 @@ final class Alone {
         calling?.cancel()
         if isAsking(), answering != nil { event("user_text", ["text": text, "final": false]); return }
         if answering != nil || speaksFor() > 0.1 {
-            guard text.split(separator: " ").count >= 2 || speaksFor() < 0.1 else { return }
-            stopAnswer()
-            tell(["voice": "flush"])
+            guard text.split(separator: " ").count >= 2 || speaksFor() < 0.1 || OwnVoice.counts(text) else { return }
+            cutAt = .now
+            silence()
         }
         event("user_text", ["text": text, "final": false])
         state("listening")
@@ -242,8 +280,10 @@ final class Alone {
             if done != false { return }
         }
         if !tapped, isAsking(), answering != nil, CloudGoogle.isPlainYes(text) { event("user_text", ["text": text, "final": true]); hints(); return }
-        if answering != nil { stopAnswer(); tell(["voice": "flush"]) }
+        let speaking = answering != nil || speaksFor() > 0.1
+        if speaking { silence() }
         event("user_text", ["text": text, "final": true])
+        if aloud, speaking || Date.now.timeIntervalSince(cutAt) < 4, OwnVoice.isStop(text) { state("listening"); rest(); return }
         if aloud, Self.onlyName(text) { state("listening"); rest(); if !text.filter(\.isLetter).isEmpty { answerToName() }; return }
         calling?.cancel()
         (did, failed) = (false, false)
@@ -270,31 +310,27 @@ final class Alone {
         guard let keys else { return }
         await Task.yield()
         state("thinking")
-        let (lines, line) = AsyncStream.makeStream(of: (String, Task<Data, Error>?).self)
+        let (queue, line) = AsyncStream.makeStream(of: (String, AsyncThrowingStream<Data, Error>?).self)
+        lines = []
         let mouth = OwnMouth(keys: keys, session: session), aloud = speaks()
         let saying = Task { [weak self] in
-            for await (text, sound) in lines {
-                if let sound {
-                    let data = try await sound.value
-                    try Task.checkCancellation()
-                    self?.state("speaking")
-                    self?.own.says(text)
-                    self?.quietAt = .now.addingTimeInterval((self?.speaksFor() ?? 0) + Double(data.count) / 48_000)
-                    self?.onSound?(data)
-                }
+            var told = false
+            for await (text, sound) in queue {
                 guard let self, !Task.isCancelled else { return }
                 self.spoken += (self.spoken.isEmpty ? "" : " ") + text
                 self.event("eevee_text", ["text": text])
+                guard let sound, let error = await self.pronounce(text, sound, keys), !(error is CancellationError) else { continue }
+                if !told { told = true; self.event("error", ["message": (error as? Thinker.Problem)?.errorDescription ?? "\(keys.speaks) couldn’t be reached, so this is the iPhone’s own voice."]) }
             }
         }
         var left = "", nothingSaid = false
-        func say(_ end: Bool = false) { for s in OwnMouth.sentences(&left, end: end) { line.yield((s, aloud ? Task { try await mouth.sound(s) } : nil)) } }
+        func say(_ end: Bool = false) { for s in OwnMouth.sentences(&left, end: end) { line.yield((s, aloud ? mouth.sound(s) : nil)) } }
         do {
             try await withTaskCancellationHandler {
                 try await think(keys) { left += $0; say() } between: { say(true) }
                 say(true)
                 line.finish()
-                try await saying.value
+                await saying.value
             } onCancel: { saying.cancel() }
             guard !Task.isCancelled else { return }
             if !spoken.isEmpty { keep("Eevee", spoken) }

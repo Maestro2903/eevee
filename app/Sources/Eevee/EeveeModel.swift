@@ -285,7 +285,7 @@ struct Card: Identifiable, Equatable {
         case .connectMail: ("gmail", "Gmail")
         case .offerPhone(_, let name): ("phone", name)
         case .browse(let url): (FileItem(url)?.isFolder == true ? "folder" : "document", url.lastPathComponent)
-        case .timer: ("timer", "Timer")
+        case .timer: ("clock", "Timer")
         case .agenda: ("calendar_ltr", "Calendar")
         case .added(let p): p.kind == .event ? ("calendar_ltr", p.google ? "Added to Google Calendar" : "Added to Calendar") : ("alert", "Added to Reminders")
         case .github: ("github", "GitHub")
@@ -452,6 +452,12 @@ final class EeveeModel {
     }
     var notchMusic = UserDefaults.own.object(forKey: "notchMusic") as? Bool ?? true { didSet { UserDefaults.own.set(notchMusic, forKey: "notchMusic") } }
     var notchHover = UserDefaults.own.object(forKey: "notchHover") as? Bool ?? true { didSet { UserDefaults.own.set(notchHover, forKey: "notchHover") } }
+    enum Theme: String, CaseIterable {
+        case system, light, dark
+        var name: String { ["System", "Light", "Dark"][Self.allCases.firstIndex(of: self)!] }
+        @MainActor func wear() { NSApp?.appearance = self == .system ? nil : NSAppearance(named: self == .dark ? .darkAqua : .aqua) }
+    }
+    var theme = UserDefaults.own.string(forKey: "theme").flatMap(Theme.init) ?? .system { didSet { UserDefaults.own.set(theme.rawValue, forKey: "theme"); theme.wear() } }
     var inDock = UserDefaults.own.object(forKey: "inDock") as? Bool ?? true { didSet { UserDefaults.own.set(inDock, forKey: "inDock"); settleIcons?() } }
     var inMenuBar = UserDefaults.own.object(forKey: "inMenuBar") as? Bool ?? true { didSet { UserDefaults.own.set(inMenuBar, forKey: "inMenuBar"); settleIcons?() } }
     @ObservationIgnored var settleIcons: (() -> Void)?
@@ -509,13 +515,17 @@ final class EeveeModel {
     var voiceName = UserDefaults.own.string(forKey: "voice") ?? "aura-2-thalia-en" {
         didSet { UserDefaults.own.set(voiceName, forKey: "voice"); sendSpeech() }
     }
-    var english = UserDefaults.own.string(forKey: "english") ?? "en-IN" {
+    var english = UserDefaults.own.string(forKey: "english") ?? EeveeModel.usualEnglish() {
         didSet { UserDefaults.own.set(english, forKey: "english"); sendSpeech() }
     }
     @ObservationIgnored private var sample: NSSound?
     @ObservationIgnored private var planTimer: Timer?
     var elevenVoice = UserDefaults.own.string(forKey: "elevenVoice") ?? Voices.usual { didSet { UserDefaults.own.set(elevenVoice, forKey: "elevenVoice"); sendSpeech() } }
     var voiceHere: String { get { ring.speech == .elevenlabs ? elevenVoice : voiceName } set { if ring.speech == .elevenlabs { elevenVoice = newValue } else { voiceName = newValue } } }
+
+    nonisolated static func usualEnglish(_ region: String? = Locale.current.region?.identifier) -> String {
+        switch region { case "IN", "LK", "NP", "BD", "PK": "en-IN"; case "GB", "IE": "en-GB"; case "AU", "NZ": "en-AU"; default: "en-US" }
+    }
 
     private func sendSpeech() { brain.send("speech", ["name": name, "voice": voiceHere, "language": english, "expect": expectsNames, "answers": answersAloud, "calls_you": callsYou]) }
     var answersAloud = UserDefaults.own.object(forKey: "answersAloud") as? Bool ?? true { didSet { UserDefaults.own.set(answersAloud, forKey: "answersAloud"); sendSpeech() } }
@@ -662,6 +672,10 @@ final class EeveeModel {
     @ObservationIgnored private var musicPoll: Task<Void, Never>?
     @ObservationIgnored private var problemTimer: Task<Void, Never>?
     @ObservationIgnored private var restarts = 0
+    @ObservationIgnored private var launches = 0
+    @ObservationIgnored private var healthy: Task<Void, Never>?
+    @ObservationIgnored private var dark = false
+    @ObservationIgnored private var screens: [NSObjectProtocol] = []
     @ObservationIgnored private var audioRunning = false
     @ObservationIgnored private let sharing = MicShare()
     let ring = KeyRing()
@@ -675,22 +689,32 @@ final class EeveeModel {
     var introducing = UserDefaults.own.bool(forKey: "introducing") { didSet { UserDefaults.own.set(introducing, forKey: "introducing") } }
     @ObservationIgnored private var takingBack: Task<Void, Never>?
     @ObservationIgnored private var mending: Task<Void, Never>?
+    @ObservationIgnored private var changes = 0
+    @ObservationIgnored private var ears = Ears()
+    @ObservationIgnored private var listening: Timer?
+    @ObservationIgnored private let plainVoice = PlainVoice()
     private(set) var micWith: String?
     var sharesMic = UserDefaults.own.object(forKey: "sharesMic") as? Bool ?? true { didSet { UserDefaults.own.set(sharesMic, forKey: "sharesMic"); othersListen(sharing.users) } }
 
     init() {
         wake = WakeWord(onWake: { [weak self] call in Task { @MainActor in self?.woke(call) } },
-                        onHint: { [weak self] on in Task { @MainActor in self?.perk(on) } },
+                        onHint: { [weak self, uplink] on in uplink.hint(on); Task { @MainActor in self?.perk(on) } },
                         onFail: { [weak self] in Task { @MainActor in await self?.wakeFailed() } })
         let wake = wake!, uplink = uplink
         audio.onMic = { buffer in
             wake.hear(buffer)
             uplink.push(buffer)
         }
+        watchEars()
         audio.onDeviceChange = { [weak self] in Task { @MainActor in self?.deviceChanged() } }
         brain.onEvent = { [weak self] in self?.handle($0) }
         brain.onExit = { [weak self] in self?.brainStopped() }
+        let spaces = NSWorkspace.shared.notificationCenter
+        screens = [spaces.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.screen(off: true) } },
+                   spaces.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.screen(off: false) } },
+                   DistributedNotificationCenter.default().addObserver(forName: .init("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.spotifySaid() } }]
         if !UserDefaults.demo {
+            awake.onHold = { [weak self] in self?.restInTheDark() }
             awake.onSleep = { [weak self] in self?.brain.send("mac_sleeps") }
             awake.onWake = { [weak self] in self?.brain.send("mac_wakes") }
             awake.start()
@@ -714,12 +738,20 @@ final class EeveeModel {
 
     func launch(again: Bool = false) async {
         let demo = ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1"
+        launches += 1
+        let mine = launches
         opening?.cancel()
+        healthy?.cancel()
         stopReading()
         browser.quit()
         if !demo, vault.on, !vault.isOpen {
             setup = .starting
-            do { try await vault.open(); readKeysAgain() } catch {
+            do {
+                try await vault.open()
+                guard mine == launches else { return }
+                readKeysAgain()
+            } catch {
+                guard mine == launches else { return }
                 setup = .failed(error.localizedDescription)
                 opening = Task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled, case .failed = setup { opening = nil; await launch(again: again) } }
                 return
@@ -727,6 +759,7 @@ final class EeveeModel {
         }
         guard demo || ring.enough else { setup = .needsKeys; introducing = true; return }
         if !demo, ring.works(.chatgpt) { await renewPlan() }
+        guard mine == launches else { return }
         if !again || setup != .ready { setup = .starting }
         do {
             let spotify = demo ? "refresh-0" : Keychain.read(.spotify)
@@ -735,7 +768,9 @@ final class EeveeModel {
             let mail = saved.count == 2 ? (address: saved[0], password: saved[1]) : (address: demo ? "you@gmail.com" : "", password: "")
             mailAddress = mail.address
             try await brain.start(keys: demo ? ["deepgram_key": "good", "anthropic_key": "good"] : keysForBrain(), spotify: spotify, mail: mail, learn: learns, phones: demo ? "" : Keychain.read(.phones))
+            guard mine == launches else { return }
             setup = .ready
+            healthy = Task { try? await Task.sleep(for: .seconds(60)); if !Task.isCancelled { restarts = 0 } }
             if !demo { Task { await vault.asWished() }; keepRelayNew() }
             speaksWith = ring.speech
             (draftingRoutine, savingRoutine) = (false, false)
@@ -750,6 +785,7 @@ final class EeveeModel {
             sendSpeech()
             if spotifyConnected { brain.send("music", ["action": "refresh"]) }
         } catch {
+            guard mine == launches else { return }
             setup = .failed(error.localizedDescription)
             return
         }
@@ -875,7 +911,7 @@ final class EeveeModel {
             sharing.start()
         }
         guard micWith == nil || voice != nil else { return }
-        guard wakeEnabled || voice != nil else { return }
+        guard wakeEnabled && (!dark || awake.held) || voice != nil else { return }
         starting = true
         defer { starting = false }
         do {
@@ -907,6 +943,21 @@ final class EeveeModel {
         if voice != nil, spoken { audio.hush(); brain.send("sleep") } else { letGo() }
     }
 
+    private func screen(off: Bool) {
+        dark = off
+        if off { restInTheDark() } else { Task { await refreshListening() } }
+    }
+
+    private func restInTheDark() {
+        guard dark, voice == nil, phase == .asleep else { return }
+        if awake.held { Task { await refreshListening() }; return }
+        guard audioRunning else { return }
+        audioRunning = false
+        wakeReady = false
+        audio.stop()
+        Task { await wake.stop() }
+    }
+
     private func letGo() {
         guard micWith != nil, voice == nil || !spoken else { return }
         audioRunning = false
@@ -927,7 +978,8 @@ final class EeveeModel {
         }
         if micWith != nil, voice == nil { letGo() }
         if !wakeEnabled, audioRunning, voice == nil, phase == .asleep { audioRunning = false; audio.stop() }
-        if wakeEnabled, !audioRunning, voice == nil, micWith == nil, !micDenied, setup == .ready, !starting { await startAudio(); return }
+        if dark, !awake.held { restInTheDark() }
+        if wakeEnabled, !audioRunning, voice == nil, micWith == nil, !micDenied, setup == .ready, !starting, !dark || awake.held { await startAudio(); return }
         guard audioRunning, wakeEnabled, voice == nil else {
             wakeReady = false
             await wake.stop()
@@ -951,11 +1003,43 @@ final class EeveeModel {
 
     private func deviceChanged() {
         guard audioRunning else { return }
+        changes += 1
+        ears.changed()
         guard mending == nil else { return }
         mending = Task {
             defer { mending = nil }
-            try? await Task.sleep(for: .seconds(0.3))
-            do { if voice == nil { try await audio.wait() } else { try await audio.converse() } } catch { report("The microphone changed and Eevee couldn't switch to it.") }
+            var waits = [1.0, 3, 10][...], afresh = false
+            while audioRunning {
+                var seen: Int
+                repeat { seen = changes; try? await Task.sleep(for: .seconds(0.3)) } while seen != changes
+                guard audioRunning else { return }
+                do {
+                    if voice == nil { try await audio.wait(afresh: afresh) } else { try await audio.converse(afresh: afresh) }
+                    if seen == changes { return }
+                    afresh = false
+                } catch {
+                    guard let wait = waits.popFirst() else { report("The microphone changed and Eevee couldn't switch to it."); return }
+                    afresh = true
+                    try? await Task.sleep(for: .seconds(wait))
+                }
+            }
+        }
+    }
+
+    private func watchEars() {
+        listening?.invalidate()
+        listening = .scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.audioRunning, self.mending == nil, !self.micDenied, self.micWith == nil, self.voice == nil || self.spoken else { return }
+                guard self.ears.restarts(deaf: self.audio.deafFor, heard: self.audio.hasCome) else { return }
+                let seen = self.changes
+                Brain.note("no sound came from the microphone, so it starts again")
+                self.mending = Task {
+                    do { if self.voice == nil { try await self.audio.wait(afresh: true) } else { try await self.audio.converse(afresh: true) } } catch { Brain.note("the microphone didn't start again") }
+                    self.mending = nil
+                    if self.changes != seen { self.deviceChanged() }
+                }
+            }
         }
     }
 
@@ -963,12 +1047,15 @@ final class EeveeModel {
         stopReading()
         browser.quit()
         endVoice()
-        guard restarts < 3 else {
+        healthy?.cancel()
+        guard restarts < 5 else {
             setup = .failed("Eevee's brain keeps stopping. The log is at ~/Library/Logs/Eevee.log.")
             return
         }
         restarts += 1
-        Task { await launch() }
+        let wait = pow(2, Double(restarts - 1)), now = launches
+        setup = .starting
+        Task { try? await Task.sleep(for: .seconds(wait)); if now == launches { await launch() } }
     }
 
     func retry() {
@@ -1474,7 +1561,7 @@ final class EeveeModel {
         case .browse(let url): FileItem(url)?.isFolder == true ? ["folder", "files"] : ["file", "document"]
         case .letter, .inbox: ["email", "emails", "mail", "letter"]
         case .search: ["search", "results"]
-        case .timer: ["timer"]
+        case .timer: ["timer", "clock"]
         case .agenda, .added: ["calendar"]
         case .music, .songs: ["music", "song", "songs", "player"]
         case .web: ["browser", "website", "page"]
@@ -1879,13 +1966,17 @@ final class EeveeModel {
         case "state":
             if let next = Phase(rawValue: e["state"] as? String ?? "") {
                 if next == .asleep, voice == nil { wrote() } else if next != .asleep, voice != nil || next == .thinking || next == .working { phase = next }
-                if next != .asleep { restarts = 0 }
                 if next == .thinking, voice != nil { Task { try? await audio.converse() } }
                 if next == .thinking { liveEevee = nil }
                 if next == .thinking || next == .speaking { asking = nil }
                 if next == .listening && !typing { caption = overlaid ? asking : nil }
             }
+        case "say" where voice == nil: break
+        case "say":
+            let sound = plainVoice.sound(e["text"] as? String ?? "", language: english), audio = audio
+            Task { for await piece in sound { audio.speak(piece) } }
         case "user_text":
+            plainVoice.stop()
             let final = e["final"] as? Bool == true
             if liveUser == nil, !final, let last = moments.last, case .user(let before) = last.kind, Date.now.timeIntervalSince(heardAt) < 8 {
                 (liveUser, saidBefore) = (last.id, before + " ")
@@ -2396,11 +2487,22 @@ final class EeveeModel {
         brain.send("music_find", ["query": query, "kind": kind])
     }
 
+    @ObservationIgnored private var heardSpotify = Date.distantPast
+    @ObservationIgnored private var hearingSpotify: Task<Void, Never>?
+
+    private func spotifySaid() {
+        guard spotifyConnected, !UserDefaults.demo else { return }
+        heardSpotify = .now
+        hearingSpotify?.cancel()
+        hearingSpotify = Task { try? await Task.sleep(for: .milliseconds(400)); if !Task.isCancelled { brain.send("music", ["action": "refresh"]) } }
+    }
+
     private func watchMusic() {
         musicPoll?.cancel()
         guard let track else { return }
         let left = track.duration - track.elapsed(at: .now) + 0.8
-        let wait = track.playing ? min(6, max(1, left)) : 12
+        let here = Date.now.timeIntervalSince(heardSpotify) < 600
+        let wait = track.playing ? min(here ? 30 : 6, max(1, left)) : here ? 60 : 12
         musicPoll = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
             if !Task.isCancelled { self?.brain.send("music", ["action": "refresh"]) }
@@ -2459,9 +2561,10 @@ final class EeveeModel {
 }
 
 final class Uplink: @unchecked Sendable {
-    private static let recentBytes = 16_000 * 2 * 2
+    private static let second = 32_000, most = second * 10
     private let lock = NSLock()
     private var recent = Data()
+    private var hinted: Int?
     private var socket: URLSessionWebSocketTask?
 
     func push(_ buffer: AVAudioPCMBuffer) {
@@ -2473,19 +2576,27 @@ final class Uplink: @unchecked Sendable {
             socket.send(.data(data)) { _ in }
         } else {
             recent.append(data)
-            if recent.count > Self.recentBytes { recent = Data(recent.suffix(Self.recentBytes)) }
+            if recent.count > Self.most + Self.second {
+                hinted = hinted.map { max(0, $0 - (recent.count - Self.most)) }
+                recent = Data(recent.suffix(Self.most))
+            }
         }
     }
+
+    func hint(_ on: Bool) { lock.withLock { hinted = on ? hinted ?? recent.count : nil } }
+
+    var sends: Int { lock.withLock { recent.count - from } }
+    private var from: Int { max(0, (hinted ?? recent.count) - Self.second * 2) }
 
     func open(_ socket: URLSessionWebSocketTask, includingRecent: Bool) {
         lock.lock()
         defer { lock.unlock() }
         if includingRecent {
-            for start in stride(from: 0, to: recent.count, by: 3200) {
+            for start in stride(from: from, to: recent.count, by: 3200) {
                 socket.send(.data(recent.subdata(in: start..<min(start + 3200, recent.count)))) { _ in }
             }
         }
-        recent = Data()
+        (recent, hinted) = (Data(), nil)
         self.socket = socket
     }
 
@@ -2494,6 +2605,6 @@ final class Uplink: @unchecked Sendable {
     }
 
     func forget() {
-        lock.withLock { recent = Data() }
+        lock.withLock { (recent, hinted) = (Data(), nil) }
     }
 }

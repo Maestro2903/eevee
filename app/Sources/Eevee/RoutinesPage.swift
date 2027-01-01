@@ -9,7 +9,7 @@ struct RoutinesPage: View {
     var body: some View {
         VStack(spacing: 0) {
             Header(title: "Routines") {
-                Button { model.editingRoutine = Routine() } label: { HStack(spacing: 7) { Icon("add", size: 15); Text("New routine") } }
+                Button { model.editingRoutine = Routine() } label: { HStack(spacing: 7) { Icon("add", size: 16); Text("New routine") } }
                     .buttonStyle(QuietButton()).disabled(model.editingRoutine != nil)
             }
             ScrollView {
@@ -26,14 +26,14 @@ struct RoutinesPage: View {
                     }
                     if model.editingRoutine?.id != "" { examples }
                 }
-                .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 40).frame(maxWidth: .infinity)
+                .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 40).frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .animation(.fluid, value: model.routines).animation(.fluid, value: model.editingRoutine).animation(.fluid, value: opened)
-        .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { one in
-            Button("Remove", role: .destructive) { model.remove(routine: one) }
-        } message: { _ in Text("It stops running, and what it found before goes too.") }
+        .confirmationDialog("Delete “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { one in
+            Button("Delete", role: .destructive) { model.remove(routine: one) }
+        } message: { _ in Text("It stops running, and its results go too.") }
         .onAppear { model.askRoutines(); DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) } }
         .task { if UserDefaults.demo, ProcessInfo.processInfo.environment["EEVEE_DEMO_ROUTINES"] == "open" { try? await Task.sleep(for: .seconds(6)); opened = model.routines.first?.id } }
     }
@@ -42,7 +42,7 @@ struct RoutinesPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 InputBox(label: "Describe a routine", prompt: Routine.wish, text: $words, showsLabel: false) { send() }
-                Button(action: send) { if model.draftingRoutine { ProgressView().controlSize(.small).frame(width: 34) } else { Text("Set up") } }.buttonStyle(InkButton()).disabled(words.trimmingCharacters(in: .whitespaces).isEmpty || model.draftingRoutine)
+                Button(action: send) { if model.draftingRoutine { ProgressView().controlSize(.small).frame(width: 46) } else { Text("Create") } }.buttonStyle(InkButton()).disabled(words.trimmingCharacters(in: .whitespaces).isEmpty || model.draftingRoutine)
             }
             if let problem = model.routineProblem { Text(problem).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
         }
@@ -55,14 +55,14 @@ struct RoutinesPage: View {
         let left = Routine.examples.filter { one in !model.routines.contains { $0.name == one.routine.name } }
         return VStack(alignment: .leading, spacing: 10) {
             if !left.isEmpty {
-                Text("Ideas").font(.ui(14, .semibold)).padding(.top, 10)
+                Text("Ideas").font(.ui(14, .semibold)).padding(.leading, 15).padding(.top, 10)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], spacing: 12) {
                     ForEach(left) { one in
                         Button { model.editingRoutine = one.routine } label: {
                             VStack(alignment: .leading, spacing: 8) {
                                 Icon(one.icon, size: 18).foregroundStyle(Color.marker).frame(width: 34, height: 34).background(Color.soft, in: .rect(cornerRadius: 10, style: .continuous))
                                 Text(one.routine.name).fontWeight(.medium)
-                                Text(one.routine.what).font(.ui(12.5)).foregroundStyle(.secondary).lineSpacing(1.5).lineLimit(3).multilineTextAlignment(.leading)
+                                Text(one.routine.what).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(1.5).lineLimit(3).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
                             }
                             .padding(15).frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading).background(Color.panel.opacity(0.8), in: .rect(cornerRadius: 16, style: .continuous)).contentShape(.rect)
@@ -95,7 +95,7 @@ private struct RoutineCard: View {
                                 Text(routine.name).fontWeight(.medium).lineLimit(1)
                                 if routine.unread { Circle().fill(Color.marker).frame(width: 7, height: 7).accessibilityLabel("New result") }
                             }
-                            Text(routine.running ? "Working on it" : !routine.why.isEmpty ? routine.why : "\(routine.said). \(routine.coming()).").font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(routine.running ? "Working on it" : !routine.why.isEmpty ? routine.why : "\(routine.said). \(routine.coming()).").font(.ui(13)).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer(minLength: 8)
                         Icon("chevron_down", size: 14).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))
@@ -113,8 +113,8 @@ private struct RoutineCard: View {
                     Text(routine.what).lineSpacing(3).textSelection(.enabled)
                     HStack(spacing: 8) {
                         Button("Run now") { model.run(routine: routine) }.buttonStyle(QuietButton()).disabled(routine.running)
-                        Button("Change", action: edit).buttonStyle(QuietButton())
-                        Button("Remove", action: remove).buttonStyle(QuietButton())
+                        Button("Edit", action: edit).buttonStyle(QuietButton())
+                        Button("Delete", action: remove).buttonStyle(QuietButton())
                     }
                     if !routine.runs.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
@@ -127,7 +127,7 @@ private struct RoutineCard: View {
                                         Spacer(minLength: 0)
                                         if run.how == .done { Button("Ask about it") { model.talk(about: routine, run) }.buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Color.marker).frame(height: 24).contentShape(.rect) }
                                     }
-                                    .font(.ui(12.5)).foregroundStyle(.secondary)
+                                    .font(.ui(13)).foregroundStyle(.secondary)
                                     Text(run.line).foregroundStyle(run.how == .failed ? AnyShapeStyle(.red) : run.how == .done ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                     if i == 0, !run.body.isEmpty { Words(text: run.body).padding(.top, 5) }
                                 }
@@ -184,7 +184,7 @@ struct RoutineEditor: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Say it out loud")
-                    Text("When you’re at the Mac and not in a call.").font(.ui(12.5)).foregroundStyle(.secondary)
+                    Text("When you’re at the Mac and not in a call.").font(.ui(13)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Toggle("Say it out loud", isOn: $routine.aloud).labelsHidden().toggleStyle(InkToggle())

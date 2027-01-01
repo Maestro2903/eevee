@@ -1,7 +1,6 @@
 import asyncio
 import json
 import time
-from pathlib import Path
 from types import SimpleNamespace as NS
 
 import httpx
@@ -15,12 +14,12 @@ from eevee_brain.helpers import HelperError, wanted
 from eevee_brain.hub import from_phone, limited_to
 from eevee_brain.plugs import mark, spelled
 from eevee_brain.redact import GONE, redact
-from eevee_brain.routines import Hands, Routines, clearly
+from eevee_brain.routines import Routines, clearly
 from eevee_brain.tools import build_tools
 from test_brain import HELLO, Rig
 from test_browser import page, shown
 from test_plugs import LITTLE, ready
-from test_routines import EVERY, Quiet, at, made
+from test_routines import Quiet, at, made
 
 PHONE = "phone-1"
 

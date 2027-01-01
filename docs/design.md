@@ -1,6 +1,6 @@
 # Design
 
-How Eevee looks and behaves, in both apps, so that a new page fits with the others. The choices follow what [Carbon](https://carbondesignsystem.com), [Primer](https://primer.style), [Polaris](https://polaris-react.shopify.com) and Apple's guidelines agree on.
+How Eevee looks and behaves, in both apps, so that a new page fits with the others. The choices follow what [Carbon](https://carbondesignsystem.com), [Primer](https://primer.style), [Polaris](https://polaris-react.shopify.com) and Apple's guidelines agree on. Names of pages and sizes were compared with [LibreChat](https://github.com/LibreChat-AI/LibreChat), [Open WebUI](https://github.com/open-webui/open-webui), [LobeHub](https://github.com/lobehub/lobe-chat), [Jan](https://github.com/janhq/jan) and [shadcn/ui](https://github.com/shadcn-ui/ui).
 
 ## The look
 
@@ -34,7 +34,7 @@ Never put `marker` on a large area, and never put `ink` on `marker`.
 | Anything else you can do | A quiet button, `QuietButton` |
 | A well-known action in a tight place | An icon button with a name for VoiceOver |
 | On or off, at once | A switch. Its label says what it is, not its state |
-| One of a few that fit side by side | A segmented control |
+| One of a few that fit side by side | `Segments`, the same in both apps |
 | One of several | A round drop-down: `Choice` on the Mac, `PickRow` on the iPhone |
 | Related settings | A card of rows: `Group_` on the Mac, `RowCard` on the iPhone |
 | Something went well, or a small problem | A short notice. It goes by itself |
@@ -46,6 +46,22 @@ Never put `marker` on a large area, and never put `ink` on `marker`.
 | A task of its own | A sheet on the iPhone, a page on the Mac |
 
 A dialog never opens by itself to report something, and never has only **OK**.
+
+## Names
+
+People know these words from other apps, so Eevee uses them too.
+
+| Say | Not |
+| --- | --- |
+| Usage | Spending |
+| Connectors | Tools, plug-ins |
+| AI provider, voice provider | Thinks with, speaks with |
+| Default model, background tasks | New chats, longer work |
+| Theme: System, Light, Dark | Appearance: Automatic |
+| Connected | Works, saved |
+| Edit, delete | Change, remove (for what the user made) |
+| Import, view | Add a file, look |
+| Repeat, custom, results | How often, chosen days, what it found |
 
 ## Words
 
@@ -67,6 +83,13 @@ One short sentence, never two that say the same. No introduction under a page's 
 | Corner of a card | 16 | 24 |
 | Icon tile | 34 | 34 |
 | Smallest thing to press | 26 | 44 |
+| Buttons, fields and drop-downs | 34 | 50, and 40 for a round one |
+
+Corners are 6, 10, 12, 16 or 24, and 18 for your own message. A search field is a capsule. Icons are 12, 14, 16, 18, 20 or 24. Text on the Mac is 12 or 13 for explanations, 14 for rows, 17 for a heading and 24 for a page's title.
+
+What is selected is lavender at 15%, in every list, tab and segmented control. A main button that can't be pressed yet is grey with readable text, not a faded lavender.
+
+On the iPhone, text follows the size chosen in iOS. At the largest sizes a row puts its value under its name.
 
 Dividers start at the text and end where the content ends. They never touch the card's edge. Cards don't stretch to fill a window.
 

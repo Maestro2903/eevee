@@ -29,17 +29,17 @@ struct ToolsPart: View {
             Group_(title: "Popular") {
                 ForEach(left) { k in
                     if k.id != left.first?.id { Rule(inset: 62) }
-                    Setting(title: k.plug.name, icon: "blocks", logo: k.plug.logo) { Button("Add") { add([k.plug], k.note) }.buttonStyle(QuietButton()).accessibilityLabel("Add \(k.plug.name)") }
+                    Setting(title: k.plug.name, icon: "plug_connected", logo: k.plug.logo) { Button("Add") { add([k.plug], k.note) }.buttonStyle(QuietButton()).accessibilityLabel("Add \(k.plug.name)") }
                 }
             }
         }
-        Group_(title: "Any other", note: "Works with any MCP server.") {
+        Group_(title: "Custom connector", note: "Works with any MCP server.") {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Address, command or settings").font(.ui(13, .medium))
-                    TextField("Address, command or settings", text: $pasted, prompt: Text("https://mcp.example.com/mcp"), axis: .vertical).textFieldStyle(.plain).labelsHidden().font(.system(size: 12.5, design: .monospaced)).lineLimit(1...8)
+                    Text("Server URL, command or JSON").font(.ui(13, .medium))
+                    TextField("Server URL, command or JSON", text: $pasted, prompt: Text("https://mcp.example.com/mcp"), axis: .vertical).textFieldStyle(.plain).labelsHidden().font(.system(size: 12.5, design: .monospaced)).lineLimit(1...8)
                         .padding(11).background(Color.page, in: .rect(cornerRadius: 10, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(problem == nil ? Color.hairline : .red.opacity(0.75)).allowsHitTesting(false) }
-                    if let problem { Text(problem).font(.ui(12.5)).foregroundStyle(.red) }
+                    if let problem { Text(problem).font(.ui(13)).foregroundStyle(.red) }
                 }
                 InputBox(label: "Name", prompt: "What you’ll call it", text: $name)
                 Button("Connect") {
@@ -63,11 +63,11 @@ struct ToolsPart: View {
 
     @ViewBuilder private func row(_ one: Plug) -> some View {
         let state = plugs.states[one.id], tools = plugs.tools[one.id] ?? []
-        Setting(title: one.name, detail: plugs.says(one), icon: "blocks", logo: one.logo, lit: state == .on && one.on) {
+        Setting(title: one.name, detail: plugs.says(one), icon: "plug_connected", logo: one.logo, lit: state == .on && one.on) {
             HStack(spacing: 10) {
                 if one.on, state == .sign_in || state == .failed && one.url != nil { Button(state == .sign_in ? "Sign in" : "Try again") { plugs.signIn(one) }.buttonStyle(QuietButton()) }
                 if one.on, state == .starting || state == .signing || state == nil { ProgressView().controlSize(.small) }
-                IconButton("chevron_down", opened == one.id ? "Show less" : "Show its tools", size: 15) { opened = opened == one.id ? nil : one.id }.rotationEffect(.degrees(opened == one.id ? 180 : 0))
+                IconButton("chevron_down", opened == one.id ? "Show less" : "Show its tools", size: 16) { opened = opened == one.id ? nil : one.id }.rotationEffect(.degrees(opened == one.id ? 180 : 0))
                 Toggle(one.name, isOn: .init(get: { one.on }, set: { plugs.turn(one, $0) })).labelsHidden().toggleStyle(InkToggle())
             }
         }
@@ -77,11 +77,11 @@ struct ToolsPart: View {
                 ForEach(tools) { t in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(t.title).font(.ui(13.5, .medium))
-                            if !t.about.isEmpty { Text(t.about).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(2) }
+                            Text(t.title).font(.ui(14, .medium))
+                            if !t.about.isEmpty { Text(t.about).font(.ui(13)).foregroundStyle(.secondary).lineLimit(2) }
                         }
                         Spacer(minLength: 8)
-                        if t.reads { Text("Only reads").font(.ui(12.5)).foregroundStyle(.secondary).padding(.trailing, 4) } else {
+                        if t.reads { Text("Only reads").font(.ui(13)).foregroundStyle(.secondary).padding(.trailing, 4) } else {
                             Choice(t.title, .init(get: { one.allowed.contains(t.mark) }, set: { plugs.allow(one, t, $0) }), [(false, "Asks first"), (true, "Allowed")])
                         }
                     }
@@ -98,8 +98,8 @@ private struct BrowsePart: View {
     @State private var key = ""
 
     var body: some View {
-        Group_(title: "Browsing", note: place.cloud ? "Pages, and what’s typed into them, go through Browserbase." : "") {
-            Setting(title: "Where Eevee browses", icon: "globe") { Choice("Where Eevee browses", $place.cloud, [(false, "This Mac"), (true, "Browserbase")]) }
+        Group_(title: "Browser", note: place.cloud ? "Pages, and what’s typed into them, go through Browserbase." : "") {
+            Setting(title: "Runs on", icon: "globe") { Choice("Runs on", $place.cloud, [(false, "This Mac"), (true, "Browserbase")]) }
             if place.cloud {
                 Rule(inset: 62)
                 switch place.state {
@@ -114,7 +114,7 @@ private struct BrowsePart: View {
                         InputBox(label: "Your Browserbase key", prompt: "Paste it here", text: $key, secret: true, problem: { if case .problem(let why) = place.state { why } else { nil } }(), onSubmit: use)
                         HStack(spacing: 8) {
                             Button("Check", action: use).buttonStyle(InkButton()).disabled(InputBox.tidy(key).isEmpty)
-                            Button { NSWorkspace.shared.open(URL(string: "https://www.browserbase.com/settings")!) } label: { HStack(spacing: 5) { Text("Get a key"); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+                            Button { NSWorkspace.shared.open(URL(string: "https://www.browserbase.com/settings")!) } label: { HStack(spacing: 5) { Text("Get a key"); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton())
                         }
                     }
                     .padding(15)
@@ -145,36 +145,36 @@ struct SkillsPart: View {
                     if one.id != model.skills.first?.id { Rule(inset: 62) }
                     Setting(title: one.name, detail: one.about, icon: "skill") {
                         HStack(spacing: 6) {
-                            IconButton("edit", "Change \(one.name)", size: 15) { model.editingSkill = one }
-                            IconButton("delete", "Remove \(one.name)", size: 15) { removing = one }
+                            IconButton("edit", "Edit \(one.name)", size: 16) { model.editingSkill = one }
+                            IconButton("delete", "Delete \(one.name)", size: 16) { removing = one }
                             Toggle(one.name, isOn: .init(get: { one.on }, set: { model.turn(skill: one, $0) })).labelsHidden().toggleStyle(InkToggle()).padding(.leading, 4)
                         }
                     }
                 }
                 if !model.skills.isEmpty { Rule() }
                 HStack(spacing: 8) {
-                    Button("Write one") { model.editingSkill = Skill() }.buttonStyle(InkButton())
-                    Button("Add a folder or file") { choosing = true }.buttonStyle(QuietButton())
+                    Button("New skill") { model.editingSkill = Skill() }.buttonStyle(InkButton())
+                    Button("Import") { choosing = true }.buttonStyle(QuietButton())
                 }
                 .padding(15)
             }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder, .plainText, .init(filenameExtension: "md") ?? .text]) { if case .success(let url) = $0 { model.bring(skill: url) } }
-            .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { one in
-                Button("Remove", role: .destructive) { model.remove(skill: one) }
+            .confirmationDialog("Delete “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { one in
+                Button("Delete", role: .destructive) { model.remove(skill: one) }
             } message: { _ in Text("Its folder goes to the Trash.") }
             let ideas = Skill.ideas.filter { i in !model.skills.contains { $0.name == i.name } }
             if !ideas.isEmpty {
                 Group_(title: "Ideas") {
                     ForEach(ideas, id: \.name) { one in
                         if one.name != ideas.first?.name { Rule(inset: 62) }
-                        Setting(title: one.name, detail: one.about, icon: "skill") { Button("Look") { model.editingSkill = one }.buttonStyle(QuietButton()).accessibilityLabel("Look at \(one.name)") }
+                        Setting(title: one.name, detail: one.about, icon: "skill") { Button("View") { model.editingSkill = one }.buttonStyle(QuietButton()).accessibilityLabel("View \(one.name)") }
                     }
                 }
             }
-            Group_(title: "From GitHub", note: "A folder with a SKILL.md.") {
+            Group_(title: "Import from GitHub", note: "A folder with a SKILL.md.") {
                 HStack(spacing: 8) {
                     InputBox(label: "Link", prompt: "https://github.com/…", text: $link, showsLabel: false, code: true) { model.fetch(skill: link) }
-                    Button("Look") { model.fetch(skill: link) }.buttonStyle(QuietButton()).disabled(link.isEmpty)
+                    Button("Import") { model.fetch(skill: link) }.buttonStyle(QuietButton()).disabled(link.isEmpty)
                 }
                 .padding(15)
             }
@@ -188,7 +188,7 @@ private struct SkillEditor: View {
     @State var skill: Skill
 
     var body: some View {
-        Group_(title: skill.id.isEmpty ? "New skill" : "Change skill") {
+        Group_(title: skill.id.isEmpty ? "New skill" : "Edit skill") {
             VStack(alignment: .leading, spacing: 16) {
                 InputBox(label: "Name", prompt: "Weekly report", text: $skill.name)
                 InputBox(label: "When to use it", prompt: "When I ask for my weekly report", text: $skill.about)

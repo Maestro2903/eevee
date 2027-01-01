@@ -52,7 +52,7 @@ struct KeyTile: View {
 }
 
 private struct Works: View {
-    var text = "Works"
+    var text = "Connected"
     var body: some View {
         HStack(spacing: 7) {
             Icon("checkmark", size: 12).foregroundStyle(Color.page).frame(width: 18, height: 18).background(Color.allowed, in: .circle)
@@ -75,7 +75,7 @@ struct KeyField: View {
             InputBox(label: "Your \(service.name) \(service == .cloudflare ? "token" : "key")", prompt: "Paste it here", text: $key, secret: true, showsLabel: false, onSubmit: send)
             HStack(spacing: 8) {
                 Button(action, action: send).buttonStyle(InkButton()).disabled(clean.isEmpty)
-                Button { NSWorkspace.shared.open(service.page) } label: { HStack(spacing: 5) { Text(get); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+                Button { NSWorkspace.shared.open(service.page) } label: { HStack(spacing: 5) { Text(get); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton())
             }
             if service == .cloudflare { Text("You’re only asked once. It stays in this Mac’s keychain, and can change what runs on your Cloudflare.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
         }
@@ -98,9 +98,9 @@ struct Minds: View {
 
     static func models(_ ring: KeyRing) -> some View {
         VStack(spacing: 0) {
-            ModelRow(ring: ring, title: "New chats", now: Chosen(ring.mind, ring.model(ring.mind))) { ring.choose($0, $1) }
+            ModelRow(ring: ring, title: "Default model", now: Chosen(ring.mind, ring.model(ring.mind))) { ring.choose($0, $1) }
             Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 15)
-            ModelRow(ring: ring, title: "Longer work", now: ring.work.map { Chosen($0.service, $0.model) }, none: "The same company as new chats") { ring.setWork($0, $1) }
+            ModelRow(ring: ring, title: "Background tasks", now: ring.work.map { Chosen($0.service, $0.model) }, none: "Same provider as the default") { ring.setWork($0, $1) }
         }
     }
 
@@ -112,7 +112,7 @@ struct Minds: View {
 
     private var thinking: some View {
         VStack(spacing: 0) {
-            Choose(title: "Thinks with", all: Service.minds, chosen: ring.mind) { ring.mind = $0 }
+            Choose(title: "AI provider", all: Service.minds, chosen: ring.mind) { ring.mind = $0 }
             Line()
             KeyRow(ring: ring, service: ring.mind).id(ring.mind)
         }
@@ -121,7 +121,7 @@ struct Minds: View {
 
     private var speaking: some View {
         VStack(spacing: 0) {
-            Choose(title: "Hears and speaks with", all: Service.speakers, chosen: ring.speech) { ring.speech = $0 }
+            Choose(title: "Voice provider", all: Service.speakers, chosen: ring.speech) { ring.speech = $0 }
             Line()
             KeyRow(ring: ring, service: ring.speech).id(ring.speech)
         }
@@ -140,8 +140,8 @@ struct KeyRow: View {
     private func told(_ hint: String) -> String {
         switch service {
         case .own: hint
-        case .chatgpt: hint.isEmpty ? "Signed in" : hint
-        default: hint.isEmpty ? "Saved" : "Your key ends in \(hint)"
+        case .chatgpt: hint
+        default: hint.isEmpty ? "" : "Your key ends in \(hint)"
         }
     }
 
@@ -151,11 +151,11 @@ struct KeyRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 13) {
+            HStack(alignment: works || folded && service.about.count < 60 ? .center : .top, spacing: 13) {
                 KeyTile(logo: service.logo)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(service.name).fontWeight(.medium)
-                    if works, case .works(let hint) = state { Text(told(hint)).lineLimit(2).font(.ui(12.5)).foregroundStyle(.secondary) } else { Text(service.about).font(.ui(12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    if works, case .works(let hint) = state { if !told(hint).isEmpty { Text(told(hint)).lineLimit(2).font(.ui(13)).foregroundStyle(.secondary) } } else { Text(service.about).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 8)
                 if works { Works().frame(height: 34); Button("Change") { changing = true }.buttonStyle(QuietButton()) }
@@ -210,7 +210,7 @@ private struct OwnFields: View {
             InputBox(label: "Its key, if it has one", text: $key, secret: true, onSubmit: go)
             HStack(spacing: 8) {
                 Button("Connect", action: go).buttonStyle(InkButton()).disabled(address.isEmpty)
-                Button { NSWorkspace.shared.open(Service.own.page) } label: { HStack(spacing: 5) { Text("How with Ollama"); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+                Button { NSWorkspace.shared.open(Service.own.page) } label: { HStack(spacing: 5) { Text("How with Ollama"); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton())
             }
         }
         .onAppear { address = ring.own.address }
@@ -230,7 +230,7 @@ struct PhoneSetup: View {
                 KeyTile(logo: "cloudflare")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.phones.ready ? connected?.name ?? "Your relay is ready" : "Cloudflare").fontWeight(.medium)
-                    Text(detail).font(.ui(12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 if connected != nil { Works(text: "Added").frame(height: 34) }
@@ -299,10 +299,10 @@ struct PairCode: View {
         VStack(spacing: 16) {
             if let picture = PhonePage<EmptyView, EmptyView>.picture(of: code) {
                 Image(nsImage: picture).interpolation(.none).resizable().frame(width: 208, height: 208).padding(14)
-                    .background(.white, in: .rect(cornerRadius: 22, style: .continuous)).accessibilityLabel("The code to scan with your iPhone")
+                    .background(.white, in: .rect(cornerRadius: 24, style: .continuous)).accessibilityLabel("The code to scan with your iPhone")
             }
             Text("Works once, for five minutes. Don’t share a picture of it.")
-                .font(.ui(12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 330).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 330).fixedSize(horizontal: false, vertical: true)
             Button("Cancel", action: cancel).buttonStyle(QuietButton())
         }
         .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -316,12 +316,12 @@ struct KeysPart<Group: View>: View {
     @State private var wrong = false
 
     var body: some View {
-        group("Where your keys are", "", AnyView(VaultRow(model: model)))
+        group("Key storage", "", AnyView(VaultRow(model: model)))
         if model.ring.works(model.ring.mind) { group("Models", "", AnyView(Minds.models(model.ring))) }
-        group("Thinks with", "Add as many as you like.", AnyView(Minds.companies(model.ring)))
-        group("Voice", "", AnyView(Minds.voices(model.ring)))
+        group("AI providers", "", AnyView(Minds.companies(model.ring)))
+        group("Voice provider", "", AnyView(Minds.voices(model.ring)))
         group("For your iPhone", "", AnyView(PhoneSetup(model: model)))
-        group("If you want them", "", AnyView(VStack(spacing: 0) {
+        group("Optional", "", AnyView(VStack(spacing: 0) {
             row("gmail", "Gmail", model.mailAddress.isEmpty ? "An app password from your Google account." : model.mailAddress, lit: !model.mailAddress.isEmpty) {
                 if model.mailAddress.isEmpty { Button("Add") { model.place = .mail }.buttonStyle(QuietButton()) } else { Works() }
             }
@@ -329,7 +329,7 @@ struct KeysPart<Group: View>: View {
             row("spotify", "Spotify", wrong ? "That isn’t a Client ID. It’s 32 letters and numbers, on your app’s page." : spotify.isEmpty ? "The Client ID of an app you make there. Its Redirect URI is http://127.0.0.1:8765/callback" : "Your Client ID ends in \(Service.hint(spotify))", lit: model.spotifyConnected, wrong: wrong) {
                 if model.spotifyConnected { Works() } else {
                     HStack(spacing: 8) {
-                        Button { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } label: { HStack(spacing: 5) { Text("Get one"); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+                        Button { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } label: { HStack(spacing: 5) { Text("Get one"); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton())
                         Button(spotify.isEmpty ? "Paste" : "Paste another") { pasteSpotify() }.buttonStyle(QuietButton())
                         if !spotify.isEmpty { Button("Connect") { model.connectSpotify() }.buttonStyle(InkButton()) }
                     }
@@ -341,7 +341,7 @@ struct KeysPart<Group: View>: View {
     private func row(_ icon: String, _ title: String, _ detail: String, lit: Bool, wrong: Bool = false, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: 13) {
             KeyTile(logo: icon)
-            VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.ui(12.5)).foregroundStyle(wrong ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.ui(13)).foregroundStyle(wrong ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 10)
             control().fixedSize()
         }

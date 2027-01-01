@@ -1,5 +1,6 @@
 import json
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -253,7 +254,7 @@ def test_only_addresses_on_youtube_are_channels():
 
 async def test_pictures_come_from_a_real_search_and_another_when_it_fails(monkeypatch):
     from fastapi import FastAPI
-    from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi.responses import HTMLResponse
     from standins import serve
     app = FastAPI()
     up, asked = {"duck": True, "bing": True}, []

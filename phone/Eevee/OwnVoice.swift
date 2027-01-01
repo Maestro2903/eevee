@@ -14,6 +14,12 @@ struct OwnVoice {
     }()
     private static let answers: Set<String> = ["yes", "yeah", "yep", "sure", "please", "no", "nope", "dont", "not", "never", "okay"]
     private static let short = ["its": "it", "im": "i", "youre": "you", "youve": "you", "theres": "there", "thats": "that", "whats": "what", "ive": "i", "ill": "i", "gonna": "going", "ok": "okay", "am": "", "pm": ""]
+    static func isStop(_ text: String) -> Bool {
+        let words = Self.words(text).map(\.word).filter { !["please", "now", "eevee", "evie", "okay", "hey", "that"].contains($0) }
+        return ["stop", "stop it", "never mind", "leave it", "wait", "enough", "be quiet", "quiet", "shut up", "stop talking"].contains(words.joined(separator: " "))
+    }
+    static func counts(_ text: String) -> Bool { words(text).first.map { quick.contains($0.word) || names.contains($0.word) } ?? false || always.contains(words(text).map(\.word).joined(separator: " ")) }
+
     private var said: [String] = []
     private var first: Date?
 

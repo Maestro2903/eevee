@@ -103,7 +103,7 @@ enum Demo {
             tell(["type": "talk", "id": 2, "turns": [["who": "User", "text": "Compare the two phones"], ["who": "Eevee", "text": "The second is cheaper."]], "shown": [["id": "old-1", "after": 1, "kind": "show", "data": Self.shown]]])
         case "talk":
             let id = more["id"] as? Int ?? 0
-            tell(["type": "talk", "id": id, "turns": (1...16).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
+            tell(["type": "talk", "id": id, "turns": (1...(id == 4 ? 120 : 16)).flatMap { [["who": "User", "text": "Question \($0) of chat \(id)"], ["who": "Eevee", "text": "Answer \($0) of chat \(id). It goes on for a while, so that the chat is longer than the screen."]] }])
         case "text" where (more["text"] as? String ?? "").contains("ompare"):
             inTurn(["type": "user_text", "text": more["text"] ?? "", "final": true], ["type": "card", "id": "shown", "kind": "show", "data": Self.shown], ["type": "eevee_text", "text": "The second is cheaper. The first lasts four hours longer."])
         case "text" where (more["text"] as? String ?? "").contains("calculator"):

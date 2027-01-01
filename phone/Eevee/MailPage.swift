@@ -82,9 +82,9 @@ struct LetterPage: View {
             HStack(alignment: .bottom, spacing: 0) {
                 TextField("Tell Eevee what to answer", text: $words, axis: .vertical).lineLimit(1...5).taps(words).padding(.leading, 18).padding(.vertical, 14)
                 Button { model.answer(full, words); words = ""; model.leavePages() } label: {
-                    Icon("arrow_up", size: 20).foregroundStyle(Color.onMarker).frame(width: 40, height: 40).background(Color.marker, in: .circle).padding(5).contentShape(.circle)
+                    SendDot().padding(5).contentShape(.circle)
                 }
-                .buttonStyle(Press()).disabled(empty).opacity(empty ? 0.35 : 1).accessibilityLabel("Write the answer")
+                .buttonStyle(Press()).disabled(empty).accessibilityLabel("Write the answer")
             }
             .floating(.rect(cornerRadius: Space.field)).padding(.horizontal, 16).padding(.bottom, 8)
         }

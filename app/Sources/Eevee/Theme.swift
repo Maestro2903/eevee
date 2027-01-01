@@ -72,10 +72,10 @@ struct InkButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.ui(14, .medium)).foregroundStyle(Color.onMarker)
-            .padding(.horizontal, 18).frame(minHeight: 36)
-            .background(Color.marker, in: .capsule)
-            .opacity(enabled ? 1 : 0.35).scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.quick, value: configuration.isPressed)
+            .font(.ui(14, .medium)).foregroundStyle(enabled ? Color.onMarker : .ink.opacity(0.45))
+            .padding(.horizontal, 18).frame(minHeight: 34)
+            .background(enabled ? Color.marker : .ink.opacity(0.08), in: .capsule)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.quick, value: configuration.isPressed)
             .contentShape(.rect)
     }
 }
@@ -166,7 +166,7 @@ struct SearchBox: View {
                     .buttonStyle(.plain).accessibilityLabel("Clear")
             }
         }
-        .padding(.horizontal, 12).frame(height: 36)
+        .padding(.horizontal, 12).frame(height: 34)
         .background(Color.panel, in: .capsule)
         .overlay { Capsule().strokeBorder(focused ? Color.marker : .hairline) }
         .contentShape(.rect)
@@ -197,7 +197,7 @@ struct RowButton<Content: View>: View {
         Button(action: action) {
             content
                 .background {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.primary.opacity(selected ? 0.15 : hovering ? 0.07 : 0))
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(selected ? Color.soft : .primary.opacity(hovering ? 0.07 : 0))
                         .transaction(value: selected) { $0.animation = nil }
                 }
                 .contentShape(.rect)

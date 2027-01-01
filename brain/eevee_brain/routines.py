@@ -6,7 +6,6 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -21,7 +20,9 @@ from pipecat.services.llm_service import FunctionCallParams
 
 from .approvals import ActionError
 from .hub import NOBODY, Hub, from_phone, limited_to
+from . import store
 from .kit import Kit
+from .knowledge import newest_facts
 from .plugs import unattended
 from .spending import paying_for
 from .work import Work
@@ -176,7 +177,7 @@ def clearly(words: str) -> bool:
 
 BROWSERS = {
     "cloud": "Browserbase is connected. browse runs there, in a cloud browser on their own Browserbase account, and they can watch it live on its card, on the Mac and the iPhone. So if they ask about Browserbase or the live browser: yes, you have it.",
-    "cloud_without_key": "They chose Browserbase for browse, but its key is missing. They add it in Eevee's Settings on the Mac, under Tools.",
+    "cloud_without_key": "They chose Browserbase for browse, but its key is missing. They add it in Eevee's Settings on the Mac, under Connectors.",
 }
 
 
@@ -328,6 +329,8 @@ class Routines:
         self._seen: dict[str, tuple[str, float]] = {}
         self._taking: dict[str, dict] = {}
         self._dark: float | None = None
+        self._strange: list[dict] = []
+        self.trouble = ""
         self._all: list[dict] = self._read()
         self._turn = asyncio.Lock()
         self._running: dict[str, asyncio.Task] = {}
@@ -335,11 +338,18 @@ class Routines:
         self._tells: set[asyncio.Task] = set()
 
     def _read(self) -> list[dict]:
-        with suppress(OSError, ValueError, TypeError):
+        try:
             there = [r for r in json.loads(self._file.read_text()) if isinstance(r, dict)]
             self._gone = {str(r["gone"]): float(r["at"]) for r in there if "gone" in r and "at" in r}
-            return [r for r in there if r.get("id") and self._good(r)]
-        return []
+        except FileNotFoundError:
+            return []
+        except (ValueError, TypeError):
+            store.set_aside(self._file)
+            self.trouble = "Your routines couldn’t be read, so they’re gone. The damaged file is in Eevee’s folder in Application Support, under damaged."
+            return []
+        known = [r for r in there if r.get("id") and self._good(r)]
+        self._strange = [r for r in there if "gone" not in r and r not in known]
+        return known
 
     @staticmethod
     def _good(r: dict) -> bool:
@@ -350,10 +360,7 @@ class Routines:
             return False
 
     def _write(self) -> None:
-        new = self._file.with_suffix(".new")
-        new.touch(mode=0o600)
-        new.write_text(json.dumps([*self._all, *({"gone": i, "at": at} for i, at in self._gone.items())], ensure_ascii=False))
-        new.replace(self._file)
+        store.write(self._file, json.dumps([*self._all, *self._strange, *({"gone": i, "at": at} for i, at in self._gone.items())], ensure_ascii=False))
 
     def shown(self) -> list[dict]:
         return [{"id": r["id"], "name": r["name"], "what": r["what"], "when": r["when"], "said": said(r["when"]), "on": r["on"], "aloud": r["aloud"], "next": r.get("next"),
@@ -716,7 +723,7 @@ class Routines:
         parts = [f"The routine “{r['name']}”:\n{r['what']}", f"It's {datetime.now().astimezone():%A, %-d %B %Y, %-I:%M %p %Z}."]
         parts += offered(self.kit)
         if memories:
-            parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in memories[-40:]))
+            parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in newest_facts(memories, 4000)))
         if last := next((x for x in r.get("runs", []) if x["how"] == "done" and not (x.get("theirs") and not r.get("by"))), None):
             parts.append(f"What you told them last time, on {datetime.fromtimestamp(last['at']):%A at %-I:%M %p}, so you can tell what's new: {last['line'][:600]}")
         return [{"role": "user", "content": "\n\n".join(parts)}]

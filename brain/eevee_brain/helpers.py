@@ -100,6 +100,11 @@ def hosts(text: str) -> set[str]:
     return {h.lower().removeprefix("www.") for h in _HOST.findall(text) if not file(h)}
 
 
+def stray(text: str, known: set[str]) -> bool:
+    places = {re.split(r"[/?#:]", a, maxsplit=1)[0].lower() for a in known}
+    return bool(addresses(text) - known or hosts(text) - places)
+
+
 def wanted(given: Any, left: int, known: set[str] | None = None) -> list[dict]:
     helpers = given.get("helpers") if isinstance(given, dict) else None
     if not isinstance(helpers, list) or not helpers or not all(
@@ -111,9 +116,7 @@ def wanted(given: Any, left: int, known: set[str] | None = None) -> list[dict]:
         raise HelperError("This job has used all its helpers. Finish it with what you have.")
     if len(helpers) > min(left, AT_ONCE):
         raise HelperError(f"That's too many. You can send {min(left, AT_ONCE)} now.")
-    known = known or set()
-    places = {re.split(r"[/?#:]", a, maxsplit=1)[0].lower() for a in known}
-    if any(addresses(h["task"]) - known or hosts(h["task"]) - places for h in helpers if h["looks_in"] == "web"):
+    if any(stray(h["task"], known or set()) for h in helpers if h["looks_in"] == "web"):
         raise HelperError("A web task may only name addresses that the user gave or a search found, exactly as they were. Leave the address out and say what to search for.")
     return [{"name": h["name"].strip()[:40], "looks_in": h["looks_in"], "task": h["task"]} for h in helpers]
 
@@ -152,7 +155,7 @@ async def work(client: AsyncAnthropic, model: str, knowledge: Knowledge, helper:
             report = "".join(b.text for b in reply.content[last + 1:] if b.type == "text").strip()
             if not report:
                 raise HelperError("It came back with nothing.")
-            return report
+            return report if reply.stop_reason == "end_turn" else f"{report}\n(This report was cut short, so the rest is missing.)"
         messages.append({"role": "assistant", "content": reply.content})
         if getattr(reply, "container", None):
             extra = {"container": reply.container.id}

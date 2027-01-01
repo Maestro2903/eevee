@@ -2,6 +2,7 @@ import asyncio
 import json
 import operator
 import os
+import sqlite3
 import time
 import uuid
 from pathlib import Path
@@ -15,10 +16,11 @@ os.environ["LANGSMITH_TRACING"] = os.environ["LANGCHAIN_TRACING_V2"] = "false"
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 
-from . import helpers
+from . import helpers, store
 from .helpers import DELEGATE, READ_FILE, SEARCH_FILES, HelperError
 from .hub import Hub
-from .knowledge import Knowledge
+from .knowledge import Knowledge, newest_facts
+from .loops import last_call
 from .spending import Spending, paying_for
 
 MAX_STEPS = 14
@@ -122,7 +124,7 @@ class Agent:
         names = [f["name"] for f in await self._k.run(self._k.list_files)]
         parts = [f"The job:\n{state['task']}", f"Today is {time.strftime('%A, %-d %B %Y')}."]
         if memories:
-            parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in memories[-60:]))
+            parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in newest_facts(memories, 6000)))
         if names:
             parts.append("Their files: " + ", ".join(names[:80]))
         if passages:
@@ -131,6 +133,7 @@ class Agent:
 
     async def _think(self, state: State) -> dict:
         extra: dict[str, Any] = {"container": state["container"]} if state.get("container") else {}
+        talk = last_call(state["messages"]) if state.get("steps", 0) == MAX_STEPS - 1 and state["messages"][-1]["role"] == "user" else {"messages": state["messages"]}
         async with self._client.beta.messages.stream(
             model=state.get("model") or self._model,
             max_tokens=32000,
@@ -139,7 +142,7 @@ class Agent:
                 if (style := self._k.style()) else ""
             ),
             tools=TOOLS,
-            messages=state["messages"],
+            **talk,
             output_config={"effort": "medium"},
             cache_control={"type": "ephemeral"},
             betas=["server-side-fallback-2026-07-01"],
@@ -264,6 +267,16 @@ class Agent:
                 path.touch(mode=0o600)
                 self._saver_context = AsyncSqliteSaver.from_conn_string(str(path))
                 saver = await self._saver_context.__aenter__()
+                try:
+                    await saver.setup()
+                except sqlite3.DatabaseError as e:
+                    await self._saver_context.__aexit__(None, None, None)
+                    if not store.broken(e):
+                        raise
+                    store.set_aside(path)
+                    path.touch(mode=0o600)
+                    self._saver_context = AsyncSqliteSaver.from_conn_string(str(path))
+                    saver = await self._saver_context.__aenter__()
                 g = StateGraph(State)
                 g.add_node("gather", self._gather)
                 g.add_node("think", self._think)
@@ -291,8 +304,7 @@ class Agent:
             jobs[id_] = job
         else:
             jobs.pop(id_, None)
-        self._file.touch(mode=0o600)
-        self._file.write_text(json.dumps(jobs))
+        store.write(self._file, json.dumps(jobs))
 
     async def _show(self, id_: str, **data) -> None:
         job = self._load().get(id_, {})
@@ -313,8 +325,8 @@ class Agent:
             if id_ in self._jobs:
                 continue
             if time.time() - job["at"] > RESUME_WITHIN:
-                self._note(id_, None)
-                await (await self._open()).checkpointer.adelete_thread(id_)
+                await self._show(id_, status="failed", summary="This Mac was off for too long, so it wasn’t finished. Ask for it again.", documents=await self._made(id_))
+                await self._finish(id_)
                 continue
             graph = await self._open()
             begun = (await graph.aget_state({"configurable": {"thread_id": id_}})).values
@@ -344,7 +356,7 @@ class Agent:
             ).strip()
             if final["stop"] == "refusal":
                 raise JobError("The AI declined this job.")
-            if final["stop"] != "end_turn" or not text:
+            if not text:
                 raise JobError("The job grew too long to finish. Try asking for a smaller piece.")
         except asyncio.CancelledError:
             raise
@@ -360,15 +372,25 @@ class Agent:
         else:
             summary, _, body = text.partition("\n")
             summary = summary.strip(" #*")
+            if final["stop"] != "end_turn":
+                body = f"{body.strip()}\n\n*It was cut short here.*"
             documents = [d for d in final.get("documents", []) if Path(d).exists()]
             await self._show(id_, status="done", summary=summary, body=body.strip(), documents=documents)
             await self._finish(id_)
             await self._on_done(title, summary)
 
     async def _fail(self, id_: str, title: str, why: str) -> None:
-        await self._show(id_, status="failed", summary=why)
+        await self._show(id_, status="failed", summary=why, documents=await self._made(id_))
         await self._finish(id_)
         await self._on_done(title, f"It didn't work. {why}")
+
+    async def _made(self, id_: str) -> list[str]:
+        try:
+            values = (await (await self._open()).aget_state({"configurable": {"thread_id": id_}})).values
+        except Exception as e:
+            logger.warning(f"what a job had made couldn't be read: {type(e).__name__}")
+            return []
+        return [d for d in values.get("documents") or [] if Path(d).exists()]
 
     async def _finish(self, id_: str) -> None:
         self._note(id_, None)

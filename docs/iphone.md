@@ -12,7 +12,7 @@ The iPhone app is a second place to talk to the Eevee on your Mac. The work is d
 
 ## Set it up
 
-1. In Eevee on your Mac, open **Settings > Keys** and find **For your iPhone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
+1. In Eevee on your Mac, open **Settings > Models and keys** and find **For your iPhone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
 2. Paste it in the box and choose **Set it up**. Eevee finds your account, puts the relay there and waits until it answers, which takes about a minute. Then it shows a code.
 3. Install Eevee on your iPhone, in one of the two ways below.
 4. Scan the code with Eevee on the iPhone, or with the iPhone's Camera. That's all: the phone uses the keys on your Mac.
@@ -49,7 +49,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - The model's name is in the message box. Press it to switch, among the companies you added on the Mac. That works while the phone is on its own too, except with a ChatGPT plan or an AI at home.
 - To write by speaking, press the microphone in the box. Your words appear as you say them. Press ✓ to change them first, or the arrow to send. This happens on the iPhone and needs iOS 26 or later. The button with sound waves starts a conversation instead.
 - To stop Eevee while it thinks, answers or works, press **Stop**. It's beside the microphone in the box, and beside Send while you type. While you talk, the row at the bottom has **Type**, **Mute**, **Stop** and **End**. What Eevee had already said stays in the chat. A background job has a Stop on its card, and above the box once the card has scrolled away.
-- Past chats are the same on both. **Clear all** in the sidebar deletes every chat, on both.
+- Past chats are the same on both. **Delete all** in the sidebar deletes every chat, on both.
 - Say "Eevee" while the app is open and it answers, as on the Mac. In **Settings > Answer to "Eevee"** you can turn that off, or choose **Always** to be heard in other apps and with the phone locked. Always keeps the microphone on, so the orange dot stays, it uses more battery, and Eevee steps aside only when iOS gives the microphone to another app. iOS stops it if you close the app in the app switcher. This needs iOS 26.
 - **Your Mac has to be awake.** While an iPhone is paired, Eevee keeps a plugged-in Mac awake, and one on battery only while you're using it from the phone. The screen still turns off. Change that in **Settings > iPhone > Keep this Mac awake**. With its lid closed a Mac sleeps all the same, unless you turn on **Stay awake with the lid closed**. The phone then says **Mac asleep** and connects by itself when it wakes.
 - **Leave Eevee or lock the iPhone, and the microphone is off.** If Eevee is in the middle of an answer, you hear it to the end. To go on talking in other apps, turn on **Settings > Talk in the background**.
@@ -60,7 +60,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - Opening Eevee starts a new chat. If you were away for less than five minutes, or an answer is still coming, you're back where you were. Older chats are in the sidebar.
 - In another app, choose **Share > Eevee** to give it a photo, link, file or some text. Say what to do with it, and Eevee opens with the answer.
 - Vibration works while Eevee listens. The keyboard's own is in the iPhone's **Settings > Sounds & Haptics > Keyboard Feedback**. If you'd rather have Eevee do it, turn on **Tap on every key** in its Settings.
-- Settings on the phone has its character and colours, light and dark, Spending, and whether it listens as soon as it opens. The voice and accounts are set on the Mac.
+- Settings on the phone has its character and colours, light and dark, Usage, and whether it listens as soon as it opens. The voice and accounts are set on the Mac.
 
 Eevee talks with you in one place at a time. Talk or type on the phone and the conversation moves there from the Mac.
 
@@ -113,8 +113,8 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 - It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
 - A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
 - You can switch to any of your models here too, such as a lighter one, from the model's name in the message box.
-- With **Settings > Keys > Your Cloudflare** chosen on the Mac, the phone fetches your keys from there when it needs them, and doesn't keep them.
-- What it costs is on those companies' bills, but isn't counted in **Spending**.
+- With **Settings > Models and keys > Your Cloudflare** chosen on the Mac, the phone fetches your keys from there when it needs them, and doesn't keep them.
+- What it costs is on those companies' bills, but isn't counted in **Usage**.
 - When you change a key or an AI on the Mac, the phone gets it the next time it connects.
 
 ### Your accounts
@@ -123,7 +123,7 @@ Turn on **Settings > iPhone > Accounts** on the Mac, next to **Works without thi
 
 - **Spotify.** Play, pause, skip, queue and ask what's playing, without the app opening. iOS puts Spotify to sleep, so it has to have been opened once. Eevee asks before it opens it.
 - **Browserbase.** Eevee uses websites in a browser in the cloud. You watch it live in the chat, and take over when a page needs you to sign in.
-- **Notion, Todoist and other services** you connected by their address, under **Settings > Tools**. Those that run as a program on the Mac, such as LinkedIn, need the Mac.
+- **Notion, Todoist and other services** you connected by their address, under **Settings > Connectors**. Those that run as a program on the Mac, such as LinkedIn, need the Mac.
 
 Before something is changed, sent or bought, it's on a card, and nothing happens without your yes. Press **Allow**, or say "go ahead". **Allow without asking**, which you can set for a tool on the Mac, doesn't count here.
 
@@ -171,7 +171,7 @@ Limits: two jobs at a time, six waiting, and 20 a day. **Turn off** takes the ke
 
 ## What it costs
 
-The relay fits in Cloudflare's free plan, which allows 100,000 requests a day. While you talk, 20 messages count as one, so an hour of talking is under 10,000. An hour of film is about 5,000. If the limit is reached, the relay stops until the next day, and nothing is charged. Claude and Deepgram cost the same as on the Mac. What cloud agents used is added to **Settings > Spending** when their results are collected.
+The relay fits in Cloudflare's free plan, which allows 100,000 requests a day. While you talk, 20 messages count as one, so an hour of talking is under 10,000. An hour of film is about 5,000. If the limit is reached, the relay stops until the next day, and nothing is charged. Claude and Deepgram cost the same as on the Mac. What cloud agents used is added to **Settings > Usage** when their results are collected.
 
 ## Take it away
 

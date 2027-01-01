@@ -22,6 +22,7 @@ struct TalkView: View {
             else if empty { welcome.transition(.opacity) } else { conversation.id(model.page).transition(.opacity) }
         }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: model.page) { more = 0 }
             .safeAreaInset(edge: .top, spacing: 0) { bar }
             .safeAreaInset(edge: .bottom, spacing: 0) { foot }
             .animation(.fluid, value: empty)
@@ -79,7 +80,7 @@ struct TalkView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 12)
                 face(model.talking ? 208 : writing ? 104 : 164)
-                Text(model.talking ? model.muted ? "Muted" : model.phase.words : greeting).font(.ui(30, .semibold)).contentTransition(.opacity).padding(.top, 22)
+                Text(model.talking ? model.muted ? "Muted" : model.phase.words : greeting).font(.ui(30, .semibold)).multilineTextAlignment(.center).contentTransition(.opacity).padding(.top, 22)
                 Group {
                     if model.talking { Text(model.live ?? " ").foregroundStyle(.secondary) }
                     else if model.link == .refused { VStack(spacing: 16) { Text("Add it again in Eevee’s Settings on your Mac.").foregroundStyle(.secondary); Button("Scan a new code") { model.unpair() }.buttonStyle(InkButton()) } }
@@ -122,10 +123,14 @@ struct TalkView: View {
         .buttonStyle(Press()).accessibilityLabel(model.phase == .speaking ? "Interrupt" : model.talking ? "Stop talking" : "Talk to Eevee")
     }
 
+    private static let part = 80
+    @State private var more = 0
+    private var hidden: Int { max(0, model.moments.prefix(while: \.old).count - Self.part - more) }
+
     private var conversation: some View {
-        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, thinking: busy), mine: model.moments.last?.mine == true, jump: jump, atEnd: $atEnd) {
+        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, thinking: busy), mine: model.moments.last?.mine == true, jump: jump, earlier: hidden > 0 ? { more += Self.part } : nil, atEnd: $atEnd) {
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(model.moments) { moment in
+                ForEach(model.moments.dropFirst(hidden)) { moment in
                     if moment.old { said(moment).transition(.identity) } else if moment.mine { said(moment).transition(.sent) } else { said(moment).transition(.came) }
                 }
                 if busy, !model.talking { Thinking().transition(.asymmetric(insertion: AnyTransition(.came).animation(ChatMotion.spring.delay(0.18)), removal: .opacity.animation(.easeOut(duration: 0.12)))) }
@@ -270,14 +275,14 @@ private struct Composer: View {
                     Divider()
                     Button(action: browse) { Label { Text("Your Mac’s files") } icon: { Image("desktop") } }
                 }
-            } label: { Icon("add", size: 23).frame(width: 48, height: 48).contentShape(.rect) }
+            } label: { Icon("add", size: 24).frame(width: 48, height: 48).contentShape(.rect) }
                 .disabled(!mayAttach).opacity(mayAttach ? 1 : 0.35).accessibilityLabel("Add a photo or file")
                 .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { take(urls) } }
             if !model.inCloud || model.alone, !model.thinksWith.model.isEmpty { modelButton }
             Spacer(minLength: 0)
             HStack(spacing: -4) {
                 if PhoneModel.canDictate, !(typed && model.busy) {
-                    Button(action: dictate) { Icon("mic", size: 22).foregroundStyle(.secondary).frame(width: 42, height: 42).padding(5).contentShape(.circle) }
+                    Button(action: dictate) { Icon("mic", size: 24).foregroundStyle(.secondary).frame(width: 42, height: 42).padding(5).contentShape(.circle) }
                         .buttonStyle(Press()).disabled(!model.canType).accessibilityLabel("Dictate").transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
                 if model.busy { round("stop_filled", "Stop", 17, main: !typed) { model.interrupt() }.modifier(Settled()).transition(.scale(scale: 0.6).combined(with: .opacity)) }
@@ -323,7 +328,7 @@ private struct Composer: View {
                     .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 2).contentTransition(.opacity).accessibilityLabel("Heard so far: \(text)")
             }
             HStack(spacing: -4) {
-                Button { (text, before) = (before ?? "", nil); Haptic.picked.play(); model.cutDictation() } label: { Icon("dismiss", size: 21).foregroundStyle(.secondary).frame(width: 46, height: 52).contentShape(.rect) }
+                Button { (text, before) = (before ?? "", nil); Haptic.picked.play(); model.cutDictation() } label: { Icon("dismiss", size: 20).foregroundStyle(.secondary).frame(width: 46, height: 52).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("Cancel dictation")
                 Waves { model.loudness }.frame(maxWidth: .infinity).frame(height: 26).padding(.leading, 6).padding(.trailing, 12)
                 round("checkmark", "Done dictating", 20, main: false) { end(sending: false) }

@@ -6,8 +6,8 @@ import { createServer } from "node:net";
 export const KEY = "a-made-up-key-that-is-long-enough-0123";
 export const MAC = "another-made-up-key-only-for-the-mac-0123";
 
-export async function start(vars = {}) {
-  const probe = createServer().listen(0);
+export async function start(vars = {}, at = 0) {
+  const probe = createServer().listen(at);
   await once(probe, "listening");
   const port = probe.address().port;
   probe.close();

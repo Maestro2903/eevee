@@ -28,7 +28,7 @@ type Who = { role: "mac" } | { role: "phone"; slot: number; since: number; answe
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 7 });
+    if (url.pathname === "/health") return Response.json({ ok: true, service: "eevee-link", version: 8 });
     const work = /^\/jobs(\/|$)/.test(url.pathname);
     const mail = /^\/google(\/|$)/.test(url.pathname);
     const held = /^\/keys(\/|$)/.test(url.pathname);

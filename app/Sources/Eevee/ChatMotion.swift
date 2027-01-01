@@ -80,13 +80,28 @@ struct ChatStream<Seen: Equatable, Content: View>: View {
     let seen: Seen
     let mine: Bool
     var jump = 0
+    var earlier: (() -> Void)?
     @Binding var atEnd: Bool
     @ViewBuilder let content: Content
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var room: CGFloat = 0
     @State private var follows = true
+    @State private var growing = false
+    @State private var spot = Spot(y: 0, tall: 0, room: 0, top: 0)
+    @State private var opened = false
+    @State private var moving = false
+
+    private struct Spot: Equatable { let y, tall, room, top: CGFloat; var toEnd: CGFloat { tall - y - room } }
 
     private struct Place: Equatable { let room: CGFloat; let near: Bool }
+
+    private func grow() {
+        guard let earlier, opened, !growing, spot.toEnd > 100 else { return }
+        (growing, follows) = (true, false)
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { earlier() }
+    }
 
     var body: some View {
         ScrollView {
@@ -94,6 +109,15 @@ struct ChatStream<Seen: Equatable, Content: View>: View {
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .onScrollGeometryChange(for: Spot.self) { Spot(y: $0.visibleRect.minY, tall: $0.contentSize.height, room: $0.containerSize.height, top: $0.contentInsets.top) } action: { old, new in
+            spot = new
+            if new.toEnd < 100 { opened = true }
+            if growing, new.tall > old.tall {
+                growing = false
+                spot = Spot(y: new.y + new.tall - old.tall, tall: new.tall, room: new.room, top: new.top)
+                position.scrollTo(y: spot.y + new.top)
+            } else if new.y < 200, !moving { grow() }
+        }
         .onScrollGeometryChange(for: Place.self) {
             Place(room: $0.containerSize.height.rounded(), near: $0.contentSize.height + $0.contentInsets.bottom - $0.visibleRect.maxY < 100)
         } action: { _, new in
@@ -108,8 +132,10 @@ struct ChatStream<Seen: Equatable, Content: View>: View {
             }
         }
         .onScrollPhaseChange { _, phase, place in
+            moving = phase != .idle
             let near = place.geometry.contentSize.height + place.geometry.contentInsets.bottom - place.geometry.visibleRect.maxY < 100
             if phase == .interacting || phase == .decelerating { follows = near; atEnd = near } else if phase == .idle, near { follows = true; atEnd = true }
+            if phase == .idle, spot.y < 2500 { grow() }
         }
         .onChange(of: seen) { if follows || mine { toEnd() } }
         .onChange(of: jump) { toEnd() }

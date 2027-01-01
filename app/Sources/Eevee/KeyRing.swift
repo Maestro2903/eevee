@@ -290,7 +290,7 @@ final class KeyRing {
         guard let token, !agentsBusy else { return }
         if let wrong = Service.mistake(token, for: .cloudflare) { self.token = nil; agentsProblem = wrong; return }
         let claude = Keychain.read(.anthropic)
-        if on, claude.isEmpty { agentsProblem = "Cloud agents only run on Claude. Choose Claude under Keys and add its key there first."; return }
+        if on, claude.isEmpty { agentsProblem = "Cloud agents only run on Claude. Choose Claude under Models and keys, and add its key there first."; return }
         (agentsBusy, agentsProblem) = (true, nil)
         Task {
             defer { agentsBusy = false }

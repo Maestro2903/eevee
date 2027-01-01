@@ -88,9 +88,9 @@ struct CardView: View {
             .accessibilityHint("Opens Music")
             SongProgress(model: model, track: t)
             HStack(spacing: 30) {
-                Button { model.music("previous") } label: { Icon("previous_filled", size: 26).frame(width: 52, height: 52).contentShape(.rect) }.accessibilityLabel("Previous")
+                Button { model.music("previous") } label: { Icon("previous_filled", size: 24).frame(width: 52, height: 52).contentShape(.rect) }.accessibilityLabel("Previous")
                 Button { model.music("toggle") } label: { PlayDot(playing: t.playing) }.accessibilityLabel(t.playing ? "Pause" : "Play")
-                Button { model.music("next") } label: { Icon("next_filled", size: 26).frame(width: 52, height: 52).contentShape(.rect) }.accessibilityLabel("Next")
+                Button { model.music("next") } label: { Icon("next_filled", size: 24).frame(width: 52, height: 52).contentShape(.rect) }.accessibilityLabel("Next")
             }
         }
         .buttonStyle(Press()).padding(16).background { CoverGlow(url: t.artwork) }.tuned(t.artwork)
@@ -100,7 +100,7 @@ struct CardView: View {
 
     private func jobCard(_ job: Card.Job) -> some View {
         let working = job.status == "working"
-        return list(job.status == "failed" ? "error_circle" : working ? "timer" : "document_text", job.title) {
+        return list(job.status == "failed" ? "error_circle" : working ? "clock" : "document_text", job.title) {
             if working {
                 HStack(spacing: 10) { ProgressView(); Text(job.step.isEmpty ? "Working on it" : job.step).foregroundStyle(.secondary).lineLimit(2) }
                 ForEach(Array(job.helpers.enumerated()), id: \.offset) { Text($1).font(.ui(14)).foregroundStyle(.secondary).lineLimit(1) }
@@ -144,12 +144,12 @@ struct ApprovalCard: View {
                         Icon("document", size: 18).foregroundStyle(.secondary)
                         Text((file as NSString).lastPathComponent).font(.ui(15)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
-                        if open, attach != nil { Button { fields["attached"] = attached.filter { $0 != file }.joined(separator: "\n") } label: { Icon("dismiss", size: 15).frame(width: 40, height: 40).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Take off \(file)") }
+                        if open, attach != nil { Button { fields["attached"] = attached.filter { $0 != file }.joined(separator: "\n") } label: { Icon("dismiss", size: 16).frame(width: 40, height: 40).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Take off \(file)") }
                     }
                     .padding(.leading, 14).frame(minHeight: 44).background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
                 }
                 if open, let attach {
-                    Button { choosing = true } label: { HStack(spacing: 8) { Icon("attach", size: 17); Text("Attach a file") } }.buttonStyle(QuietButton())
+                    Button { choosing = true } label: { HStack(spacing: 8) { Icon("attach", size: 18); Text("Attach a file") } }.buttonStyle(QuietButton())
                         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { attach(fields, urls) } }
                 }
             case "event", "change_event":
@@ -178,7 +178,8 @@ struct ApprovalCard: View {
             case "press": if let typed = approval.fields["text"], !typed.isEmpty { shown(typed, lines: nil) }
             default:
                 Text(approval.fields["what"] ?? "").lineSpacing(3)
-                field("Command", "command", lines: 1...10, code: true)
+                field("Command", "command", lines: 1...14, code: true)
+                if open, let long = CommandLength.says(fields["command"] ?? approval.fields["command"] ?? "", most: 14, wide: 38) { Text(long).font(.ui(15, .medium)) }
             }
             if !approval.note.isEmpty { Text(approval.note).font(["run"].contains(verb) && !open ? .system(size: 14, design: .monospaced) : .ui(15)).foregroundStyle(open ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).textSelection(.enabled).lineLimit(14) }
             if open {
@@ -210,9 +211,12 @@ struct ApprovalCard: View {
     }
 
     private func field(_ name: String, _ key: String, lines: ClosedRange<Int> = 1...2, code: Bool = false) -> some View {
-        TextField(name, text: .init { fields[key] ?? approval.fields[key] ?? "" } set: { fields[key] = $0 }, axis: .vertical).taps(fields[key] ?? approval.fields[key] ?? "")
-            .font(code ? .system(size: 15, design: .monospaced) : .ui(16)).lineSpacing(3).lineLimit(lines).autocorrectionDisabled(code || key == "to").textInputAutocapitalization(code || key == "to" ? .never : .sentences)
-            .padding(14).background(Color.page, in: .rect(cornerRadius: 14, style: .continuous)).disabled(!open).accessibilityLabel(name)
+        VStack(alignment: .leading, spacing: 4) {
+        if !code { Text(name).font(.ui(14)).foregroundStyle(.secondary).accessibilityHidden(true) }
+        TextField("", text: .init { fields[key] ?? approval.fields[key] ?? "" } set: { fields[key] = $0 }, axis: .vertical).taps(fields[key] ?? approval.fields[key] ?? "")
+            .font(code ? .system(size: 15, design: .monospaced) : .ui(16)).lineSpacing(3).lineLimit(lines).autocorrectionDisabled(code || key == "to").textInputAutocapitalization(code || key == "to" ? .never : .sentences).disabled(!open).accessibilityLabel(name)
+        }
+            .padding(14).background(Color.page, in: .rect(cornerRadius: 14, style: .continuous))
     }
 
     private var icon: String {
@@ -252,7 +256,7 @@ private struct MacPicture: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color.primary.opacity(0.06).overlay { if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon("image", size: 22).foregroundStyle(.tertiary) } }.clipped()
+        Color.primary.opacity(0.06).overlay { if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon("image", size: 24).foregroundStyle(.tertiary) } }.clipped()
             .task(id: "\(path) \(model.ready)") {
                 guard image == nil, model.ready, model.given.contains("files") else { return }
                 guard let file = try? await model.files.items("about", ["path": path]).compactMap(MacFile.init).first, let found = try? await model.files.picture(file, size: 900) else { return }

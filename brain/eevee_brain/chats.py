@@ -5,6 +5,7 @@ import time
 import unicodedata
 from pathlib import Path
 
+from . import store
 from .approvals import ActionError
 
 SMALL = str.maketrans("ᴀʙᴄᴅᴇꜰғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢ", "abcdeffghijklmnopqrstuvwyz")
@@ -56,7 +57,7 @@ class Pace:
             raise ActionError(f"That's {self._day} {self._name} messages in a day, which is Eevee's limit, to keep the account safe. Try again tomorrow.")
 
     def count(self) -> None:
-        self._path.write_text(json.dumps([*self._sent(), time.time()]))
+        store.write(self._path, json.dumps([*self._sent(), time.time()]))
 
 
 def when(at: float) -> str:

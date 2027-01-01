@@ -10,7 +10,7 @@ import httpx
 
 from .mail import TOO_LARGE, Mail, MailError, NotConnected
 
-MOST_FILES = 18_000_000
+MOST_FILES = 10_000_000
 
 
 class GoogleMail(Mail):

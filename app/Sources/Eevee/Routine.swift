@@ -8,7 +8,7 @@ struct Routine: Identifiable, Equatable {
     }
 
     enum Kind: String, CaseIterable { case daily, weekdays, weekends, chosen, month, hours, once
-        var name: String { switch self { case .daily: "Every day"; case .weekdays: "Weekdays"; case .weekends: "Weekends"; case .chosen: "Chosen days"; case .month: "Every month"; case .hours: "Through the day"; case .once: "Once" } }
+        var name: String { switch self { case .daily: "Every day"; case .weekdays: "Weekdays"; case .weekends: "Weekends"; case .chosen: "Custom"; case .month: "Every month"; case .hours: "Through the day"; case .once: "Once" } }
     }
 
     var id = ""

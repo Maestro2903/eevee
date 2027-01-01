@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Network
 
 struct Pairing: Codable, Equatable {
     var url: String, access: String, id: String, key: Data, mac: String
@@ -92,11 +93,15 @@ final class Link {
     private var socket: URLSessionWebSocketTask?
     private var seal: Seal?
     private var running: Task<Void, Never>?
+    private var heardAt = ContinuousClock.now
+    private var paths: NWPathMonitor?
+    private var way = "", nap: Task<Void, Never>?
     private let session = URLSession(configuration: { let c = URLSessionConfiguration.ephemeral; c.waitsForConnectivity = false; c.timeoutIntervalForRequest = 20; return c }())
 
     func open(_ pairing: Pairing) {
         close()
         self.pairing = pairing
+        watchPaths()
         running = Task { [weak self] in
             var wait = 0.5
             while !Task.isCancelled {
@@ -108,13 +113,38 @@ final class Link {
                 if Task.isCancelled { return }
                 if self.status == .on { self.status = .connecting }
                 if Date.now.timeIntervalSince(began) > 10 { wait = 0.5 }
-                try? await Task.sleep(for: .seconds(self.status == .refused ? 30 : wait))
+                let secs = self.status == .refused ? 30 : wait, nap = Task<Void, Never> { try? await Task.sleep(for: .seconds(secs)) }
+                self.nap = nap
+                await withTaskCancellationHandler { await nap.value } onCancel: { nap.cancel() }
                 wait = min(wait * 2, 15)
             }
         }
     }
 
+    private func watchPaths() {
+        guard paths == nil else { return }
+        let paths = NWPathMonitor()
+        self.paths = paths
+        paths.pathUpdateHandler = { [weak self] path in
+            let new = path.status == .satisfied ? path.availableInterfaces.first.map { "\($0.type) \($0.name)" } ?? "" : ""
+            Task { @MainActor in self?.moved(to: new) }
+        }
+        paths.start(queue: .global())
+    }
+
+    private func moved(to new: String) {
+        defer { way = new }
+        guard !new.isEmpty, new != way, running != nil else { return }
+        nap?.cancel()
+        guard let socket, !way.isEmpty || status == .on else { return }
+        let asked = ContinuousClock.now
+        socket.send(.string("ping")) { _ in }
+        Task { try? await Task.sleep(for: .seconds(4)); if self.socket === socket, heardAt < asked { socket.cancel(with: .abnormalClosure, reason: nil) } }
+    }
+
     func close() {
+        paths?.cancel()
+        (paths, way) = (nil, "")
         running?.cancel()
         running = nil
         socket?.cancel(with: .goingAway, reason: nil)
@@ -158,7 +188,15 @@ final class Link {
         socket.maximumMessageSize = 2 * 1024 * 1024
         self.socket = socket
         socket.resume()
-        let alive = Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(25)); try? await socket.send(.string("ping")) } }
+        heardAt = .now
+        let alive = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.beat))
+                guard !Task.isCancelled else { return }
+                if .now - heardAt > .seconds(Self.beat * 2.5) { socket.cancel(with: .abnormalClosure, reason: nil); return }
+                socket.send(.string("ping")) { _ in }
+            }
+        }
         var asking: Task<Void, Never>?
         defer { alive.cancel(); asking?.cancel(); socket.cancel(with: .goingAway, reason: nil) }
 
@@ -171,7 +209,9 @@ final class Link {
         }
         do {
             while !Task.isCancelled {
-                switch try await socket.receive() {
+                let came = try await socket.receive()
+                heardAt = .now
+                switch came {
                 case .string(let text):
                     guard let said = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], let mac = said["mac"] as? Bool else { continue }
                     if mac {
@@ -226,4 +266,5 @@ final class Link {
 
     static var name = "iPhone"
     static var patience = 6.0
+    static var beat = 15.0
 }

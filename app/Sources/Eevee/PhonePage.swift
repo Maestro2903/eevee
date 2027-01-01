@@ -47,7 +47,7 @@ struct PhonePage<Group: View, Line: View>: View {
                         if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
                         Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         if !model.lentAccounts.isEmpty || phone.logins {
-                            line("plug_connected", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
+                            line("account", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
                             if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 18) }
                             Color.hairline.frame(height: 1).padding(.leading, 62).padding(.trailing, 15)
                         }
@@ -141,7 +141,7 @@ struct PhonePage<Group: View, Line: View>: View {
               ? "To use one, say “in the cloud”."
               : "This puts your Claude key on your Cloudflare account. What you give them can be read there until this Mac collects it.", AnyView(
             VStack(alignment: .leading, spacing: 0) {
-                line("globe", "Research in the cloud", phones.agents ? "Your Claude key is on your Cloudflare account" : "Works while this Mac sleeps", phones.agents, AnyView(SwiftUI.Group {
+                line("cloud", "Research in the cloud", phones.agents ? "Your Claude key is on your Cloudflare account" : "Works while this Mac sleeps", phones.agents, AnyView(SwiftUI.Group {
                     if ring.agentsBusy { ProgressView().controlSize(.small) }
                     else if ring.hasToken { Button(phones.agents ? "Turn off" : "Turn on") { ring.agents(!phones.agents) }.buttonStyle(QuietButton()) }
                     else { Button(asking ? "Cancel" : phones.agents ? "Turn off" : "Turn on") { asking.toggle() }.buttonStyle(QuietButton()) }

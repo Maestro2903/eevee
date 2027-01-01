@@ -174,7 +174,7 @@ struct HandoverCard: View {
         if one.kind == .picture, let url = one.url, let image = UIImage(contentsOfFile: url.path)?.preparingThumbnail(of: CGSize(width: 144, height: 144)) {
             Image(uiImage: image).resizable().scaledToFill().frame(width: 48, height: 48).clipShape(shape)
         } else {
-            Icon(one.kind == .picture ? "image" : one.kind == .film ? "play" : one.kind == .sound ? "music_note_2" : "document", size: 22).frame(width: 48, height: 48).background(Color.primary.opacity(0.08), in: shape)
+            Icon(one.kind == .picture ? "image" : one.kind == .film ? "play" : one.kind == .sound ? "music_note_2" : "document", size: 24).frame(width: 48, height: 48).background(Color.primary.opacity(0.08), in: shape)
         }
     }
 

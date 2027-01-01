@@ -300,8 +300,8 @@ struct BrowserView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if it.live != nil { Icon("globe", size: 16).foregroundStyle(.secondary).frame(width: 34, height: 34); Text(it.address).lineLimit(1).truncationMode(.middle).textSelection(.enabled); Spacer(minLength: 0) } else {
-                IconButton("chevron_left", "Back", size: 17) { it.back() }.disabled(!it.canBack)
-                IconButton("chevron_right", "Forward", size: 17) { it.forward() }.disabled(!it.canForward)
+                IconButton("chevron_left", "Back", size: 18) { it.back() }.disabled(!it.canBack)
+                IconButton("chevron_right", "Forward", size: 18) { it.forward() }.disabled(!it.canForward)
                 IconButton(it.loading ? "dismiss" : "arrow_clockwise", it.loading ? "Stop loading" : "Load again", size: 16) { it.reload() }
                 TextField("Search or type an address", text: $typed).textFieldStyle(.plain).focused($typing).onSubmit { it.go(typed); typing = false }
                     .padding(.horizontal, 13).frame(height: 34).background(.primary.opacity(0.07), in: .capsule).contentShape(.capsule).onTapGesture { typing = true }
@@ -310,10 +310,10 @@ struct BrowserView: View {
             .padding(.horizontal, 10).padding(.vertical, 8)
             if it.working || !it.turn.isEmpty {
                 HStack(spacing: 11) {
-                    if it.turn.isEmpty { ProgressView().controlSize(.small) } else { Icon("cursor", size: 17).foregroundStyle(Color.marker) }
+                    if it.turn.isEmpty { ProgressView().controlSize(.small) } else { Icon("cursor", size: 18).foregroundStyle(Color.marker) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(it.turn.isEmpty ? it.goal : it.turn).lineLimit(2)
-                        if !it.turn.isEmpty { Text("This page is from \(it.site)").font(.ui(12.5)).foregroundStyle(.secondary) }
+                        if !it.turn.isEmpty { Text("This page is from \(it.site)").font(.ui(13)).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 8)
                     if !it.turn.isEmpty { Button("Done") { it.done() }.buttonStyle(InkButton()) }

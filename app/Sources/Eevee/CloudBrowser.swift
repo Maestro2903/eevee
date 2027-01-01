@@ -57,7 +57,7 @@ final class CloudBrowser {
         do { (data, reply) = try await http.data(for: r) } catch { throw Trouble(words: "Browserbase couldn’t be reached. Check your connection.") }
         switch (reply as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) ?? [:]
-        case 401, 403: throw Trouble(words: "Browserbase didn’t accept its key. Check it in Settings, Tools.")
+        case 401, 403: throw Trouble(words: "Browserbase didn’t accept its key. Check it in Settings, under Connectors.")
         case 402: throw Trouble(words: "There’s no browser time left on your Browserbase plan.")
         case 404: throw Trouble(words: "Browserbase couldn’t find that.")
         case 429: throw Trouble(words: "Too many browsers are open at Browserbase. Try again in a minute.")

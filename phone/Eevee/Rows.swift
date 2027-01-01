@@ -52,13 +52,14 @@ struct RowName: View {
     let icon: String, name: String
     var detail = ""
     var on = false
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         HStack(spacing: 14) {
             if !icon.isEmpty { Badge(icon, on: on) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).lineLimit(1).minimumScaleFactor(0.85)
-                if !detail.isEmpty { Text(detail).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1) }
+                Text(name).lineLimit(size.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.85)
+                if !detail.isEmpty { Text(detail).font(.ui(13)).foregroundStyle(.secondary).lineLimit(size.isAccessibilitySize ? 3 : 1) }
             }
         }
     }
@@ -68,6 +69,7 @@ struct CardRow: View {
     enum End { case none, goes, opens, picks }
     let icon: String, name: String
     var detail = "", value = "", on = false, end = End.none
+    @Environment(\.dynamicTypeSize) private var size
 
     init(_ icon: String, _ name: String, _ value: String = "", detail: String = "", on: Bool = false, end: End = .none) {
         (self.icon, self.name, self.value, self.detail, self.on, self.end) = (icon, name, value, detail, on, end)
@@ -75,10 +77,11 @@ struct CardRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            RowName(icon: icon, name: name, detail: detail, on: on).layoutPriority(1)
+            let under = size.isAccessibilitySize && !value.isEmpty
+            RowName(icon: icon, name: name, detail: [detail, under ? value : ""].filter { !$0.isEmpty }.joined(separator: "\n"), on: on).layoutPriority(1)
             Spacer(minLength: 8)
-            if !value.isEmpty { Text(value).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.85) }
-            if let mark = [End.goes: "chevron_right", .opens: "arrow_up_right", .picks: "chevron_down"][end] { Icon(mark, size: 15).foregroundStyle(.secondary) }
+            if !value.isEmpty, !under { Text(value).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.85) }
+            if let mark = [End.goes: "chevron_right", .opens: "arrow_up_right", .picks: "chevron_down"][end] { Icon(mark, size: 16).foregroundStyle(.secondary) }
         }
         .rowSpace(icon: !icon.isEmpty).accessibilityElement(children: .combine)
     }

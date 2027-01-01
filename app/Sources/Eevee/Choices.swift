@@ -139,11 +139,11 @@ struct ModelRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(value).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+                Text(value).font(.ui(13)).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
             }
             Spacer(minLength: 8)
             if none != nil, now != nil { Button("Reset") { pick("", "") }.buttonStyle(QuietButton()) }
-            Button("Choose") { open = true }.buttonStyle(QuietButton())
+            Button("Change") { open = true }.buttonStyle(QuietButton())
                 .popover(isPresented: $open, arrowEdge: .bottom) {
                     ModelBook(companies: ring.companies, now: now ?? Chosen(), used: nil, pick: { pick($0, $1); open = false }).frame(width: 360, height: 420).task { await ring.stock() }
                 }

@@ -143,7 +143,7 @@ struct OwnServices {
     static func free(_ text: String) -> String? { changed(text) { $0["lock"] = NSNull() } }
 
     private static func renew(_ held: String, _ name: String, _ session: URLSession) async throws -> String {
-        let again = CloudLogins.Problem(errorDescription: "\(name) needs signing in again, in Eevee’s Settings on your Mac, under Tools.")
+        let again = CloudLogins.Problem(errorDescription: "\(name) needs signing in again, in Eevee’s Settings on your Mac, under Connectors.")
         guard let d = (try? JSONSerialization.jsonObject(with: Data(held.utf8))) as? [String: Any], let t = d["tokens"] as? [String: Any], let refresh = t["refresh_token"] as? String,
               let place = ((t["authorization_server"] as? [String: Any])?["token_endpoint"] as? String).flatMap(URL.init(string:)), place.scheme == "https", place.user() == nil else { throw again }
         let client = t["client"] as? [String: Any], id = client?["client_id"] as? String, secret = client?["client_secret"] as? String, how = client?["token_endpoint_auth_method"] as? String
@@ -179,7 +179,7 @@ struct OwnServices {
     }
 
     private func pass(_ row: CloudLogins.Row, _ name: String, refused: String? = nil) async throws -> String {
-        let again = "\(name) needs signing in again, in Eevee’s Settings on your Mac, under Tools."
+        let again = "\(name) needs signing in again, in Eevee’s Settings on your Mac, under Connectors."
         guard let slot = row.kept.keys.filter({ $0.contains("/tokens/") }).sorted().first else { throw CloudLogins.Problem(errorDescription: again) }
         let session = session
         return try await logins.pass(row.name, .init(slot: slot, read: Self.read, hold: Self.hold, free: Self.free, renew: { try await Self.renew($0, name, session) }, missing: again), refused: refused)
@@ -193,14 +193,14 @@ struct OwnServices {
     func use(_ wanted: String, _ request: String, keys: OwnKeys) async throws -> String {
         let rows = try await logins.all(), known = Self.names(rows), asked = wanted.lowercased().trimmingCharacters(in: .whitespaces)
         guard !asked.isEmpty, let found = known.first(where: { $0.name.lowercased() == asked }) ?? known.first(where: { $0.name.lowercased().contains(asked) || asked.contains($0.name.lowercased()) }), let row = rows[found.row], let url = Self.safe(row.spec["url"] as? String) else {
-            throw CloudLogins.Problem(errorDescription: "\(wanted) isn’t connected. It’s added in Eevee’s Settings on your Mac, under Tools.")
+            throw CloudLogins.Problem(errorDescription: "\(wanted) isn’t connected. It’s added in Eevee’s Settings on your Mac, under Connectors.")
         }
         var headers = row.spec["headers"] as? [String: String] ?? [:]
         let token = row.spec["token"] as? String ?? "", keyed = !token.isEmpty || headers.keys.contains { $0.range(of: "auth|key|token", options: [.regularExpression, .caseInsensitive]) != nil }
         var access: String?
         if !token.isEmpty { headers["Authorization"] = "Bearer \(token)" } else if !keyed, row.kept.keys.contains(where: { $0.contains("/tokens/") }) { access = try await pass(row, found.name); headers["Authorization"] = "Bearer \(access!)" }
         var line = ServiceLine(url: url, name: found.name, headers: headers, session: session)
-        let refused = CloudLogins.Problem(errorDescription: "\(found.name) didn’t accept its sign-in. Sign in again in Eevee’s Settings on your Mac, under Tools.")
+        let refused = CloudLogins.Problem(errorDescription: "\(found.name) didn’t accept its sign-in. Sign in again in Eevee’s Settings on your Mac, under Connectors.")
         func renewed() async throws {
             guard let had = access else { throw refused }
             access = try await pass(row, found.name, refused: had)

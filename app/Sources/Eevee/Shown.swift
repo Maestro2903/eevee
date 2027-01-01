@@ -153,9 +153,9 @@ extension EnvironmentValues {
 
 enum Size {
     #if os(macOS)
-    static let text: CGFloat = 15, small: CGFloat = 13, side: CGFloat = 16, press: CGFloat = 38
+    static let text: CGFloat = 15, small: CGFloat = 13, side: CGFloat = 16, press: CGFloat = 38, segment: CGFloat = 28
     #else
-    static let text: CGFloat = 16, small: CGFloat = 14, side: CGFloat = 16, press: CGFloat = 48
+    static let text: CGFloat = 16, small: CGFloat = 14, side: CGFloat = 16, press: CGFloat = 48, segment: CGFloat = 36
     #endif
 }
 
@@ -326,7 +326,7 @@ struct WebPicture: View {
                 #else
                 fitted(Image(uiImage: image))
                 #endif
-            case .gone: Icon("image", size: 22).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .gone: Icon("image", size: 24).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
             default: Color.primary.opacity(0.06)
             }
         }
@@ -464,14 +464,14 @@ private struct VideoTile: View {
                         Button { if let code = video.code { tube.play(code, in: place, id) } else if let path = video.path { showing.openFile(path) } } label: {
                             ZStack {
                                 if let path = video.path { showing.thumb(path) } else { WebPicture(url: video.picture) }
-                                Icon("play_filled", size: 22).foregroundStyle(.white).offset(x: 1.5).frame(width: 56, height: 56).background(.black.opacity(0.55), in: .circle)
+                                Icon("play_filled", size: 24).foregroundStyle(.white).offset(x: 1.5).frame(width: 56, height: 56).background(.black.opacity(0.55), in: .circle)
                             }
                             .contentShape(.rect)
                         }
                         .buttonStyle(Press()).accessibilityLabel("Play \(video.title)")
                     }
                 }
-                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
                 .onChange(of: tube.isFree(video.code, place), initial: true) { _, free in if free, let code = video.code { tube.play(code, in: place, id) } }
                 .onDisappear { tube.stop(id) }
             HStack(alignment: .top, spacing: 10) {
@@ -705,7 +705,7 @@ struct ChartBlock: View {
         func body(content: Content) -> some View {
             if lying {
                 content.chartXAxis { if !told { amounts } }.chartYScale(domain: chart.labels.indices.map(String.init))
-                    .chartYAxis { AxisMarks(position: .leading, values: chart.labels.indices.map(String.init)) { v in AxisValueLabel { Text(name(v)).font(.ui(12.5)).foregroundStyle(Color.ink).lineLimit(1).frame(maxWidth: 150, alignment: .trailing) } } }
+                    .chartYAxis { AxisMarks(position: .leading, values: chart.labels.indices.map(String.init)) { v in AxisValueLabel { Text(name(v)).font(.ui(13)).foregroundStyle(Color.ink).lineLimit(1).frame(maxWidth: 150, alignment: .trailing) } } }
             } else if chart.kind == .bar {
                 content.chartYAxis { if !told { amounts } }.chartXScale(domain: chart.labels.indices.map(String.init))
                     .chartXAxis { AxisMarks(values: chart.labels.indices.map(String.init)) { v in AxisValueLabel { Text(name(v)).font(.ui(12)).foregroundStyle(Color.ink.opacity(0.66)) } } }
@@ -788,7 +788,7 @@ private struct Facts: View {
                     if !all[i].note.isEmpty { Text(all[i].note).font(.ui(Size.small)).foregroundStyle(.secondary).lineLimit(2) }
                 }
                 .padding(13).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 13, style: .continuous)).accessibilityElement(children: .combine)
+                .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12, style: .continuous)).accessibilityElement(children: .combine)
             }
         }
     }
@@ -823,7 +823,7 @@ private struct Places: View {
         VStack(spacing: 6) {
             if !found.isEmpty {
                 Map(position: $view) { ForEach(all.filter { found[$0] != nil }, id: \.self) { place in Marker(place.title, coordinate: Self.spot(found[place]!)).tint(Color.marker) } }
-                    .mapStyle(.standard(pointsOfInterest: .excludingAll)).frame(height: 230).clipShape(.rect(cornerRadius: 14, style: .continuous)).transition(.opacity)
+                    .mapStyle(.standard(pointsOfInterest: .excludingAll)).frame(height: 230).clipShape(.rect(cornerRadius: 12, style: .continuous)).transition(.opacity)
             }
             ForEach(Array(all.enumerated()), id: \.offset) { _, place in
                 Button { open(place) } label: {
@@ -833,7 +833,7 @@ private struct Places: View {
                             if !place.address.isEmpty { Text(place.address).font(.ui(Size.small)).foregroundStyle(.secondary).lineLimit(2) }
                         }
                         Spacer(minLength: 0)
-                        Icon("arrow_up_right", size: 15).foregroundStyle(.secondary)
+                        Icon("arrow_up_right", size: 16).foregroundStyle(.secondary)
                     }
                     .multilineTextAlignment(.leading).padding(.horizontal, 10).padding(.vertical, 7).contentShape(.rect)
                 }
@@ -881,7 +881,7 @@ private struct Choices: View {
                 ForEach(all.indices, id: \.self) { i in
                     Button { chosen = i; showing.say(all[i]) } label: {
                         Text(all[i]).font(.ui(Size.text - 0.5, .medium)).foregroundStyle(chosen == i ? Color.onMarker : .marker).lineLimit(2).multilineTextAlignment(.leading)
-                            .padding(.horizontal, 15).padding(.vertical, 9).background(chosen == i ? Color.marker : .soft, in: .rect(cornerRadius: 19, style: .continuous)).contentShape(.rect(cornerRadius: 19))
+                            .padding(.horizontal, 15).padding(.vertical, 9).background(chosen == i ? Color.marker : .soft, in: .rect(cornerRadius: 18, style: .continuous)).contentShape(.rect(cornerRadius: 18))
                     }
                     .buttonStyle(Press())
                 }
@@ -924,7 +924,7 @@ struct CodeBlock: View {
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
-        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 13, style: .continuous))
+        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -941,7 +941,7 @@ struct CopyMark: View {
             UIPasteboard.general.string = text
             #endif
             copied = true
-        } label: { Icon(copied ? "checkmark" : "copy", size: 15).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect) }
+        } label: { Icon(copied ? "checkmark" : "copy", size: 16).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect) }
         .buttonStyle(Press()).accessibilityLabel(copied ? "Copied" : "Copy")
         .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(1.5)); copied = false } }
     }
@@ -960,7 +960,7 @@ private struct Links: View {
                             Text((all[i].url.host() ?? "").replacing(#/^www\./#, with: "")).font(.ui(Size.small)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
-                        Icon("arrow_up_right", size: 15).foregroundStyle(.secondary)
+                        Icon("arrow_up_right", size: 16).foregroundStyle(.secondary)
                     }
                     .foregroundStyle(Color.ink).padding(.horizontal, 10).padding(.vertical, 7).contentShape(.rect)
                 }

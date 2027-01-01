@@ -62,9 +62,9 @@ _KINDS = {400: "invalid_request_error", 401: "authentication_error", 402: "billi
 
 
 class Refused(Exception):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, wait: str = "", ended: bool = False):
         super().__init__(message)
-        self.status, self.message = status, message
+        self.status, self.message, self.wait, self.ended = status, message, wait, ended
 
 
 @dataclass
@@ -143,6 +143,7 @@ class Translator(httpx2.AsyncBaseTransport):
         self._web = httpx2.AsyncClient(timeout=httpx2.Timeout(300, connect=15), transport=through, follow_redirects=False)
         self._kept: OrderedDict[str, Any] = OrderedDict()
         self._plain: set[str] = set()
+        self.hurried = False
 
     async def aclose(self) -> None:
         await self._web.aclose()
@@ -155,7 +156,7 @@ class Translator(httpx2.AsyncBaseTransport):
             events = self._answer(body)
             first = await anext(events)
         except Refused as e:
-            return self._problem(e.status, e.message)
+            return self._problem(e.status, e.message, e)
         except httpx2.HTTPError as e:
             raise httpx2.ConnectError(f"{self.mind.name} couldn't be reached: {type(e).__name__}", request=request) from e
         if body.get("stream"):
@@ -177,15 +178,16 @@ class Translator(httpx2.AsyncBaseTransport):
         except StopAsyncIteration:
             pass
         except Refused as e:
-            return self._problem(e.status, e.message)
+            return self._problem(e.status, e.message, e)
         blocks = [b for b in blocks if b["type"] != "text" or b["text"]]
         if (body.get("output_config") or {}).get("format"):
             blocks = [{**b, "text": _bare(b["text"])} if b["type"] == "text" else b for b in blocks]
         return httpx2.Response(200, json={**self._head(body["model"]), "content": blocks, "stop_reason": stop, "stop_sequence": None, "usage": _usage(used)})
 
-    def _problem(self, status: int, message: str) -> httpx2.Response:
+    def _problem(self, status: int, message: str, e: Refused | None = None) -> httpx2.Response:
         kind = _KINDS.get(status, "api_error")
-        return httpx2.Response(status, json={"type": "error", "error": {"type": kind, "message": f"{self.mind.name}: {message[:400]}"}})
+        headers = {"x-should-retry": "false"} if e and e.ended else {"retry-after": e.wait} if e and e.wait and not self.hurried else {}
+        return httpx2.Response(status, headers=headers, json={"type": "error", "error": {"type": kind, "message": f"{self.mind.name}: {message[:400]}"}})
 
     def _head(self, model: str) -> dict:
         return {"id": f"msg_{uuid4().hex}", "type": "message", "role": "assistant", "model": model}
@@ -344,11 +346,16 @@ class Translator(httpx2.AsyncBaseTransport):
             sent["reasoning_effort"] = effort if effort in ("low", "medium", "high") else "high"
         if schema:
             sent["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}}
+        if (body.get("tool_choice") or {}).get("type") == "none" and sent.get("tools"):
+            sent["tool_choice"] = "none"
         return "/chat/completions", sent
 
     async def _read_chat(self, path: str, sent: dict, model: str) -> AsyncIterator[tuple[str, Any]]:
-        text, calls, extra, stop, used = "", {}, {}, "stop", {}
+        text, calls, extra, stop, used, whole = "", {}, {}, None, {}, False
         async for e in self._events(path, sent):
+            if "DONE" in e:
+                whole = True
+                continue
             if e.get("error"):
                 raise Refused(int(e["error"].get("code") or 500) if str(e["error"].get("code") or "").isdigit() else 500, str(e["error"].get("message") or "it stopped partway"))
             if u := e.get("usage"):
@@ -373,7 +380,11 @@ class Translator(httpx2.AsyncBaseTransport):
                     if c.get("extra_content"):
                         call["more"]["extra_content"] = c["extra_content"]
                 stop = choice.get("finish_reason") or stop
-        yield "turn", Turn(text, self._calls(calls.values(), extra), _stop(stop), used)
+        if stop is None and not whole:
+            if self.mind.id != "own":
+                raise Refused(500, "it stopped partway")
+            logger.warning("your own AI ended without saying why")
+        yield "turn", Turn(text, self._calls(calls.values(), extra), _stop(stop or "stop"), used)
 
     def _calls(self, calls: Any, extra: dict) -> list[dict]:
         done = []
@@ -413,6 +424,8 @@ class Translator(httpx2.AsyncBaseTransport):
             sent["reasoning"] = {"effort": effort}
         if schema:
             sent["text"] = {"format": {"type": "json_schema", "name": "answer", "strict": True, "schema": schema}}
+        if (body.get("tool_choice") or {}).get("type") == "none" and sent.get("tools"):
+            sent["tool_choice"] = "none"
         return "/responses", sent
 
     async def _read_responses(self, path: str, sent: dict, model: str) -> AsyncIterator[tuple[str, Any]]:
@@ -449,8 +462,8 @@ class Translator(httpx2.AsyncBaseTransport):
         async with self._web.stream("POST", (url or self.url) + path, json=sent, headers=headers or self._auth()) as r:
             await self._check(r)
             async for line in r.aiter_lines():
-                if line.startswith("data:") and (data := line[5:].strip()) and data != "[DONE]":
-                    yield json.loads(data)
+                if line.startswith("data:") and (data := line[5:].strip()):
+                    yield {"DONE": True} if data == "[DONE]" else json.loads(data)
 
     def _auth(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.key}"} if self.key else {}
@@ -458,15 +471,17 @@ class Translator(httpx2.AsyncBaseTransport):
     async def _check(self, r: httpx2.Response) -> None:
         if r.status_code < 300:
             return
-        text = (await r.aread()).decode(errors="replace")[:4000]
+        text, ended = (await r.aread()).decode(errors="replace")[:4000], False
         try:
             said = json.loads(text)
             said = said[0] if isinstance(said, list) else said
             why = said.get("error") or said.get("detail") or said.get("message") or ""
             message = str(why.get("message") if isinstance(why, dict) else why)
+            ended = isinstance(why, dict) and "insufficient_quota" in (why.get("code"), why.get("type"))
         except (ValueError, AttributeError, IndexError):
             message = ""
-        raise Refused(r.status_code if r.status_code >= 400 else 502, (message.replace(self.key, "…") if self.key else message) or f"it answered {r.status_code}")
+        wait = r.headers.get("retry-after", "")
+        raise Refused(r.status_code if r.status_code >= 400 else 502, (message.replace(self.key, "…") if self.key else message) or f"it answered {r.status_code}", wait if wait.isdigit() else "", ended)
 
     async def find(self, query: str) -> tuple[str, list[dict]]:
         if not self.mind.finds:
@@ -543,6 +558,7 @@ def client(config: Any, spending: Any, work: str | None = None, company: str = "
         given = {"api_key": key or "none", "base_url": config.anthropic_url}
         return Fitted(**given) if work else spending.counted(**given)
     through = Translator(mind, key, lambda *what: spending.minded(*what, work), config.mind_test_url or url)
+    through.hurried = work == "Talking"
     made = AsyncAnthropic(api_key="not-used", base_url="https://mind.invalid", http_client=httpx2.AsyncClient(transport=through, timeout=300))
     made.translator = through
     return made

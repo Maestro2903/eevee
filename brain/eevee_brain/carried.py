@@ -268,7 +268,8 @@ class Chats:
             return self._merge(db, uid, seq, doc, row)
 
     def _end(self, uid: str) -> int | None:
-        with self._k._lock, self._k._db as db:
+        with self._k._deleting():
+            db = self._k._db
             row = db.execute("SELECT id FROM talks WHERE uid = ?", (uid,)).fetchone()
             db.execute("DELETE FROM talks WHERE uid = ?", (uid,))
             db.execute("INSERT OR REPLACE INTO gone VALUES (?, 1)", (uid,))

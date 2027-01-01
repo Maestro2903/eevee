@@ -218,7 +218,7 @@ private struct Thumb: View {
     @State private var image: UIImage?
     var body: some View {
         Color.panel.overlay {
-            if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon(file.icon, size: 21).foregroundStyle(.secondary) }
+            if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon(file.icon, size: 20).foregroundStyle(.secondary) }
         }
         .clipped().animation(.easeOut(duration: 0.18), value: image)
         .task(id: file) { if image == nil, file.kind != .folder, file.kind != .sound { image = try? await model.files.picture(file, size: size) } }

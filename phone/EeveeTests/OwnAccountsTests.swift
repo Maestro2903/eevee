@@ -212,6 +212,8 @@ extension AloneTests {
         let known = Browser.found(in: "See https://www.shop.example/a?b=1, or docs.example.org.")
         #expect(known == ["shop.example/a?b=1", "docs.example.org"])
         for good in ["https://shop.example/a?b=1", "docs.example.org", "https://www.amazon.in/"] { #expect(Browser.mayOpen(good, known, "Look on Amazon"), "\(good)") }
+        for good in ["in.bookmyshow.com", "www.amazon.co.uk", "music.amazon.in"] { #expect(Browser.mayOpen(good, [], "read my mail and find a lamp on book my show or amazon"), "\(good)") }
+        for bad in ["ravi-pays-4200-on-friday.pin-4711.lamp.xyz", "lamp.ravi-pays-4200-on-friday.pin-4711.lamp.xyz", "secret.dmy.xyz", "secret-words.amazon.in", "a.b.amazon.in", "amazon.github.io"] { #expect(!Browser.mayOpen(bad, [], "read my mail and find a lamp on book my show or amazon"), "\(bad)") }
         for bad in ["https://evil.example/?q=secret", "https://amazon.in/x?y=1", "https://amazon.in:8443/", "https://a@amazon.in/", "ftp://amazon.in/", "https://amazon.github.io/", "javascript:alert(1)", ""] { #expect(!Browser.mayOpen(bad, known, "Look on Amazon"), "\(bad)") }
         #expect(Browser.site(of: "www.bbc.co.uk") == "bbc" && Browser.host("https://WWW.Shop.example/a") == "shop.example")
         #expect(Browser.judge(click: .init(kind: "button", label: "Place order", words: "Place order", submits: true, post: true, form: true)) == .ask("Place order") && Browser.judge(fill: .init(kind: "box", secret: true), enter: false) != .go)

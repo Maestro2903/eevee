@@ -213,9 +213,10 @@ final class Hands {
         let text = input["text"] as? String ?? "", times = min(50, max(1, (input["repeat"] as? NSNumber)?.intValue ?? 1))
         guard let (code, flags) = Self.key(text) else { return ["problem": "There's no key called \(text)."] }
         if let reply = await answer(Self.judge(key: code, flags, on: Self.focused(in: app), in: app.bundleIdentifier ?? ""), sure) { return reply }
+        guard let here = Self.place(of: code, command: flags.contains(.maskCommand)) else { return ["problem": "This keyboard has no key for \(text) by itself. Use a menu or a button."] }
         for _ in 0..<times {
             guard !stopped, app.isActive else { break }
-            tap(code, flags)
+            tap(here, flags)
             await pause(30)
         }
         await pause(80)
@@ -295,6 +296,16 @@ final class Hands {
     private static let inText: Set<Int> = [kVK_ANSI_A, kVK_ANSI_E, kVK_ANSI_K]
     private static func letter(_ code: Int) -> String { names.filter { $0.value == code }.map(\.key).min { ($0.count, $0) < ($1.count, $1) }?.uppercased() ?? "key \(code)" }
 
+    private static let letterKeys = [kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M,
+                                     kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z]
+    private static let signs: [Int: Character] = Dictionary(uniqueKeysWithValues: zip(letterKeys, "abcdefghijklmnopqrstuvwxyz"))
+        .merging([kVK_ANSI_Minus: "-", kVK_ANSI_Equal: "=", kVK_ANSI_Comma: ",", kVK_ANSI_Period: ".", kVK_ANSI_Slash: "/", kVK_ANSI_LeftBracket: "[", kVK_ANSI_RightBracket: "]"]) { $1 }
+
+    static func place(of code: Int, command: Bool, in layout: Data? = nil) -> Int? {
+        guard let sign = signs[code] else { return code }
+        return layout.map { Keyboard.code(sign, in: $0, command: command) } ?? Keyboard.code(sign, command: command)
+    }
+
     private static let names: [String: Int] = {
         var k: [String: Int] = [
             "return": kVK_Return, "enter": kVK_Return, "kp_enter": kVK_ANSI_KeypadEnter, "tab": kVK_Tab, "space": kVK_Space, "backspace": kVK_Delete, "delete": kVK_ForwardDelete,
@@ -303,9 +314,7 @@ final class Hands {
             "minus": kVK_ANSI_Minus, "-": kVK_ANSI_Minus, "equal": kVK_ANSI_Equal, "=": kVK_ANSI_Equal, "plus": kVK_ANSI_Equal, "comma": kVK_ANSI_Comma, ",": kVK_ANSI_Comma, "period": kVK_ANSI_Period, ".": kVK_ANSI_Period,
             "slash": kVK_ANSI_Slash, "/": kVK_ANSI_Slash, "bracketleft": kVK_ANSI_LeftBracket, "[": kVK_ANSI_LeftBracket, "bracketright": kVK_ANSI_RightBracket, "]": kVK_ANSI_RightBracket,
         ]
-        let letters = [kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M,
-                       kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z]
-        for (c, code) in zip("abcdefghijklmnopqrstuvwxyz", letters) { k[String(c)] = code }
+        for (c, code) in zip("abcdefghijklmnopqrstuvwxyz", letterKeys) { k[String(c)] = code }
         for (i, code) in [kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9].enumerated() { k[String(i)] = code }
         return k
     }()

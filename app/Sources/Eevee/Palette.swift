@@ -57,8 +57,8 @@ struct Palette: View {
         let groups = results, flat = groups.flatMap(\.1)
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Icon("search", size: 19).foregroundStyle(.secondary)
-                TextField("Search or ask anything", text: $query).textFieldStyle(.plain).font(.ui(18)).focused($focused)
+                Icon("search", size: 20).foregroundStyle(.secondary)
+                TextField("Search or ask anything", text: $query).textFieldStyle(.plain).font(.ui(17)).focused($focused)
                     .onSubmit { run(flat) }
                     .onKeyPress(.downArrow) { picked = min(picked + 1, flat.count - 1); return .handled }
                     .onKeyPress(.upArrow) { picked = max(picked - 1, 0); return .handled }
@@ -70,7 +70,7 @@ struct Palette: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(groups, id: \.0) { name, entries in
-                            Text(name).font(.ui(12.5, .medium)).foregroundStyle(.secondary).padding(.leading, 12).padding(.top, 12).padding(.bottom, 4)
+                            Text(name).font(.ui(13, .medium)).foregroundStyle(.secondary).padding(.leading, 12).padding(.top, 12).padding(.bottom, 4)
                             ForEach(entries) { e in
                                 let here = picked < flat.count && flat[picked].id == e.id
                                 Button { close(); e.run() } label: {
@@ -80,7 +80,7 @@ struct Palette: View {
                                         Text(e.title).lineLimit(1)
                                         if !e.detail.isEmpty { Text(e.detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
                                         Spacer(minLength: 8)
-                                        if !e.keys.isEmpty { Text(e.keys).font(.ui(12.5)).foregroundStyle(.secondary) }
+                                        if !e.keys.isEmpty { Text(e.keys).font(.ui(13)).foregroundStyle(.secondary) }
                                     }
                                     .padding(.horizontal, 12).frame(height: 38)
                                     .background(.primary.opacity(here ? 0.09 : 0), in: .rect(cornerRadius: 10, style: .continuous))
@@ -98,7 +98,7 @@ struct Palette: View {
             }
         }
         .frame(maxWidth: 600)
-        .background(Color.panel.opacity(0.55), in: .rect(cornerRadius: 22, style: .continuous))
+        .background(Color.panel.opacity(0.55), in: .rect(cornerRadius: 24, style: .continuous))
         .glass(22)
         .shadow(color: .black.opacity(0.35), radius: 40, y: 18)
         .onAppear { focused = true; model.find(""); model.findTalks("") }

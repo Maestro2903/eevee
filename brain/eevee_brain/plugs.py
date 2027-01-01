@@ -20,6 +20,7 @@ from mcp.types import Implementation
 from .approvals import NOT_FROM_PHONE, ActionError, Approvals
 from .hub import Hub, whose
 from .logins import Logins
+from .loops import last_call
 from .redact import redact
 from .spending import paying_for
 
@@ -167,20 +168,17 @@ class Plug:
                 async with asyncio.timeout(STARTING if not self._asked else SIGNING) as limit:
                     self._limit = limit
                     async with client:
-                        tools, cursor = [], None
-                        while len(tools) < MOST_TOOLS:
-                            page = await client.list_tools(cursor=cursor)
-                            tools += page.tools
-                            cursor = page.next_cursor
-                            if not cursor:
-                                break
+                        tools = await self._list(client)
                         limit.reschedule(None)
-                        self.tools, self._client, self._asked, tries = tools[:MOST_TOOLS], client, False, 0
+                        self.tools, self._client, self._asked, tries = tools, client, False, 0
                         await self._be("on")
                         logger.info(f"a connected service is ready, with {len(self.tools)} tools")
                         while True:
                             await asyncio.sleep(60)
-                            await client.list_tools()
+                            now = await self._list(client)
+                            if [mark(t) for t in now] != [mark(t) for t in self.tools]:
+                                self.tools = now
+                                await self._be("on")
             except asyncio.CancelledError:
                 raise
             except Shut as e:
@@ -205,6 +203,17 @@ class Plug:
             except TimeoutError:
                 pass
 
+    @staticmethod
+    async def _list(client: Any) -> list:
+        tools, cursor = [], None
+        while len(tools) < MOST_TOOLS:
+            page = await client.list_tools(cursor=cursor, cache_mode="refresh")
+            tools += page.tools
+            cursor = page.next_cursor
+            if not cursor:
+                break
+        return tools[:MOST_TOOLS]
+
     async def call(self, tool: str, args: dict) -> tuple[str, bool]:
         if not self._client:
             return f"{self.name} isn't connected just now.", True
@@ -212,7 +221,7 @@ class Plug:
             async with asyncio.timeout(CALLING):
                 got = await self._client.call_tool(tool, args)
         except TimeoutError:
-            return "That took too long.", True
+            return SLOW, True
         except Exception as e:
             logger.info(f"a connected service's tool failed: {type(e).__name__}")
             return f"That didn't work: {redact(str(e))[:300]}", True
@@ -223,6 +232,13 @@ class Plug:
             text += f"\n({left} other part{'s' if left > 1 else ''}, such as a picture, can't be read here.)"
         text = redact(text[:LONGEST * 2])
         return (text[:LONGEST] + "\n(The rest was left out.)" if len(text) > LONGEST else text) or "Done.", bool(got.is_error)
+
+
+SLOW = "That took too long. It may have worked all the same, so look before doing it again."
+
+
+def _half(did: list[str]) -> str:
+    return f"It already did: {', '.join(did)}. Then it was cut off before it finished. Look at what's there before doing any of it again."
 
 
 def mark(tool: Any) -> str:
@@ -308,9 +324,9 @@ class Plugs:
         wanted = name.strip().lower()
         plug = next((p for p in self._all.values() if p.name.lower() == wanted), None) or next((p for p in self._all.values() if wanted and (wanted in p.name.lower() or p.name.lower() in wanted)), None)
         if not plug:
-            raise ActionError("That isn't connected. It's added in Settings, under Tools.")
+            raise ActionError("That isn't connected. It's added in Settings, under Connectors.")
         if plug.state != "on":
-            raise ActionError(f"{plug.name} needs signing in, in Settings under Tools." if plug.state in ("sign_in", "signing") else f"{plug.name} isn't working just now. {plug.problem}".strip())
+            raise ActionError(f"{plug.name} needs signing in, in Settings, under Connectors." if plug.state in ("sign_in", "signing") else f"{plug.name} isn't working just now. {plug.problem}".strip())
         return plug
 
     async def use(self, name: str, request: str) -> dict:
@@ -322,17 +338,19 @@ class Plugs:
         messages: list[dict] = [{"role": "user", "content": request}]
         did: list[str] = []
         model = self.model
-        for _ in range(STEPS):
+        for step in range(STEPS):
             try:
                 with paying_for("Tools"):
                     reply = await self._claude.messages.create(
-                        model=model, max_tokens=6000, system=_SYSTEM.format(name=plug.name), tools=tools, messages=messages,
+                        model=model, max_tokens=6000, system=_SYSTEM.format(name=plug.name), tools=tools, **(last_call(messages) if step == STEPS - 1 and step else {"messages": messages}),
                         output_config={"effort": "low"}, cache_control={"type": "ephemeral"})
             except APIError as e:
                 logger.warning(f"using a connected service failed: {type(e).__name__}")
+                if did:
+                    return {"from": plug.name, "answer": _half(did)}
                 raise ActionError("Its AI couldn't be reached. Try again.") from e
             calls = [b for b in reply.content if b.type == "tool_use"]
-            if reply.stop_reason != "tool_use" or not calls:
+            if reply.stop_reason != "tool_use" or not calls or step == STEPS - 1:
                 return {"from": plug.name, "answer": "".join(b.text for b in reply.content if b.type == "text").strip() or "It finished without saying anything."}
             messages.append({"role": "assistant", "content": [b.to_dict(mode="json") for b in reply.content]})
             results = []
@@ -341,10 +359,12 @@ class Plugs:
                     text, bad = await self._one(plug, by_name.get(c.name), c.input)
                 except Refused as e:
                     return {"from": plug.name, "answer": str(e) + (f" Before that it already did: {', '.join(did)}." if did else "")}
-                if not bad and (t := by_name.get(c.name)) and not reads(t):
-                    did.append(t.name.replace("_", " "))
+                if (t := by_name.get(c.name)) and not reads(t) and (not bad or text == SLOW):
+                    did.append(t.name.replace("_", " ") + (" (it may have worked, but no answer came)" if bad else ""))
                 results.append({"type": "tool_result", "tool_use_id": c.id, "content": text, "is_error": bad})
             messages.append({"role": "user", "content": results})
+        if did:
+            return {"from": plug.name, "answer": _half(did)}
         raise ActionError("It took too many steps. Ask for less at once.")
 
     async def _one(self, plug: Plug, tool: Any, args: Any) -> tuple[str, bool]:

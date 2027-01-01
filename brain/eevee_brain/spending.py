@@ -10,7 +10,7 @@ from anthropic.types import Message
 from anthropic.types.beta import BetaMessage
 from loguru import logger
 
-from . import minds
+from . import minds, store
 from .older import Fitted
 
 PRICED = "2026-12-30"
@@ -24,6 +24,13 @@ CLAUDE_PRICES = {
     "claude-opus-5-5": (4, 5, 0.20, 20),
     "claude-opus-5": (5, 6.25, 0.50, 25),
     "claude-opus-4-8": (5, 6.25, 0.50, 25),
+    "claude-opus-4-7": (5, 6.25, 0.50, 25),
+    "claude-opus-4-6": (5, 6.25, 0.50, 25),
+    "claude-fable-5-2": (8, 10, 0.20, 40),
+    "claude-fable-5-1": (10, 12.50, 1, 50),
+    "claude-fable-5": (10, 12.50, 1, 50),
+    "claude-sonnet-4-6": (3, 3.75, 0.30, 15),
+    "claude-haiku-4-5": (1, 1.25, 0.10, 5),
 }
 LONG = 100_000
 SEARCH = 0.01
@@ -66,9 +73,16 @@ def price(model: str, new: int, kept: int, again: int, written: int) -> float | 
 
 class Spending:
     def __init__(self, folder: Path):
-        path = folder / "spending.db"
-        path.touch(mode=0o600)
-        self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._path = folder / "spending.db"
+        _, self.repaired = store.opened(self._path, self._begin)
+
+    def keep_copy(self) -> None:
+        if store.due(self._path):
+            store.copy(self._path)
+
+    def _begin(self) -> None:
+        self._path.touch(mode=0o600)
+        self._db = sqlite3.connect(self._path, check_same_thread=False, isolation_level=None)
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS spent(day TEXT, work TEXT, model TEXT, used REAL NOT NULL, cost REAL NOT NULL, unknown INTEGER NOT NULL DEFAULT 0, "
             "PRIMARY KEY(day, work, model))"
@@ -142,7 +156,7 @@ class Spending:
             "dollars": {"today": round(sum(r["cost"] for r in rows if r["day"] == today), 4), "last 7 days": round(sum(r["cost"] for r in rows if r["day"] >= week), 4),
                         "last 30 days": round(sum(r["cost"] for r in rows), 4)},
             "last 30 days by model": by("model"), "last 30 days by work": by("work"), "counting since": report["since"],
-            "note": "An estimate from public prices. The bills are with the companies whose keys are in Settings.",
+            "note": "An estimate from public prices. The bills are with the companies whose keys are in Settings." + (" Some of it was on models whose price Eevee doesn't know, so the real total is higher." if report["unknown"] else ""),
         }
 
     def counted(self, **given: Any) -> "Counted":

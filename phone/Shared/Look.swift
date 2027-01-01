@@ -47,9 +47,19 @@ struct Press: ButtonStyle {
 struct InkButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.ui(16, .semibold)).foregroundStyle(Color.onMarker).padding(.horizontal, 22).frame(minHeight: 50)
-            .background(Color.marker, in: .capsule).contentShape(.capsule)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1).opacity(enabled ? 1 : 0.4).animation(.quick, value: configuration.isPressed)
+        configuration.label.font(.ui(16, .semibold)).foregroundStyle(enabled ? Color.onMarker : .ink.opacity(0.45)).padding(.horizontal, 22).frame(minHeight: 50)
+            .background(enabled ? Color.marker : .ink.opacity(0.08), in: .capsule).contentShape(.capsule)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.quick, value: configuration.isPressed)
+    }
+}
+
+struct SendDot: View {
+    var busy = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        ZStack { if busy { ProgressView() } else { Icon("arrow_up", size: 20) } }
+            .foregroundStyle(enabled ? Color.onMarker : .ink.opacity(0.45)).frame(width: 40, height: 40).background(enabled ? Color.marker : .ink.opacity(0.08), in: .circle).contentShape(.circle)
     }
 }
 

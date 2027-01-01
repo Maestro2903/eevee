@@ -362,7 +362,7 @@ class Link:
                             await self._from_relay(message)
                 except websockets.InvalidStatus as e:
                     refused = e.response.status_code == 401
-                    self.problem = "Cloudflare refused the key. Set the relay up again in Settings, under Keys." if refused else "Cloudflare isn't answering."
+                    self.problem = "Cloudflare refused the key. Set the relay up again in Settings, under Models and keys." if refused else "Cloudflare isn't answering."
                     wait = max(wait, 60 if refused else 5)
                 except (OSError, TimeoutError, websockets.WebSocketException) as e:
                     logger.debug(f"link lost: {type(e).__name__}")

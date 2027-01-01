@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import contextlib
 import json
 import os
 import re
@@ -7,13 +8,14 @@ import sqlite3
 import threading
 import time
 import zipfile
+from contextlib import suppress
 from pathlib import Path
 from xml.etree import ElementTree
 
 import numpy as np
 from loguru import logger
 
-from . import words
+from . import store, words
 from .redact import redact
 
 MODEL = "BAAI/bge-small-en-v1.5"
@@ -22,6 +24,7 @@ MOST_PART, MOST_PARTS = 20_000_000, 200
 MAX_BYTES = 25_000_000
 CHUNK, OVERLAP = 900, 150
 MAX_MEMORIES = 300
+SCHEMA = 1
 STYLE_FILE = "How I write.md"
 TEXT_FILE = "How I text.md"
 ABOUT_FILE = "About me.md"
@@ -153,6 +156,15 @@ def split(text: str) -> list[str]:
     return [c for c in out if c]
 
 
+def newest_facts(memories: list[dict], most: int = 9000, count: int = 10_000) -> list[dict]:
+    kept = set()
+    for m in [*(m for m in reversed(memories) if m.get("asked")), *(m for m in reversed(memories) if not m.get("asked"))][:count]:
+        if (most := most - len(m["text"]) - 8) < 0:
+            break
+        kept.add(id(m))
+    return [m for m in memories if id(m) in kept]
+
+
 def same_fact(one: str, other: str) -> bool:
     a, b = (set(re.findall(r"\w+", t.lower())) - {"the", "a", "an", "is", "are", "to", "of", "and", "their", "they"} for t in (one, other))
     return a == b or len(a) > 3 and len(b) > 3 and len(a & b) / len(a | b) >= 0.85
@@ -173,10 +185,40 @@ class Knowledge:
         data.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.files.mkdir(parents=True, exist_ok=True)
         self.embed = embedder or Embedder(data / "models")
-        path = data / "eevee.db"
-        path.touch(mode=0o600)
-        self._db = sqlite3.connect(path, check_same_thread=False)
+        self._path = data / "eevee.db"
         self._lock = threading.RLock()
+        _, self.repaired = store.opened(self._path, self._begin)
+
+    def _begin(self) -> None:
+        self._path.touch(mode=0o600)
+        self._db = sqlite3.connect(self._path, check_same_thread=False)
+        try:
+            self._prepare()
+        except BaseException:
+            self._db.close()
+            raise
+
+    def keep_copy(self) -> None:
+        if store.due(self._path):
+            store.copy(self._path)
+
+    @contextlib.contextmanager
+    def _deleting(self, by_user: bool = True):
+        with self._lock, self._db:
+            yield
+        self._left(by_user)
+
+    def _left(self, by_user: bool = True) -> None:
+        store.drop_copy(self._path)
+        if by_user:
+            store.drop_damaged(self._path)
+
+    def _prepare(self) -> None:
+        with self._lock:
+            known = self._db.execute("PRAGMA user_version").fetchone()[0]
+            if known < SCHEMA and self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'talks'").fetchone():
+                with suppress(sqlite3.Error, OSError):
+                    store.copy(self._path)
         with self._lock, self._db:
             self._db.executescript("""
                 PRAGMA journal_mode = WAL;
@@ -222,20 +264,24 @@ class Knowledge:
                 CREATE TRIGGER IF NOT EXISTS chunk_gone AFTER DELETE ON chunks BEGIN
                     INSERT INTO words(words, rowid, text) VALUES ('delete', old.id, old.text); END;
             """)
+            self._db.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in self._db.execute("PRAGMA table_info(talks)")}
-            if "touched" not in columns:
-                self._db.execute("ALTER TABLE talks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
-                self._db.execute("ALTER TABLE talks ADD COLUMN touched REAL NOT NULL DEFAULT 0")
-                self._db.execute("UPDATE talks SET touched = started")
-            if "learned" not in columns:
-                self._db.execute("ALTER TABLE talks ADD COLUMN learned INTEGER NOT NULL DEFAULT 0")
-                self._db.execute("UPDATE talks SET learned = COALESCE((SELECT MAX(id) FROM turns WHERE talk = talks.id), 0)")
-            if "mind" not in columns:
-                self._db.execute("ALTER TABLE talks ADD COLUMN mind TEXT NOT NULL DEFAULT ''")
-            if "talk" not in {row[1] for row in self._db.execute("PRAGMA table_info(memories)")}:
-                self._db.execute("ALTER TABLE memories ADD COLUMN talk INTEGER")
-                self._db.execute("ALTER TABLE memories ADD COLUMN changed REAL")
-                self._db.execute("UPDATE memories SET changed = created")
+
+            def add(table: str, column: str, what: str, then: str = "") -> None:
+                if column not in {row[1] for row in self._db.execute(f"PRAGMA table_info({table})")}:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {what}")
+                    if then:
+                        self._db.execute(then)
+
+            add("talks", "pinned", "INTEGER NOT NULL DEFAULT 0")
+            add("talks", "touched", "REAL NOT NULL DEFAULT 0", "UPDATE talks SET touched = started")
+            add("talks", "learned", "INTEGER NOT NULL DEFAULT 0", "UPDATE talks SET learned = COALESCE((SELECT MAX(id) FROM turns WHERE talk = talks.id), 0)")
+            add("talks", "tries", "INTEGER NOT NULL DEFAULT 0")
+            add("talks", "mind", "TEXT NOT NULL DEFAULT ''")
+            add("memories", "talk", "INTEGER")
+            add("memories", "changed", "REAL", "UPDATE memories SET changed = created")
+            add("turns", "given", "INTEGER NOT NULL DEFAULT 0")
+            add("memories", "asked", "INTEGER NOT NULL DEFAULT 0")
             self._db.execute("UPDATE turns SET who = 'Eevee' WHERE who = 'Evie'")
             if "uid" not in columns:
                 self._db.commit()
@@ -264,45 +310,53 @@ class Knowledge:
                 except sqlite3.Error:
                     self._db.rollback()
                     raise
+            self._db.execute(f"PRAGMA user_version = {SCHEMA}")
 
     def memories(self) -> list[dict]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT memories.id, text, changed, talks.id FROM memories LEFT JOIN talks ON talks.id = memories.talk ORDER BY changed, memories.id"
+                "SELECT memories.id, text, changed, talks.id, asked FROM memories LEFT JOIN talks ON talks.id = memories.talk ORDER BY changed, memories.id"
             ).fetchall()
-        return [{"id": i, "text": t, "at": at, **({"talk": talk} if talk else {})} for i, t, at, talk in rows]
+        return [{"id": i, "text": t, "at": at, **({"talk": talk} if talk else {}), **({"asked": True} if asked else {})} for i, t, at, talk, asked in rows]
 
     def correct(self, id_: int, text: str, talk: int | None = None) -> bool:
         text = " ".join(text.split())[:400]
         if not text or is_secret(text):
             return False
-        with self._lock, self._db:
+        with self._deleting(False):
             if self._db.execute("SELECT 1 FROM memories WHERE id != ? AND lower(text) = lower(?)", (id_, text)).fetchone():
                 return self._db.execute("DELETE FROM memories WHERE id = ?", (id_,)).rowcount > 0
             return self._db.execute("UPDATE memories SET text = ?, changed = ?, talk = ? WHERE id = ? AND text != ?", (text, time.time(), talk, id_, text)).rowcount > 0
 
-    def remember(self, text: str, talk: int | None = None) -> int | None:
+    def remember(self, text: str, talk: int | None = None, asked: bool = False) -> int | None:
         text = " ".join(text.split())[:400]
         if not text or is_secret(text):
             return None
         with self._lock, self._db:
-            if any(same_fact(text, known) for (known,) in self._db.execute("SELECT text FROM memories")):
+            if same := next((id_ for id_, known in self._db.execute("SELECT id, text FROM memories") if same_fact(text, known)), None):
+                if asked:
+                    self._db.execute("UPDATE memories SET asked = 1 WHERE id = ?", (same,))
                 return None
             new = self._db.execute(
-                "INSERT INTO memories(text, created, changed, talk) VALUES (?, ?, ?, ?)", (text, time.time(), time.time(), talk)
+                "INSERT INTO memories(text, created, changed, talk, asked) VALUES (?, ?, ?, ?, ?)", (text, time.time(), time.time(), talk, int(asked))
             ).lastrowid
             self._db.execute(
-                "DELETE FROM memories WHERE id NOT IN (SELECT id FROM memories ORDER BY changed DESC, id DESC LIMIT ?)",
+                "DELETE FROM memories WHERE NOT asked AND id NOT IN (SELECT id FROM memories WHERE NOT asked ORDER BY changed DESC, id DESC LIMIT ?)",
                 (MAX_MEMORIES,),
             )
             return new
 
-    def forget(self, id_: int) -> bool:
-        with self._lock, self._db:
+    def find_memories(self, query: str, limit: int = 8) -> list[dict]:
+        terms = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
+        scored = [(sum(any(w.startswith(t) or len(w) > 3 and t.startswith(w) for w in re.findall(r"\w+", m["text"].lower())) for t in terms), m) for m in self.memories()]
+        return [{"fact": m["text"], "id": m["id"]} for n, m in sorted((s for s in scored if s[0]), key=lambda s: -s[0])[:limit]]
+
+    def forget(self, id_: int, by_user: bool = True) -> bool:
+        with self._deleting(by_user):
             return self._db.execute("DELETE FROM memories WHERE id = ?", (id_,)).rowcount > 0
 
     def forget_everything(self) -> None:
-        with self._lock, self._db:
+        with self._deleting():
             self._db.execute("DELETE FROM memories")
 
     def style(self) -> str:
@@ -351,12 +405,14 @@ class Knowledge:
         with self._lock:
             return self._db.execute("SELECT id, title, touched FROM talks WHERE touched >= ? AND title != '' ORDER BY touched DESC, id DESC LIMIT ?", (since, most)).fetchall()
 
-    def add_turn(self, talk: int, who: str, text: str, join: bool = False, uid: str | None = None) -> None:
+    def add_turn(self, talk: int, who: str, text: str, join: bool = False, uid: str | None = None, given: bool = False) -> None:
         with self._lock, self._db:
             if uid and self._db.execute("SELECT 1 FROM turns WHERE talk = ? AND uid = ?", (talk, uid)).fetchone():
                 return
             if row := self._db.execute("SELECT title FROM talks WHERE id = ?", (talk,)).fetchone():
-                last = self._db.execute("SELECT id, who, text, uid FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone() if join else None
+                last = self._db.execute("SELECT id, who, text, uid FROM turns WHERE talk = ? AND given = ? ORDER BY id DESC LIMIT 1", (talk, int(given))).fetchone() if join else None
+                if last and last[0] != self.newest_turn(talk):
+                    last = None
                 kept = uid
                 if last and last[1] == who:
                     text, kept = f"{last[2]} {text}", last[3]
@@ -364,7 +420,7 @@ class Knowledge:
                     if row[0] == _title(last[2]):
                         self._db.execute("UPDATE talks SET title = ? WHERE id = ?", (_title(text), talk))
                 new = self._db.execute(
-                    "INSERT INTO turns(talk, who, text, at, uid) VALUES (?, ?, ?, ?, ?)", (talk, who, text, time.time(), kept)
+                    "INSERT INTO turns(talk, who, text, at, uid, given) VALUES (?, ?, ?, ?, ?, ?)", (talk, who, text, time.time(), kept, int(given))
                 ).lastrowid
                 if last and last[1] == who:
                     for table in ("deeds", "shown"):
@@ -382,14 +438,14 @@ class Knowledge:
 
     def slip_in(self, talk: int, who: str, text: str) -> None:
         with self._lock, self._db:
-            last = self._db.execute("SELECT id, who, text, at, uid FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone()
+            last = self._db.execute("SELECT id, who, text, at, uid, given FROM turns WHERE talk = ? ORDER BY id DESC LIMIT 1", (talk,)).fetchone()
             if not last or last[1] != "User":
                 last = None
             if last:
                 self._db.execute("DELETE FROM turns WHERE id = ?", (last[0],))
             self._db.execute("INSERT INTO turns(talk, who, text, at) VALUES (?, ?, ?, ?)", (talk, who, text, last[3] if last else time.time()))
             if last:
-                new = self._db.execute("INSERT INTO turns(talk, who, text, at, uid) VALUES (?, ?, ?, ?, ?)", (talk, *last[1:])).lastrowid
+                new = self._db.execute("INSERT INTO turns(talk, who, text, at, uid, given) VALUES (?, ?, ?, ?, ?, ?)", (talk, *last[1:])).lastrowid
                 for table in ("deeds", "shown"):
                     self._db.execute(f"UPDATE {table} SET after = ? WHERE talk = ? AND after = ?", (new, talk, last[0]))
 
@@ -435,6 +491,10 @@ class Knowledge:
             deeds = self._db.execute("SELECT after, text, at FROM deeds WHERE talk = ? AND after > ? ORDER BY id", (id_, after)).fetchall()
         lines = [(i, 0, {"id": i, "who": w, "text": t, "at": at}) for i, w, t, at in turns] + [(i, 1, {"id": i, "who": "Did", "text": t, "at": at}) for i, t, at in deeds]
         return [line for _, _, line in sorted(lines, key=lambda x: x[:2])]
+
+    def given(self, talk: int) -> str:
+        with self._lock:
+            return "\n".join(t for (t,) in self._db.execute("SELECT text FROM turns WHERE talk = ? AND given ORDER BY id", (talk,)))
 
     def did(self, talk: int, text: str) -> None:
         with self._lock, self._db:
@@ -485,7 +545,13 @@ class Knowledge:
 
     def learned(self, talk: int, upto: int) -> None:
         with self._lock, self._db:
-            self._db.execute("UPDATE talks SET learned = MAX(learned, ?) WHERE id = ?", (upto, talk))
+            self._db.execute("UPDATE talks SET learned = MAX(learned, ?), tries = 0 WHERE id = ?", (upto, talk))
+
+    def not_learnt(self, talk: int, upto: int, never: bool = False) -> None:
+        with self._lock, self._db:
+            self._db.execute("UPDATE talks SET tries = tries + 1 WHERE id = ?", (talk,))
+            if never or (self._db.execute("SELECT tries FROM talks WHERE id = ?", (talk,)).fetchone() or (0,))[0] >= 3:
+                self._db.execute("UPDATE talks SET learned = MAX(learned, ?), tries = 0 WHERE id = ?", (upto, talk))
 
     def not_learned(self, limit: int = 3) -> list[int]:
         with self._lock:
@@ -532,15 +598,15 @@ class Knowledge:
         return True
 
     def forget_word(self, id_: int) -> None:
-        with self._lock, self._db:
+        with self._deleting():
             self._db.execute("DELETE FROM vocabulary WHERE id = ?", (id_,))
 
     def delete_talk(self, id_: int) -> None:
-        with self._lock, self._db:
+        with self._deleting():
             self._db.execute("DELETE FROM talks WHERE id = ?", (id_,))
 
     def delete_talks(self) -> None:
-        with self._lock, self._db:
+        with self._deleting():
             self._db.execute("DELETE FROM talks")
 
     def search_talks(self, query: str, limit: int = 8) -> list[dict]:
@@ -588,6 +654,8 @@ class Knowledge:
         for name in known.keys() - present.keys():
             with self._lock, self._db:
                 self._db.execute("DELETE FROM docs WHERE path = ?", (name,))
+        if known.keys() - present.keys():
+            self._left(self.files.is_dir())
         for name, (path, stamp) in present.items():
             if known.get(name) == stamp:
                 continue

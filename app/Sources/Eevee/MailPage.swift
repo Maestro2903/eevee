@@ -145,7 +145,7 @@ struct LetterBody: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(letter.subject).font(.ui(23, .semibold)).tracking(-0.3).textSelection(.enabled)
+                Text(letter.subject).font(.ui(24, .semibold)).tracking(-0.3).textSelection(.enabled)
                 HStack(spacing: 12) {
                     Initials(name: letter.from, size: 38)
                     VStack(alignment: .leading, spacing: 1) {
@@ -162,7 +162,7 @@ struct LetterBody: View {
                 Text(LetterText.tidy(letter.text)).font(.ui(15)).lineSpacing(6).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(letter.attachments, id: \.self) { name in
-                    HStack(spacing: 8) { Icon("attach", size: 15); Text(name) }.foregroundStyle(.secondary)
+                    HStack(spacing: 8) { Icon("attach", size: 16); Text(name) }.foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: Self.column, alignment: .leading).padding(.horizontal, margin).padding(.vertical, 18)
@@ -184,7 +184,7 @@ struct LetterFields: View {
     @FocusState private var writing: Bool
     @Environment(\.isEnabled) private var enabled
 
-    private static let most = 18_000_000
+    private static let most = 10_000_000
     private var more: Bool { copying || !cc.isEmpty || !bcc.isEmpty }
     private var size: Int { files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) } }
 
@@ -203,8 +203,8 @@ struct LetterFields: View {
             if !files.isEmpty {
                 VStack(spacing: 6) { ForEach(files, id: \.self) { file in FileLine(file: file, remove: enabled ? { files.removeAll { $0 == file } } : nil).transition(.fluid(from: 0.9)) } }.padding(.bottom, 10)
             }
-            if size > Self.most { Text("Those files are too large to email. Gmail takes about 18 MB in all.").font(.ui(13)).foregroundStyle(.red).padding(.bottom, 8) }
-            if enabled { Button(action: choose) { HStack(spacing: 6) { Icon("attach", size: 15); Text("Attach a file") } }.buttonStyle(QuietButton()) }
+            if size > Self.most { Text("Those files are too large to email. Up to 10 MB in all.").font(.ui(13)).foregroundStyle(.red).padding(.bottom, 8) }
+            if enabled { Button(action: choose) { HStack(spacing: 6) { Icon("attach", size: 16); Text("Attach a file") } }.buttonStyle(QuietButton()) }
         }
         .padding(over ? 8 : 0).background(Color.marker.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 12, style: .continuous))
         .dropDestination(for: URL.self) { urls, _ in add(urls) } isTargeted: { over = enabled && $0 }
@@ -249,7 +249,7 @@ private struct FileLine: View {
             Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
             Text(size).font(.ui(13)).foregroundStyle(.secondary).fixedSize()
             Spacer(minLength: 0)
-            if let remove { IconButton("dismiss", "Take off \(file.lastPathComponent)", size: 13, action: remove) }
+            if let remove { IconButton("dismiss", "Take off \(file.lastPathComponent)", size: 14, action: remove) }
         }
         .padding(.leading, 10).padding(.trailing, 4).frame(height: 38).background(.primary.opacity(0.06), in: .rect(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain).onTapGesture(count: 2) { NSWorkspace.shared.open(file) }

@@ -425,8 +425,8 @@ struct BrowserWindow: View {
                 .overlay { if picture == nil { ProgressView().controlSize(.small) } }
                 .clipped()
         }
-        .clipShape(.rect(cornerRadius: 14, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
+        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
         .contentShape(.rect).animation(.quick, value: picture == nil)
     }
 }
@@ -439,10 +439,10 @@ struct BrowserSteps: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(.fluid) { open.toggle() } } label: {
                 HStack(spacing: 9) {
-                    if web.working { ProgressView().controlSize(.mini) } else { Icon(web.status == "done" ? "checkmark" : "error_circle", size: 15).foregroundStyle(.secondary) }
+                    if web.working { ProgressView().controlSize(.mini) } else { Icon(web.status == "done" ? "checkmark" : "error_circle", size: 16).foregroundStyle(.secondary) }
                     Text(web.working ? (web.turn.isEmpty ? web.step : web.turn) : web.says).lineLimit(1).contentTransition(.opacity)
                     Spacer(minLength: 6)
-                    if web.steps.count > 1 { Text("\(web.steps.count) steps").foregroundStyle(.secondary); Icon("chevron_down", size: 13).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0)) }
+                    if web.steps.count > 1 { Text("\(web.steps.count) steps").foregroundStyle(.secondary); Icon("chevron_down", size: 14).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0)) }
                 }
                 .font(.ui(14)).frame(minHeight: 28).contentShape(.rect)
             }

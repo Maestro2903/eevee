@@ -7,6 +7,7 @@ import math
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from array import array
 from pathlib import Path
@@ -84,7 +85,11 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
         if ws.headers.get("authorization") != f"Token {good_key}":
             await ws.close(code=1008)
             return
+        if time.monotonic() < app.state.deaf:
+            await ws.send_denial_response(Response(status_code=503))
+            return
         await ws.accept()
+        app.state.ears = ws
         app.state.listening = dict(ws.query_params), ws.query_params.getlist("keyterm")
 
         async def heard(text: str, final: bool = False, asked: bool = False):
@@ -119,6 +124,7 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
                 if not audio:
                     continue
                 samples = array("h", audio)
+                app.state.sound = getattr(app.state, "sound", 0) + len(audio)
                 secs = len(samples) / 16000
                 level = max(map(abs, samples), default=0)
                 if level > 1200:
@@ -143,6 +149,9 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
 
     @app.websocket("/v1/speak")
     async def tts(ws: WebSocket):
+        if app.state.dumb:
+            await ws.close(code=1008)
+            return
         await ws.accept()
         rate = int(ws.query_params["sample_rate"])
         try:
@@ -172,6 +181,7 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
         ok = request.headers.get("x-api-key") == good_key
         return JSONResponse({"data": []}, 200 if ok else 401)
 
+    app.state.deaf, app.state.dumb = 0.0, False
     app.state.refresh = "refresh-0"
     app.state.queued = []
 
@@ -462,6 +472,12 @@ def create(script: list[str], good_key: str = "good", aloud: bool = False) -> Fa
             call = ("find_videos", {"what": "Big Buck Bunny trailer", "many": 2})
         elif "tip calculator" in low:
             call = ("make_interactive", {"title": "Tip calculator", "what": "Bill, tip in percent and people. Shows what each pays."})
+        elif "both at once" in low:
+            return reply([{"type": "tool_use", "id": "toolu_x1", "name": "remember", "input": {"fact": "Likes short emails"}},
+                          {"type": "tool_use", "id": "toolu_x2", "name": "check_spending", "input": {}},
+                          {"type": "tool_use", "id": "toolu_x3", "name": "let_user_draw", "input": {}}], "tool_use", stream, model)
+        elif "decline this" in low:
+            return reply([{"type": "text", "text": "Well."}], "refusal", stream, model)
         elif "weather" in low:
             call = ("web_search", {"query": "What is the weather in Tokyo today?"})
         elif "how much have i spent" in low:

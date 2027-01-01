@@ -14,8 +14,11 @@ from pipecat.services.llm_service import FunctionCallParams
 from . import chats, computer, github, mail, music, pictures, pointing, replies, search, shown, widget
 from .agent import JobError
 from .approvals import ActionError
+from .browser import names
+from .helpers import addresses, hosts, stray
 from .hub import Hub, from_phone, whose
 from .kit import Kit
+from .loops import hidden
 from .knowledge import is_secret
 from .routines import clean as clean_routine
 from .routines import clearly, ordered, said
@@ -403,8 +406,16 @@ def build_tools(kit: Kit, end_conversation) -> list:
         if from_phone.get() and not kit.approvals.may(from_phone.get(), "shell"):
             await params.result_callback({"error": "From the phone this needs Terminal, which is turned on at the Mac, in Settings under iPhone."})
             return
+        said = kit.said
+
+        async def go() -> dict:
+            await kit.browser.begin(goal, said)
+            return {}
+
         try:
-            await kit.browser.begin(goal, f"{kit.said}")
+            if waits := await surely("Use the browser", goal, go, not kit.outside, needs="shell", begins=True):
+                await params.result_callback(waits)
+                return
         except ActionError as e:
             await params.result_callback({"error": str(e)})
             return
@@ -551,6 +562,9 @@ def build_tools(kit: Kit, end_conversation) -> list:
         async def run(fields: dict) -> str:
             return await computer.run_command(fields["command"])
 
+        if hidden(what + command):
+            await params.result_callback({"error": "That holds characters that can't be seen on the card. Write it again without them."})
+            return
         try:
             await kit.approvals.propose("run", {"what": what, "command": command}, run, needs="shell")
         except ActionError as e:
@@ -580,6 +594,9 @@ def build_tools(kit: Kit, end_conversation) -> list:
         async def run(fields: dict) -> str:
             return await computer.run_on(address, fields["command"])
 
+        if hidden(what + command):
+            await params.result_callback({"error": "That holds characters that can't be seen on the card. Write it again without them."})
+            return
         try:
             await kit.approvals.propose("run", {"what": what, "command": command, "on": name}, run, needs="shell")
         except ActionError as e:
@@ -590,26 +607,28 @@ def build_tools(kit: Kit, end_conversation) -> list:
         )
 
     async def recall_conversations(params: FunctionCallParams, query: str):
-        """Look back through past conversations with the user, when they refer to something said before.
+        """Look back through past conversations with the user and everything you remember about them, when they refer to something said before.
 
         Args:
             query: A few words that were likely said.
         """
-        found = await knowledge.run(knowledge.search_talks, query)
-        await params.result_callback({"past": found} if found else {"error": "Nothing about that in past conversations."})
+        found, facts = await knowledge.run(knowledge.search_talks, query), await knowledge.run(knowledge.find_memories, query)
+        await params.result_callback({**({"past": found} if found else {}), **({"remembered": facts} if facts else {})} or {"error": "Nothing about that in past conversations or in what you remember."})
 
-    async def surely(action: str, details: str, act: Callable[[], Awaitable[dict]], clear: bool) -> dict:
+    async def surely(action: str, details: str, act: Callable[[], Awaitable[dict]], clear: bool, needs: str = "", begins: bool = False) -> dict:
         if clear:
             return await act()
 
         async def yes(_: dict) -> str:
             await act()
-            return "Done."
+            return "Started." if begins else "Done."
 
         shown = re.sub(r"\s*\n\s*\n\s*", "\n\n", details).strip()
+        if hidden(action + shown):
+            return {"error": "That holds characters that can't be seen on a card. Write it again without them."}
         if len(shown) > 12_000:
-            raise ActionError("That's too long to show on a card first. The user can add it in Settings.")
-        await kit.approvals.propose("tool", {"app": "Eevee", "action": action, "details": shown}, yes, about=f"eevee {action} {hash(details)}")
+            return {"error": "That's too long to show on a card first. The user can add it in Settings."}
+        await kit.approvals.propose("tool", {"app": "Eevee", "action": action, "details": shown}, yes, about=f"eevee {action} {hash(details)}", needs=needs, begins=begins)
         return {"waiting_for_approval": True, "note": "It's on a card, because you've just read something other people wrote or they didn't clearly ask for it. Ask in a few words whether to go on. They can say \"allow it\"."}
 
     async def memories_changed() -> None:
@@ -633,7 +652,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         async def keep() -> dict:
             if replaces and fact.strip():
                 await knowledge.run(knowledge.forget, replaces)
-            saved = await knowledge.run(knowledge.remember, fact)
+            saved = await knowledge.run(knowledge.remember, fact, None, True)
             await memories_changed()
             return {"remembered": True} if saved else {"note": "Already remembered."}
 
@@ -701,6 +720,12 @@ def build_tools(kit: Kit, end_conversation) -> list:
             careful: True only when the user asks for the best or most careful work. It costs them about twice as much.
             in_the_cloud: True only when the user asks for the cloud, or wants it to go on while this Mac sleeps or is off. It can search the web, but it can't see their files, so put in the task whatever it needs, leaving out anything private they didn't ask to include.
         """
+        asked = re.sub(r"\s+dot\s+(?=\w)", ".", f"{kit.asked()}\n{kit.said}", flags=re.IGNORECASE)
+        given = f"{asked}\n{kit.found.links()}"
+        named = {h for h in hosts(f"{title}\n{task}") if names(h, asked)}
+        if stray(f"{title}\n{task}", addresses(given) | hosts(given) | named):
+            await params.result_callback({"error": "The task names an address that the user didn't give and no search found. Leave the address out and say what to search for, or ask the user for it."})
+            return
         try:
             await (kit.cloud.start(title.strip()[:80], task) if in_the_cloud else agent.start(title.strip()[:80], task, careful))
         except JobError as e:

@@ -296,13 +296,13 @@ private struct ChatBubble: View {
                 Button { listing.toggle() } label: {
                     HStack(spacing: 6) {
                         Text(listing ? "Recent chats" : title).font(.ui(13, .medium)).lineLimit(1)
-                        Icon("chevron_down", size: 13).rotationEffect(.degrees(listing ? 180 : 0)).foregroundStyle(.secondary)
+                        Icon("chevron_down", size: 14).rotationEffect(.degrees(listing ? 180 : 0)).foregroundStyle(.secondary)
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain).disabled(model.talks.isEmpty).accessibilityLabel("Recent chats")
                 Spacer(minLength: 8)
-                IconButton("compose", "New chat", size: 15) { model.newChat(); listing = false }
+                IconButton("compose", "New chat", size: 16) { model.newChat(); listing = false }
                 IconButton("dismiss", "Close chat", size: 16) { model.stopTyping() }
             }
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 44)
@@ -311,7 +311,7 @@ private struct ChatBubble: View {
 
             if model.correcting != nil {
                 HStack(spacing: 7) {
-                    Icon("edit", size: 13)
+                    Icon("edit", size: 14)
                     Text("Fix what was misheard").font(.ui(13))
                     Spacer(minLength: 0)
                     IconButton("dismiss", "Stop editing", size: 12) { model.correcting = nil; text = "" }
@@ -324,7 +324,7 @@ private struct ChatBubble: View {
                     .focused($focused).onSubmit(send)
                     .padding(.leading, 14).padding(.vertical, 12)
                 Button(action: send) {
-                    Icon("arrow_up", size: 17).foregroundStyle(Color.onMarker).frame(width: 32, height: 32)
+                    Icon("arrow_up", size: 18).foregroundStyle(Color.onMarker).frame(width: 32, height: 32)
                         .background(Color.marker, in: .circle).opacity(text.isEmpty ? 0.4 : 1).contentShape(.circle)
                 }
                 .buttonStyle(.plain).disabled(text.isEmpty).accessibilityLabel("Send").padding(6)
@@ -344,7 +344,7 @@ private struct ChatBubble: View {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(lines) { line in
                     if line.mine { UserBubble(text: line.text) { model.correct(line.text); text = line.text; model.composing = ""; focused = true }.transition(.sent) }
-                    else { ArrivingText(text: line.text, old: line.old).font(.ui(14.5)).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).transition(.came) }
+                    else { ArrivingText(text: line.text, old: line.old).font(.ui(14)).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).transition(.came) }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
@@ -363,7 +363,7 @@ private struct ChatBubble: View {
                         Spacer(minLength: 8)
                         if talk.pinned { Icon("pin_filled", size: 12).opacity(0.6) }
                         Text(talk.started, format: Calendar.current.isDateInToday(talk.started) ? .dateTime.hour().minute() : .dateTime.day().month())
-                            .font(.ui(12.5)).opacity(0.6)
+                            .font(.ui(13)).opacity(0.6)
                     }
                 }
             }
@@ -397,14 +397,14 @@ private struct FloatingCard: View {
                 Text(card.heading.title).font(.ui(13, .medium)).foregroundStyle(.primary.opacity(0.8)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if case .browse(let url) = card.content {
-                    IconButton("chevron_left", "Up one folder", size: 15) { model.browse(url.deletingLastPathComponent()) }
-                    IconButton("window", "Open in Eevee’s window", size: 15) {
+                    IconButton("chevron_left", "Up one folder", size: 16) { model.browse(url.deletingLastPathComponent()) }
+                    IconButton("window", "Open in Eevee’s window", size: 16) {
                         model.openWindow()
                         model.show(url)
                     }
                 }
-                if card.isShown { IconButton("chat", "Open in the chat", size: 15) { model.openInChat(card.id) } }
-                IconButton(pinned ? "pin_off" : "pin", pinned ? "Unpin" : "Keep on screen", size: 15) { model.pin(card.id) }
+                if card.isShown { IconButton("chat", "Open in the chat", size: 16) { model.openInChat(card.id) } }
+                IconButton(pinned ? "pin_off" : "pin", pinned ? "Unpin" : "Keep on screen", size: 16) { model.pin(card.id) }
                 IconButton("dismiss", "Close", size: 16) { model.close(card.id) }
             }
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 44)

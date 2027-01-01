@@ -9,12 +9,16 @@ from loguru import logger
 
 from .approvals import ActionError, Approvals
 from .hub import Hub
+from .loops import CUT_CALL, Repeats, last_call
 from .redact import redact
 from .spending import paying_for
 
 MOST_TURNS = 40
 ANSWERS = 45.0
 TURN = 900.0
+ANSWERED_WITHIN = 600.0
+LONG, PICTURE = 120_000, 6_000
+_NOTES = "Before you go on, write down everything you've found so far that matters for the goal: names, prices, times, addresses and what you've already done or tried. You'll go on from these notes, without the pages."
 _ADDRESS = re.compile(r"(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s\"'<>]*)?", re.IGNORECASE)
 _WALL = re.compile(r"bots use DuckDuckGo too|complete the following challenge|select all squares|unusual traffic|error-lite@duckduckgo", re.IGNORECASE)
 _THING = re.compile(r"\[(\d+) (?:secret )?[a-z]+: ([^\]=]{1,60})")
@@ -80,6 +84,21 @@ def site_of(name: str) -> str:
     return parts[-3] if len(parts) > 2 and parts[-2] in _SECOND else parts[-2] if len(parts) > 1 else ""
 
 
+_PARTS = {"account", "accounts", "app", "apps", "blog", "book", "business", "calendar", "chat", "classroom", "community", "contacts", "developer", "developers", "docs", "drive", "earth", "finance", "forum", "help", "home", "login", "mail", "maps", "meet", "mobile", "music", "my", "myaccount", "news", "open", "photos", "play", "portal", "scholar", "secure", "sheets", "shop", "slides", "store", "studio", "support", "translate", "travel", "tv", "video", "web", "wiki", "workspace"}
+
+
+def names(host_: str, said: str) -> bool:
+    whole = host_.lower().removesuffix(".").removeprefix("www.")
+    site, parts = site_of(whole), whole.split(".")
+    if len(site) < 3:
+        return False
+    front = [] if whole.endswith(_SHARED) else parts[:len(parts) - 1 - parts[::-1].index(site)]
+    if len(front) > 1 or front and len(front[0]) > 3 and front[0] not in _PARTS:
+        return False
+    words = re.findall(r"[a-z0-9]+", said.lower())
+    return any("".join(words[i:i + n]) == site.replace("-", "") for i in range(len(words)) for n in range(1, 6))
+
+
 def may_open(address: str, known: set[str], said: str = "") -> bool:
     at = urlparse(address if "://" in address else f"https://{address}")
     name = (at.hostname or "").lower()
@@ -87,9 +106,7 @@ def may_open(address: str, known: set[str], said: str = "") -> bool:
         return False
     if _same(address) in known:
         return True
-    site = site_of(name)
-    named = re.sub(r"[^a-z0-9]", "", said.lower())
-    return at.path in ("", "/") and not at.query and len(site) > 2 and site.replace("-", "") in named
+    return at.path in ("", "/") and not at.query and names(name, said)
 
 
 class Browser:
@@ -198,21 +215,40 @@ class Browser:
 
     async def _loop(self, goal: str) -> str:
         messages: list[dict] = [{"role": "user", "content": goal}]
-        model = self.model
-        for _ in range(MOST_TURNS):
+        model, repeats, letters = self.model, Repeats(), 0
+
+        async def ask(**what: Any) -> Any:
             with paying_for("Browsing"):
-                reply = await self._client.messages.create(
-                    model=model, max_tokens=4096, tools=TOOLS, messages=messages, output_config={"effort": "low"}, cache_control={"type": "ephemeral"},
-                    system=[{"type": "text", "text": _RULES.format(goal=goal), "cache_control": {"type": "ephemeral"}}])
+                return await self._client.messages.create(
+                    model=model, max_tokens=4096, tools=TOOLS, output_config={"effort": "low"}, cache_control={"type": "ephemeral"},
+                    system=[{"type": "text", "text": _RULES.format(goal=goal), "cache_control": {"type": "ephemeral"}}], **what)
+
+        for turn in range(MOST_TURNS):
+            if letters > LONG:
+                page = messages[-1]["content"][0]["content"]
+                notes = await ask(**last_call(messages[:-1] + [{**messages[-1], "content": [*messages[-1]["content"], {"type": "text", "text": _NOTES}]}]))
+                kept = " ".join(b.text for b in notes.content if b.type == "text").strip()
+                now = page if isinstance(page, list) else [{"type": "text", "text": str(page)}]
+                messages = [{"role": "user", "content": [{"type": "text", "text": f"{goal}\n\nYou've been at this for a while. Your own notes so far:\n<notes>\n{kept}\n</notes>\n\nWhere the browser is now:"}, *now]}]
+                letters = len(kept)
+            reply = await ask(**(last_call(messages) if turn == MOST_TURNS - 1 and turn else {"messages": messages}))
             if reply.stop_reason == "refusal":
                 raise Halt("It isn't something Eevee should do.")
             calls = [b for b in reply.content if b.type == "tool_use"]
-            if not calls:
+            if not calls or turn == MOST_TURNS - 1:
                 return " ".join(b.text for b in reply.content if b.type == "text").strip() or "It stopped without saying why."
             messages.append({"role": "assistant", "content": reply.content})
             results = []
             for i, c in enumerate(calls):
-                content, bad = ("Not done. One step at a time, because the page changes.", True) if i else await self._one(c.name, c.input if isinstance(c.input, dict) else {})
+                if reply.stop_reason != "tool_use":
+                    content, bad = CUT_CALL, True
+                elif i:
+                    content, bad = "Not done. One step at a time, because the page changes.", True
+                else:
+                    content, bad = await self._one(c.name, c.input if isinstance(c.input, dict) else {})
+                    if isinstance(content, str) and (more := repeats.told(c.name, c.input, content)):
+                        content = f"{content}\n\n{more}"
+                letters += len(content) if isinstance(content, str) else PICTURE
                 results.append({"type": "tool_result", "tool_use_id": c.id, "content": content, "is_error": bad})
             messages.append({"role": "user", "content": results})
         raise Halt("It was taking too many steps, so it stopped partway.")
@@ -315,8 +351,14 @@ class Browser:
             if not answer.done():
                 answer.set_result(False)
 
-        self._asking = await self._approvals.propose("press", {"label": label[:120], "app": host(self._at) or "the browser", "text": text if text is not None else "\n".join(self._typed.values())}, yes, refused=no, needs="shell")
-        ok = await answer
+        self._asking = card = await self._approvals.propose("press", {"label": label[:120], "app": host(self._at) or "the browser", "text": text if text is not None else "\n".join(self._typed.values())}, yes, refused=no, needs="shell")
+        try:
+            async with asyncio.timeout(ANSWERED_WITHIN):
+                ok = await answer
+        except TimeoutError:
+            await self._approvals.reject(card)
+            self._asking = None
+            raise Halt(f"Nobody answered whether to go on with {label}, so it stopped there.") from None
         self._asking = None
         if not ok:
             raise Halt(f"The user said no to {label}, so it stopped there.")

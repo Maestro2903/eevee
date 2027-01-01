@@ -6,18 +6,21 @@ from collections.abc import Callable
 
 import httpx
 from loguru import logger
-from pipecat.frames.frames import Frame, InterimTranscriptionFrame, TranscriptionFrame
+from pipecat.frames.frames import Frame, InterimTranscriptionFrame, TranscriptionFrame, VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.deepgram.tts import DeepgramTTSService
 from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService
 from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
+from websockets.protocol import State
 
 from .config import Config
 from .words import COMMON, fix, own_name
 
 DOUBT = 0.55
 MOST_NAMES = 50
+KEPT_SOUND = 320_000
+TRIES = 5
 SPEECH = {"deepgram": "Deepgram", "elevenlabs": "ElevenLabs"}
 VOICE_ID = re.compile(r"[A-Za-z0-9]{10,40}")
 ELEVEN_MODEL = "eleven_flash_v2_5"
@@ -25,6 +28,7 @@ ELEVEN_MODEL = "eleven_flash_v2_5"
 
 class Listening:
 
+    _connect_max_failures = TRIES + 1
     _vocabulary: list[dict]
     just_called: Callable[[], bool]
     unclear: list[str]
@@ -36,6 +40,52 @@ class Listening:
         self._first = list(first)
         self._have, self._want, self._sent, self._settled = self._first, self._first, [], True
         self._can = True
+        self._missed, self._quiet, self._catching = bytearray(), False, False
+        self._reconnect_backoff_min_wait, self._reconnect_backoff_max_wait = 0.5, 4.0
+
+    @property
+    def connected(self) -> bool:
+        return self._open
+
+    @property
+    def _open(self) -> bool:
+        return bool(self._websocket) and self._websocket.state is State.OPEN
+
+    async def _try_reconnect(self, max_retries: int = TRIES, report_error=None) -> bool:
+        return await super()._try_reconnect(max_retries, report_error)
+
+    async def run_stt(self, audio: bytes):
+        if not self._open or self._catching:
+            self._missed += audio
+            del self._missed[:-KEPT_SOUND]
+            yield None
+            return
+        async for frame in super().run_stt(audio):
+            yield frame
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        if isinstance(frame, (VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)):
+            self._quiet = isinstance(frame, VADUserStoppedSpeakingFrame)
+        await super().process_frame(frame, direction)
+
+    async def _finish(self) -> None:
+        raise NotImplementedError
+
+    async def _catch_up(self) -> None:
+        if not self._missed or not self._open:
+            return
+        logger.info(f"the line came back, so {len(self._missed) / 32000:.1f} s of speech are sent after it")
+        self._catching = True
+        try:
+            while self._missed and self._open:
+                sound = bytes(self._missed[:6400])
+                del self._missed[:6400]
+                async for _ in super().run_stt(sound):
+                    pass
+        finally:
+            self._catching = False
+        if self._quiet:
+            await self._finish()
 
     def _told(self, terms: list[str]) -> dict:
         raise NotImplementedError
@@ -62,6 +112,7 @@ class Listening:
     async def _connect_websocket(self):
         await super()._connect_websocket()
         self._have, self._settled = self._first, True
+        await self._catch_up()
 
     async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):
         if isinstance(frame, (TranscriptionFrame, InterimTranscriptionFrame)):
@@ -79,6 +130,10 @@ class Ears(Listening, DeepgramSTTService):
 
     def _told(self, terms: list[str]) -> dict:
         return {"type": "Configure", "keyterms": terms}
+
+    async def _finish(self) -> None:
+        self.request_finalize()
+        await self._websocket.send(json.dumps({"type": "Finalize"}))
 
     async def _on_message(self, message: dict):
         kind = message.get("type")
@@ -105,6 +160,9 @@ class ElevenEars(Listening, ElevenLabsRealtimeSTTService):
 
     def _told(self, terms: list[str]) -> dict:
         return {"message_type": "update_keyterms", "keyterms": terms[:MOST_NAMES]}
+
+    async def _finish(self) -> None:
+        await self._websocket.send(json.dumps({"message_type": "input_audio_chunk", "audio_base_64": "", "commit": True, "sample_rate": self.send_sample_rate}))
 
     async def _process_response(self, data: dict):
         if (kind := data.get("message_type")) in ("keyterms_updated", "keyterms_update_rejected"):

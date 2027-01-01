@@ -18,14 +18,14 @@ struct Group_<Content: View>: View {
                     Spacer(minLength: 8)
                     Text(aside).font(.ui(13).monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 15)
             }
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.panel.opacity(0.8), in: .rect(cornerRadius: 16, style: .continuous))
                 .clipShape(.rect(cornerRadius: 16, style: .continuous))
             if !note.isEmpty {
-                Text(note).font(.ui(12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+                Text(note).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 15)
             }
         }
     }
@@ -41,14 +41,14 @@ struct Setting<Control: View>: View {
     @Environment(\.tight) private var tight
 
     var body: some View {
-        HStack(spacing: 13) {
+        HStack(alignment: detail.count > 110 ? .top : .center, spacing: 13) {
             if !logo.isEmpty { KeyTile(logo: logo) } else if !icon.isEmpty {
                 Icon(icon, size: 18).foregroundStyle(lit ? Color.onMarker : .marker).frame(width: 34, height: 34)
                     .background(lit ? Color.marker : .soft, in: .rect(cornerRadius: 10, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if !detail.isEmpty { Text(detail).font(.ui(12.5)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true) }
+                if !detail.isEmpty { Text(detail).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: tight ? 6 : 16)
             control.fixedSize(horizontal: true, vertical: false)
@@ -98,7 +98,7 @@ private struct ComputersForm: View {
                 }
                 .buttonStyle(QuietButton()).disabled(name.isEmpty || address.isEmpty)
             }
-            if wrong { Text("Use a new name, and an address like user@host or user@host:22.").font(.ui(12.5)).foregroundStyle(.red) }
+            if wrong { Text("Use a new name, and an address like user@host or user@host:22.").font(.ui(13)).foregroundStyle(.red) }
         }
         .padding(16)
     }
@@ -144,17 +144,21 @@ enum SettingsPart: String, CaseIterable {
     case general = "General", look = "Appearance", voice = "Voice", memory = "Memory", keys = "Keys", accounts = "Accounts", tools = "Tools", skills = "Skills", spending = "Spending", phone = "iPhone", mac = "This Mac",
          shortcuts = "Shortcuts", privacy = "Privacy", about = "About"
 
+    static let groups: [[SettingsPart]] = [[.general, .look, .voice, .shortcuts], [.keys, .memory, .skills], [.accounts, .tools, .phone, .mac], [.spending, .privacy, .about]]
+
+    var name: String { [.keys: "Models and keys", .tools: "Connectors", .spending: "Usage"][self] ?? rawValue }
+
     var icon: String {
         switch self {
         case .general: "settings"
         case .look: "paint_brush"
         case .voice: "device_eq"
         case .memory: "brain"
-        case .keys: "lock_closed"
-        case .accounts: "plug_connected"
-        case .tools: "blocks"
+        case .keys: "key"
+        case .accounts: "account"
+        case .tools: "plug_connected"
         case .skills: "skill"
-        case .spending: "wallet_credit_card"
+        case .spending: "usage"
         case .phone: "phone"
         case .mac: "desktop"
         case .shortcuts: "keyboard"
@@ -200,18 +204,19 @@ struct SettingsView: View {
     }
 
     private var parts: some View {
-        ForEach(SettingsPart.allCases, id: \.self) { part in
+        ForEach(SettingsPart.groups.joined().map(\.self), id: \.self) { part in
             let here = model.settingsPart == part
             Button { model.settingsPart = part } label: {
                 HStack(spacing: 10) {
-                    Icon(part.icon, size: 17).foregroundStyle(here ? Color.marker : .primary)
-                    Text(part.rawValue).fontWeight(here ? .medium : .regular).lineLimit(1)
+                    Icon(part.icon, size: 18).foregroundStyle(here ? Color.marker : .primary)
+                    Text(part.name).fontWeight(here ? .medium : .regular).lineLimit(1)
                     if !narrow { Spacer(minLength: 0) }
                 }
                 .foregroundStyle(.primary.opacity(here ? 1 : 0.72)).padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
             }
             .buttonStyle(Press()).accessibilityAddTraits(here ? .isSelected : [])
             .matchedGeometryEffect(id: part, in: slide)
+            .padding(.bottom, !narrow && part != .about && SettingsPart.groups.contains { $0.last == part } ? 14 : 0)
         }
     }
 
@@ -224,7 +229,7 @@ struct SettingsView: View {
         ZStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text(model.settingsPart.rawValue).font(.ui(24, .semibold)).tracking(-0.4).padding(.leading, 4)
+                    Text(model.settingsPart.name).font(.ui(24, .semibold)).tracking(-0.4).accessibilityAddTraits(.isHeader)
                     switch model.settingsPart {
                     case .general: GeneralPart(model: model)
                     case .look: LookPart(model: model)
@@ -298,14 +303,14 @@ private struct GeneralPart: View {
                 Toggle("Show in the menu bar", isOn: $model.inMenuBar).labelsHidden().toggleStyle(InkToggle()).disabled(!model.inDock)
             }
         }
-        Group_(title: "Where Eevee lives") {
+        Group_(title: "Position") {
             if model.notch != nil {
                 HStack(spacing: 12) {
                     home("In the notch", true)
                     home("Floating", false)
                 }
                 .padding(14)
-                .accessibilityElement(children: .contain).accessibilityLabel("Where Eevee lives")
+                .accessibilityElement(children: .contain).accessibilityLabel("Position")
                 Rule()
                 if model.inNotch {
                     Setting(title: "Open when I point at it") {
@@ -332,7 +337,7 @@ private struct GeneralPart: View {
                 ZStack(alignment: .top) {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(0.1))
                     Rectangle().fill(.primary.opacity(0.07)).frame(height: 13)
-                    RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.primary.opacity(0.1)).padding(.horizontal, 44).padding(.top, 40).padding(.bottom, -8)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.primary.opacity(0.1)).padding(.horizontal, 44).padding(.top, 40).padding(.bottom, -8)
                     if notch {
                         NotchShape(flare: 3, round: 8).fill(.black).frame(width: 112, height: 26)
                         HStack { little(13); Spacer(); HStack(spacing: 2) { ForEach([5, 9, 7, 4], id: \.self) { Capsule().fill(.white.opacity(0.85)).frame(width: 2, height: $0) } } }
@@ -372,22 +377,15 @@ private struct LookPart: View {
         Group_ {
             VStack(spacing: 18) {
                 Orb(phase: act, audio: model.audio, shape: model.bodyShape, tint: model.bodyColor, sample: true).frame(width: 148, height: 148)
-                HStack(spacing: 2) {
-                    ForEach(Self.acts, id: \.1) { phase, name in
-                        Button { act = phase } label: {
-                            Text(name).font(.ui(tight ? 12 : 13, act == phase ? .medium : .regular)).foregroundStyle(.primary.opacity(act == phase ? 1 : 0.62))
-                                .padding(.horizontal, tight ? 6 : 12).frame(height: 30).contentShape(.rect)
-                        }
-                        .buttonStyle(Press()).matchedGeometryEffect(id: phase, in: slide).accessibilityAddTraits(act == phase ? .isSelected : [])
-                    }
-                }
-                .background { Capsule().fill(.primary.opacity(0.12)).matchedGeometryEffect(id: act, in: slide, isSource: false) }
-                .padding(3).background(.primary.opacity(0.05), in: .capsule)
+                Segments("What Eevee is doing", act, Self.acts) { act = $0 }
             }
             .frame(maxWidth: .infinity).padding(.top, 26).padding(.bottom, 18)
             .animation(.fluid, value: act)
         }
         Group_ {
+            Setting(title: "Theme") { Segments("Theme", model.theme, EeveeModel.Theme.allCases.map { ($0, $0.name) }) { model.theme = $0 } }
+        }
+        Group_(title: "Character") {
             Setting(title: "Shape") {
                 HStack(spacing: 4) {
                     ForEach(BodyShape.allCases, id: \.self) { shape in
@@ -402,7 +400,7 @@ private struct LookPart: View {
                 HStack(spacing: tight ? 0 : 4) {
                     ForEach(BodyColor.allCases, id: \.self) { tint in
                         choice(tint.name, model.bodyColor == tint, "colour", tint) { model.bodyColor = tint } content: {
-                            Circle().fill(tint.color).strokeBorder(Color.ink.opacity(0.25)).frame(width: 24, height: 24).frame(width: tight ? 28 : 34, height: 34)
+                            Circle().fill(tint.color).strokeBorder(Color.ink.opacity(0.35)).frame(width: 24, height: 24).frame(width: tight ? 28 : 34, height: 34)
                         }
                     }
                 }
@@ -440,8 +438,8 @@ private struct VoicePart: View {
             }
             if model.answersAloud {
                 Rule()
-                Setting(title: "And call me", detail: "As in “Yeah, boss?”") {
-                    InputBox(label: "And call me", prompt: "Nothing", text: $model.callsYou, showsLabel: false).frame(width: 150)
+                Setting(title: "Call me", detail: "As in “Yeah, boss?”") {
+                    InputBox(label: "Call me", prompt: "Nothing", text: $model.callsYou, showsLabel: false).frame(width: 150)
                 }
             }
         }
@@ -462,10 +460,10 @@ private struct VoicePart: View {
                         HStack(spacing: 0) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(voice.name).fontWeight(here ? .medium : .regular)
-                                if !voice.about.isEmpty { Text(voice.about).font(.ui(12.5)).foregroundStyle(.secondary).lineLimit(1) }
+                                if !voice.about.isEmpty { Text(voice.about).font(.ui(13)).foregroundStyle(.secondary).lineLimit(1) }
                             }
                             Spacer()
-                            if here { Icon("checkmark", size: 17).transition(.fluid(from: 0.5)) }
+                            if here { Icon("checkmark", size: 18).transition(.fluid(from: 0.5)) }
                         }
                         .padding(.trailing, 16).frame(height: 52).contentShape(.rect)
                     }
@@ -632,7 +630,7 @@ private struct GoogleRow: View {
                 Button { choosing = true } label: { HStack(spacing: 6) { Icon("document", size: 14); Text("Choose the file") } }.buttonStyle(QuietButton())
             }
             .frame(maxWidth: 440, alignment: .leading)
-            .padding(over ? 10 : 0).background(Color.marker.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 14, style: .continuous))
+            .padding(over ? 10 : 0).background(Color.marker.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 12, style: .continuous))
             .dropDestination(for: URL.self) { urls, _ in urls.first.map(read) ?? false } isTargeted: { over = $0 }
             .disabled(busy != nil).opacity(busy != nil ? 0.5 : 1)
         }
@@ -652,7 +650,7 @@ private struct GoogleRow: View {
                     }
                 }
                 if let failed { Text(failed).foregroundStyle(.red).lineSpacing(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-                Text("It’s locked before it goes to your Cloudflare. Only this Mac, and iPhones you allow, hold the key.").font(.ui(12.5)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
+                Text("It’s locked before it goes to your Cloudflare. Only this Mac, and iPhones you allow, hold the key.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -676,7 +674,7 @@ private struct GoogleRow: View {
 
     private func part(_ n: Int, _ title: String, _ about: String, @ViewBuilder _ more: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(n)").font(.ui(12.5, .semibold)).monospacedDigit().frame(width: 24, height: 24).background(.primary.opacity(0.09), in: .circle)
+            Text("\(n)").font(.ui(13, .semibold)).monospacedDigit().frame(width: 24, height: 24).background(.primary.opacity(0.09), in: .circle)
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).fontWeight(.medium)
@@ -689,7 +687,7 @@ private struct GoogleRow: View {
     }
 
     private func link(_ name: String, _ url: URL) -> some View {
-        Button { NSWorkspace.shared.open(url) } label: { HStack(spacing: 5) { Text(name); Icon("arrow_up_right", size: 13) } }.buttonStyle(QuietButton())
+        Button { NSWorkspace.shared.open(url) } label: { HStack(spacing: 5) { Text(name); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton())
     }
 }
 
@@ -746,7 +744,7 @@ private struct WhatsAppRow: View {
     private var scan: some View {
         HStack(alignment: .top, spacing: 20) {
             if let image = Self.square(it.code) {
-                Image(nsImage: image).interpolation(.none).resizable().frame(width: 190, height: 190).padding(12).background(.white, in: .rect(cornerRadius: 14, style: .continuous))
+                Image(nsImage: image).interpolation(.none).resizable().frame(width: 190, height: 190).padding(12).background(.white, in: .rect(cornerRadius: 12, style: .continuous))
                     .accessibilityLabel("Code to scan with WhatsApp on your phone")
             }
             VStack(alignment: .leading, spacing: 9) {
@@ -825,13 +823,37 @@ private struct OnBadge: View {
 
 private struct ShortcutsPart: View {
     private static let groups: [(String, [(String, [String])])] = [
-        ("Anywhere", [("Talk to Eevee, or stop", ["⌃", "⌥", "E"]), ("Circle something to ask about", ["⌃", "⌥", "D"]), ("Change or explain the selected text", ["⌃", "⌥", "S"])]),
         ("In the window", [("Search everything", ["⌘", "K"]), ("New chat", ["⌘", "N"]), ("Talk to Eevee, or stop", ["⌘", "T"]), ("Stop what Eevee’s doing", ["⌘", "."]),
                            ("Home, Mail, Music, Files, Routines", ["⌘", "1–5"]), ("Show or hide the sidebar", ["⌃", "⌘", "S"]), ("Settings", ["⌘", ","])]),
         ("In Files and Mail", [("Move through files", ["←", "→", "↑", "↓"]), ("Move through emails", ["↑", "↓"]), ("Quick Look at a file", ["Space"]), ("Open", ["Return"])]),
     ]
 
+    private static let own: [(String, HotKey.Keys)] = [("Talk to Eevee, or stop", .talk), ("Circle something to ask about", .draw), ("Change or explain the selected text", .select)]
+    @State private var choosing: HotKey.Keys?
+    @State private var problem: String?
+    @State private var round = 0
+    @State private var watching: Any?
+
     var body: some View {
+        Group_(title: "Anywhere") {
+            ForEach(Self.own, id: \.0) { what, keys in
+                if keys != .talk { Rule() }
+                RowButton(radius: 0, action: { choosing == keys ? stop() : choose(keys) }) {
+                    HStack(spacing: 4) {
+                        Text(what)
+                        Spacer(minLength: 12)
+                        if choosing == keys { Text("Press the new keys").foregroundStyle(Color.marker) } else { ForEach(keys.combo.caps, id: \.self) { cap($0) }; Icon("edit", size: 16).foregroundStyle(.secondary).padding(.leading, 8) }
+                    }
+                    .padding(.horizontal, 15).frame(height: 46).contentShape(.rect)
+                }
+                .accessibilityLabel("\(what), \(keys.combo.label)").accessibilityHint("Changes the keys")
+            }
+            if let problem { Rule(); Text(problem).foregroundStyle(.red).padding(.horizontal, 15).frame(minHeight: 46) }
+        }
+        .id(round)
+        .onDisappear { stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
         ForEach(Self.groups, id: \.0) { name, keys in
             Group_(title: name) {
                 ForEach(keys, id: \.0) { what, caps in
@@ -839,15 +861,41 @@ private struct ShortcutsPart: View {
                     HStack(spacing: 4) {
                         Text(what)
                         Spacer(minLength: 12)
-                        ForEach(caps, id: \.self) { cap in
-                            Text(cap).font(.ui(13, .medium)).padding(.horizontal, 8).frame(minWidth: 26, minHeight: 25)
-                                .background(.primary.opacity(0.1), in: .rect(cornerRadius: 7, style: .continuous))
-                        }
+                        ForEach(caps, id: \.self) { cap($0) }
                     }
                     .padding(.horizontal, 15).frame(height: 46).accessibilityElement(children: .combine)
                 }
             }
         }
+    }
+
+    private func cap(_ name: String) -> some View {
+        Text(name).font(.ui(13, .medium)).padding(.horizontal, 8).frame(minWidth: 26, minHeight: 25).background(.primary.opacity(0.1), in: .rect(cornerRadius: 6, style: .continuous))
+    }
+
+    private func choose(_ keys: HotKey.Keys) {
+        stop()
+        (choosing, problem) = (keys, nil)
+        HotKey.onPause?()
+        watching = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let taken: Bool = MainActor.assumeIsolated {
+                if event.keyCode == 53 { stop(); return true }
+                if ["w", "q"].contains(event.charactersIgnoringModifiers?.lowercased()), event.modifierFlags.intersection([.command, .control, .option]) == .command { stop(); return false }
+                guard let new = Combo(event) else { problem = "Use ⌃, ⌥ or ⌘ with a key."; return true }
+                if let other = Self.own.first(where: { $0.1 != keys && $0.1.combo.label == new.label }) { problem = "\(new.label) is already “\(other.0)”."; return true }
+                if new != keys.combo, new != keys.usual, let why = HotKey.refuses(new) { problem = why; return true }
+                keys.keep(new)
+                stop()
+                round += 1
+                return true
+            }
+            return taken ? nil : event
+        }
+    }
+
+    private func stop() {
+        if let watching { NSEvent.removeMonitor(watching); HotKey.onChange?() }
+        (watching, choosing, problem) = (nil, nil, nil)
     }
 }
 
@@ -880,7 +928,7 @@ private struct PrivacyPart: View {
         .confirmationDialog("Delete all chats?", isPresented: $clearing) {
             Button("Delete all chats", role: .destructive) { model.deleteAllTalks() }
         } message: { Text("You can’t undo this. Eevee’s memory of you stays.") }
-        Link("Read more about privacy", destination: URL(string: "https://github.com/Maestro2903/eevee/blob/main/docs/privacy.md")!)
+        Link(destination: URL(string: "https://github.com/Maestro2903/eevee/blob/main/docs/privacy.md")!) { HStack(spacing: 6) { Text("Read more about privacy"); Icon("arrow_up_right", size: 14) } }.padding(.leading, 15)
             .foregroundStyle(.secondary).padding(.leading, 4)
     }
 }
@@ -911,7 +959,7 @@ private struct AboutPart: View {
                 }
             }
             Rule(inset: 62)
-            Setting(title: "Install updates by itself", detail: model.updates.canInstall ? "When Eevee isn’t busy." : "This copy can only tell you about them.", icon: "arrow_clockwise") {
+            Setting(title: "Install updates by itself", detail: model.updates.canInstall ? "When Eevee isn’t busy." : Updates.misplaced(Bundle.main.bundleURL) ? "Move Eevee to Applications first." : "This copy can only tell you about them.", icon: "arrow_clockwise") {
                 Toggle("Install updates by itself", isOn: Binding(get: { model.updates.itself && model.updates.canInstall }, set: { model.updates.itself = $0 })).labelsHidden().toggleStyle(InkToggle()).disabled(!model.updates.canInstall)
             }
         }
@@ -921,8 +969,19 @@ private struct AboutPart: View {
             link("Report a problem", "chat", "https://github.com/Maestro2903/eevee/issues")
             Rule(inset: 62)
             row("Show the log", "document_text") { NSWorkspace.shared.activateFileViewerSelecting([Brain.logURL]) }
+            if let crash {
+                Rule(inset: 62)
+                row("Show the last crash report", "error_circle") { NSWorkspace.shared.activateFileViewerSelecting([crash]) }
+            }
+        }
+        Group_ {
+            link("What’s new", "star", "https://github.com/Maestro2903/eevee/blob/main/CHANGELOG.md")
+            Rule(inset: 62)
+            row("Licences", "document") { if let file = Bundle.main.url(forResource: "Licences", withExtension: "txt") { NSWorkspace.shared.open(file) } }
         }
     }
+
+    private let crash = Crashes.newest()
 
     private var updates: (String, String) {
         switch model.updates.state {
@@ -940,7 +999,7 @@ private struct AboutPart: View {
     }
 
     private func row(_ name: String, _ icon: String, _ open: @escaping () -> Void) -> some View {
-        RowButton(radius: 0, action: open) { Setting(title: name, icon: icon) { Icon("arrow_up_right", size: 15).foregroundStyle(.secondary) } }
+        RowButton(radius: 0, action: open) { Setting(title: name, icon: icon) { Icon("arrow_up_right", size: 16).foregroundStyle(.secondary) } }
     }
 }
 
@@ -951,11 +1010,11 @@ struct MemoryView: View {
 
     var body: some View {
         Group_ {
-            Setting(title: "Learn from our chats", detail: "Kept on this Mac, and sent to \(model.ring.mind.name) when you talk.") {
-                Toggle("Learn from our chats", isOn: $model.learns).labelsHidden().toggleStyle(InkToggle())
+            Setting(title: "Learn from chats", detail: "Kept on this Mac, and sent to \(model.ring.mind.name) when you talk.") {
+                Toggle("Learn from chats", isOn: $model.learns).labelsHidden().toggleStyle(InkToggle())
             }
         }
-        Group_(title: "What Eevee remembers") {
+        Group_(title: "Saved memories") {
             if model.memories.isEmpty {
                 Text("Nothing yet. Try “Remember that I prefer short emails”.").foregroundStyle(.secondary).padding(.horizontal, 15).frame(minHeight: 52)
             }
@@ -983,7 +1042,7 @@ struct MemoryView: View {
         .confirmationDialog("Forget everything about you?", isPresented: $confirming) {
             Button("Forget everything", role: .destructive) { model.forgetEverything() }
         } message: { Text("You can’t undo this. Your files and chats stay.") }
-        Group_(title: "Files Eevee knows", note: "Resumes, notes or emails you’ve written.") {
+        Group_(title: "Files", note: "Resumes, notes or emails you’ve written.") {
             ForEach(model.files) { file in
                 let url = EeveeModel.folder.appending(path: file.name)
                 FileRow(url: url, title: file.name, detail: file.problem ?? "") { model.show(url) }.padding(.horizontal, 5).padding(.vertical, 1)

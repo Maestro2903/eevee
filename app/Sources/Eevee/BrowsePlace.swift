@@ -72,7 +72,7 @@ final class BrowsePlace {
 
     func hire() async throws -> CloudBrowser? {
         guard cloud else { return nil }
-        guard !key.isEmpty else { throw CloudBrowser.Trouble(words: "Add your Browserbase key in Settings, Tools, or browse on this Mac.") }
+        guard !key.isEmpty else { throw CloudBrowser.Trouble(words: "Add your Browserbase key in Settings, under Connectors, or browse on this Mac.") }
         let it = CloudBrowser(key: key, base: base)
         try await it.begin(context: stays ? try await context(it) : nil)
         return it

@@ -8,7 +8,7 @@ final class Prefs {
 
     enum Look: Int, CaseIterable {
         case system, light, dark
-        var name: String { ["Automatic", "Light", "Dark"][rawValue] }
+        var name: String { ["System", "Light", "Dark"][rawValue] }
         var scheme: ColorScheme? { [nil, .light, .dark][rawValue] }
     }
 

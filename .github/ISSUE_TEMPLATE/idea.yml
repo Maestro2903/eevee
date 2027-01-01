@@ -1,0 +1,11 @@
+name: An idea
+description: Something Eevee could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to do?
+      description: The moment you needed it, and what you do today instead.
+    validations:
+      required: true

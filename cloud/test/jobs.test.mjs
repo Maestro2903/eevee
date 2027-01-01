@@ -4,13 +4,15 @@ import { KEY, MAC, claude, start } from "./here.mjs";
 
 const PHONE = "00112233445566aa", PASS = "ab".repeat(32);
 const say = (text) => [{ type: "text", text }];
-let ai, port, stop, busy = 0, hold;
+let ai, port, stop, busy = 0, hold, asked = 0;
 
 before(async () => {
   ai = await claude(async (body) => {
     const job = JSON.stringify(body.messages[0]);
     if (body.model.includes("haiku")) return job.includes("part that breaks") ? 400 : say(`Report on ${job.includes("Tea") ? "tea" : "coffee"}: https://example.com`);
     if (job.includes("be busy first") && busy++ < 3) return 529;
+    if (job.includes("stay busy")) { asked++; return 529; }
+    if (job.includes("never enough")) return body.tool_choice?.type === "none" ? say(`What there is.\n\n${body.messages.at(-1).content.at(-1).text}`) : [{ type: "tool_use", id: `toolu_${body.messages.length}`, name: "send_helpers", input: { helpers: [] } }];
     if (job.includes("take forever")) await new Promise((r) => (hold = r));
     if (!job.includes("compare")) return say("# Tokyo is clear today.\n\nNine degrees.");
     if (body.messages.length === 1) return [{ type: "tool_use", id: "toolu_1", name: "send_helpers", input: { helpers: [{ name: "Tea", task: "Tea" }, { name: "Coffee", task: "Coffee" }, { name: "Milk", task: "the part that breaks" }] } }];
@@ -58,6 +60,18 @@ test("a job from the phone is done, counted, and forgotten once collected", asyn
   await ask("DELETE", `/${id}`);
   assert.deepEqual((await ask("GET")).jobs, []);
   assert.equal((await ask("POST", "", { task: " " })).status, 400);
+});
+
+test("a busy job keeps its waiting time beside another, and a long one ends with what it has", async () => {
+  const busy = await ask("POST", "", { task: "stay busy" }), long = await ask("POST", "", { task: "never enough" });
+  const job = await until(long.id, (j) => j.status !== "working", 40);
+  assert.equal(job.status, "done");
+  assert.equal(job.summary, "What there is.");
+  assert.match(job.body, /last step/);
+  const first = asked;
+  assert.ok(first <= 4, `asked ${first} times`);
+  await ask("DELETE", `/${busy.id}`);
+  await ask("DELETE", `/${long.id}`);
 });
 
 test("helpers work side by side, and one failing doesn't stop the rest", async () => {

@@ -44,7 +44,7 @@ You need an Apple silicon Mac with macOS 26 or later.
 | Hearing and speaking | [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) | You pay that company. Deepgram starts with free credit |
 | Your iPhone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token, if you want it | Free |
 
-**Settings > Spending** shows what you've spent, by day, by model and for what.
+**Settings > Usage** shows what you've spent, by day, by model and for what.
 
 <img src="docs/setup.webp" width="100%" alt="Setting Eevee up: something to think with and something to speak with, both working, and where to paste a Cloudflare token for the iPhone" />
 
@@ -181,7 +181,7 @@ Not built yet: meeting notes, and the iPhone app in the App Store.
 
 ## Credits
 
-The companies' marks belong to them, and Eevee isn't made or endorsed by any of them. The drawings are from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) and [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). The kinds of key that `redact.py` recognises come from [gitleaks](https://github.com/gitleaks/gitleaks) (MIT). Built on [Pipecat](https://github.com/pipecat-ai/pipecat), [LangGraph](https://github.com/langchain-ai/langgraph) and [FastEmbed](https://github.com/qdrant/fastembed). WhatsApp works through [Neonize](https://github.com/krypton-byte/neonize) (Apache 2.0) and [whatsmeow](https://github.com/tulir/whatsmeow) (MPL 2.0). Instagram works through [instagrapi](https://github.com/subzeroid/instagrapi) (MIT). Neither is official, and Eevee isn't connected with WhatsApp or Instagram. The terminal on the iPhone is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). The typeface is [Geist](https://github.com/vercel/geist-font) (OFL) and the icons are [Lucide](https://github.com/lucide-icons/lucide) (ISC). Their licences are beside them in `app/Resources`.
+The companies' marks belong to them, and Eevee isn't made or endorsed by any of them. The drawings are from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) and [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). The kinds of key that `redact.py` recognises come from [gitleaks](https://github.com/gitleaks/gitleaks) (MIT). Built on [Pipecat](https://github.com/pipecat-ai/pipecat), [LangGraph](https://github.com/langchain-ai/langgraph) and [FastEmbed](https://github.com/qdrant/fastembed). WhatsApp works through [Neonize](https://github.com/krypton-byte/neonize) (Apache 2.0) and [whatsmeow](https://github.com/tulir/whatsmeow) (MPL 2.0), in a program of its own that also holds libsignal (GPL 3.0). Instagram works through [instagrapi](https://github.com/subzeroid/instagrapi) (MIT). Neither is official, and Eevee isn't connected with WhatsApp or Instagram. The terminal on the iPhone is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). The typeface is [Geist](https://github.com/vercel/geist-font) (OFL) and the icons are [Lucide](https://github.com/lucide-icons/lucide) (ISC). All licences, and where each source is, are in [Licences.txt](app/Resources/Licences.txt), which comes with the app.
 
 ## License
 

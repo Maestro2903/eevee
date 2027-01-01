@@ -97,7 +97,6 @@ struct ModelBook: View {
     var add: (() -> Void)?
     @State private var tab: String?
     @State private var query = ""
-    @Namespace private var space
 
     private var open: Company? { companies.first { $0.id == tab ?? now.company } ?? companies.first }
     private var words: [String.SubSequence] { query.lowercased().split(separator: " ") }
@@ -107,7 +106,7 @@ struct ModelBook: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 9) { Icon("search", size: 17).foregroundStyle(.secondary); TextField("Find a model", text: $query).textFieldStyle(.plain).autocorrectionDisabled() }
+            HStack(spacing: 9) { Icon("search", size: 18).foregroundStyle(.secondary); TextField("Find a model", text: $query).textFieldStyle(.plain).autocorrectionDisabled() }
                 .padding(.horizontal, 16).frame(height: Size.press)
             if companies.count > 1, words.isEmpty { tabs }
             Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 16)
@@ -124,7 +123,7 @@ struct ModelBook: View {
             if let weigh, companies.first(where: { $0.id == now.company })?.models?.first(where: { $0.id == now.model })?.weighs ?? Model.weighs(now.model) {
                 Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 16)
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 12) { Text("Effort"); Spacer(minLength: 0); efforts(weigh) }
+                    HStack(spacing: 12) { Text("Effort"); Spacer(minLength: 0); Segments("Effort", now.effort, Model.efforts, says: "Effort, ", pick: weigh) }
                     Text("For typed answers. More takes longer and costs more.").font(.ui(Size.small)).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
@@ -152,28 +151,14 @@ struct ModelBook: View {
         .font(.ui(Size.text))
     }
 
-    private func efforts(_ weigh: @escaping (String) -> Void) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Model.efforts, id: \.0) { one in
-                let on = one.0 == now.effort
-                Button { weigh(one.0) } label: {
-                    Text(one.1).font(.ui(Size.small, .medium)).foregroundStyle(on ? Color.onMarker : .primary).padding(.horizontal, 13).frame(height: 32)
-                        .background { if on { Capsule().fill(Color.marker).matchedGeometryEffect(id: "effort", in: space) } }.contentShape(.capsule)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Effort, \(one.1)").accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(2).background(Color.primary.opacity(0.06), in: .capsule).animation(.snappy(duration: 0.28), value: now.effort)
-    }
-
     private var tabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(companies) { c in
                     let on = c.id == open?.id
                     Button { tab = c.id } label: {
-                        Text(c.name).font(.ui(Size.small, .medium)).foregroundStyle(on ? Color.onMarker : .primary).padding(.horizontal, 12).frame(height: 30)
-                            .background(on ? Color.marker : Color.primary.opacity(0.06), in: .capsule).contentShape(.capsule)
+                        Text(c.name).font(.ui(Size.small, .medium)).padding(.horizontal, 12).frame(height: 30)
+                            .background(on ? Color.soft : Color.primary.opacity(0.06), in: .capsule).contentShape(.capsule)
                     }
                     .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -203,10 +188,37 @@ struct ModelBook: View {
                 Spacer(minLength: 6)
                 if on { Icon("checkmark", size: 16).foregroundStyle(Color.marker) }
             }
-            .padding(.horizontal, 10).frame(minHeight: Size.press + 4).background(on ? Color.primary.opacity(0.05) : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
+            .padding(.horizontal, 10).frame(minHeight: Size.press + 4).background(on ? Color.soft : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func note(_ text: String) -> some View { Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24) }
+}
+
+struct Segments<Value: Hashable>: View {
+    let label: String, chosen: Value, all: [(Value, String)]
+    var says = "", fills = false
+    let pick: (Value) -> Void
+    @Namespace private var space
+
+    init(_ label: String, _ chosen: Value, _ all: [(Value, String)], says: String = "", fills: Bool = false, pick: @escaping (Value) -> Void) {
+        (self.label, self.chosen, self.all, self.says, self.fills, self.pick) = (label, chosen, all, says, fills, pick)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(all, id: \.0) { one in
+                let on = one.0 == chosen
+                Button { pick(one.0) } label: {
+                    Text(one.1).font(.ui(Size.small, .medium)).foregroundStyle(.primary.opacity(on ? 1 : 0.7)).lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 12).frame(maxWidth: fills ? .infinity : nil).frame(height: Size.segment)
+                        .background { if on { Capsule().fill(Color.soft).strokeBorder(Color.marker.opacity(0.35)).matchedGeometryEffect(id: "on", in: space) } }.contentShape(.capsule)
+                }
+                .buttonStyle(.plain).accessibilityLabel(says + one.1).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2).background(Color.primary.opacity(0.06), in: .capsule).animation(.snappy(duration: 0.28), value: chosen).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .fixedSize(horizontal: !fills, vertical: true).accessibilityElement(children: .contain).accessibilityLabel(label)
+    }
 }

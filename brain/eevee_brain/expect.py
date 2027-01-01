@@ -7,6 +7,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from . import store
 from .chats import SMALL
 from .words import COMMON, SPOKEN
 
@@ -73,8 +74,7 @@ class Expect:
 
     def _keep(self) -> None:
         self._file.parent.mkdir(parents=True, exist_ok=True)
-        self._file.touch(mode=0o600)
-        self._file.write_text(json.dumps({"music": self.music, "people": self.people, "asked": self._asked}))
+        store.write(self._file, json.dumps({"music": self.music, "people": self.people, "asked": self._asked}))
 
     async def look_through(self, spotify) -> None:
         if not self.on or not spotify.connected or time.time() - self._asked < 86400:

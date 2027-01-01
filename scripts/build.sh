@@ -4,7 +4,9 @@ cd "${0:A:h}/.."
 root=$PWD
 command -v uv >/dev/null || { echo "Install uv first: https://docs.astral.sh/uv/"; exit 1; }
 
-(cd brain && uv sync --quiet --python 3.13)
+python=$(<brain/.python-version)
+uv python find --managed-python --no-project "$python" >/dev/null 2>&1 || uv python install --quiet "$python" || { echo "This needs Python $python, which your uv doesn't know yet. Run: uv self update"; exit 1; }
+(cd brain && uv sync --quiet --managed-python --python "$python")
 (cd app && swift build -c release --quiet)
 bin=$(cd app && swift build -c release --show-bin-path)
 
@@ -16,7 +18,7 @@ cp app/Resources/Info.plist "$app/Contents/Info.plist"
 plutil -replace EeveeBrain -string "$root/brain" "$app/Contents/Info.plist"
 
 cp -R app/Resources/Icons app/Resources/Logos app/Resources/Fonts app/Resources/orb.png "$app/Contents/Resources/"
-cp cloud/relay.js "$app/Contents/Resources/"
+cp cloud/relay.js app/Resources/Licences.txt "$app/Contents/Resources/"
 
 art=$(mktemp -d)
 mkdir "$art/AppIcon.iconset"

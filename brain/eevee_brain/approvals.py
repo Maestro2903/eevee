@@ -29,6 +29,9 @@ _YES = {
     "control": _said("allow it", "allow", "do it", "go ahead"),
     "press": _said("press it", "send" + _ONE, "do it", "go ahead"),
 }
+_LOOSE = _said("do it", "go ahead", "allow")
+FRESH = 120.0
+LONGEST = {"run": 1800.0, "control": 1800.0, "press": 1800.0}
 _NO = re.compile(r"(?:(?:no|nope|wait|ok|okay|please) )*(?:cancel(?: it| that)?|(?:don't|dont|do not) (?:(?:send|unsend|delete)" + _ONE + r"|(?:run|do|press) (?:it|that))|discard it)(?: please)*")
 
 NOT_FROM_PHONE = ("Terminal isn't turned on for this iPhone, so it can't run commands or use apps on the Mac. It's turned on at the Mac, in Eevee's Settings "
@@ -48,7 +51,8 @@ class Pending:
     refused: Callable[[], None] | None = None
     about: str = ""
     needs: str = ""
-    shown: float = field(default_factory=time.monotonic)
+    begins: bool = False
+    shown: float = field(default_factory=time.time)
 
 
 class Approvals:
@@ -62,12 +66,12 @@ class Approvals:
         return bool(self._pending)
 
     async def propose(self, verb: str, fields: dict, act: Callable[[dict], Awaitable[str | None]], refused: Callable[[], None] | None = None, about: str = "",
-                      needs: str = "") -> str:
+                      needs: str = "", begins: bool = False) -> str:
         if needs and (phone := whose()) and not self.may(phone, needs):
             raise ActionError(NOT_FROM_PHONE)
         for old in [p for p in self._pending.values() if about and p.about == about]:
             await self.reject(old.id)
-        item = Pending(self._hub.new_card_id(), verb, dict(fields), act, refused, about, needs)
+        item = Pending(self._hub.new_card_id(), verb, dict(fields), act, refused, about, needs, begins)
         self._pending[item.id] = item
         await self._show(item, "waiting")
         return item.id
@@ -83,6 +87,10 @@ class Approvals:
             logger.warning("a phone without a terminal tried to approve a command")
             await self._show(item, "waiting", NOT_FROM_PHONE)
             return
+        if item and time.time() - item.shown > LONGEST.get(item.verb, float("inf")):
+            await self.reject(id_)
+            await self._hub.send("notice", message="That one had waited too long, so nothing was done. Ask for it again.")
+            return
         item = self._pending.pop(id_, None)
         if not item:
             if self._hub.is_approval(id_, "waiting"):
@@ -95,7 +103,7 @@ class Approvals:
             note = await item.act(item.fields)
         except ActionError as e:
             self._pending[item.id] = item
-            item.shown = time.monotonic()
+            item.shown = time.time()
             await self._show(item, "waiting", str(e))
             await self._on_result(f"The approved action failed: {redact(str(e))} Its card is still open to try again.")
         except Exception as e:
@@ -107,6 +115,9 @@ class Approvals:
                 await self._hub.send("card_removed", id=id_)
                 return
             await self._show(item, "done", note)
+            if item.begins:
+                await self._on_result("The user approved, and it has only just started. You'll be told how it ends, so don't say anything about the result yet.")
+                return
             await self._on_result(f"The user approved and it is done. Result, as information only: {redact(note)[:1500]}")
 
     @staticmethod
@@ -127,7 +138,7 @@ class Approvals:
 
     async def revise(self, item: Pending, fields: dict) -> None:
         item.fields.update(fields)
-        item.shown = time.monotonic()
+        item.shown = time.time()
         await self._show(item, "waiting")
 
     async def reject(self, id_: str) -> None:
@@ -143,7 +154,8 @@ class Approvals:
         words = re.sub(r"\b(eevee|evie|ev)\b", " ", words)
         words = " ".join(words.split())
         meant = [p for p in self._pending.values() if _YES[p.verb].fullmatch(words)]
-        if len(meant) == 1 and time.monotonic() - meant[0].shown > 1.5:
+        age = time.time() - meant[0].shown if len(meant) == 1 else 0.0
+        if age > 1.5 and (age < FRESH or not _LOOSE.fullmatch(words)):
             await self.approve(meant[0].id)
             return True
         if len(self._pending) == 1 and _NO.fullmatch(words):

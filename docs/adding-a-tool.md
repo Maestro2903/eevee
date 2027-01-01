@@ -46,7 +46,7 @@ Anything that sends, deletes, buys, or runs a command must go through `Approvals
 
 ## Count what it costs
 
-If your tool calls the AI, use `kit.claude`, which works with whichever one the user chose, and wrap the call, so it shows up under the right heading in **Settings > Spending**:
+If your tool calls the AI, use `kit.claude`, which works with whichever one the user chose, and wrap the call, so it shows up under the right heading in **Settings > Usage**:
 
 ```python
 with paying_for("Your screen"):

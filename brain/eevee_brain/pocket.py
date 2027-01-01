@@ -7,7 +7,7 @@ from typing import Any
 
 from loguru import logger
 
-from . import reach
+from . import reach, store
 from .approvals import ActionError
 from .hub import Hub, from_phone
 
@@ -26,7 +26,7 @@ class Pocket:
 
     def _keep(self) -> None:
         with contextlib.suppress(OSError):
-            self._kept.write_text(json.dumps(self._waiting))
+            store.write(self._kept, json.dumps(self._waiting))
 
     async def show(self, path: str) -> dict[str, Any]:
         phone = from_phone.get()

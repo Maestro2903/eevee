@@ -25,7 +25,7 @@ struct Art: View {
     var radius: CGFloat = 0
     var body: some View {
         Color.panel.overlay {
-            if let image = Covers.shared.of(url) { Image(uiImage: image).resizable().scaledToFill().id(url).transition(.opacity) } else { Icon("music_note_2", size: 22).foregroundStyle(.secondary) }
+            if let image = Covers.shared.of(url) { Image(uiImage: image).resizable().scaledToFill().id(url).transition(.opacity) } else { Icon("music_note_2", size: 24).foregroundStyle(.secondary) }
         }
         .clipShape(.rect(cornerRadius: radius, style: .continuous))
         .onChange(of: url, initial: true) { Covers.shared.want(url) }
@@ -45,7 +45,7 @@ struct NowPlaying: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(track.title).font(.ui(15, .medium)).lineLimit(1)
                         HStack(spacing: 6) {
-                            if track.playing { SoundBars(playing: true, count: 4, width: 13, height: 11).transition(.opacity) } else { Icon(track.place == "On your Mac" ? "desktop" : "phone", size: 13).transition(.opacity) }
+                            if track.playing { SoundBars(playing: true, count: 4, width: 13, height: 11).transition(.opacity) } else { Icon(track.place == "On your Mac" ? "desktop" : "phone", size: 14).transition(.opacity) }
                             Text(track.artist).lineLimit(1)
                         }
                         .font(.ui(13)).foregroundStyle(.secondary).accessibilityElement(children: .ignore).accessibilityLabel("\(track.artist). \(track.place)")
@@ -77,7 +77,7 @@ struct MusicPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     if model.ready {
-                        Picker("Play on", selection: $prefs.playsHere) { Text("On your Mac").tag(false); Text("On this iPhone").tag(true) }.pickerStyle(.segmented).onChange(of: prefs.playsHere) { model.tellWhereMusicPlays() }
+                        Segments("Play on", prefs.playsHere, [(false, "On your Mac"), (true, "On this iPhone")], fills: true) { prefs.playsHere = $0 }.onChange(of: prefs.playsHere) { model.tellWhereMusicPlays() }
                         if prefs.playsHere { Text("Needs Spotify Premium.").font(.ui(14)).foregroundStyle(.secondary).padding(.top, -14) }
                     }
                     if !model.ready { inSpotify }
@@ -127,7 +127,7 @@ struct MusicPage: View {
     private var inSpotify: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
-                Icon("spotify", size: 26).frame(width: 48, height: 48).background(Color.soft, in: .rect(cornerRadius: 14, style: .continuous))
+                Icon("spotify", size: 24).frame(width: 48, height: 48).background(Color.soft, in: .rect(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Playing from Spotify").font(.ui(17, .semibold))
                     Text("Your Mac is away").font(.ui(14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

@@ -33,10 +33,14 @@ struct ChatPage: View {
         .onExitCommand { if model.calling { model.toggleTalk() } else if model.writing { model.interrupt() } }
     }
 
+    private static let part = 80
+    @State private var more = 0
+    private var hidden: Int { max(0, model.moments.prefix(while: \.old).count - Self.part - more) }
+
     private var stream: some View {
-        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, talking: model.talking, phase: model.phase), mine: { if case .user = model.moments.last?.kind { true } else { false } }(), atEnd: $atEnd) {
+        ChatStream(seen: Seen(moments: model.moments, cards: model.cards, talking: model.talking, phase: model.phase), mine: { if case .user = model.moments.last?.kind { true } else { false } }(), earlier: hidden > 0 ? { more += Self.part } : nil, atEnd: $atEnd) {
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(model.moments) { moment in
+                ForEach(model.moments.dropFirst(hidden)) { moment in
                     Group {
                         switch moment.kind {
                         case .user(let text): UserBubble(text: text) { model.correct(text) }
@@ -52,6 +56,7 @@ struct ChatPage: View {
             .frame(maxWidth: column).padding(.horizontal, 24).padding(.vertical, 16)
         }
         .id(model.page)
+        .onChange(of: model.page) { more = 0 }
         .fadedEdges()
     }
 
@@ -77,7 +82,7 @@ struct UserBubble: View {
             Spacer(minLength: correct == nil ? 64 : 0)
             if let correct {
                 CopyButton(text: text).opacity(hovering ? 1 : 0)
-                IconButton("edit", "Put it right and send again", size: 15, action: correct).opacity(hovering ? 1 : 0)
+                IconButton("edit", "Put it right and send again", size: 16, action: correct).opacity(hovering ? 1 : 0)
             }
             Text(text).lineSpacing(3).textSelection(.enabled)
                 .padding(.horizontal, 16).padding(.vertical, 10)
@@ -94,7 +99,7 @@ private struct CopyButton: View {
     @State private var copied = false
 
     var body: some View {
-        IconButton(copied ? "checkmark" : "copy", copied ? "Copied" : "Copy", size: 15) {
+        IconButton(copied ? "checkmark" : "copy", copied ? "Copied" : "Copy", size: 16) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             copied = true
@@ -110,14 +115,14 @@ struct EeveeText: View {
     @State private var hovering = false
 
     var body: some View {
-        Group { if Words.isPlain(text) { ArrivingText(text: text, old: old).lineSpacing(6) } else { Words(text: text) } }.font(.ui(15.5))
+        Group { if Words.isPlain(text) { ArrivingText(text: text, old: old).lineSpacing(6) } else { Words(text: text) } }.font(.ui(16))
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("Eevee: \(text)")
             .padding(.trailing, 62)
             .overlay(alignment: .topTrailing) {
                 let reads = model.reading == text
                 HStack(spacing: 0) {
-                    if !model.calling { IconButton(reads ? "stop_filled" : "speaker_2", reads ? "Stop reading" : "Read aloud", size: 15) { model.readAloud(text) } }
+                    if !model.calling { IconButton(reads ? "stop_filled" : "speaker_2", reads ? "Stop reading" : "Read aloud", size: 16) { model.readAloud(text) } }
                     CopyButton(text: text)
                 }
                 .opacity(hovering || reads ? 1 : 0).offset(y: -5)
@@ -143,17 +148,18 @@ struct GivenRow: View {
                         .padding(.leading, 12).padding(.trailing, remove == nil ? 14 : 30).frame(maxWidth: 220).frame(height: 64).background(Color.soft)
                     }
                 }
-                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if let remove {
                         Button { remove(url) } label: {
-                            Icon("dismiss", size: 10).foregroundStyle(.white).frame(width: 20, height: 20).background(.black.opacity(0.65), in: .circle).padding(4).contentShape(.rect)
+                            Icon("dismiss", size: 12).foregroundStyle(.white).frame(width: 20, height: 20).background(.black.opacity(0.65), in: .circle).padding(4).contentShape(.rect)
                         }
                         .buttonStyle(Press()).accessibilityLabel("Take off \(url.lastPathComponent)")
                     }
                 }
                 .onTapGesture { if remove == nil { QuickLookPanel.shared.toggle(url, among: urls) } }
-                .accessibilityLabel(url.lastPathComponent)
+                .accessibilityElement(children: .contain).accessibilityLabel(url.lastPathComponent)
+                .accessibilityAction(named: remove == nil ? "Quick Look" : "Take off") { if let remove { remove(url) } else { QuickLookPanel.shared.toggle(url, among: urls) } }
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
@@ -179,7 +185,7 @@ struct Composer: View {
                     Icon("edit", size: 14)
                     Text("Fix what Eevee misheard").lineLimit(1)
                     Spacer(minLength: 0)
-                    IconButton("dismiss", "Stop editing", size: 13) { model.correcting = nil; model.composing = "" }
+                    IconButton("dismiss", "Stop editing", size: 14) { model.correcting = nil; model.composing = "" }
                 }
                 .font(.ui(13)).foregroundStyle(.secondary).padding(.leading, 18).padding(.trailing, 10).padding(.top, 8)
             }
@@ -205,7 +211,7 @@ struct Composer: View {
             }
             .padding(8)
         }
-        .background(Color.panel.opacity(0.6), in: .rect(cornerRadius: 26, style: .continuous))
+        .background(Color.panel.opacity(0.6), in: .rect(cornerRadius: 24, style: .continuous))
         .glass(26)
         .contentShape(.rect)
         .onTapGesture { focused = true }

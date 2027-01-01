@@ -126,7 +126,7 @@ struct Pointer: View {
         }
         .frame(width: Self.size, height: Self.size)
         .compositingGroup()
-        .shadow(color: .black.opacity(0.36), radius: 7, x: 1, y: 5).shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+        .shadow(color: .black.opacity(0.36), radius: 6, x: 1, y: 5).shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
         .accessibilityHidden(true)
     }
 }

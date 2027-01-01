@@ -21,8 +21,10 @@ final class Brain {
     private var port = 0
     private let token = UUID().uuidString + UUID().uuidString
     private let session = URLSession(configuration: .ephemeral)
+    static let mostAtOnce = 16_777_216
+    private static let patience = Duration.seconds(90)
 
-    static func note(_ line: String) {
+    nonisolated static func note(_ line: String) {
         let file = open(logURL.path, O_WRONLY | O_APPEND | O_CLOEXEC)
         guard file >= 0 else { return }
         try? FileHandle(fileDescriptor: file, closeOnDealloc: true).write(contentsOf: Data("\(Date.now.formatted(.iso8601)) | app | \(line)\n".utf8))
@@ -33,7 +35,7 @@ final class Brain {
         return kept.merging(["PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "EEVEE_FILMS": Bundle.main.executablePath ?? ""]) { $1 }
     }
 
-    static let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(
+    nonisolated static let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(
         path: ProcessInfo.processInfo.environment["EEVEE_DEMO"] == "1" ? "Library/Logs/Eevee demo.log" : "Library/Logs/Eevee.log")
 
     func start(keys: [String: Any], spotify: String, mail: (address: String, password: String), learn: Bool, phones: String) async throws {
@@ -84,12 +86,15 @@ final class Brain {
         try stdin.fileHandleForWriting.write(contentsOf: line)
 
         let reader = stdout.fileHandleForReading
+        let late = Task { try await Task.sleep(for: Self.patience); p.terminate() }
         let hello = await Task.detached { reader.availableData }.value
+        late.cancel()
         guard let json = try? JSONSerialization.jsonObject(with: hello) as? [String: Any],
               let port = json["port"] as? Int, process === p else { throw Failure.didNotStart }
         self.port = port
 
         let socket = session.webSocketTask(with: request("control"))
+        socket.maximumMessageSize = Self.mostAtOnce
         socket.resume()
         control = socket
         receive(on: socket)
@@ -117,6 +122,7 @@ final class Brain {
         if written { r.setValue("written", forHTTPHeaderField: "X-Eevee-Mode") }
         if unsure || called { r.setValue(unsure ? "maybe" : "yes", forHTTPHeaderField: "X-Eevee-Woke") }
         let socket = session.webSocketTask(with: r)
+        socket.maximumMessageSize = Self.mostAtOnce
         socket.resume()
         return socket
     }
@@ -136,6 +142,10 @@ final class Brain {
                     self.onEvent?(event)
                 }
             }
+            guard let self, self.control === socket, self.process != nil else { return }
+            Self.note("the line to the brain broke, so it starts again")
+            self.stop()
+            self.onExit?()
         }
     }
 }

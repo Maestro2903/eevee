@@ -35,15 +35,15 @@ struct RoutinesPage: View {
                     }
                 }
             }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button { editing = Routine() } label: { Icon("add", size: 21).frame(width: Space.touch, height: Space.touch).contentShape(.rect) }.disabled(!model.canRoutines).accessibilityLabel("New routine") } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button { editing = Routine() } label: { Icon("add", size: 20).frame(width: Space.touch, height: Space.touch).contentShape(.rect) }.disabled(!model.canRoutines).accessibilityLabel("New routine") } }
             .navigationDestination(for: String.self) { id in RoutineDetail(model: model, id: id, edit: { editing = $0 }, remove: { removing = $0 }) }
         }
         .task(id: model.ready) { model.askRoutines() }
         .task(id: model.routines.isEmpty) { await model.checkReminders() }
         .sheet(item: $editing) { RoutineEditor(model: model, routine: $0) }
-        .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
-            Button("Remove", role: .destructive) { model.remove(routine: one) }
-        } message: { _ in Text("It stops running, and what it found before goes too.") }
+        .confirmationDialog("Delete “\(removing?.name ?? "")”?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
+            Button("Delete", role: .destructive) { model.remove(routine: one) }
+        } message: { _ in Text("It stops running, and its results go too.") }
     }
 
     private var describe: some View {
@@ -51,9 +51,9 @@ struct RoutinesPage: View {
             HStack(alignment: .bottom, spacing: 6) {
                 TextField(Routine.wish, text: $words, axis: .vertical).lineLimit(1...4).taps(words).submitLabel(.done).padding(.leading, 18).padding(.vertical, 15)
                 Button { model.draft(routine: words) } label: {
-                    ZStack { if model.draftingRoutine { ProgressView().tint(Color.onMarker) } else { Icon("arrow_up", size: 20) } }.foregroundStyle(Color.onMarker).frame(width: 40, height: 40).background(Color.marker, in: .circle).padding(6).contentShape(.circle)
+                    SendDot(busy: model.draftingRoutine).padding(6).contentShape(.circle)
                 }
-                .buttonStyle(Press()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draftingRoutine || !model.canRoutines).opacity(words.isEmpty ? 0.35 : 1).accessibilityLabel("Set up")
+                .buttonStyle(Press()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draftingRoutine || !model.canRoutines).accessibilityLabel("Create")
             }
             .background(Color.panel, in: .rect(cornerRadius: Space.field, style: .continuous))
             if let problem = model.routineProblem, editing == nil { Text(problem).font(.ui(14)).foregroundStyle(.red).padding(.horizontal, 16) }
@@ -71,7 +71,7 @@ struct RoutinesPage: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
-            if one.running { ProgressView() } else { Icon("chevron_right", size: 15).foregroundStyle(.secondary) }
+            if one.running { ProgressView() } else { Icon("chevron_right", size: 16).foregroundStyle(.secondary) }
         }
         .rowSpace(icon: true)
     }
@@ -93,17 +93,17 @@ private struct RoutineDetail: View {
         CardPage {
             RowCard(note: routine.why.isEmpty ? routine.coming() + "." : routine.why) {
                 Text(routine.what).lineSpacing(3).textSelection(.enabled).rowSpace()
-                CardRow("timer", routine.said)
+                CardRow("clock", routine.said)
                 SwitchRow("routine", "On", .init(get: { routine.on }, set: { model.turn(routine: routine, $0) }))
             }
             HStack(spacing: 10) {
                 Button { model.run(routine: routine) } label: { Text(routine.running ? "Working" : "Run now").frame(maxWidth: .infinity) }.buttonStyle(QuietButton()).disabled(routine.running)
-                Button { edit(routine) } label: { Text("Change").frame(maxWidth: .infinity) }.buttonStyle(QuietButton())
-                Button { remove(routine) } label: { Text("Remove").frame(maxWidth: .infinity) }.buttonStyle(QuietButton())
+                Button { edit(routine) } label: { Text("Edit").frame(maxWidth: .infinity) }.buttonStyle(QuietButton())
+                Button { remove(routine) } label: { Text("Delete").frame(maxWidth: .infinity) }.buttonStyle(QuietButton())
             }
             .lineLimit(1).minimumScaleFactor(0.8).disabled(!model.canRoutines)
             if !routine.runs.isEmpty {
-                RowCard(title: "What it found") {
+                RowCard(title: "Results") {
                     ForEach(routine.runs.prefix(10)) { run in
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 8) {
@@ -140,7 +140,7 @@ struct RoutineEditor: View {
                 }
                 RowCard(title: "Name") { TextField("Morning briefing", text: $routine.name).submitLabel(.done).taps(routine.name).rowSpace() }
                 RowCard(title: "When") {
-                    PickRow("calendar_ltr", "How often", $routine.kind, Routine.Kind.allCases.map { ($0, $0.name) })
+                    PickRow("arrow_repeat_all", "Repeat", $routine.kind, Routine.Kind.allCases.map { ($0, $0.name) })
                     if routine.kind == .chosen {
                         HStack(spacing: 0) {
                             ForEach(0..<7, id: \.self) { d in
@@ -156,7 +156,7 @@ struct RoutineEditor: View {
                     if routine.kind == .month { PickRow("calendar_ltr", "Day", $routine.date, (1...31).map { ($0, $0 == 31 ? "The last day" : "\($0)") }) }
                     if routine.kind == .hours { PickRow("arrow_repeat_all", "How far apart", $routine.every, [1, 2, 3, 4, 6, 8, 12].map { ($0, $0 == 1 ? "1 hour" : "\($0) hours") }) }
                     if routine.kind == .once { DatePicker(selection: $routine.day, in: Calendar.current.startOfDay(for: .now)..., displayedComponents: .date) { RowName(icon: "calendar_ltr", name: "Day") }.rowSpace(icon: true) }
-                    DatePicker(selection: $routine.time, displayedComponents: .hourAndMinute) { RowName(icon: "timer", name: routine.kind == .hours ? "From" : "Time") }.rowSpace(icon: true)
+                    DatePicker(selection: $routine.time, displayedComponents: .hourAndMinute) { RowName(icon: "clock", name: routine.kind == .hours ? "From" : "Time") }.rowSpace(icon: true)
                 }
                 .tint(Color.marker)
                 RowCard(note: "When you’re at the Mac and not in a call.") { SwitchRow("speaker_2", "Say it on the Mac", $routine.aloud) }

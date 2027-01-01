@@ -24,19 +24,19 @@ struct InputBox: View {
             HStack(spacing: 4) {
                 NativeField(label: label, prompt: prompt, text: $text, focused: $focused, hidden: secret && !seen, mono: code || secret && seen, clean: clean, submit: onSubmit)
                     .id(secret && !seen).frame(maxWidth: .infinity, maxHeight: .infinity)
-                if good { Icon("checkmark", size: 13).foregroundStyle(Color.allowed).padding(.horizontal, 6).transition(.fluid(from: 0.6)).accessibilityLabel("Looks right") }
+                if good { Icon("checkmark", size: 14).foregroundStyle(Color.allowed).padding(.horizontal, 6).transition(.fluid(from: 0.6)).accessibilityLabel("Looks right") }
                 if text.isEmpty {
                     if code || secret { Button("Paste", action: paste).buttonStyle(.plain).fontWeight(.medium).padding(.horizontal, 8).frame(maxHeight: .infinity).contentShape(.rect) }
                 } else if code || secret {
-                    if secret { IconButton(seen ? "eye_off" : "eye", seen ? "Hide it" : "Show it", size: 15) { seen.toggle(); focused = true } }
-                    IconButton("dismiss", "Clear", size: 13) { text = ""; focused = true }
+                    if secret { IconButton(seen ? "eye_off" : "eye", seen ? "Hide it" : "Show it", size: 16) { seen.toggle(); focused = true } }
+                    IconButton("dismiss", "Clear", size: 14) { text = ""; focused = true }
                 }
             }
-            .padding(.trailing, 4).frame(height: 38)
+            .padding(.trailing, 4).frame(height: 34)
             .background(Color.page, in: .rect(cornerRadius: 10, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(edge, lineWidth: focused || problem != nil ? 1.5 : 1).allowsHitTesting(false) }
             .onHover { over = $0 }
-            if let problem { Text(problem).font(.ui(12.5)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
+            if let problem { Text(problem).font(.ui(13)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
         }
         .animation(.quick, value: focused).animation(.quick, value: over).animation(.fluid, value: problem).animation(.quick, value: good).animation(.quick, value: text.isEmpty)
         .onChange(of: text.isEmpty) { if text.isEmpty { seen = false } }

@@ -48,7 +48,7 @@ struct PresencePill: View {
                 HStack(spacing: 11) {
                     Orb(phase: model.phase, audio: model.audio, shape: model.bodyShape, tint: model.bodyColor, feeling: model.feeling, saving: true).frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.phase.status).font(.ui(12.5)).foregroundStyle(.secondary).contentTransition(.opacity)
+                        Text(model.phase.status).font(.ui(13)).foregroundStyle(.secondary).contentTransition(.opacity)
                         if !line.isEmpty { Text(line).lineLimit(1).truncationMode(.head).contentTransition(.opacity) }
                     }
                     Spacer(minLength: 0)

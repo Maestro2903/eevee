@@ -1,6 +1,5 @@
 import json
 
-import pytest
 
 from eevee_brain.server import FROM_PHONE
 from test_brain import HELLO, Rig

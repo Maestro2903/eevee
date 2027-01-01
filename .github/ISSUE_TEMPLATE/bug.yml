@@ -1,0 +1,44 @@
+name: Something doesn't work
+description: Say what happened, so it can be found and fixed.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What you said or pressed, step by step.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Eevee's version
+      description: Settings > About on the Mac, and Settings on the iPhone.
+      placeholder: 0.28.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: macOS or iOS version, and which Mac or iPhone
+      placeholder: macOS 26.4, MacBook Air M3
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Mac, iPhone with the Mac on, iPhone by itself, Cloud agents or the relay, Installing or updating]
+    validations:
+      required: true
+  - type: input
+    id: thinks
+    attributes:
+      label: Which AI and which voice
+      placeholder: Claude Sonnet 5.6, Deepgram
+  - type: textarea
+    id: log
+    attributes:
+      label: Lines from the log
+      description: Settings > About > Show the log. It can hold things you said and names of files, so read it first and paste only the lines that matter.
+      render: text

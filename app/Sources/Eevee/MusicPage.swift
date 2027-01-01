@@ -114,7 +114,7 @@ private struct CoverTile: View {
                     .overlay { Art(url: item.artwork) }
                     .clipShape(item.id.hasPrefix("spotify:artist:") ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: 12, style: .continuous)))
                     .overlay(alignment: .bottomTrailing) {
-                        Icon("play_filled", size: 17).foregroundStyle(Color.onMarker).frame(width: 40, height: 40)
+                        Icon("play_filled", size: 18).foregroundStyle(Color.onMarker).frame(width: 40, height: 40)
                             .background(Color.marker, in: .circle).padding(9)
                             .opacity(hovering ? 1 : 0).offset(y: hovering ? 0 : 5)
                     }
@@ -145,7 +145,7 @@ struct SongRow: View {
                     .overlay {
                         if hovering {
                             Color.black.opacity(0.5).clipShape(.rect(cornerRadius: 6))
-                            Icon("play_filled", size: 17).foregroundStyle(.white)
+                            Icon("play_filled", size: 18).foregroundStyle(.white)
                         }
                     }
                 VStack(alignment: .leading, spacing: 2) {
@@ -155,7 +155,7 @@ struct SongRow: View {
                 Spacer(minLength: 8)
                 if playing { SoundBars(playing: true, count: 4, width: 16, height: 14).tuned(song.artwork) }
                 if hovering && song.id.hasPrefix("spotify:track:") {
-                    IconButton("text_bullet_list_add", "Play next", size: 17) { model.queue(song) }
+                    IconButton("text_bullet_list_add", "Play next", size: 18) { model.queue(song) }
                 }
                 if song.duration > 0 {
                     Text(clock(song.duration)).font(.ui(13).monospacedDigit()).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct Scrubber: View {
                 case .below: VStack(spacing: 2) { bar; HStack { Text(clock(at)); Spacer(); Text(clock(track.duration)) } }
                 }
             }
-            .font(.ui(12.5).monospacedDigit()).foregroundStyle(.secondary)
+            .font(.ui(13).monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 }
@@ -276,7 +276,7 @@ private struct Volume: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Icon((dragging ?? track.volume) < 1 ? "speaker_0" : "speaker_2", size: 17).foregroundStyle(.secondary)
+            Icon((dragging ?? track.volume) < 1 ? "speaker_0" : "speaker_2", size: 18).foregroundStyle(.secondary)
             Bar(value: (dragging ?? track.volume) / 100, label: "Volume") { part, done in
                 dragging = done ? nil : part * 100
                 if done { model.music("volume", part * 100) }
@@ -319,7 +319,7 @@ private struct PlayerBar: View {
             }
         }
         .padding(10)
-        .background { CoverGlow(url: track.artwork, strength: 0.24).opacity(0.7).clipShape(.rect(cornerRadius: 20, style: .continuous)) }
+        .background { CoverGlow(url: track.artwork, strength: 0.24).opacity(0.7).clipShape(.rect(cornerRadius: 24, style: .continuous)) }
         .glass(20).tuned(track.artwork)
     }
 }
@@ -337,7 +337,7 @@ private struct NowPlaying: View {
                     .shadow(color: .black.opacity(0.2), radius: 28, y: 14)
                     .scaleEffect(track.playing ? 1 : 0.94).animation(.spring(duration: 0.5, bounce: 0.2), value: track.playing)
                 VStack(spacing: 5) {
-                    Text(track.title).font(.ui(26, .semibold)).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(track.title).font(.ui(24, .semibold)).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.7)
                     Text(track.album.isEmpty || track.album == track.title ? track.artist : "\(track.artist), \(track.album)").font(.ui(16)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -352,7 +352,7 @@ struct PlayerCard: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            Cover(url: track.artwork, size: 128, radius: 14)
+            Cover(url: track.artwork, size: 128, radius: 12)
                 .shadow(color: .black.opacity(track.playing ? 0.22 : 0.08), radius: track.playing ? 14 : 5, y: track.playing ? 7 : 2)
                 .scaleEffect(track.playing ? 1 : 0.94).animation(.spring(duration: 0.5, bounce: 0.22), value: track.playing)
             VStack(alignment: .leading, spacing: 10) {

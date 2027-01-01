@@ -510,7 +510,7 @@ async def test_a_file_asked_for_on_the_phone_opens_there_and_can_be_copied(monke
     monkeypatch.setattr("eevee_brain.computer.HOME", home)
     async with paired([HELLO]) as rig, Pocket.scan(rig.code) as phone:
         await phone.until(ready)
-        hub, pocket = rig.kit.hub, rig.kit.pocket
+        pocket = rig.kit.pocket
         token = from_phone.set(phone.id)
         try:
             assert quiet() is None

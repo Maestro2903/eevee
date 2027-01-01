@@ -16,7 +16,7 @@ done
 [[ -z $check ]] || iphone=${iphone:-no}
 yes() { local a; read -r "a?$1 [y/n] " || return 1; [[ $a == [yY]* ]] }
 
-echo "Eevee runs on your own Mac, with your own keys. You'll need one from Deepgram and one from Anthropic. It asks for them when it opens."
+echo "Eevee runs on your own Mac, with your own keys. It asks for them when it opens, with a button to get each one."
 if [[ -z $iphone ]]; then
     if yes "Do you want to put it on your iPhone too?"; then iphone=yes; else iphone=no; fi
 fi

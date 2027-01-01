@@ -19,6 +19,7 @@ const HELPER_STEPS = 6;
 const TRIES = 5;
 const KEPT = 7 * 86_400_000;
 const LONGEST = 8000;
+const LAST = "This is your last step, so no tool will run any more. Write the finished piece with what you have, and say what is missing.";
 
 type Content = Anthropic.Beta.BetaContentBlockParam[];
 type Turn = Anthropic.Beta.BetaMessageParam;
@@ -26,7 +27,7 @@ type Helper = { name: string; state: "working" | "done" | "failed"; report?: str
 type Used = Record<string, { new: number; kept: number; again: number; written: number; searches: number }>;
 type Job = {
   id: string; title: string; task: string; status: "working" | "done" | "failed"; step: string; summary: string; body: string;
-  made: number; steps: number; tries: number; container: string | null; helpers: string; used: string;
+  made: number; steps: number; tries: number; container: string | null; helpers: string; used: string; next: number;
 };
 
 const web = (searches: number, pages: number, most: number): Anthropic.Beta.BetaToolUnion[] => [
@@ -47,6 +48,7 @@ export class Jobs extends DurableObject<JobsEnv> {
       CREATE TABLE IF NOT EXISTS turn(job TEXT, n INTEGER, role TEXT, content TEXT, PRIMARY KEY(job, n));
       CREATE TABLE IF NOT EXISTS begun(at INTEGER);
       CREATE TABLE IF NOT EXISTS phone(id TEXT PRIMARY KEY, pass TEXT);`);
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('job') WHERE name='next'").toArray().length) this.sql.exec("ALTER TABLE job ADD COLUMN next INTEGER NOT NULL DEFAULT 0");
   }
 
   allow(phones: { id: string; pass: string }[]): void {
@@ -60,7 +62,8 @@ export class Jobs extends DurableObject<JobsEnv> {
     return (this.sql.exec("SELECT pass FROM phone WHERE id=?", phone).toArray()[0]?.pass as string | undefined) ?? null;
   }
 
-  list() {
+  async list() {
+    if (this.one("SELECT count(*) n FROM job WHERE status='working'") && !this.going.size && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now());
     return this.sql.exec<Job>("SELECT * FROM job ORDER BY made").toArray().map((j) => ({
       id: j.id, title: j.title, status: j.status, step: j.step, summary: j.summary, body: j.body, made: j.made / 1000,
       helpers: (Object.values(JSON.parse(j.helpers)) as Helper[]).map(({ name, state }) => ({ name, state, step: "" })),
@@ -94,28 +97,27 @@ export class Jobs extends DurableObject<JobsEnv> {
 
   override async alarm(): Promise<void> {
     for (const { id } of this.sql.exec<{ id: string }>("SELECT id FROM job WHERE status!='working' AND made < ?", Date.now() - KEPT).toArray()) this.forget(id);
-    const jobs = this.sql.exec<Job>("SELECT * FROM job WHERE status='working' ORDER BY made LIMIT ?", AT_ONCE).toArray();
-    const waits = await Promise.all(jobs.map((job) => this.advance(job)));
-    if (this.one("SELECT count(*) n FROM job WHERE status='working'")) await this.ctx.storage.setAlarm(Date.now() + Math.min(...waits, 60_000));
+    const first = this.sql.exec<Job>("SELECT * FROM job WHERE status='working' ORDER BY made LIMIT ?", AT_ONCE).toArray();
+    await Promise.all(first.filter((job) => job.next <= Date.now()).map((job) => this.advance(job)));
+    const next = this.sql.exec<{ next: number }>("SELECT next FROM job WHERE status='working' ORDER BY made LIMIT ?", AT_ONCE).toArray().map((j) => j.next);
+    if (next.length) await this.ctx.storage.setAlarm(Math.max(Date.now(), Math.min(...next)));
     else if (this.one("SELECT count(*) n FROM job")) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
   }
 
-  private async advance(job: Job): Promise<number> {
+  private async advance(job: Job): Promise<void> {
     const stop = new AbortController();
     this.going.set(job.id, stop);
     try {
       await this.step(job, stop.signal);
-      this.set(job.id, { tries: 0 });
-      return 0;
+      this.set(job.id, { tries: 0, next: 0 });
     } catch (e) {
-      if (stop.signal.aborted) return 0;
+      if (stop.signal.aborted) return;
       const again = e instanceof Anthropic.APIConnectionError || (e instanceof Anthropic.APIError && (e.status === undefined || e.status === 429 || e.status >= 500));
       if (again && job.tries + 1 < TRIES) {
-        this.set(job.id, { tries: job.tries + 1, step: "Claude is busy. Trying again soon" });
-        return 5000 * 2 ** job.tries;
+        this.set(job.id, { tries: job.tries + 1, step: "Claude is busy. Trying again soon", next: Date.now() + 5000 * 2 ** job.tries });
+        return;
       }
       this.end(job.id, "failed", why(e));
-      return 0;
     } finally {
       this.going.delete(job.id);
     }
@@ -131,9 +133,11 @@ export class Jobs extends DurableObject<JobsEnv> {
       this.say(job.id, "user", await this.send(claude, job, calls, signal));
       return;
     }
+    const final = job.steps + 1 >= STEPS && last.role === "user";
     const reply = await claude.beta.messages
       .stream({
-        model: LEADS_ON, max_tokens: 32_000, system: LEAD, messages: turns, tools: [...web(8, 6, 20_000), DELEGATE],
+        model: LEADS_ON, max_tokens: 32_000, system: LEAD, messages: final ? [...turns.slice(0, -1), { ...last, content: [...(last.content as Content), { type: "text", text: LAST }] }] : turns,
+        ...(final ? { tool_choice: { type: "none" as const } } : {}), tools: [...web(8, 6, 20_000), DELEGATE],
         output_config: { effort: "medium" }, cache_control: { type: "ephemeral" }, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
         ...(job.container ? { container: job.container } : {}),
       }, { signal })
@@ -149,9 +153,9 @@ export class Jobs extends DurableObject<JobsEnv> {
       return;
     }
     const text = after(reply.content);
-    if (reply.stop_reason !== "end_turn" || !text) throw new Problem("The job grew too long to finish. Try asking for a smaller piece.");
+    if (!text) throw new Problem("The job grew too long to finish. Try asking for a smaller piece.");
     const [first = "", ...rest] = text.split("\n");
-    this.end(job.id, "done", first.replace(/^[ #*]+|[ #*]+$/g, ""), rest.join("\n").trim());
+    this.end(job.id, "done", first.replace(/^[ #*]+|[ #*]+$/g, ""), `${rest.join("\n").trim()}${reply.stop_reason === "end_turn" ? "" : "\n\n*It was cut short here.*"}`);
   }
 
   private async send(claude: Anthropic, job: Job, calls: Content, signal: AbortSignal): Promise<Content> {
