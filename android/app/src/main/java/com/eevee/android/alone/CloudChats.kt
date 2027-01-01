@@ -292,7 +292,7 @@ class CloudChats(private val scope: CoroutineScope, private val shelf: Shelf, pr
                     if (theirs != null) {
                         var waits = old?.waits == true
                         chat(id)?.let { mine ->
-                            val t = theirs!!
+                            val t = theirs
                             waits = waits || mine.isMore(t) || t.n <= mine.n && (t.title != mine.title || t.pinned != mine.pinned)
                             val named = if (waits || t.n <= mine.n) t.copy(title = mine.title, pinned = mine.pinned) else t
                             theirs = named.joined(mine).copy(n = maxOf(t.n, mine.n))

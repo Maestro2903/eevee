@@ -11,6 +11,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -44,6 +45,7 @@ class PlainVoice(private val context: Context) {
 
     private fun over(id: String?, well: Boolean) { synchronized(going) { going.remove(id) }?.complete(well) }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun stop() { if (synchronized(going) { going.isNotEmpty() }) engine?.takeIf { it.isCompleted }?.getCompleted()?.stop() }
 
     fun sound(text: String, language: String): Flow<ByteArray> = flow {
