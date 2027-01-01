@@ -57,6 +57,8 @@ object Sealed {
           const D = Document.prototype, one = apart(D.createElement), other = apart(D.createElementNS);
           fix(D, "createElement", function createElement(n) { return one(this, named(n)) });
           fix(D, "createElementNS", function createElementNS(s, n) { return other(this, s, named(n)) });
+          fix(D, "write", undefined);
+          fix(D, "writeln", undefined);
           fix(DOMImplementation.prototype, "createDocument", undefined);
           fix(CustomElementRegistry.prototype, "define", undefined);
           for (const n of ["DOMParser", "XSLTProcessor", "Sanitizer"]) fix(window, n, undefined);

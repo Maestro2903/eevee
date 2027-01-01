@@ -254,11 +254,18 @@ struct OwnServices {
         return [(name, (try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)).map { String(decoding: $0, as: UTF8.self) } ?? "")]
     }
 
-    private static let empty = #"^[\s\x{85}\x{a0}\x{ad}\x{34f}\x{61c}\x{115f}\x{1160}\x{1680}\x{17b4}\x{17b5}\x{180b}-\x{180f}\x{2000}-\x{200f}\x{2028}-\x{202f}\x{205f}-\x{206f}\x{2800}\x{3000}\x{3164}\x{fe00}-\x{fe0f}\x{feff}\x{ffa0}]*$"#
+    private static func isSeen(_ line: String) -> Bool {
+        line.unicodeScalars.contains { c in
+            switch c.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber, .letterNumber, .otherNumber, .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation, .finalPunctuation, .otherPunctuation, .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol, .privateUse: ![0x115f, 0x1160, 0x2800, 0x3164, 0xffa0].contains(c.value)
+            default: false
+            }
+        }
+    }
 
     static func closed(_ text: String) -> String {
         text.replacingOccurrences(of: #"\r\n?|[\x{0b}\x{0c}\x{85}\x{2028}\x{2029}]"#, with: "\n", options: .regularExpression)
-            .components(separatedBy: "\n").map { $0.range(of: empty, options: .regularExpression) != nil ? "" : $0 }.joined(separator: "\n")
+            .components(separatedBy: "\n").map { isSeen($0) ? $0 : "" }.joined(separator: "\n")
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
     }
 

@@ -4,12 +4,24 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 
 ## 0.32.0
 
+**New on Android**
+- **It works while your Mac is off.** Turn on **Works without this Mac** for the phone, and talking, typing and web search go on by themselves. Mail, calendar, old chats, connected services, websites and routines do too, each if you allow it. [On your Android phone](docs/android.md) has the steps.
+- **It answers to "Eevee"** while it's open. The phone does the listening, and nothing is sent for it.
+- **Mail, music, routines and usage** have their own pages.
+- **The phone's own apps.** Timers, directions, the flashlight, and calls and messages that wait for you to press the last button.
+- **Faster ways in.** Hold the power button, a Quick Settings tile, a widget, **Share > Eevee** from other apps, and talking while another app is in front.
+- **More in the chat.** Small pages to play with, YouTube videos, and what Eevee's browser is looking at.
+
 **Changed**
 - Talking on the phone is part of the chat now. One slim bar with the sound, mute, stop and close takes the place of the large panel, and Eevee's face moves to the top, so what you both say has the whole page.
 - Dictation ends with a stop button instead of a tick, on both phones.
+- Without the Mac, a bare "yes" on the phone only counts for a card from the last two minutes that you haven't talked past. "Send it" and the button always work.
+- A card that takes someone off an event says who.
 
 **Fixed**
 - What Eevee says on its own, such as "Yeah, boss?" and "Done", is written in the chat too. Before, it was only heard.
+- The list of models on the phone no longer shows your main AI twice while the Mac is off.
+- Blank lines made of unusual characters can't push part of a request out of sight on a card.
 
 ## 0.31.1
 

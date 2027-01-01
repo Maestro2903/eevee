@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.eevee.android.Goes
 import com.eevee.android.core.Eevee
 import com.eevee.android.sound.NameEar
+import com.eevee.android.sound.hearsItself
 import com.eevee.android.core.MacFile
 import com.eevee.android.core.Prefs
 import kotlin.time.Duration.Companion.seconds
@@ -153,7 +154,7 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     var hears by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { hears = true }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { hears = false }
-    if (NameEar.works(context)) {
+    if (hearsItself(context)) {
         val ear = remember { NameEar(context.applicationContext) { call, last -> eevee.called(call.name.lowercase(), last) } }
         val listens = hears && prefs.answersToName && eevee.awaitsName && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         LaunchedEffect(listens) { ear.listen(listens) }

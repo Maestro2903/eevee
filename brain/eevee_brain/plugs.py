@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import unicodedata
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -258,12 +259,16 @@ def _parts(value: Any, name: str = "") -> list[tuple[str, str]]:
     return [(name, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))]
 
 
-_EMPTY = re.compile("[\\s\x85\xa0\xad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0]*")
+_FILL = set("\u115f\u1160\u2800\u3164\uffa0")
+
+
+def _is_seen(line: str) -> bool:
+    return any((c.isascii() and c.isprintable() and c != " ") or (c not in _FILL and ((k := unicodedata.category(c))[0] in "LNPS" or k == "Co")) for c in line)
 
 
 def closed(text: str) -> str:
     lines = re.sub("\r\n?|[\x0b\x0c\x85\u2028\u2029]", "\n", text).split("\n")
-    return re.sub(r"\n{3,}", "\n\n", "\n".join("" if _EMPTY.fullmatch(line) else line for line in lines))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(line if _is_seen(line) else "" for line in lines))
 
 
 def spelled(args: dict) -> str | None:

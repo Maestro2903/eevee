@@ -52,7 +52,7 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 - **Long conversations.** By voice, a chat carries on through the day without starting over. Opening the app starts a new one, and the old ones are a click away. When it gets long, Eevee keeps notes of what you decided and what's still open.
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.
 - **The Mac's screen from your iPhone.** "Show that on my Mac", "open the Trip folder on my Mac", "close it".
-- **Your chats on both.** Go on with a chat on your iPhone while the Mac is off. They're kept locked on your own Cloudflare, where nobody can read them.
+- **Your chats on both.** Go on with a chat on your phone while the Mac is off. They're kept locked on your own Cloudflare, where nobody can read them.
 - **You choose what it thinks with, and can use several at once.** Claude, OpenRouter, OpenAI, Gemini, NVIDIA, Groq, OpenCode, your ChatGPT plan, or Ollama on your own Mac. Switch models in the middle of a chat, from the message box. The list shows each one's context, price where it's known, and how full the chat is. It speaks with Deepgram or ElevenLabs.
 - **It shows what it costs.** Every call is counted on your Mac, and a finished job tells you its price.
 - **It can hear and speak without a key.** Choose **This Mac** as the voice and macOS does both, free and on your Mac.
@@ -61,7 +61,7 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 - **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
 - **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
-- **Your iPhone works without the Mac too,** if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys and any of your models.
+- **Your phone works without the Mac too,** iPhone or Android, if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys and any of your models.
 - **Spotify, websites and your connected services too.** Your iPhone plays songs, uses a browser in the cloud and works in Notion or Todoist while the Mac is off, with the sign-ins you made on the Mac. It asks before it changes anything.
 - **Your routines on both.** With the Mac off, your iPhone reminds you at the time and runs the routine when you open Eevee.
 - **Your keys can live on your own Cloudflare.** They're locked on your Mac first, so Cloudflare can't read them, and your iPhone can use them while the Mac is off.

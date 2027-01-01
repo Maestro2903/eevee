@@ -408,6 +408,7 @@ final class PhoneModel {
             if !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft(routine: words) }
         }
         own.propose = { [weak self] in self?.propose($0, $1, $2) }
+        own.passes = { [weak self] in self?.passOver() }
         own.settles = { [weak self] text in guard let self else { return false }; return settle(text) }
         own.hears = { [weak self] in self?.talking ?? false }
         own.speaks = { [weak self] in self.map { $0.talking || Prefs.shared.readsAloud } ?? false }
@@ -1115,6 +1116,7 @@ final class PhoneModel {
     private func open(kept id: String) {
         guard let chat = kept.chat(id) else { notice = "That chat isn’t on this iPhone yet."; return }
         stop()
+        passOver()
         let cardsOf = Dictionary(grouping: chat.cards, by: \.after)
         var out: [Moment] = []
         for t in chat.turns {
@@ -1244,9 +1246,11 @@ final class PhoneModel {
 
     private func settle(_ text: String) -> Bool? {
         let end = settled(text)
-        if end == false, !CloudGoogle.isPlainYes(text) { passed.formUnion(shownAt.keys) }
+        if end == false, !CloudGoogle.isOnlyYes(text) { passOver() }
         return end
     }
+
+    private func passOver() { passed.formUnion(shownAt.keys) }
 
     private func settled(_ text: String) -> Bool? {
         let open = waiting.compactMap { card in if case .approval(let a) = card.content { (card: card, a: a, own: card.id.hasPrefix("own-")) } else { nil } }, mine = open.filter(\.own)
@@ -1258,7 +1262,10 @@ final class PhoneModel {
         let loose = CloudGoogle.isLoose(text)
         func old(_ id: String) -> Bool { passed.contains(id) || Date.now.timeIntervalSince(shownAt[id] ?? .distantPast) > Self.fresh }
         let fits = open.filter { CloudGoogle.isYes(text, to: $0.a.verb) && !(loose && $0.own && old($0.card.id)) }
-        guard fits.contains(where: \.own) else { return false }
+        guard fits.contains(where: \.own) else {
+            if loose, mine.contains(where: { old($0.card.id) }) { notice = "If you meant the card, press its button." }
+            return false
+        }
         guard fits.count == 1 else { notice = "Press the button on the one you mean."; return nil }
         let (card, a, _) = fits[0]
         guard Date.now.timeIntervalSince(shownAt[card.id] ?? .distantPast) > Self.toRead else { notice = "Read the card first, then say it again."; return nil }
@@ -1676,7 +1683,7 @@ final class PhoneModel {
 
     private func freshPage() {
         stop()
-        passed.formUnion(shownAt.keys)
+        passOver()
         cleared.formUnion(cards.filter { $0.key.hasPrefix("cloud-") && !$0.value.unfinished }.keys)
         (asked, retrying) = (nil, nil)
         moments = standing
@@ -1747,6 +1754,7 @@ final class PhoneModel {
         if let uid = talk.uid, talk.isKept { open(kept: uid); return }
         guard ready else { notice = "Your Mac has to be awake to open that."; return }
         stop()
+        passOver()
         (asked, retrying) = (nil, nil)
         (moments, here, hereOwn, turning) = (standing, talk.id, nil, true)
         page += 1
@@ -1813,7 +1821,8 @@ final class PhoneModel {
         if mine, !Prefs.shared.check.covers(a.verb) { Haptic.sent.play(); carryOut(card.id, a.verb, fields); return }
         Task {
             if mine {
-                guard await Owner.confirm("Approve this"), proposed[card.id] != nil else { return }
+                guard await Owner.confirm("Approve this") else { own.learned("They didn’t unlock the iPhone, so the card is still waiting."); return }
+                guard proposed[card.id] != nil else { return }
                 Haptic.sent.play()
                 carryOut(card.id, a.verb, fields)
                 return

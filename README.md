@@ -139,15 +139,15 @@ To set it up, paste one Cloudflare token on the Mac and scan a code with the pho
 
 ### Android
 
-Talk, chat, open old chats, answer cards, and use your Mac's files and terminal, while the Mac is on. The rest is coming. [On your Android phone](docs/android.md) has the steps.
+The same on Android 12 or later, with the Mac on or off: say "Eevee" while it's open, hold the power button, or use the Quick Settings tile and the widget. Only music needs the Mac. [On your Android phone](docs/android.md) has the steps.
 
-<img src="docs/android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a chart with a table, a conversation, and the list of models" />
+<img src="docs/android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a spoken answer in the chat, a small page to split a bill, and the mail page" />
 
 ## How it works
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.webp" />
-<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The iPhone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the iPhone uses the same services by itself." />
+<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the phone uses the same services by itself." />
 </picture>
 
 - **The app** owns the screen, the sound and the permissions. It hears its name on the Mac itself, without sending anything.
@@ -174,7 +174,7 @@ An agent that reads your mail can be tricked by your mail. So Eevee doesn't rely
 - [Getting started](docs/getting-started.md): permissions, accounts, routines and updating
 - [What it can do](docs/what-it-can-do.md): the long list, with pictures
 - [On your iPhone](docs/iphone.md): the relay, the app, and working without the Mac
-- [On your Android phone](docs/android.md): setting it up, and what it can do so far
+- [On your Android phone](docs/android.md): setting it up, and working without the Mac
 - [Architecture](docs/architecture.md): the parts, and why they're split that way
 - [Adding a tool](docs/adding-a-tool.md): teach Eevee something new
 - [Design](docs/design.md): the look, and which element to use for what

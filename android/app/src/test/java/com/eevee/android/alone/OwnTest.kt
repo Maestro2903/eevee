@@ -227,7 +227,7 @@ class OwnTest {
     }
 
     @Test fun anOldYesSendsNothing() = running(40) {
-        for (how in listOf("later", "another question", "a new chat", "by name")) {
+        for (how in listOf("later", "another question", "a new chat", "another chat", "a tapped choice", "yeah first", "by name")) {
             safe.all.clear(); shelves.clear()
             val company = sends()
             val e = made(company, Status.WaitingForMac)
@@ -239,12 +239,15 @@ class OwnTest {
                 when (how) {
                     "later", "by name" -> Steady.nanos = { real() + 10_800_000_000_000L }
                     "another question" -> { e.type("What is the time?"); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
+                    "another chat" -> e.open(e.own!!.listed.first())
+                    "a tapped choice" -> { e.type("Plan a trip instead", tapped = true); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
+                    "yeah first" -> { e.type("Yeah, sure, thanks."); until { e.texts().count { it == "Here it is." } == 2 && e.phase == Phase.Asleep } }
                     else -> e.newTalk()
                 }
                 e.type(if (how == "by name") "Yes, send it." else "yes")
-                if (how == "by name") until { company.mails().size == 1 } else {
+                if (how in listOf("by name", "yeah first")) until { company.mails().size == 1 } else {
                     delay(400)
-                    assertTrue(how, company.mails().isEmpty())
+                    assertTrue(how, company.mails().isEmpty() && e.notice == "If you meant the card, press its button.")
                 }
             } finally { Steady.nanos = real }
             e.unpair()
@@ -264,6 +267,30 @@ class OwnTest {
         until { asked == 1 }
         delay(200)
         assertTrue(company.mails().isEmpty() && e.waiting().size == 1)
+        e.type("Did it go?")
+        until { company.asked.any { "unlock the phone" in it.text } }
+    }
+
+    @Test fun anAnswerOutlivesTheMacWakingUp() = running {
+        val e = made(Company { _, _ -> Thread.sleep(600); Reply(200, says("Hi there.")) }, Status.WaitingForMac)
+        e.withRights("keys")
+        e.type("Hello")
+        until { e.phase == Phase.Thinking }
+        e.left()
+        line.goes(Status.On)
+        assertTrue(!e.alone && e.byItself && e.busy)
+        until { "Hi there." in e.texts() }
+    }
+
+    @Test fun losingTheSoundKeepsTheWrittenAnswer() = running {
+        val e = made(Company { _, _ -> Thread.sleep(400); Reply(200, says("Hi there.")) }, Status.WaitingForMac)
+        e.aloud = { true }
+        e.withRights("keys")
+        e.type("Hello")
+        until { e.phase == Phase.Thinking }
+        voice.onLost()
+        until { "Hi there." in e.texts() && e.phase == Phase.Asleep }
+        assertTrue(!voice.on && !e.reads)
     }
 
     @Test fun aCardOfItsOwnStaysWhenTheMacWakes() = running {

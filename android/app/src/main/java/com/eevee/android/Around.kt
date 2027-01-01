@@ -119,13 +119,16 @@ class WorkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        runCatching { ServiceCompat.startForeground(this, Notes.WORKING, Notes.working(this), type) }.onFailure { stopSelf() }
+        if (!holds()) stopSelf()
         return START_NOT_STICKY
     }
 
+    private fun holds() = runCatching { ServiceCompat.startForeground(this, Notes.WORKING, Notes.working(this), if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else 0) }.isSuccess
+
     override fun onTimeout(startId: Int) {
-        (application as EeveeApp).eevee.stop()
+        val eevee = (application as EeveeApp).eevee
+        if (eevee.inFront && holds()) return
+        if (!eevee.inFront) eevee.cutShort()
         stopSelf()
     }
 }

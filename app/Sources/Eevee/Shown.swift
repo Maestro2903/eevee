@@ -87,7 +87,7 @@ struct Exhibit: Equatable {
     }
 
     static func unlinked(_ text: Any?) -> String {
-        (text.map { "\($0)" } ?? "").replacing(#/!?\[([^\]]*)\]\([^)]*\)/#) { String($0.1) }.replacing(#/<https?:\/\/([^\/>\s]+)[^>\s]*>/#) { String($0.1) }.replacing(#/(?m)^\s*\[[^\]]+\]:\s*\S+.*$/#, with: "").replacing(#/[A-Za-z][A-Za-z0-9+.-]*:\/\/([^\s\/<>()\[\]"'`]*)[^\s<>()\[\]"'`]*/#) { String($0.1) }
+        (text.map { "\($0)" } ?? "").replacing(#/!?\[([^\]]*)\]\([^)]*\)/#) { String($0.1) }.replacing(#/<https?:\/\/([^\/>\s]+)[^>\s]*>/#) { String($0.1) }.replacing(#/(?m)^[ \t]*\[[^\]\n]+\]:\s*<?(?:[A-Za-z][A-Za-z0-9+.\-]{0,30}:\/\/|\/\/|www\.|mailto:).*$/#, with: "").replacing(#/[A-Za-z][A-Za-z0-9+.-]*:\/\/([^\s\/<>()\[\]"'`]*)[^\s<>()\[\]"'`]*/#) { String($0.1) }
     }
 
     static func asked(_ input: [String: Any]) -> (data: [String: Any], wrong: [String]) {

@@ -201,9 +201,21 @@ class OwnServices(private val logins: CloudLogins, private val client: OkHttpCli
         private val KEYED = Regex("auth|key|token", RegexOption.IGNORE_CASE)
         private val WIDE = Regex("[ \\t\\u00a0\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\ufeff]{3,}")
         private val BREAKS = Regex("\\r\\n?|[\\u000b\\u000c\\u0085\\u2028\\u2029]")
-        private val EMPTY = Regex("[\\s\\u0085\\u00a0\\u00ad\\u034f\\u061c\\u115f\\u1160\\u1680\\u17b4\\u17b5\\u180b-\\u180f\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u2800\\u3000\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]*")
+        private val FILL = setOf(0x115f, 0x1160, 0x2800, 0x3164, 0xffa0)
+        private val SEEN = setOf(Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER, Character.MODIFIER_LETTER, Character.OTHER_LETTER, Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
+            Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION,
+            Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL, Character.PRIVATE_USE).map(Byte::toInt).toSet()
+        private fun isSeen(line: String): Boolean {
+            var i = 0
+            while (i < line.length) {
+                val c = line.codePointAt(i)
+                if (Character.getType(c) in SEEN && c !in FILL) return true
+                i += Character.charCount(c)
+            }
+            return false
+        }
         private val GAPS = Regex("\\n{3,}")
-        fun closed(text: String) = text.replace(BREAKS, "\n").split('\n').joinToString("\n") { if (EMPTY.matches(it)) "" else it }.replace(GAPS, "\n\n")
+        fun closed(text: String) = text.replace(BREAKS, "\n").split('\n').joinToString("\n") { if (isSeen(it)) it else "" }.replace(GAPS, "\n\n")
         private val JOINS = Regex("[_\\s]+")
         private val FORM = "application/x-www-form-urlencoded".toMediaType()
 

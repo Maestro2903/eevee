@@ -75,6 +75,8 @@ struct CloudGoogle {
     }
     private static let before = "(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ok|okay|sure|please|just|now|right|alright|and|you|can you|go ahead) ){0,8}", after = "(?: now| please| already| eevee| evie){0,5}"
     static func isPlainYes(_ text: String) -> Bool { ["yes", "yes please", "yeah", "yep", "okay", "ok", "sure"].contains(plain(text)) }
+    private static let only = "^(?:(?:hey|eevee|evie|yes|yeah|yep|yup|ya|ok|okay|sure|please|now|right|alright|and|hm|hmm|um|uh|oh|well|thanks|thank you|of course|great|good|cool|fine)(?: |$)){1,8}$"
+    static func isOnlyYes(_ text: String) -> Bool { plain(text).range(of: only, options: .regularExpression) != nil }
     private static func plain(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").joined(separator: " ") }
 
     static func isYes(_ text: String, to verb: String) -> Bool {

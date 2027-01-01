@@ -4,7 +4,7 @@ These are in the app for Android:
 
 Google Sans Flex, the typeface. SIL Open Font License 1.1, below.
 Material Symbols, the icons, by Google. Apache License 2.0, below.
-AndroidX, Jetpack Compose, Material Components and CameraX, by the Android Open Source Project. Apache License 2.0.
+AndroidX, Jetpack Compose, Material Components, CameraX and WebKit, by the Android Open Source Project. Apache License 2.0.
 Kotlin and kotlinx.coroutines, by JetBrains. Apache License 2.0.
 OkHttp and Okio, by Square. Apache License 2.0.
 Coil, by its contributors. Apache License 2.0.

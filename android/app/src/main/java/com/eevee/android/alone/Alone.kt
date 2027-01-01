@@ -32,6 +32,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
     var google: (suspend (String, Doc) -> Doc)? = null
     var propose: (String, Map<String, String>, Doc) -> Unit = { _, _, _ -> }
     var settles: (String) -> Settled = { Settled.No }
+    var passes: () -> Unit = {}
     var opensRoutines: ((String) -> Unit)? = null
     var canOpenRoutines: () -> Boolean = { true }
     var hints: () -> Unit = {}
@@ -344,6 +345,7 @@ class Alone(private val scope: CoroutineScope, private val kept: Talks, private 
         did = false
         failed = false
         if (!again || talks.lastOrNull()?.turns?.lastOrNull { it.who == "User" }?.text != text) keep("User", text, tapped, words)
+        if (tapped || again) passes()
         when (if (tapped || again) Settled.No else settles(text)) {
             Settled.Wait -> { if (isOpen) rest(); return }
             Settled.Yes -> {

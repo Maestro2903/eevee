@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import com.eevee.android.alone.NearEar
 import java.io.IOException
@@ -17,6 +18,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+fun hearsItself(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
@@ -31,7 +35,6 @@ class PhoneEar(private val context: Context) : NearEar, RecognitionListener {
 
     companion object {
         private val OVER = ByteArray(0)
-        fun works(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
     }
 
     override fun start(language: String, words: (String) -> Unit, failed: () -> Unit) {

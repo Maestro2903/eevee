@@ -5,7 +5,7 @@ import com.eevee.android.core.Block
 object Show {
     private val LINK = Regex("!?\\[([^\\]]*+)\\]\\([^)]*+\\)")
     private val ANGLE = Regex("<https?://([^/>\\s]++)[^>\\s]*+>")
-    private val NOTE = Regex("(?m)^[ \\t]*+\\[[^\\]\\n]++\\]:\\s*+\\S++.*+$")
+    private val NOTE = Regex("(?m)^[ \\t]*+\\[[^\\]\\n]++\\]:\\s*+<?(?:[A-Za-z][A-Za-z0-9+.-]{0,30}+://|//|www\\.|mailto:)\\S*+.*+$")
     private val BARE = Regex("\\b[A-Za-z][A-Za-z0-9+.-]{0,30}://([^\\s/<>()\\[\\]\"'`]*+)[^\\s<>()\\[\\]\"'`]*+")
 
     fun unlinked(value: Any?): String {

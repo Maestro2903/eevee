@@ -37,6 +37,7 @@ import com.eevee.android.core.Link
 import com.eevee.android.core.PhoneApps
 import com.eevee.android.core.Prefs
 import com.eevee.android.sound.PhoneEar
+import com.eevee.android.sound.hearsItself
 import com.eevee.android.sound.PlainVoice
 import com.eevee.android.ui.EeveeTheme
 import com.eevee.android.ui.Root
@@ -102,7 +103,7 @@ class EeveeApp : Application() {
         }, prefs, { Folder(File(places, it)) }, Demo.client(this)).apply {
             alone.plainly = voice::sound
             alone.hushes = voice::stop
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && PhoneEar.works(this@EeveeApp)) alone.near = { PhoneEar(this@EeveeApp) }
+            if (hearsItself(this@EeveeApp)) alone.near = { PhoneEar(this@EeveeApp) }
         }
     }
 
@@ -123,7 +124,7 @@ class EeveeApp : Application() {
             }
         }
         scope.launch {
-            snapshotFlow { eevee.alone && eevee.busy && !(eevee.talking && prefs.staysTalking) }.drop(1).collect { on ->
+            snapshotFlow { eevee.byItself && eevee.busy && !(eevee.talking && prefs.staysTalking) }.drop(1).collect { on ->
                 val service = Intent(this@EeveeApp, WorkService::class.java)
                 if (on) runCatching { startService(service) } else stopService(service)
             }
@@ -146,6 +147,7 @@ class EeveeApp : Application() {
             if (SystemClock.elapsedRealtime() - looked < 600_000) return@launch
             looked = SystemClock.elapsedRealtime()
             val (events, unread) = own.today()
+            if (own.google == null) { looked = -600_000; return@launch }
             if (events == null) looked = -600_000
             val changed = Glance.change(this@EeveeApp) { old ->
                 val dated = if (events == null) old else old.copy(events = events, knowsCalendar = true)
@@ -174,7 +176,7 @@ class EeveeApp : Application() {
                 eevee.left()
                 ending = scope.launch {
                     delay(20.seconds)
-                    withTimeoutOrNull(150.seconds) { snapshotFlow { eevee.alone && eevee.busy }.first { !it } }
+                    withTimeoutOrNull(150.seconds) { snapshotFlow { eevee.byItself && eevee.busy }.first { !it } }
                     eevee.sleeps()
                 }
             }

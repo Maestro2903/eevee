@@ -46,7 +46,7 @@ internal class PretendLine : Line {
     var opens = Line.Status.On
     override fun open(pairing: Pairing) { closed = false; if (status.value == Line.Status.Off) goes(opens) }
     override fun close() { goes(Line.Status.Off); closed = true }
-    private var closed = false
+    var closed = false; private set
     override fun hurry() {}
     override fun again() { resets += 1 }
     override fun moved(network: Long?) {}
@@ -101,6 +101,33 @@ class EeveeTest {
     private fun until(what: () -> Boolean) {
         val end = System.nanoTime() + 5_000_000_000
         while (!what()) { check(System.nanoTime() < end) { "it never came" }; Thread.sleep(2) }
+    }
+
+    @Test fun unmutingAfterComingBackHearsAgain() = test { e ->
+        e.stays = { true }
+        line.goes(Line.Status.On)
+        e.talk()
+        line.event("""{"type":"state","state":"listening"}""")
+        e.mute()
+        e.left()
+        e.came()
+        e.mute()
+        assertTrue(e.talking && !e.muted && !voice.deaf)
+    }
+
+    @Test fun anEarlierLeavingDoesNotCountLater() = test { e ->
+        line.goes(Line.Status.On)
+        e.talk()
+        e.left()
+        advanceTimeBy(1_000)
+        e.came()
+        e.left()
+        advanceTimeBy(15_000)
+        e.came()
+        val before = line.closed
+        e.left()
+        advanceTimeBy(6_000)
+        assertEquals(before, line.closed)
     }
 
     @Test fun aTypedQuestionGetsItsAnswer() = test { e ->

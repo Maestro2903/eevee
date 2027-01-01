@@ -1,6 +1,6 @@
 # Architecture
 
-Eevee is two processes on one Mac: a SwiftUI app that owns the screen, sound and permissions, and a Python brain the app starts and stops. An iPhone app is a second way in to the same brain.
+Eevee is two processes on one Mac: a SwiftUI app that owns the screen, sound and permissions, and a Python brain the app starts and stops. An iPhone app and an Android app are a second way in to the same brain.
 
 They're split because each is good at different things. The app needs macOS: on-device speech, echo cancellation, Liquid Glass, the keychain. The brain needs the voice and agent libraries, which live in Python.
 
@@ -8,16 +8,16 @@ They're split because each is good at different things. The app needs macOS: on-
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="architecture-dark.webp" />
-<img src="architecture.webp" width="100%" alt="Hand-drawn diagram. The iPhone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the iPhone uses the same services by itself." />
+<img src="architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the phone uses the same services by itself." />
 </picture>
 
 The drawing is an Excalidraw file, [architecture.excalidraw](architecture.excalidraw). Open it on [excalidraw.com](https://excalidraw.com) to change it.
 
-While the Mac is off, the iPhone does without it. Each line is there only if you turned it on. Research in the cloud is for every paired phone, the rest for each phone by itself:
+While the Mac is off, the phone does without it. Each line is there only if you turned it on. Research in the cloud is for every paired phone, the rest for each phone by itself:
 
 ```mermaid
 flowchart LR
-    Phone["Eevee on your iPhone"]
+    Phone["Eevee on your iPhone<br/>or Android phone"]
     subgraph Flare["Your Cloudflare account"]
         Boxes[("Keys, accounts, chats<br/>and routines, locked")]
         Gate["Google's sign-in"]
@@ -27,7 +27,7 @@ flowchart LR
     Phone <-->|"opens what it was given<br/>the lock for"| Boxes
     Phone <-->|"Google"| Gate <--> Mail["Gmail and<br/>Google Calendar"]
     Phone -->|"Research in the cloud"| Agents <--> Claude["One of your AIs<br/>and the web"]
-    Phone <-->|"Accounts"| Yours["Spotify, Browserbase and<br/>services such as Notion"]
+    Phone <-->|"Accounts"| Yours["Browserbase, services such as<br/>Notion, and Spotify on iPhone"]
 ```
 
 WhatsApp, Instagram, the Mac's files and its apps need the Mac.
@@ -41,8 +41,8 @@ flowchart LR
     Claude["Your AI picks a tool"] --> Tools["tools.py"]
     Tools -->|"straight away"| Look["Read files, mail, messages,<br/>the screen, the web and GitHub"]
     Tools -->|"straight away"| Do["Open things, play music, set timers,<br/>add an event without guests"]
-    Tools -->|"straight away"| Pocket["Show a file on your iPhone,<br/>or copy one to it"]
-    Tools -->|"straight away,<br/>from the iPhone"| Hand["Open an app there, or get<br/>a call or message ready"]
+    Tools -->|"straight away"| Pocket["Show a file on your phone,<br/>or copy one to it"]
+    Tools -->|"straight away,<br/>from the phone"| Hand["Open an app there, or get<br/>a call or message ready"]
     Tools -->|"proposes"| Gate{"approvals.py"}
     Gate -->|"you say yes"| Send["Send an email or a message,<br/>or take a message back"]
     Gate -->|"you say yes"| Plan["Invite guests, or change<br/>or delete an event"]
@@ -179,9 +179,9 @@ sequenceDiagram
 
 The other way, the phone sends a file in pieces and `take()` in `reach.py` puts them together. The size on disk says how much has arrived. It only ever makes a new file, in `~/Eevee/From iPhone`, and never replaces one. This works without **Files** turned on, as a photo does, because it opens nothing on the Mac.
 
-### The iPhone's own apps
+### The phone's own apps
 
-`use_iphone` asks the phone through `hub.ask_phone` and waits for its answer. `PhoneApps.swift` opens another app by its address, such as `maps://`, or gets a call or message ready. iOS lets no app press anything in another, so the user presses the last button. A shortcut can do anything it was built to, so it waits for a yes first. Contacts are looked up on the phone, and only names go back.
+`use_iphone` asks the phone through `hub.ask_phone` and waits for its answer. On the iPhone, `PhoneApps.swift` opens another app by its address, such as `maps://`, or gets a call or message ready. `PhoneApps.kt` does it with Android's intents. Neither system lets an app press anything in another, so the user presses the last button. A shortcut can do anything it was built to, so it waits for a yes first. Contacts are looked up on the phone, and only names go back.
 
 ## Setting up
 
@@ -205,12 +205,12 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 
 `voices.py` does the same for hearing and speaking, on Pipecat's own Deepgram and ElevenLabs services.
 
-## The iPhone on its own
+## The phone on its own
 
 ```mermaid
 flowchart LR
-    Mac["Mac<br/>keychain"] -->|"sealed, when it connects,<br/>after Touch ID once"| Keys["iPhone keychain<br/>this device only"]
-    Keys --> Alone["Alone.swift"]
+    Mac["Mac<br/>keychain"] -->|"sealed, when it connects,<br/>after Touch ID once"| Keys["iPhone keychain or<br/>Android Keystore"]
+    Keys --> Alone["Alone.swift<br/>or Alone.kt"]
     Alone <-->|"TLS"| AI["Your AI"]
     Alone <-->|"TLS"| Voice["Your voice service"]
     Alone -->|"what was said,<br/>when the Mac wakes"| Mac
@@ -221,6 +221,8 @@ With **Works without this Mac** on, `link.py` hands the phone the chosen keys, m
 - `Thinker.swift` speaks the three formats. `Speech.swift` listens over a WebSocket, decides when a turn is over, and has each sentence spoken as soon as it's written.
 - `OwnKeys.swift` keeps the keys (`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`). The companies' addresses are built in, so nothing the phone is told can send a key elsewhere, and redirects aren't followed.
 - The phone keeps the keys only as long as each connection says it may.
+- On Android the same parts are in `alone/`. `Own.kt` is the one door between them and the rest of the app, and `Eevee.kt` gets the same events from it as from the Mac. The keys are locked by the Keystore, only kept while the phone has a screen lock, and gone when it's turned off.
+- The rules on addresses, buttons, echoes and joining routines exist in Python, Swift and Kotlin. `brain/tests/alike` and the tests named after them hold examples that all three have to pass.
 - It has `show_in_chat` too, without pictures, videos and links. The Mac checks those cards again when it takes the conversation over.
 
 ## Keys on Cloudflare
@@ -586,6 +588,8 @@ What Eevee says stays short and speakable. What has a shape goes in the chat, th
 
 `make_interactive` has a stronger model write the page (`widget.py`). It runs in `Interactive.swift` in a web view that can reach nothing: no network in its content policy, a second list of blocked addresses in WebKit, no storage, and a new made-up host each time. It can tell its height, report an error, and put a question in the message box. If it breaks when it opens, Eevee gets the error and mends it, once. At most four run at a time. The others start again when you scroll to them.
 
+On Android, `Sealed.kt` does this in a WebView, which has more ways out than WebKit. A content policy doesn't cover WebRTC in an empty frame, or a `<link>` that only looks a name up, and a name can carry words. So the page also has no origin, every address but YouTube's goes to a proxy that isn't there, and no element that reaches out can be made, with copies of the built-in functions taken before the page's own code runs, as [DOMPurify](https://github.com/cure53/DOMPurify) does. About 35 attempts to get a word out are kept as a test page, and were run with a name server of our own listening.
+
 Cards are kept with their chat and come back when it's opened. `hub.py` leaves the Mac's files out of what a phone without **Files** gets.
 
 A picture or link has to come from a search. `Found` in `shown.py` gives each one a short name, and the AI can only use those names. That stops the [known trick](https://simonwillison.net/tags/markdown-exfiltration/) where a hostile page has the AI show a picture whose address carries your words away.
@@ -594,7 +598,7 @@ A picture or link has to come from a search. `Found` in `shown.py` gives each on
 
 `brain/eevee_brain/approvals.py`. The model can only propose: an email, a message, taking a message back, an invitation, changing or deleting an event, a command, a shortcut on the iPhone, using an app, a press on a website that sends or buys, or a change in a connected service. Approval comes from the app's button, or from your own transcribed words matched in code. No tool can approve anything, so text in an email or web page can't talk Eevee into acting.
 
-A yes counts only for a card that has been up for a moment, so an answer to something else can't land on it. After two minutes a bare "yes" no longer does, and you have to say what you mean, as in "send it". A command, a click in an app or a press on a website is dropped after half an hour.
+A yes counts only for a card that has been up for a moment, so an answer to something else can't land on it. After two minutes a bare "yes" no longer does, and you have to say what you mean, as in "send it". The phone on its own goes by the same two minutes, and a bare "yes" also stops counting once you've talked about something else. A card that takes guests off an event names them. A command, a click in an app or a press on a website is dropped after half an hour.
 
 ## The character
 
@@ -713,20 +717,33 @@ The Android app, in `android/app/src/main/java/com/eevee/android`. Kotlin, Jetpa
 
 | File | What's there |
 | --- | --- |
-| `EeveeApp.kt` | Starting, leaving and coming back, and the network |
+| `EeveeApp.kt` | Starting, leaving and coming back, the network, and what other apps share |
+| `Around.kt` | The tile, the widget, the notifications, and the two services that go on while another app is in front |
 | `core/Eevee.kt` | The app's state, and every message from the Mac |
 | `core/Link.kt`, `core/Seal.kt`, `core/Pairing.kt` | The encrypted way to the Mac, and the code that's scanned |
 | `core/Keep.kt` | The pairing, locked with Android's Keystore, and the settings |
+| `core/Mail.kt`, `core/Music.kt`, `core/Routines.kt`, `core/Spending.kt`, with the pages in `ui/` | Mail, music, routines and usage |
+| `core/PhoneApps.kt` | Opening apps, timers and directions, and getting a call or message ready |
+| `core/Glance.kt` | What the widget shows |
 | `core/Said.kt`, `core/Card.kt` | Chats, songs, letters, models, and what a card can hold |
 | `core/MacFiles.kt`, `core/Kept.kt`, `ui/Files.kt`, `ui/Gallery.kt`, `ui/Strip.kt` | The Mac's files: fetching, saving, photos and films with their strip, and handing the rest to other apps. `sound/MacSource.kt` lets the player read a film piece by piece |
 | `core/ShellLine.kt`, `core/Wheel.kt`, `ui/Terminal.kt` | The Mac's terminal. `Wheel` knows when a program takes a swipe as the mouse wheel. The screen itself is [ConnectBot's terminal](https://github.com/connectbot/termlib) |
 | `ui/Owner.kt` | Asking for the phone's fingerprint or screen lock |
 | `sound/Sound.kt` | Microphone and speaker, and the voice as one stream without clicks |
+| `sound/NameEar.kt`, `sound/WakeWord.kt` | Hearing "Eevee" on the phone while the app is open, with the same rules as `WakeWord.swift` |
+| `sound/PhoneEar.kt`, `sound/PlainVoice.kt` | The phone's own recognition and voice, for when there's no voice service |
+| `alone/Own.kt` | Eevee without the Mac: what it was given, and what is given back when the Mac wakes |
+| `alone/Alone.kt`, `alone/Thinker.kt`, `alone/Ears.kt`, `alone/Mouth.kt`, `alone/OwnVoice.kt` | The conversation there: every AI, hearing, speaking, and not taking its own voice for yours |
+| `alone/OwnKeys.kt`, `alone/CloudChats.kt`, `alone/CloudLogins.kt`, `alone/CloudGoogle.kt`, `alone/Talks.kt` | Keys, chats, sign-ins and Google, through the relay |
+| `alone/OwnServices.kt`, `alone/Browser.kt`, `alone/CloudBrowser.kt`, `alone/Rules.kt`, `alone/Script.kt`, `alone/Addresses.kt` | Connected services, its own browser, and what they may do |
+| `alone/OwnRoutines.kt`, `alone/Times.kt` | Routines |
+| `alone/Show.kt`, `alone/Net.kt`, `alone/Doc.kt` | Checking what's shown in the chat, and asking over HTTPS |
 | `sound/Dictation.kt` | Writing down what is said in the box, with the phone's own recognition |
 | `ui/Root.kt`, `ui/Chat.kt`, `ui/Composer.kt`, `ui/Drawer.kt` | The chat, its box, and the old chats beside it |
 | `ui/Models.kt` | The list of models, and effort |
 | `ui/Motion.kt` | How everything moves, with the springs of Material 3 Expressive |
 | `ui/VoiceBar.kt`, `ui/Flower.kt` | The buttons while talking, and the character |
+| `ui/Sealed.kt`, `ui/Turn.kt` | Interactive cards, the YouTube player, and the live page when it's your turn |
 | `ui/Cards.kt`, `ui/Shown.kt`, `ui/Words.kt` | Cards, charts and tables, and text with its marks |
 | `ui/Pairing.kt`, `ui/Settings.kt` | Scanning the code, and Settings |
 | `ui/Theme.kt`, `ui/Colors.kt` | Type, and colours made from Eevee's violet |

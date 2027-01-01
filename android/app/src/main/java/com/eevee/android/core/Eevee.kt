@@ -119,7 +119,7 @@ class Eevee(
     val waiting get() = cards.values.filter { it.waits }.sortedBy { card -> rows.indexOfFirst { (it.what as? Row.Shows)?.card == card.id } }
     var own: Own? = null
     var hereOwn by mutableStateOf<String?>(null); private set
-    var byItself = false; private set
+    var byItself by mutableStateOf(false); private set
     private var fromHere = false
     val alone get() = own?.isAlone == true
     val canTalk get() = ready || alone
@@ -143,6 +143,7 @@ class Eevee(
     private var eager: Job? = null
     private var wakes = ""
     private var quits: Job? = null
+    private var resting: Job? = null
     var wasGone = true
     private var liveMine: String? = null
     private var liveEevee: String? = null
@@ -188,7 +189,7 @@ class Eevee(
         line.onFile = { scope.launch { files.came(it) } }
         line.onShell = { scope.launch { shell.came(it) } }
         voice.onMic = { scope.launch { mic(it) } }
-        voice.onLost = { scope.launch { if (talking || reads) stop() } }
+        voice.onLost = { scope.launch { if (talking) stop() else if (reads) { reads = false; voice.stop() } } }
     }
 
     fun begin(kept: Pairing?, here: Boolean = true) {
@@ -262,7 +263,9 @@ class Eevee(
         leftAt = null
         quits?.cancel()
         quits = null
-        voice.deafen(muted)
+        resting?.cancel()
+        resting = null
+        voice.deafen(false)
         if (away > NEW_AFTER && !talking && !busy && !newPage && waits.isEmpty() && attached.isEmpty() && cards.values.none { it.waits }) { if (pen && ready) newTalk() else freshPage() }
         pairing?.let {
             line.open(it)
@@ -483,6 +486,11 @@ class Eevee(
         _felt.tryEmit(Felt.Ended)
     }
 
+    fun cutShort() {
+        notice = "Android stopped Eevee in the background. Ask again."
+        stop()
+    }
+
     fun interrupt() {
         voice.hush()
         if (byItself) own?.alone?.interrupt() else line.ask("interrupt")
@@ -512,7 +520,8 @@ class Eevee(
         before.clear()
         voice.stop()
         reads = false
-        if (leftAt != null) scope.launch {
+        resting?.cancel()
+        resting = if (leftAt == null) null else scope.launch {
             delay(20.seconds)
             if (leftAt != null && !talking && copying == 0) sleeps()
         }
@@ -721,6 +730,7 @@ class Eevee(
     }
 
     fun open(talk: Talk) {
+        own?.passOver()
         if (talk.kept) {
             stop()
             val past = own?.open(talk) ?: return
@@ -787,7 +797,7 @@ class Eevee(
         val now = card.content as? Card.Approval ?: return
         val mine = card.id.startsWith(Own.MINE)
         if (!ready && !mine) { notice = away; return }
-        if (checks(now.verb)) scope.launch { if (confirm(if (mine) "Approve this" else "Approve this on your Mac")) asShown(card, now, fields) } else asShown(card, now, fields)
+        if (checks(now.verb)) scope.launch { if (confirm(if (mine) "Approve this" else "Approve this on your Mac")) asShown(card, now, fields) else if (mine) own?.alone?.learned("They didn’t unlock the phone, so the card is still waiting.") } else asShown(card, now, fields)
     }
 
     private fun asShown(card: Card, now: Card.Approval, fields: Map<String, String>) {

@@ -641,7 +641,7 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
         let says = says, before = (Keep.read(), Keep.readKeys(), Keep.readGoogle())
         defer { Keep.write(before.0); Keep.writeKeys(before.1); Keep.writeGoogle(before.2); AloneTalk.write([]) }
         Keep.write(nil); Keep.writeKeys(nil); Keep.writeGoogle(nil)
-        for how in ["later", "another question", "a new chat", "by name"] {
+        for how in ["later", "another question", "a new chat", "another chat", "a tapped choice", "yeah first", "by name"] {
             let model = PhoneModel()
             model.own.session = Company.session { _, n in (200, n == 1 ? use : says) }
             model.own.use(OwnKeys(given("claude"))!)
@@ -655,11 +655,23 @@ func given(_ mind: String, _ more: [String: Any] = [:]) -> [String: Any] {
             case "another question":
                 model.own.type("What is the time?")
                 for _ in 0..<750 where model.own.talks.last?.turns.count != 4 { try await Task.sleep(for: .milliseconds(20)) }
+            case "a tapped choice", "yeah first":
+                model.own.type(how == "yeah first" ? "Yeah, sure, thanks." : "Plan a trip instead", tapped: how != "yeah first")
+                for _ in 0..<750 where model.own.talks.last?.turns.count != 4 { try await Task.sleep(for: .milliseconds(20)) }
+            case "another chat":
+                var other = AloneTalk()
+                other.turns = [.init(who: "User", text: "Shall we?")]
+                let old = model.kept.place
+                model.kept.place = { (Pairing(code: "eevee://pair?u=http%3A%2F%2F127.0.0.1%3A9&a=\(String(repeating: "a", count: 40))&i=0011223344556677&k=\(Data(repeating: 9, count: 32).base64EncodedString().replacingOccurrences(of: "=", with: ""))&n=Mac")!, Self.chatLock) }
+                defer { model.kept.place = old; model.kept.forget() }
+                model.kept.take(other)
+                model.open(try #require(model.chatsInReach.first { $0.isKept }))
             default: model.newTalk()
             }
             model.own.type(how == "by name" ? "Yes, send it." : "yes")
-            for _ in 0..<(how == "by name" ? 750 : 25) where sent == 0 { try await Task.sleep(for: .milliseconds(20)) }
-            #expect(sent == (how == "by name" ? 1 : 0) && (how == "by name" || model.cards[card.id]?.waits == true), "\(how)")
+            let goes = ["by name", "yeah first"].contains(how)
+            for _ in 0..<(goes ? 750 : 25) where sent == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(sent == (goes ? 1 : 0) && (goes || model.cards[card.id]?.waits == true && model.notice == "If you meant the card, press its button."), "\(how)")
             PhoneModel.fresh = 120
             model.own.forget()
         }

@@ -2538,7 +2538,7 @@ final class EeveeModel {
     private func offerPhone() {
         for case .offerPhone(let id, _)? in cards.values.map(\.content) where phones.items.first(where: { $0.id == id })?.keys != false { remove("offer-" + id) }
         guard setup == .ready, !UserDefaults.demo, ring.mind.travels(ring.own.address),
-              let phone = phones.items.first(where: { $0.on && !$0.android && !$0.keys && !offered.contains($0.id) && !UserDefaults.own.bool(forKey: "offered." + $0.id) }) else { return }
+              let phone = phones.items.first(where: { $0.on && !$0.keys && !offered.contains($0.id) && !UserDefaults.own.bool(forKey: "offered." + $0.id) }) else { return }
         offered.insert(phone.id)
         present(Card(id: "offer-" + phone.id, content: .offerPhone(id: phone.id, name: phone.name)))
     }

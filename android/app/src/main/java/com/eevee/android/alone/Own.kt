@@ -116,6 +116,7 @@ class Own(
         alone.handsOver = ::handOver
         alone.propose = ::propose
         alone.settles = ::settle
+        alone.passes = ::passOver
         alone.opensRoutines = { wantsRoutines = it.trim() }
         alone.canOpenRoutines = { hasRoutines }
         routines.logins = { alone.logins }
@@ -458,7 +459,9 @@ class Own(
         put(id, verb, fields, "waiting")
     }
 
-    private fun settle(text: String): Alone.Settled = settled(text).also { if (it == Alone.Settled.No && !CloudGoogle.isPlainYes(text)) passed += shownAt.keys }
+    private fun settle(text: String): Alone.Settled = settled(text).also { if (it == Alone.Settled.No && !CloudGoogle.isOnlyYes(text)) passOver() }
+
+    fun passOver() { passed += shownAt.keys }
 
     private fun settled(text: String): Alone.Settled {
         val open = eevee.rows.mapNotNull { r -> (r.what as? Row.Shows)?.let { eevee.cards[it.card] } }.filter { it.waits }
@@ -471,7 +474,10 @@ class Own(
         val loose = CloudGoogle.isLoose(text)
         fun old(card: Card) = card.id in passed || Steady.secs() - (shownAt[card.id] ?: Double.NEGATIVE_INFINITY) > FRESH
         val fits = open.filter { CloudGoogle.isYes(text, (it.content as Card.Approval).verb) && !(loose && it.id.startsWith(MINE) && old(it)) }
-        if (fits.none { it.id.startsWith(MINE) }) return Alone.Settled.No
+        if (fits.none { it.id.startsWith(MINE) }) {
+            if (loose && mine.any(::old)) eevee.notice = "If you meant the card, press its button."
+            return Alone.Settled.No
+        }
         if (fits.size != 1) { eevee.notice = "Press the button on the one you mean."; return Alone.Settled.Wait }
         val card = fits[0]
         if (Steady.secs() - (shownAt[card.id] ?: Double.NEGATIVE_INFINITY) <= toRead) { eevee.notice = "Read the card first, then say it again."; return Alone.Settled.Wait }
@@ -614,7 +620,7 @@ class Own(
     }
 
     fun freshPage() {
-        passed += shownAt.keys
+        passOver()
         cleared += eevee.cards.values.filter { it.id.startsWith("cloud-") && !it.unfinished }.map { it.id }
         alone.newTalk()
     }

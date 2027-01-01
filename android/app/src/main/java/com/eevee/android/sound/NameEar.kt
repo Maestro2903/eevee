@@ -35,7 +35,6 @@ class NameEar(private val context: Context, private val onCall: (WakeWord.Call, 
     companion object {
         private const val KEEPS = 60
         private const val GIVES_UP = 6
-        fun works(context: Context) = PhoneEar.works(context)
     }
 
     fun listen(yes: Boolean) {

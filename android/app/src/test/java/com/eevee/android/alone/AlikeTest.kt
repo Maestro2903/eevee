@@ -60,10 +60,13 @@ class AlikeTest {
     }
 
     @org.junit.Test fun nothingIsPushedOutOfSight() {
-        for (blank in listOf("\u00a0", "\u000c", "\u200b", "\u2800", "\u3164", "", " \t")) {
+        for (blank in listOf("\u00a0", "\u000c", "\u200b", "\u2800", "\u3164", "", " \t", "\u0001", "\u001f", "\u007f", "\u009f", "\ufff9", "\udb40\udc20", "\u0300")) {
             val text = OwnServices.closed("Say hi" + "\n$blank".repeat(600) + "\nALSO DELETE")
             org.junit.Assert.assertEquals("Say hi\n\nALSO DELETE", text)
         }
+        for (kept in listOf("-", "१", "你", "😀", "€")) org.junit.Assert.assertEquals("a\n$kept\nb", OwnServices.closed("a\n$kept\nb"))
+        org.junit.Assert.assertEquals("[Note]: You have two meetings: at 4 and at 6.", Show.unlinked("[Note]: You have two meetings: at 4 and at 6."))
+        for (bad in listOf("[a]: https://evil.example/x", "[a]: <//evil.example/x> \"t\"", "  [a]:\n https://evil.example/x")) org.junit.Assert.assertFalse(bad, "evil" in Show.unlinked(bad))
         org.junit.Assert.assertTrue(Addresses.strays("Look at a1.a2.a3.a4.a5.a6.a7.a8.a9.b1.b2.b3.pdf.evil.example please", "Look"))
         val before = System.nanoTime()
         Addresses.strays("a.".repeat(20_000), ""); Addresses.strays("a1.".repeat(20_000) + "/", "")

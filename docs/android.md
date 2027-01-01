@@ -1,10 +1,8 @@
 # On your Android phone
 
-Eevee for Android talks to the Eevee on your Mac, from anywhere. You need a Mac with Eevee, and an Android phone. No iPhone is needed.
+Eevee for Android talks to the Eevee on your Mac, from anywhere, and goes on by itself while the Mac is off. You need a Mac with Eevee, and an Android phone. No iPhone is needed.
 
-This is its first version. It talks, chats, shows cards and asks for your yes. [What's missing](#what-it-cant-do-yet) is below.
-
-<img src="android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a chart with a table, a conversation, and the list of models" />
+<img src="android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a spoken answer in the chat, a small page to split a bill, and the mail page" />
 
 ## What you need
 
@@ -23,21 +21,43 @@ The code works once, for five minutes. Up to four phones can use one Mac, iPhone
 
 ## What it can do
 
-- **Talk.** Press the button with the sound wave at the top right, or Eevee itself, and speak. You can interrupt. Headphones, hearing aids and Bluetooth are used when they're connected. The microphone is off as soon as you leave the app.
-- **Type.** Answers to typed questions are written, and silent. The microphone in the box writes down what you say, so you can read it before you send it.
-- **Give it photos and files.** Press **+** in the box. Press a message of yours longer to copy it, or to change it and send it again.
-- **Say yes or no.** An email, a message, an event or a command waits on a card, where you can change it first. To allow commands from the phone, turn on **Terminal** for it in **Settings > Phone** on the Mac. The phone then asks for your fingerprint, face or screen lock before each one.
-- **See things.** Tables, charts, steps, pictures, places and search results are in the chat. A video opens in YouTube.
-- **See your Mac's files.** Turn on **Files** for the phone in **Settings > Phone** on the Mac. Then choose **Files** in the menu at the top left. Look at photos and films, and slide through a whole folder of them with the strip at the bottom. Anything else, such as a PDF, a song or a spreadsheet, opens in the app your phone has for it. You can also search, and save or share what you find. "Send the invoice to my phone" puts it in Downloads, in the folder Eevee.
+- **Talk.** Say "Eevee" while the app is open, or press the button with the sound wave at the top right, and speak. You can interrupt. The chat shows what you both say. Headphones, hearing aids and Bluetooth are used when they're connected. The microphone is off as soon as you leave the app.
+- **Type.** Answers to typed questions are written, and silent. **Read replies aloud** in Settings changes that. The microphone in the box writes down what you say, so you can read it before you send it.
+- **Give it photos and files.** Press **+** in the box, or **Share > Eevee** in another app. Press a message of yours longer to copy it, or to change it and send it again.
+- **Say yes or no.** An email, a message, an event or a command waits on a card, where you can change it first. To allow commands from the phone, turn on **Terminal** for it in **Settings > Phone** on the Mac. The phone asks for your fingerprint, face or screen lock before each one. **Settings > Ask for approvals** makes it ask for everything, or for nothing.
+- **See things.** Tables, charts, steps, pictures, places, search results and small pages to play with are in the chat. Videos play there too.
+- **Mail, music and routines** have pages of their own in the menu at the top left. So does what Eevee costs, in Settings.
+- **Use the phone's own apps.** "Set a timer for ten minutes", "text Asha I'm late", "how do I get to the station", "turn on the flashlight". A call or message is only got ready. You press the last button.
+- **See your Mac's files.** Turn on **Files** for the phone in **Settings > Phone** on the Mac. Then choose **Files** in the menu. Look at photos and films, and slide through a whole folder of them with the strip at the bottom. Anything else, such as a PDF, a song or a spreadsheet, opens in the app your phone has for it. You can also search, and save or share what you find. "Send the invoice to my phone" puts it in Downloads, in the folder Eevee.
 - **Use your Mac's terminal.** Turn on **Terminal** there too, then choose **Terminal** in the same menu. It asks for your screen lock each time. Swipe to scroll, also inside programs such as Claude Code. What's running goes on when you leave, for half an hour.
-- **Go on with old chats.** Open them from the menu at the top left. Press one longer to pin, rename or delete it.
+- **Go on with old chats.** Open them from the menu. Press one longer to pin, rename or delete it.
 - **Change the model** by pressing its name in the box. How much it thinks before a typed answer is there too.
 
 **Colors from your wallpaper**, in Settings, gives it your phone's own colors.
 
-## What it can't do yet
+### Faster ways in
 
-These work on the iPhone and come to Android later: answering to its name, mail and music pages, calls, texts and timers, routines, and working while the Mac is off.
+- **Hold the power button.** In **Settings > Hold the power button to talk**, choose Eevee as the assistant app.
+- **Quick Settings.** Edit the tiles and add **Talk to Eevee**.
+- **The widget** shows what's next today, new email and what's playing. What's next and new email need **Google**, below.
+- **Talk in the background**, in Settings, goes on with a conversation in other apps. A notification shows it, with **Mute** and **End**.
+
+## While your Mac is off
+
+Turn these on for the phone in **Settings > Phone** on the Mac. Each asks for Touch ID. The phone needs a screen lock, or it won't keep them.
+
+- **Works without this Mac** gives the phone your AI and voice keys. Talking, typing, web search and the phone's own apps then work by themselves. The top of the chat says **Without your Mac**. When the Mac wakes, it gets the conversation.
+- **Google** is for your mail and calendar. Sending, and changing an event, wait for your yes.
+- **Chats** lets you open old ones and go on with them.
+- **Accounts** is for connected services such as Notion, websites with [Browserbase](https://www.browserbase.com), and routines. A routine that's due runs when you open Eevee.
+
+Music, WhatsApp, Instagram, and your Mac's files and terminal need the Mac. To have the phone on its own even while the Mac is on, turn on **Settings > Work on this phone alone**.
+
+## What it can't do
+
+- It hears its name only while it's open, on phones that can recognise speech by themselves. Most with Android 13 or later can.
+- It doesn't remind you when a routine is due while the Mac is off.
+- A PDF you give it is only read while the Mac is on.
 
 ## Build it yourself
 
@@ -50,10 +70,10 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 
 ## If something doesn't work
 
-- **"Your Mac is asleep".** Wake it. **Settings > Phone > Keep this Mac awake** stops it from sleeping.
+- **"Your Mac isn't answering".** Wake it, or let the phone [work without it](#while-your-mac-is-off). **Settings > Phone > Keep this Mac awake** stops it from sleeping.
 - **"Not paired any more".** The phone was removed on the Mac. In Eevee on the phone, choose **Settings > Unpair this phone**, then scan a new code.
 - **It doesn't hear you.** In the phone's own Settings, open **Apps > Eevee > Permissions** and allow the microphone.
 
 ## How it's kept private
 
-Everything between the phone and the Mac is encrypted on the one and opened on the other. Cloudflare passes it on and can't read it. The key is locked by Android's Keystore, and isn't in the phone's backups. [Privacy](privacy.md) has the rest.
+Everything between the phone and the Mac is encrypted on the one and opened on the other. Cloudflare passes it on and can't read it. The key is locked by Android's Keystore, as are the keys for working without the Mac, and none of it is in the phone's backups. [Privacy](privacy.md) has the rest.

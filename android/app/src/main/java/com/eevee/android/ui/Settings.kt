@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.eevee.android.BuildConfig
 import com.eevee.android.R
 import com.eevee.android.core.Eevee
-import com.eevee.android.sound.NameEar
+import com.eevee.android.sound.hearsItself
 import com.eevee.android.core.Line.Status
 import com.eevee.android.core.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +116,7 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit, go: (String) -> U
             Group(
                 "Talking",
                 { s -> Entry(s, R.drawable.ic_power_settings_new, "Hold the power button to talk", if (assists) "On" else "Choose Eevee as the assistant app") { runCatching { context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } } },
-                *(if (NameEar.works(context)) arrayOf<@Composable (ListItemShapes) -> Unit>({ s -> Switched(s, R.drawable.ic_hearing, "Answer to “Eevee” while open", prefs.answersToName) { prefs.answersToName = it } }) else emptyArray()),
+                *(if (hearsItself(context)) arrayOf<@Composable (ListItemShapes) -> Unit>({ s -> Switched(s, R.drawable.ic_hearing, "Answer to “Eevee” while open", prefs.answersToName) { prefs.answersToName = it } }) else emptyArray()),
                 { s -> Switched(s, R.drawable.ic_headphones, "Talk in the background", prefs.staysTalking) { prefs.staysTalking = it; if (it && !notes) allow() } },
                 { s -> Switched(s, R.drawable.ic_mic, "Listen when it opens", prefs.startsListening) { prefs.startsListening = it } },
                 { s -> Switched(s, R.drawable.ic_volume_up, "Read replies aloud", prefs.readsAloud) { prefs.readsAloud = it } },

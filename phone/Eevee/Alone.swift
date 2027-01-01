@@ -45,6 +45,7 @@ final class Alone {
     private var events: [String: [String: Any]] = [:]
     var propose: (String, [String: String], [String: Any]) -> Void = { _, _, _ in }
     var settles: (String) -> Bool? = { _ in false }
+    var passes: () -> Void = {}
     private var left = 0
     var opensRoutines: ((String) -> Void)?
     var canOpenRoutines: () -> Bool = { true }
@@ -293,6 +294,7 @@ final class Alone {
         calling?.cancel()
         (did, failed) = (false, false)
         if !again || talks.last?.turns.last(where: { $0.who == "User" })?.text != text { keep("User", text, tapped: tapped, own: words) }
+        if tapped || again { passes() }
         let done = tapped || again ? false : settles(text)
         if done == nil { if isOpen { rest() }; return }
         if done == true {

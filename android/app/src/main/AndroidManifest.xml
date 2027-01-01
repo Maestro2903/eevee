@@ -60,7 +60,7 @@
         <service
             android:name=".WorkService"
             android:exported="false"
-            android:foregroundServiceType="shortService|dataSync" />
+            android:foregroundServiceType="shortService" />
         <service
             android:name=".TalkService"
             android:exported="false"

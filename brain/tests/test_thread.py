@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+from datetime import datetime
 
 import pytest
 from test_brain import HELLO, Rig
@@ -94,7 +95,7 @@ def test_the_question_stays_the_last_thing_said(k):
 
 
 async def test_notes_that_fail_are_tried_less_and_less(k, monkeypatch):
-    clock = [time.time()]
+    clock = [datetime.now().replace(hour=5, minute=0).timestamp()]
     monkeypatch.setattr(time, "time", lambda: clock[0])
     memory, bad = Memory(k), Claude(*[("Rules: half of", "max_tokens")] * 99)
     talk_long(memory)
