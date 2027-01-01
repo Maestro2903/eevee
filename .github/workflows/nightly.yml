@@ -20,7 +20,7 @@ jobs:
       - name: Every button of the iPhone app, on made-up data
         run: |
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
-          xcodebuild test -project Eevee.xcodeproj -scheme Touch -destination "id=$phone" CODE_SIGN_IDENTITY=- -quiet
+          xcodebuild test -skipPackagePluginValidation -project Eevee.xcodeproj -scheme Touch -destination "id=$phone" CODE_SIGN_IDENTITY=- -quiet
         working-directory: phone
 
   holes:

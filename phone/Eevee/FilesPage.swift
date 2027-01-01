@@ -136,6 +136,8 @@ private struct Listing: View {
     @State private var coming: (file: MacFile, part: Double)?
     @State private var work: Task<Void, Never>?
     @State private var preview: URL?
+    @State private var given: URL?
+    @State private var loud = false
     @State private var problem = ""
 
     var body: some View {
@@ -152,8 +154,10 @@ private struct Listing: View {
             }
         }
         .plainPage()
-        .fullScreenCover(item: $showing) { Gallery(model: model, items: items.filter { $0.shows || $0.kind == .sound }, at: $0.id) }
+        .fullScreenCover(item: $showing) { Gallery(model: model, items: items.filter(\.shows), at: $0.id) }
         .quickLookPreview($preview)
+        .sheet(isPresented: .init(get: { given != nil }, set: { if !$0 { given = nil } })) { if let given { Sharing(url: given).presentationDetents([.medium, .large]) } }
+        .onChange(of: preview) { if preview == nil, loud { loud = false; model.quiet(false) } }
         .overlay(alignment: .bottom) {
             if let coming {
                 HStack(spacing: 14) {
@@ -169,7 +173,7 @@ private struct Listing: View {
         #if DEBUG
         .onChange(of: items, initial: true) { if let name = ProcessInfo.processInfo.environment["EEVEE_FILE"], let f = items.first(where: { $0.name == name }) { Task { try? await Task.sleep(for: .seconds(1)); open(f) } } }
         #endif
-        .onDisappear { if showing == nil, preview == nil { work?.cancel() } }
+        .onDisappear { if showing == nil, preview == nil, given == nil { work?.cancel() } }
     }
 
     @ViewBuilder private func opening(_ f: MacFile, @ViewBuilder label: () -> some View) -> some View {
@@ -186,14 +190,17 @@ private struct Listing: View {
     }
 
     private func open(_ f: MacFile) {
-        guard f.kind == .file else { showing = f; return }
+        if f.shows { showing = f; return }
         work?.cancel()
         coming = (f, 0)
         work = Task {
             do {
                 let url = try await model.files.fetch(f) { part in if coming?.file == f { coming?.part = part } }
                 if Task.isCancelled { return }
-                (coming, preview) = (nil, url)
+                coming = nil
+                guard QLPreviewController.canPreview(url as NSURL) else { given = url; return }
+                if f.kind == .sound { loud = true; model.quiet(true) }
+                preview = url
             } catch { if !(error is CancellationError) { coming = nil; problem = error.localizedDescription } }
         }
     }
@@ -211,24 +218,32 @@ private struct Tile: View {
     }
 }
 
-private struct Thumb: View {
+struct Thumb: View {
     let model: PhoneModel
     let file: MacFile
     let size: Int
+    var drawn: (() -> Void)?
     @State private var image: UIImage?
     var body: some View {
+        let shown = image ?? model.files.known(file, size: size)
         Color.panel.overlay {
-            if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { Icon(file.icon, size: 20).foregroundStyle(.secondary) }
+            if let shown { Image(uiImage: shown).resizable().scaledToFill().transition(.opacity) } else { Icon(file.icon, size: 20).foregroundStyle(.secondary) }
         }
         .clipped().animation(.easeOut(duration: 0.18), value: image)
-        .task(id: file) { if image == nil, file.kind != .folder, file.kind != .sound { image = try? await model.files.picture(file, size: size) } }
+        .task(id: file) {
+            guard image == nil, file.kind != .folder, file.kind != .sound else { return }
+            image = try? await model.files.picture(file, size: size)
+            if image != nil { drawn?() }
+        }
     }
 }
 
 struct Gallery: View {
     let model: PhoneModel
     let items: [MacFile]
-    @State var at: String
+    @State private var at: String
+    @State private var scroll: ScrollPosition
+    @State private var along = Along()
     @State private var bare = false
     @State private var shared: Shared?
     @State private var fetching = false
@@ -236,18 +251,36 @@ struct Gallery: View {
     @State private var ahead: Ahead?
     @State private var silent = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var height
 
     private struct Shared: Identifiable { let id = UUID(); let url: URL }
 
+    init(model: PhoneModel, items: [MacFile], at: String) {
+        var seen: Set<String> = []
+        (self.model, self.items) = (model, items.filter { seen.insert($0.id).inserted })
+        _at = State(initialValue: at)
+        _scroll = State(initialValue: ScrollPosition(id: at))
+    }
+
+    private var here: MacFile? { items.first { $0.id == at } }
+    private var hasStrip: Bool { items.count > 1 && (height != .compact || here?.kind == .picture) }
+
     var body: some View {
-        let here = items.first { $0.id == at }
-        TabView(selection: $at) {
-            ForEach(items) { f in
-                SwiftUI.Group { if f.kind == .picture { Photo(model: model, file: f, here: at == f.id) } else { Playing(model: model, file: f, here: at == f.id) } }.tag(f.id).ignoresSafeArea()
+        GeometryReader { g in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(items) { f in page(f).frame(width: g.size.width, height: g.size.height).clipped() }
+                }
+                .scrollTargetLayout()
             }
+            .scrollIndicators(.hidden).scrollTargetBehavior(.paging).scrollPosition($scroll)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width > 0 ? $0.contentOffset.x / $0.containerSize.width : 0 } action: { _, now in
+                if !along.held { along.at = now }
+            }
+            .onChange(of: scroll.viewID(type: String.self)) { _, now in if let now, !along.held, now != at { at = now } }
         }
-        .tabViewStyle(.page(indexDisplayMode: .never)).ignoresSafeArea().background(.black)
-        .onTapGesture { if here?.kind == .picture { withAnimation(.easeOut(duration: 0.2)) { bare.toggle() } } }
+        .ignoresSafeArea().background(.black)
+        .onTapGesture { if here?.kind == .picture, !along.held { withAnimation(.easeOut(duration: 0.2)) { bare.toggle() } } }
         .overlay(alignment: .top) {
             if !bare {
                 HStack(spacing: 12) {
@@ -258,17 +291,36 @@ struct Gallery: View {
                 .foregroundStyle(.white).padding(.horizontal, 14).padding(.top, 4).transition(.opacity)
             }
         }
-        .statusBarHidden(bare).preferredColorScheme(.dark)
-        .onChange(of: at, initial: true) {
-            if !silent, let here = items.first(where: { $0.id == at }), here.kind != .picture { silent = true; model.quiet(true) }
-            let ahead = ahead ?? Ahead(files: model.files)
-            self.ahead = ahead
-            ahead.look(at: at, in: items)
+        .overlay(alignment: .bottom) {
+            if !bare, hasStrip { Strip(model: model, items: items, along: along, lead: lead).padding(.bottom, 8).transition(.opacity.combined(with: .offset(y: 12))) }
         }
+        .statusBarHidden(bare).preferredColorScheme(.dark)
+        .onAppear { along.at = CGFloat(items.firstIndex { $0.id == at } ?? 0) }
+        .onChange(of: at, initial: true) { settle() }
+        .onChange(of: along.held) { if !along.held { settle() } }
         .onDisappear { ahead?.stop(); if silent { silent = false; model.quiet(false) } }
         .sheet(item: $shared) { Sharing(url: $0.url).presentationDetents([.medium, .large]) }
         .onChange(of: problem) { if !problem.isEmpty { model.notice = problem; problem = ""; Haptic.failed.play() } }
         .overlay(alignment: .top) { NoticeView(model: model) }
+    }
+
+    @ViewBuilder private func page(_ f: MacFile) -> some View {
+        let here = at == f.id && !along.held
+        if f.kind == .film { Playing(model: model, file: f, here: here, below: hasStrip ? Slices.tall + 12 : 0) } else { Photo(model: model, file: f, here: here) }
+    }
+
+    private func lead(_ i: Int, gliding: Bool) {
+        guard items.indices.contains(i) else { return }
+        at = items[i].id
+        if gliding { withAnimation(.fluid) { scroll.scrollTo(id: at) } } else { scroll.scrollTo(id: at) }
+    }
+
+    private func settle() {
+        guard !along.held, let here else { return }
+        if !silent, here.kind == .film { silent = true; model.quiet(true) }
+        let ahead = ahead ?? Ahead(files: model.files)
+        self.ahead = ahead
+        ahead.look(at: at, in: items)
     }
 
     private func button(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
@@ -312,6 +364,7 @@ private struct Photo: View {
         .task(id: here) {
             do { show(try await model.files.picture(file, size: model.files.sharp, rank: here ? 0 : 2)) } catch { if image == nil, !(error is CancellationError) { problem = error.localizedDescription } }
         }
+        .onDisappear { (image, close) = (nil, false) }
         .task(id: close) { if close, let finer = try? await model.files.picture(file, size: 3000, rank: 0) { show(finer) } }
     }
 
@@ -354,10 +407,11 @@ private struct Playing: View {
     let model: PhoneModel
     let file: MacFile
     let here: Bool
+    var below: CGFloat = 0
     @State private var film: Film?
     @State private var poster: UIImage?
     var body: some View {
-        FilmScreen(player: film?.player, poster: poster)
+        FilmScreen(player: film?.player, poster: poster, below: below)
             .overlay { if let film, !film.problem.isEmpty { Text(film.problem).font(.ui(15)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(40) } }
             .onChange(of: here, initial: true) {
                 if here, film == nil { film = Film(file, from: model.files) } else if !here { end() }
@@ -376,8 +430,8 @@ struct Shown: View {
     var body: some View {
         switch file.kind {
         case .folder: FilesPage(model: model, start: Folder(name: file.name, path: file.path))
-        case .picture, .film, .sound: Gallery(model: model, items: [file], at: file.id)
-        case .file: Opening(model: model, file: file)
+        case .picture, .film: Gallery(model: model, items: [file], at: file.id)
+        case .file, .sound: Opening(model: model, file: file)
         }
     }
 }
@@ -392,7 +446,8 @@ private struct Opening: View {
     var body: some View {
         Page(title: file.name) {
             ZStack {
-                if let url { Look(url: url).ignoresSafeArea(edges: .bottom).transition(.opacity) }
+                if let url, !QLPreviewController.canPreview(url as NSURL) { Blank(icon: "document", title: "Another app has to open this", text: "") { ShareLink("Open in…", item: url).buttonStyle(InkButton()) } }
+                else if let url { Look(url: url).ignoresSafeArea(edges: .bottom).transition(.opacity) }
                 else if !problem.isEmpty { Blank(icon: "alert", title: "That didn’t open", text: problem) }
                 else {
                     VStack(spacing: 18) {
@@ -406,7 +461,8 @@ private struct Opening: View {
             .toolbar { if let url { ToolbarItem(placement: .topBarLeading) { ShareLink(item: url) { Image("open") } } } }
         }
         .task { if url == nil { do { url = try await model.files.fetch(file) { part = $0 } } catch { if !(error is CancellationError) { problem = error.localizedDescription } } } }
-        .onDisappear { MacFiles.tidy() }
+        .onAppear { if file.kind == .sound { model.quiet(true) } }
+        .onDisappear { MacFiles.tidy(); if file.kind == .sound { model.quiet(false) } }
     }
 
     private struct Look: UIViewControllerRepresentable {

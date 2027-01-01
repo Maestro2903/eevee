@@ -16,7 +16,6 @@ data class MacFile(val name: String, val path: String, val kind: Kind, val size:
     enum class Kind { Folder, Picture, Film, Sound, File }
 
     val shows get() = kind == Kind.Picture || kind == Kind.Film
-    val plays get() = kind == Kind.Film || kind == Kind.Sound
 
     companion object {
         fun of(d: JSONObject): MacFile? {

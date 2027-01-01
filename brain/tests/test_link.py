@@ -22,7 +22,7 @@ from eevee_brain.approvals import ActionError
 from eevee_brain.config import Relay
 from eevee_brain.hub import from_phone
 from eevee_brain.link import FILE, HELLO as GREET, REPLY, SHELL, SOUND, WORDS, Seal, b64, prove, public, unb64
-from eevee_brain.shell import AHEAD, PIECE, Shell
+from eevee_brain.shell import AHEAD, PIECE, Shell, quiet as quieted
 from eevee_brain.tools import QUIET, build_tools, quiet
 
 KEY = "a-made-up-key-that-is-long-enough-0123"
@@ -839,3 +839,42 @@ async def test_a_phone_chooses_a_model_but_never_gives_a_key():
         await phone.say(ask={"type": "spending"})
         await phone.until(lambda e: e.get("type") == "spending")
         assert rig.config.mind == "claude" and not rig.config.accounts
+
+
+async def test_a_phone_that_comes_back_gets_the_screen_but_no_old_questions(monkeypatch):
+    monkeypatch.setattr("eevee_brain.shell.program", lambda: "/bin/sh")
+    monkeypatch.setattr("eevee_brain.shell.KEPT", 4000)
+    got = bytearray()
+
+    async def send(piece):
+        got.extend(piece)
+
+    async def ended():
+        pass
+
+    shell = Shell(80, 24, ended)
+    try:
+        for piece in (b"\x1b[?1049h\x1b[?1000;1006h\x1b[?10", b"03h\x1b[?2004h\x1b[?2004l\x1b", b"[?1h", b"x" * 3900 + b"\n"):
+            shell._note(piece)
+            shell._kept += piece
+        assert shell._modes == {1049, 1000, 1003, 1006, 1}
+        asks = b"\x1b[c\x1b[>0q\x1b[?u\x1b[6n\x1b]11;?\x07\x1b]7501;?\x1b\\\x1b[?2026$p\x1bP+q544e\x1b\\\x1b]52;c;aGk=\x07\x1b_Gi=1,a=q;AAAA\x1b\\\x1b]10;?;?\x07\x1b]4;1;?;2;?\x1b\\\x1b]4;1;#fff;2;?\x07\x1b]22;?__current__\x07\x1b[1;1;1;1;2;2*y"
+        shown = b"\x1b[2;12H\x1b[1mHello\x1b[0m\x1b]0;Title\x07\x1b[?25l\x1b[2 q\x1b]8;;https://a.example\x07link\x1b]8;;\x07\x1b]0;Really?\x07\x1b]8;;https://a.example/?q=1\x07x\x1b]8;;\x07"
+        picture = b"\x1b_Gi=2,q=1,a=T;BBBB\x1b\\"
+        shell._kept[:] = asks + shown + asks + picture
+        await shell.attach(send, 80, 24)
+        async with asyncio.timeout(5):
+            while b"BBBB" not in got:
+                await asyncio.sleep(0.01)
+        assert bytes(got).startswith(b"\x1b[?1049h\x1b[?1h\x1b[?1000h\x1b[?1003h\x1b[?1006h" + shown + b"\x1b_Gi=2,a=T,q=2;BBBB")
+        shell._note(b"\x1b[?1000l\x1b[?1049l")
+        assert shell._modes == {1003, 1006, 1}
+        shell._note(b"\x1bc")
+        assert not shell._modes
+        for hard in (b"\x1b]52;" * 40_000, b"\x1b[" * 120_000, b"\x1b]" + b"1" * 250_000, b"\x1bP+q" * 60_000, b"\x1b_G" + b"a" * 250_000):
+            began = time.monotonic()
+            shell._note(hard)
+            quieted(hard)
+            assert time.monotonic() - began < 1
+    finally:
+        await shell.close()

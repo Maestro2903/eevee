@@ -4,6 +4,7 @@ import fcntl
 import os
 import pty
 import pwd
+import re
 import signal
 import struct
 import subprocess
@@ -15,8 +16,21 @@ KEPT = 256 * 1024
 AHEAD = 384 * 1024
 PIECE = 32 * 1024
 ALONE_SECS = 30 * 60
-_FULL, _PLAIN = b"\x1b[?1049h", b"\x1b[?1049l"
-_BEGIN = "import fcntl,os,sys,termios; fcntl.ioctl(0,termios.TIOCSCTTY,0); s=sys.argv[1]; os.execv(s,['-'+os.path.basename(s)])"
+_KEPT_MODES = (1049, 1, 1000, 1002, 1003, 1004, 1006, 2004)
+_MODE = re.compile(rb"\x1bc|\x1b\[\?([\d;]{1,60})([hl])")
+_HALF = re.compile(rb"\x1b(?:\[(?:\?[\d;]{0,60})?)?\Z")
+_ASKS = re.compile(
+    rb"\x1b\[[>=?]?[\d;]{0,20}c|\x1b\[\??[\d;]{0,20}n|\x1b\[>[\d;]{0,10}q|\x1b\[\?u|\x1b\[\??[\d;]{0,20}\$p|\x1b\[[\d;]{0,40}\*y|\x1b\[1[13-9]t|\x1b\[2[01]t|\x1b\[[01]?x|\x1bZ|\x05"
+    rb"|\x1b\](?:4|5|1\d|2[12]|7501);[^\x07\x1b?]{0,500}+\?[^\x07\x1b]{0,1500}+(?:\x07|\x1b\\)|\x1b\](?:52;|1337;Report)[^\x07\x1b]{0,100000}+(?:\x07|\x1b\\)"
+    rb"|\x1bP[+$]q[^\x07\x1b]{0,1000}+\x1b\\|\x1b_G(?=[^;\x1b]{0,200}a=q)[^\x1b]{0,100000}+\x1b\\")
+_PICTURE = re.compile(rb"\x1b_G([^;\x1b]{0,200}+)")
+
+
+def quiet(kept: bytes) -> bytes:
+    return _PICTURE.sub(lambda m: b"\x1b_G" + b",".join([k for k in m[1].split(b",") if k and not k.startswith(b"q=")] + [b"q=2"]), _ASKS.sub(b"", kept))
+
+
+_BEGIN = "import fcntl,os,signal,sys,termios; [signal.signal(s,0) for s in (1,2,3,13,15,18,20,21,22)]; fcntl.ioctl(0,termios.TIOCSCTTY,0); s=sys.argv[1]; os.execv(s,['-'+os.path.basename(s)])"
 
 
 def surroundings() -> dict[str, str]:
@@ -37,7 +51,8 @@ class Shell:
         self._loop = asyncio.get_running_loop()
         self._size = (0, 0)
         self._kept, self._out, self._in = bytearray(), bytearray(), bytearray()
-        self._full = False
+        self._modes: set[int] = set()
+        self._half = b""
         self._send: Callable[[bytes], Awaitable[None]] | None = None
         self._sent = self._drawn = 0
         self._more = asyncio.Event()
@@ -64,11 +79,11 @@ class Shell:
             self._late.cancel()
             self._late = None
         self._sent = self._drawn = 0
-        self._out = bytearray((_FULL if self._full else b"") + self._kept)
+        self._out = bytearray(b"".join(b"\x1b[?%dh" % m for m in _KEPT_MODES if m in self._modes) + quiet(bytes(self._kept)))
         self._send = send
         self._more.set()
         self._pump = asyncio.create_task(self._pass_on())
-        if self._full and self._size == (columns, rows):
+        if 1049 in self._modes and self._size == (columns, rows):
             self.resize(columns, rows - 1)
         self.resize(columns, rows)
 
@@ -120,9 +135,7 @@ class Shell:
         if not data:
             self.end()
             return
-        full, plain = data.rfind(_FULL), data.rfind(_PLAIN)
-        if full != plain:
-            self._full = full > plain
+        self._note(data)
         self._kept += data
         if len(self._kept) > KEPT:
             del self._kept[: len(self._kept) - KEPT]
@@ -133,6 +146,17 @@ class Shell:
             self._more.set()
             if self._sent + len(self._out) - self._drawn >= AHEAD:
                 self._rest()
+
+    def _note(self, data: bytes) -> None:
+        text = self._half + data
+        for found in _MODE.finditer(text):
+            if found[1] is None:
+                self._modes.clear()
+                continue
+            these = {int(m) for m in found[1].split(b";") if m} & set(_KEPT_MODES)
+            self._modes = self._modes | these if found[2] == b"h" else self._modes - these
+        half = _HALF.search(text, max(0, len(text) - 70))
+        self._half = half[0] if half else b""
 
     def _write(self) -> None:
         try:

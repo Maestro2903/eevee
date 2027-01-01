@@ -123,4 +123,23 @@ import Testing
         await #expect(throws: (any Error).self) { try await Films.about(bad.path) }
         await #expect(throws: Trouble.self) { try await piece(films, bad, "v1", 0) }
     }
+
+    @Test func aDocumentIsDrawnOnWhitePaperInDarkModeToo() async throws {
+        let plan = FileManager.default.temporaryDirectory.appending(path: "eevee-plan-\(UUID().uuidString).txt")
+        try Data("Plan for the trip: pack light.".utf8).write(to: plan)
+        defer { try? FileManager.default.removeItem(at: plan) }
+        let data = try await Films.picture(plan.path, size: 300, heic: false), source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        var grey: [UInt8] = [0]
+        let one = try #require(CGContext(data: &grey, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        one.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        #expect(one.makeImage()?.dataProvider?.data.map { ($0 as Data)[0] } ?? 0 > 200)
+    }
+
+    @Test func aDrawingThatOnlyQuickLookKnowsIsDrawnToo() async throws {
+        let mark = FileManager.default.temporaryDirectory.appending(path: "eevee-mark-\(UUID().uuidString).svg")
+        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="90" fill="purple"/></svg>"#.utf8).write(to: mark)
+        defer { try? FileManager.default.removeItem(at: mark) }
+        #expect(try await Films.picture(mark.path, size: 200, heic: false).count > 500)
+    }
 }

@@ -3,7 +3,10 @@ package com.eevee.android.ui
 import android.content.ClipboardManager
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.splineBasedDecay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -55,7 +58,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
@@ -78,7 +84,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.eevee.android.R
 import com.eevee.android.core.Eevee
 import com.eevee.android.core.Line.Status
+import com.eevee.android.core.ShellLine
 import com.eevee.android.core.web as safe
+import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -209,7 +219,7 @@ private fun Shell(eevee: Eevee) {
     }
     Column(Modifier.fillMaxSize().background(page).imePadding()) {
         Terminal(
-            emulator, Modifier.weight(1f).fillMaxWidth().padding(start = 6.dp), initialFontSize = 13.sp, minFontSize = 8.sp, maxFontSize = 24.sp, backgroundColor = page, foregroundColor = ink,
+            emulator, Modifier.weight(1f).fillMaxWidth().padding(start = 6.dp).pointerInput(Unit) { turns(eevee.shell) }, initialFontSize = 13.sp, minFontSize = 8.sp, maxFontSize = 24.sp, backgroundColor = page, foregroundColor = ink,
             keyboardEnabled = true, showSoftKeyboard = typing, focusRequester = focus, onTerminalTap = { typing = true }, onImeVisibilityChanged = { if (settled) typing = it }, modifierManager = held,
             onHyperlinkClick = { link -> safe(link)?.let { runCatching { web.openUri(it) } } }, onPasteRequest = ::paste,
         )
@@ -225,6 +235,53 @@ private fun Shell(eevee: Eevee) {
             for ((sign, name) in listOf("/" to "Slash", "-" to "Dash", "|" to "Pipe", "~" to "Tilde")) Key(sign, name) { held.ctrl = false; eevee.shell.type(sign.toByteArray()) }
             Key(R.drawable.ic_content_paste, "Paste", false, ::paste)
             Key(R.drawable.ic_keyboard_hide, "Hide the keyboard", false) { typing = false }
+        }
+    }
+}
+
+private suspend fun PointerInputScope.turns(shell: ShellLine) = coroutineScope {
+    var gliding: Job? = null
+    val decay = splineBasedDecay<Float>(this@turns)
+    awaitEachGesture {
+        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (gliding?.isActive == true) first.consume()
+        gliding?.cancel()
+        if (!shell.wheel.takes) return@awaitEachGesture
+        val speed = VelocityTracker()
+        var left = 0f
+        var turning = false
+        fun turn(by: Float) {
+            val tall = size.height.toFloat() / shell.rows.coerceAtLeast(1)
+            left += by
+            var most = 12
+            while (abs(left) >= tall && most-- > 0) {
+                val down = left < 0
+                left += if (down) tall else -tall
+                shell.turn(down, (first.position.x / size.width * shell.columns).toInt().coerceIn(0, shell.columns - 1), (first.position.y / tall).toInt().coerceIn(0, shell.rows - 1))
+            }
+        }
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val finger = event.changes.firstOrNull { it.id == first.id } ?: break
+            if (event.changes.size > 1 && !turning) break
+            speed.addPosition(finger.uptimeMillis, finger.position)
+            if (!turning) {
+                val moved = finger.position - first.position
+                if (!finger.pressed || finger.uptimeMillis - first.uptimeMillis > viewConfiguration.longPressTimeoutMillis || abs(moved.x) > viewConfiguration.touchSlop && abs(moved.x) > abs(moved.y)) break
+                if (abs(moved.y) < viewConfiguration.touchSlop) continue
+                turning = true
+            }
+            event.changes.forEach { it.consume() }
+            turn(finger.position.y - finger.previousPosition.y)
+            if (!finger.pressed) {
+                val fast = speed.calculateVelocity().y
+                if (abs(fast) > 400f) gliding = launch {
+                    var was = 0f
+                    val typed = shell.typed
+                    AnimationState(0f, fast.coerceIn(-9000f, 9000f)).animateDecay(decay) { if (shell.typed != typed || !shell.wheel.takes) cancelAnimation() else turn(value - was); was = value }
+                }
+                break
+            }
         }
     }
 }

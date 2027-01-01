@@ -12,9 +12,10 @@ import org.json.JSONObject
 class ShellLine(private val scope: CoroutineScope, private val line: Line) {
     var ended by mutableStateOf(false); private set
     var draw: (ByteArray) -> Unit = {}
+    var wheel = Wheel(); private set
 
-    private var columns = 80
-    private var rows = 24
+    var columns = 80; private set
+    var rows = 24; private set
     private var drawn = 0L
     private var told = 0L
     private var resizing: Job? = null
@@ -25,6 +26,7 @@ class ShellLine(private val scope: CoroutineScope, private val line: Line) {
         ended = false
         drawn = 0
         told = 0
+        wheel = Wheel()
         draw("\u001bc".toByteArray())
         wants = !sized
         if (sized) begin()
@@ -35,7 +37,14 @@ class ShellLine(private val scope: CoroutineScope, private val line: Line) {
         line.say(JSONObject().put("shell", "open").put("columns", columns).put("rows", rows))
     }
 
-    fun type(keys: ByteArray) { if (keys.isNotEmpty()) line.type(keys) }
+    var typed = 0; private set
+
+    fun type(keys: ByteArray) {
+        typed += 1
+        if (keys.isNotEmpty()) line.type(keys)
+    }
+
+    fun turn(down: Boolean, column: Int, row: Int) { wheel.turn(down, column, row)?.let(line::type) }
     fun leave() {
         sized = false
         wants = false
@@ -46,6 +55,7 @@ class ShellLine(private val scope: CoroutineScope, private val line: Line) {
     fun said(word: String) { if (word == "closed" || word == "off") ended = true }
 
     fun came(data: ByteArray) {
+        wheel.saw(data)
         draw(data)
         drawn += data.size
         if (drawn - told > 48 * 1024) {

@@ -3,7 +3,7 @@ set -euo pipefail
 out=${1:A}
 cd "${0:A:h}/../phone"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-xcodebuild build -project Eevee.xcodeproj -scheme Eevee -configuration Release -destination generic/platform=iOS -derivedDataPath "$work/build" CODE_SIGNING_ALLOWED=NO -quiet
+xcodebuild build -skipPackagePluginValidation -project Eevee.xcodeproj -scheme Eevee -configuration Release -destination generic/platform=iOS -derivedDataPath "$work/build" CODE_SIGNING_ALLOWED=NO -quiet
 mkdir "$work/Payload"
 app=$work/Payload/Eevee.app
 ditto "$work/build/Build/Products/Release-iphoneos/Eevee.app" "$app"

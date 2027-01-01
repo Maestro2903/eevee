@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from eevee_brain import reach
 from eevee_brain.approvals import ActionError
 from eevee_brain.films import Films
 from eevee_brain.pace import Pace
@@ -188,6 +189,9 @@ async def test_a_phone_gets_pieces_only_from_places_it_may_see(monkeypatch, tmp_
     assert bytes(came[3]) == (b"v34" * 1000)[2990:]
     await ask(4, "picture", path=good, size=1600, heic=True, rank=2)
     assert bytes(came[4]) == b"PICTURE1600"
+    (home / "Movies/plan.txt").write_text("pack light")
+    await ask(5, "picture", path=str(home / "Movies/plan.txt"), size=300, rank=1)
+    assert bytes(came[5]) == b"PICTURE300"
     for n, (what, more) in enumerate([("film", {}), ("piece", {"tier": "v1", "part": 0}), ("picture", {"heic": True})], 10):
         assert (await ask(n, what, path=str(home / ".ssh/b.mov"), **more))["problem"] and n not in came
     reader.ask({"file": "leave", "n": 20, "path": good})
@@ -196,3 +200,44 @@ async def test_a_phone_gets_pieces_only_from_places_it_may_see(monkeypatch, tmp_
         reader.got(odd)
     await reader.close()
     await films.close()
+
+
+async def test_a_file_without_a_preview_is_asked_for_once_and_holds_nothing_up(tmp_path, monkeypatch):
+    asked = []
+
+    class Helper:
+        here = True
+
+        async def ask(self, do, path, **more):
+            asked.append(path)
+            raise ActionError("There's no preview of that.")
+
+    drew = []
+    monkeypatch.setattr(reach, "drawn", lambda path, size: drew.append(path) or b"DRAWN")
+    odd, film = tmp_path / "a.zip", tmp_path / "a.mov"
+    odd.write_bytes(b"zip")
+    film.write_bytes(b"film")
+    for _ in range(3):
+        with pytest.raises(ActionError):
+            await reach.little(odd, 160, films=Helper())
+    assert len(asked) == 1 and not drew
+    assert await reach.little(film, 160, films=Helper()) == b"DRAWN"
+
+
+def test_an_alias_never_shows_what_it_points_to(tmp_path, monkeypatch):
+    def never(*a, **k):
+        raise AssertionError("an alias was followed")
+
+    monkeypatch.setattr(reach.subprocess, "run", never)
+    new, old = tmp_path / "notes.txt", tmp_path / "old.mov"
+    new.write_bytes(b"book\0\0\0\0mark\0\0\0\0rest")
+    old.write_bytes(b"")
+    flags = bytes(8) + b"\x80" + bytes(23)
+    assert reach._libc.setxattr(str(old).encode(), b"com.apple.FinderInfo", flags, 32, 0, 0) == 0
+    for alias in (new, old):
+        assert reach.is_alias(alias)
+        with pytest.raises(ActionError):
+            reach.drawn(alias, 160)
+    plain = tmp_path / "plain.txt"
+    plain.write_text("bookmarks")
+    assert not reach.is_alias(plain) and not reach.is_alias(tmp_path / "gone")

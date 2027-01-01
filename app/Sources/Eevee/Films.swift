@@ -1,5 +1,6 @@
 import AVFoundation
 import ImageIO
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 import VideoToolbox
 
@@ -331,8 +332,12 @@ final class Films: @unchecked Sendable {
     }
 
     static func picture(_ path: String, size: Int, heic: Bool) async throws -> Data {
-        let url = URL(filePath: path), image: CGImage
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0 {
+        let url = URL(filePath: path), image: CGImage, type = UTType(filenameExtension: url.pathExtension)
+        let source = CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceGetCount($0) > 0 ? $0 : nil }, moves = type?.conforms(to: .audiovisualContent) == true
+        if !moves, source == nil || type?.conforms(to: .image) != true {
+            let ask = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size), scale: 1, representationTypes: .thumbnail)
+            image = try await QLThumbnailGenerator.shared.generateBestRepresentation(for: ask).cgImage
+        } else if let source {
             let how: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: size > 400, kCGImageSourceCreateThumbnailFromImageIfAbsent: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size]
             guard var made = CGImageSourceCreateThumbnailAtIndex(source, 0, how as CFDictionary) else { throw Trouble(text: "That picture couldn’t be opened.") }
             if size <= 400, max(made.width, made.height) < size * 3 / 4, let better = CGImageSourceCreateThumbnailAtIndex(source, 0, how.merging([kCGImageSourceCreateThumbnailFromImageAlways: true]) { $1 } as CFDictionary) { made = better }

@@ -2,6 +2,19 @@
 
 The newest version is at [the releases](https://github.com/Maestro2903/eevee/releases/latest).
 
+## 0.31.1
+
+**New**
+- **A strip of the folder's photos and films** under the one you're looking at, on the iPhone and Android. Slide it to skim, tap one to go there, or swipe the big picture and the strip follows.
+
+**Changed**
+- Everything else from your Mac opens in the phone's own apps. On Android, a PDF, song or spreadsheet opens in the app you have for it. On the iPhone it opens in Apple's Quick Look, and from there in any other app.
+
+**Fixed**
+- The iPhone's terminal draws full-screen programs such as Claude Code correctly, where old lines used to stay on the screen. A swipe now scrolls inside them, on Android too.
+- Coming back to a terminal on the phone no longer types stray characters into the program that's running.
+- Previews of text files are readable when the Mac is in dark mode.
+
 ## 0.31.0
 
 **New**

@@ -718,8 +718,8 @@ The Android app, in `android/app/src/main/java/com/eevee/android`. Kotlin, Jetpa
 | `core/Link.kt`, `core/Seal.kt`, `core/Pairing.kt` | The encrypted way to the Mac, and the code that's scanned |
 | `core/Keep.kt` | The pairing, locked with Android's Keystore, and the settings |
 | `core/Said.kt`, `core/Card.kt` | Chats, songs, letters, models, and what a card can hold |
-| `core/MacFiles.kt`, `core/Kept.kt`, `ui/Files.kt`, `ui/Gallery.kt` | The Mac's files: fetching, saving, looking and playing. `sound/MacSource.kt` lets the player read a film piece by piece |
-| `core/ShellLine.kt`, `ui/Terminal.kt` | The Mac's terminal. The screen itself is [ConnectBot's terminal](https://github.com/connectbot/termlib) |
+| `core/MacFiles.kt`, `core/Kept.kt`, `ui/Files.kt`, `ui/Gallery.kt`, `ui/Strip.kt` | The Mac's files: fetching, saving, photos and films with their strip, and handing the rest to other apps. `sound/MacSource.kt` lets the player read a film piece by piece |
+| `core/ShellLine.kt`, `core/Wheel.kt`, `ui/Terminal.kt` | The Mac's terminal. `Wheel` knows when a program takes a swipe as the mouse wheel. The screen itself is [ConnectBot's terminal](https://github.com/connectbot/termlib) |
 | `ui/Owner.kt` | Asking for the phone's fingerprint or screen lock |
 | `sound/Sound.kt` | Microphone and speaker, and the voice as one stream without clicks |
 | `sound/Dictation.kt` | Writing down what is said in the box, with the phone's own recognition |
@@ -752,7 +752,7 @@ The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the char
 | `Island.swift`, `Shared/TalkActivity.swift`, `Island/` | The Dynamic Island, the Lock Screen and the Control Centre button. `Island/` is an extension of its own |
 | `Island/TodayWidget.swift`, `Shared/Today.swift` | The Home Screen widget |
 | `Share/`, `Shared/Common.swift` | **Share > Eevee** in other apps, and the part of the keychain that the app, the widget and the share sheet have in common |
-| `FilesPage.swift`, `MacFiles.swift` | The Mac's files, and one download for all who want the same |
+| `FilesPage.swift`, `Strip.swift`, `MacFiles.swift` | The Mac's files, the strip of photos and films, and one download for all who want the same |
 | `Films.swift` | Playing a film while it comes, and getting the next one ready |
 | `TerminalPage.swift` | The terminal and its row of keys. The screen itself is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) |
 | `Handover.swift` | Files on their way to or from the Mac |

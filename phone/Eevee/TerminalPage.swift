@@ -114,11 +114,10 @@ private struct Screen: UIViewRepresentable {
         keys.view = view
         view.terminalDelegate = keys
         view.inputAccessoryView = KeyBar(keys: keys)
-        view.allowMouseReporting = false
+        view.allowMouseReporting = true
         view.addGestureRecognizer(UIPinchGestureRecognizer(target: keys, action: #selector(Keys.pinched)))
         shell.draw = { [weak view] in view?.feed(byteArray: $0) }
-        let terminal = view.getTerminal()
-        shell.size = (terminal.cols, terminal.rows)
+        shell.size = (view.terminalDimensions.cols, view.terminalDimensions.rows)
         shell.open()
         DispatchQueue.main.async { _ = view.becomeFirstResponder() }
         return view
@@ -127,11 +126,10 @@ private struct Screen: UIViewRepresentable {
     func updateUIView(_ view: TerminalView, context: Context) {
         let dark = scheme == .dark
         view.installColors(Self.colours(dark))
-        view.nativeBackgroundColor = UIColor(white: dark ? 0.045 : 1, alpha: 1)
+        view.nativeBackgroundColor = UIColor(SwiftUI.Color.page).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         view.nativeForegroundColor = UIColor(white: dark ? 0.93 : 0.09, alpha: 1)
         view.caretColor = UIColor(white: dark ? 0.93 : 0.09, alpha: 1)
         view.keyboardAppearance = dark ? .dark : .light
-        view.backgroundColor = view.nativeBackgroundColor
     }
 
     private static func colours(_ dark: Bool) -> [SwiftTerm.Color] {
@@ -166,21 +164,19 @@ final class Keys: NSObject, @preconcurrency TerminalViewDelegate {
     }
 
     func press(_ key: KeyBar.Key) {
-        let arrows = view?.getTerminal().applicationCursor == true ? "\u{1b}O" : "\u{1b}["
         switch key {
         case .control: control.toggle(); return
         case .escape: shell.type([27])
         case .tab: shell.type([9])
         case .stop: shell.type([3])
-        case .up: shell.type(Array((arrows + "A").utf8))
-        case .down: shell.type(Array((arrows + "B").utf8))
-        case .right: shell.type(Array((arrows + "C").utf8))
-        case .left: shell.type(Array((arrows + "D").utf8))
+        case .up: view?.sendKeyUp()
+        case .down: view?.sendKeyDown()
+        case .right: view?.sendKeyRight()
+        case .left: view?.sendKeyLeft()
         case .text(let t): shell.type(Array(t.utf8))
         case .paste:
             guard let text = UIPasteboard.general.string else { return }
-            let plain = text.replacingOccurrences(of: "\u{1b}", with: "")
-            shell.type(Array((view?.getTerminal().bracketedPasteMode == true ? "\u{1b}[200~" + plain + "\u{1b}[201~" : plain).utf8))
+            view?.pasteText(text.replacingOccurrences(of: "\u{1b}", with: ""))
         case .hide: _ = view?.resignFirstResponder()
         }
         control = false

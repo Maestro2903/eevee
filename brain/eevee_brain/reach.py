@@ -1,14 +1,17 @@
 import asyncio
 import base64
 import contextlib
+import ctypes
 import hashlib
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,7 @@ RANKS = 4
 MOST_TAKEN = 1_000_000_000
 FILMS = {".mp4", ".mov", ".m4v"}
 SOUNDS = {".mp3", ".m4a", ".wav", ".aac", ".aiff", ".aif", ".flac"}
+_libc = ctypes.CDLL(None)
 _SYSTEM = {"Recovery", "Preboot", "Update", "VM"}
 _CLOUD = ("Library", "Mobile Documents", "com~apple~CloudDocs")
 _SHUT = "macOS is keeping Eevee out of there. On your Mac, turn Eevee on in System Settings, Privacy & Security, Full Disk Access."
@@ -87,11 +91,24 @@ def places() -> list[dict[str, str]]:
     return [p for p in out if Path(p["path"]).is_dir()]
 
 
+def is_alias(path: Path) -> bool:
+    info = ctypes.create_string_buffer(32)
+    if _libc.getxattr(os.fsencode(path), b"com.apple.FinderInfo", info, 32, 0, 0) >= 10 and info.raw[8] & 0x80:
+        return True
+    try:
+        with path.open("rb") as f:
+            return f.read(16) in (b"book\0\0\0\0mark\0\0\0\0", b"book\0\0\0\0mark")
+    except OSError:
+        return False
+
+
 def drawn(path: Path, size: int) -> bytes:
+    if is_alias(path):
+        raise ActionError("There's no preview of that.")
     with tempfile.TemporaryDirectory() as folder:
         source, out = path, Path(folder) / "out.jpg"
         if kind(path) != "picture":
-            subprocess.run(["/usr/bin/qlmanage", "-t", "-s", str(size), "-o", folder, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+            subprocess.run(["/usr/bin/qlmanage", "-t", "-s", str(size), "-o", folder, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
             source = next(Path(folder).glob("*.png"), path)
             if source == path:
                 raise ActionError("There's no preview of that.")
@@ -147,17 +164,30 @@ def take(inbox: Path, words: dict[str, Any]) -> dict[str, Any]:
 
 _small: OrderedDict[str, bytes] = OrderedDict()
 _ROOM = 60_000_000
+_none: OrderedDict[str, float] = OrderedDict()
+_DRAWERS = ThreadPoolExecutor(2, "drawing")
 
 
 async def little(path: Path, size: int, heic: bool = False, films: Films | None = None) -> bytes:
     info = await asyncio.to_thread(path.stat)
     key = hashlib.sha256(f"{path}|{info.st_mtime_ns}|{info.st_size}|{size}|{heic}".encode()).hexdigest()
     if key not in _small:
-        made = None
-        if films and films.here and kind(path) in ("picture", "film"):
-            with contextlib.suppress(ActionError):
-                made = await films.ask("picture", str(path), size=size, heic=heic)
-        _small[key] = made or await asyncio.to_thread(drawn, path, size)
+        if time.monotonic() < _none.get(key, 0):
+            raise ActionError("There's no preview of that.")
+        made, what = None, kind(path)
+        try:
+            if films and films.here and what != "sound":
+                try:
+                    made = await films.ask("picture", str(path), size=size, heic=heic)
+                except ActionError:
+                    if what == "file":
+                        raise
+            _small[key] = made or await asyncio.get_running_loop().run_in_executor(_DRAWERS, drawn, path, size)
+        except (ActionError, subprocess.TimeoutExpired) as e:
+            _none[key] = time.monotonic() + 60
+            while len(_none) > 2000:
+                _none.popitem(last=False)
+            raise e if isinstance(e, ActionError) else ActionError("There's no preview of that.") from None
         while len(_small) > 1 and sum(len(v) for v in _small.values()) > _ROOM:
             _small.popitem(last=False)
     if key in _small:

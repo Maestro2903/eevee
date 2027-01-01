@@ -28,8 +28,8 @@ The code works once, for five minutes. Up to four phones can use one Mac, iPhone
 - **Give it photos and files.** Press **+** in the box. Press a message of yours longer to copy it, or to change it and send it again.
 - **Say yes or no.** An email, a message, an event or a command waits on a card, where you can change it first. To allow commands from the phone, turn on **Terminal** for it in **Settings > Phone** on the Mac. The phone then asks for your fingerprint, face or screen lock before each one.
 - **See things.** Tables, charts, steps, pictures, places and search results are in the chat. A video opens in YouTube.
-- **See your Mac's files.** Turn on **Files** for the phone in **Settings > Phone** on the Mac. Then choose **Files** in the menu at the top left. Look at photos, play films and songs, open documents, search, and save or share any of them. "Send the invoice to my phone" puts it in Downloads, in the folder Eevee.
-- **Use your Mac's terminal.** Turn on **Terminal** there too, then choose **Terminal** in the same menu. It asks for your screen lock each time. What's running goes on when you leave, for half an hour.
+- **See your Mac's files.** Turn on **Files** for the phone in **Settings > Phone** on the Mac. Then choose **Files** in the menu at the top left. Look at photos and films, and slide through a whole folder of them with the strip at the bottom. Anything else, such as a PDF, a song or a spreadsheet, opens in the app your phone has for it. You can also search, and save or share what you find. "Send the invoice to my phone" puts it in Downloads, in the folder Eevee.
+- **Use your Mac's terminal.** Turn on **Terminal** there too, then choose **Terminal** in the same menu. It asks for your screen lock each time. Swipe to scroll, also inside programs such as Claude Code. What's running goes on when you leave, for half an hour.
 - **Go on with old chats.** Open them from the menu at the top left. Press one longer to pin, rename or delete it.
 - **Change the model** by pressing its name in the box. How much it thinks before a typed answer is there too.
 

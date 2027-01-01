@@ -26,7 +26,7 @@ team=$(security find-certificate -c "Apple Development" -p 2>/dev/null | openssl
 
 echo "Building"
 out="$PWD/.build"
-xcodebuild build -project Eevee.xcodeproj -scheme Eevee -configuration Release -destination "id=$phone" -derivedDataPath "$out" \
+xcodebuild build -skipPackagePluginValidation -project Eevee.xcodeproj -scheme Eevee -configuration Release -destination "id=$phone" -derivedDataPath "$out" \
     -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" EEVEE_ID="com.eevee.phone.${team:l}" -quiet || {
     echo "It didn't build. The reason is above." >&2; exit 1 }
 echo "Installing"

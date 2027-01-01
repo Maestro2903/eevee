@@ -262,14 +262,11 @@ private fun Listing(eevee: Eevee, got: Got, grid: Boolean, room: PaddingValues, 
     if (all.isEmpty()) { Blank(R.drawable.ic_folder, empty); return }
     fun press(file: MacFile, from: Rect?) {
         if (file.kind == MacFile.Kind.Folder) { open(file.name to file.path); return }
-        if (file.shows || file.plays) {
-            Tapped.at = from
-            eevee.filesSeen()
-            val shown = all.filter { it.shows || it.plays }
-            eevee.showing = Eevee.Showing(shown, shown.indexOf(file).coerceAtLeast(0))
-            return
-        }
-        eevee.bring(file)
+        if (!file.shows) { eevee.bring(file); return }
+        Tapped.at = from
+        eevee.filesSeen()
+        val shown = all.filter { it.shows }.distinctBy { it.path }
+        eevee.showing = Eevee.Showing(shown, shown.indexOfFirst { it.path == file.path }.coerceAtLeast(0))
     }
     Box(Modifier.fillMaxSize()) {
         if (grid) LazyVerticalGrid(GridCells.Adaptive(112.dp), contentPadding = room, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -311,14 +308,17 @@ private fun about(file: MacFile): String {
 }
 
 @Composable
-private fun Thumb(eevee: Eevee, file: MacFile, size: Int, modifier: Modifier) {
+internal fun Thumb(eevee: Eevee, file: MacFile, size: Int, modifier: Modifier, dark: Boolean = false, drawn: () -> Unit = {}) {
     val picture by produceState(Pictures.known(file, size), file, eevee.ready) {
-        if (value == null && eevee.ready && file.kind != MacFile.Kind.Folder && file.kind != MacFile.Kind.Sound) value = try { Pictures.get(eevee.files, file, size) } catch (_: MacFiles.Problem) { null }
+        if (value == null && eevee.ready && file.kind != MacFile.Kind.Folder && file.kind != MacFile.Kind.Sound) {
+            value = try { Pictures.get(eevee.files, file, size) } catch (_: MacFiles.Problem) { null }
+            if (value != null) drawn()
+        }
     }
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) {
+    Box(modifier.background(if (dark) Color(0xFF2B2930) else MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) {
         val now = picture
         val seen by animateFloatAsState(if (now == null) 0f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "thumb")
         if (now != null) Image(now, null, Modifier.fillMaxSize().graphicsLayer { alpha = seen }, contentScale = ContentScale.Crop)
-        else Icon(painterResource(when (file.kind) { MacFile.Kind.Folder -> R.drawable.ic_folder; MacFile.Kind.Picture -> R.drawable.ic_image; MacFile.Kind.Film -> R.drawable.ic_movie; MacFile.Kind.Sound -> R.drawable.ic_music_note; MacFile.Kind.File -> R.drawable.ic_draft }), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Icon(painterResource(when (file.kind) { MacFile.Kind.Folder -> R.drawable.ic_folder; MacFile.Kind.Picture -> R.drawable.ic_image; MacFile.Kind.Film -> R.drawable.ic_movie; MacFile.Kind.Sound -> R.drawable.ic_music_note; MacFile.Kind.File -> R.drawable.ic_draft }), null, tint = if (dark) Color.LightGray else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

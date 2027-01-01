@@ -381,6 +381,7 @@ final class Film {
 struct FilmScreen: UIViewControllerRepresentable {
     let player: AVPlayer?
     let poster: UIImage?
+    var below: CGFloat = 0
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -399,6 +400,7 @@ struct FilmScreen: UIViewControllerRepresentable {
 
     func updateUIViewController(_ c: AVPlayerViewController, context: Context) {
         context.coordinator.picture.image = poster
+        if c.additionalSafeAreaInsets.bottom != below { c.additionalSafeAreaInsets.bottom = below }
         if c.player !== player { c.player = player; c.showsPlaybackControls = player != nil }
     }
 

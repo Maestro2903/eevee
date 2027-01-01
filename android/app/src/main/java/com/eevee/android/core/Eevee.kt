@@ -880,7 +880,7 @@ class Eevee(
     fun stopBringing() { bringing?.cancel() }
 
     fun look(file: MacFile) {
-        showing = if (file.shows || file.plays) Showing(listOf(file), 0) else null
+        showing = if (file.shows) Showing(listOf(file), 0) else null
         wanted = file.takeIf { showing == null }
     }
 

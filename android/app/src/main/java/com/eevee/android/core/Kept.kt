@@ -61,7 +61,11 @@ class Kept(private val context: Context) {
     }
 
     fun show(uri: Uri, file: MacFile, share: Boolean): Boolean {
-        val what = if (share) Intent(Intent.ACTION_SEND).setType(type(file)).putExtra(Intent.EXTRA_STREAM, uri) else Intent(Intent.ACTION_VIEW).setDataAndType(uri, type(file))
+        if (share) return begin(Intent(Intent.ACTION_SEND).setType(type(file)).putExtra(Intent.EXTRA_STREAM, uri), uri, true)
+        return listOfNotNull(type(file), "text/plain".takeIf { isText(file) }, "*/*").distinct().any { begin(Intent(Intent.ACTION_VIEW).setDataAndType(uri, it), uri, false) }
+    }
+
+    private fun begin(what: Intent, uri: Uri, share: Boolean): Boolean {
         what.clipData = android.content.ClipData.newRawUri(null, uri)
         what.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val pick = if (share) Intent.createChooser(what, null) else what
@@ -128,6 +132,12 @@ class Kept(private val context: Context) {
             }
             return text.substring(0, end)
         }
-        private fun type(file: MacFile) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+        private val TEXT = setOf(
+            "", "txt", "md", "markdown", "log", "json", "jsonl", "xml", "yml", "yaml", "toml", "ini", "cfg", "conf", "plist", "csv", "tsv", "sh", "zsh", "py", "swift", "kt", "kts", "java", "js", "ts", "tsx", "jsx", "css", "scss",
+            "c", "h", "cpp", "hpp", "m", "rs", "go", "rb", "php", "sql", "tex", "srt", "vtt", "lock", "gradle", "properties",
+        )
+        private fun end(file: MacFile) = file.name.substringAfterLast('.', "").lowercase()
+        fun isText(file: MacFile) = end(file) in TEXT
+        private fun type(file: MacFile) = (if (end(file) == "ts") null else MimeTypeMap.getSingleton().getMimeTypeFromExtension(end(file))) ?: if (isText(file)) "text/plain" else "application/octet-stream"
     }
 }

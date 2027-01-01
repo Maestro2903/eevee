@@ -1,6 +1,7 @@
 package com.eevee.android.ui
 
 import android.content.res.ColorStateList
+import android.view.View
 import android.widget.ProgressBar
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
@@ -21,22 +22,30 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -45,11 +54,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -60,9 +71,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -87,6 +100,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private const val STRIP = 64
 private const val LOST = "The connection to your Mac was lost."
 
 @Composable
@@ -153,18 +167,20 @@ fun Gallery(eevee: Eevee) {
                     translationY = (at.center.y - size.height / 2) * far
                 }
             },
-        ) { key(shown) { Pages(eevee, shown, { grown.value > 0.9f && eevee.showing != null }) { from = null } } }
+        ) { key(shown) { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize()) { Pages(eevee, shown, { grown.value > 0.9f && eevee.showing != null }) { from = null } } } } }
     }
 }
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Pages(eevee: Eevee, shown: Eevee.Showing, full: () -> Boolean, moved: () -> Unit) {
+private fun BoxScope.Pages(eevee: Eevee, shown: Eevee.Showing, full: () -> Boolean, moved: () -> Unit) {
     val pager = rememberPagerState(shown.at) { shown.all.size }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val kept = remember { Kept(context.applicationContext) }
     var bare by remember { mutableStateOf(false) }
+    val hold = remember { mutableStateOf<Float?>(null) }
+    val still by remember { derivedStateOf { hold.value == null } }
     var zoomed by remember { mutableStateOf(false) }
     val here = shown.all[pager.currentPage.coerceIn(shown.all.indices)]
     val motion = MaterialTheme.motionScheme
@@ -173,11 +189,11 @@ private fun Pages(eevee: Eevee, shown: Eevee.Showing, full: () -> Boolean, moved
     HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { "$it ${shown.all[it].path}" }) { i ->
         val file = shown.all[i]
         when {
-            file.kind == MacFile.Kind.Picture -> Photo(eevee, file, i == pager.currentPage, { zoomed = it }) { bare = !bare }
-            file.plays -> if (i == pager.settledPage) Playing(eevee, file) { bare = !it } else Box(Modifier.fillMaxSize())
-            else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text(file.name, Modifier.padding(40.dp), color = Color.White, textAlign = TextAlign.Center) }
+            file.kind == MacFile.Kind.Picture -> Photo(eevee, file, i == pager.settledPage && still, { zoomed = it }) { if (still) bare = !bare }
+            else -> if (i == pager.settledPage && still) Playing(eevee, file, if (shown.all.size > 1) STRIP else 0) { if (still) bare = !it } else Poster(file)
         }
     }
+    if (shown.all.size > 1) AnimatedVisibility(!bare && there, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 10.dp), enter = motion.rises(), exit = motion.sinks()) { Strip(eevee, shown.all, pager, hold) }
     AnimatedVisibility(!bare && there, enter = fadeIn(motion.defaultEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) {
         Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val look = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = 0.5f), contentColor = Color.White)
@@ -257,9 +273,15 @@ private fun Photo(eevee: Eevee, file: MacFile, here: Boolean, zoomed: (Boolean) 
     }
 }
 
+@Composable
+private fun Poster(file: MacFile) {
+    val picture = Pictures.known(file, 360) ?: Pictures.known(file, 160)
+    if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else Box(Modifier.fillMaxSize())
+}
+
 @OptIn(UnstableApi::class)
 @Composable
-private fun Playing(eevee: Eevee, file: MacFile, controls: (Boolean) -> Unit) {
+private fun Playing(eevee: Eevee, file: MacFile, below: Int, controls: (Boolean) -> Unit) {
     val context = LocalContext.current
     var problem by remember { mutableStateOf("") }
     var time by remember { mutableStateOf(0) }
@@ -291,8 +313,9 @@ private fun Playing(eevee: Eevee, file: MacFile, controls: (Boolean) -> Unit) {
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 keepScreenOn = true
                 findViewById<ProgressBar>(androidx.media3.ui.R.id.exo_buffering)?.indeterminateTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
-                setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { controls(it == android.view.View.VISIBLE) })
+                findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.setPadding(0, 0, 0, (below * resources.displayMetrics.density).toInt())
+                setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { controls(it == View.VISIBLE) })
             }
-        }, Modifier.fillMaxSize(), onRelease = { it.player = null })
+        }, Modifier.fillMaxSize(), onRelease = { it.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?); it.player = null })
     }
 }
