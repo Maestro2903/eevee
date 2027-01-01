@@ -86,7 +86,7 @@ data class Model(val id: String, val name: String, val about: String, val room: 
         private val dated = Regex("claude-(?:[a-z]{1,20}-)?(\\d{1,2})(?:[-.](\\d{1,2}))?(?!\\d)")
         private val thinks = Regex("(?:^|/)(?:gpt-(?:[5-9]|\\d\\d)|o\\d|gpt-oss|gemini-(?:2\\.5|[3-9]|\\d\\d))")
 
-        private fun isOlder(id: String): Boolean {
+        fun isOlder(id: String): Boolean {
             val (big, small) = dated.find(id)?.destructured ?: return false
             return big.toInt() < 4 || big.toInt() == 4 && (small.toIntOrNull() ?: 0) < 6
         }
