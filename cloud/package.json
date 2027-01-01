@@ -9,9 +9,9 @@
     "bundle": "wrangler deploy --dry-run --minify --outdir .wrangler/bundle && node -e \"const f=require('fs');f.writeFileSync('relay.js',f.readFileSync('.wrangler/bundle/index.js','utf8').replace(/\\n?\\/\\/# sourceMappingURL=.*\\n?$/,'\\n'))\""
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260702.1",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.172.1",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0",
     "ws": "^8.23.4"
   },
   "dependencies": {
