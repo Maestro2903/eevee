@@ -34,7 +34,7 @@ async def written(rig, text):
 async def test_every_tool_asked_for_at_once_is_used():
     async with Rig(["x"]) as rig:
         await written(rig, "do both at once: remember that, and tell me what I spent")
-        await rig.until(lambda e: e["type"] == "eevee_done")
+        await rig.until(lambda e: e["type"] == "eevee_done" and e["text"])
         last = [r for r in rig.fake.state.requests if r.get("stream") and "both at once" in json.dumps(r["messages"])][-1]["messages"]
         asked = [b["name"] for m in last if m["role"] == "assistant" and isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_use"]
         back = [b["tool_use_id"] for m in last if isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_result"]

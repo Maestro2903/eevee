@@ -82,7 +82,7 @@ Eevee can show as well as tell: pictures, videos, charts, tables, maps, steps, c
 
 Open the window and Eevee moves into the chat. It comes forward while you talk and sits beside its reply while you type. Switch to another app in the middle of a sentence and it comes along.
 
-<img src="chat.webp" width="100%" alt="A spoken question about the weather, its answer, and Eevee speaking above the box to type in" />
+<img src="chat.webp" width="100%" alt="A question about the weather, what the search found with its sources, and the answer" />
 
 <table>
 <tr>

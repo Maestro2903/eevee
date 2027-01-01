@@ -8,71 +8,10 @@ They're split because each is good at different things. The app needs macOS: on-
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="architecture-dark.webp" />
-<img src="architecture.webp" width="100%" alt="Your iPhone and your Mac talk through your own Cloudflare account, encrypted. The Mac runs the app, in SwiftUI, and the brain, in Python. Both devices use the services you choose, and the iPhone can use them by itself while the Mac is off." />
+<img src="architecture.webp" width="100%" alt="Hand-drawn diagram. The iPhone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the iPhone uses the same services by itself." />
 </picture>
 
-In more detail, with the Mac on:
-
-```mermaid
-flowchart TB
-    subgraph Phone["Eevee on your iPhone · SwiftUI"]
-        Talk["Chat, cards, approvals,<br/>voice and Dynamic Island"]
-    end
-
-    subgraph Flare["Your Cloudflare account · one Worker"]
-        Relay["Relay<br/>passes sealed messages"]
-        Boxes[("Keys, accounts, chats<br/>and routines,<br/>locked on your devices")]
-        Gate["Google's sign-in<br/>opened only for a request"]
-        Agents["Cloud agents<br/>off until you turn them on"]
-    end
-
-    subgraph Mac["Your Mac"]
-        subgraph App["Eevee.app · SwiftUI"]
-            Audio["Wake word,<br/>microphone, speaker"]
-            UI["Window, notch, overlay,<br/>calendar, timers, screen"]
-            Web["Eevee's own browser<br/>WebKit"]
-        end
-        subgraph Brain["Brain · Python"]
-            Link["The iPhone's way in,<br/>with files and terminal"]
-            Server["Local server"]
-            Voice["Conversation<br/>Pipecat"]
-            Clock["Routines<br/>that you add"]
-            Tools["Tools and approvals"]
-            Jobs["Background jobs<br/>LangGraph"]
-            Know[("Memory, files<br/>and skills")]
-        end
-    end
-
-    subgraph Cloud["Other services"]
-        Speech["Your voice service<br/>Deepgram or ElevenLabs"]
-        AI["Your AI<br/>Claude or another"]
-        Mail["Gmail and<br/>Google Calendar"]
-        Yours["Spotify, WhatsApp, Instagram<br/>and services such as Notion"]
-        Base["Browserbase<br/>if you choose it"]
-    end
-
-    Talk <-->|"encrypted"| Relay
-    Relay <-->|"encrypted"| Link
-    Boxes <-->|"locked"| Mac
-    Link <--> Server
-    Audio <-->|"/voice"| Server
-    UI <-->|"/control"| Server
-    Server <--> Voice
-    Voice --> Tools
-    Clock --> Tools
-    Tools --> Jobs
-    Tools --> Know
-    Jobs --> Know
-    Tools <--> Web
-    Tools <--> Gate
-    Tools <--> Agents
-    Gate <--> Mail
-    Voice <--> Speech
-    Brain <--> AI
-    Agents <-->|"Claude only"| AI
-    Tools <--> Yours
-    Web -.->|"or there"| Base
-```
+The drawing is an Excalidraw file, [architecture.excalidraw](architecture.excalidraw). Open it on [excalidraw.com](https://excalidraw.com) to change it.
 
 While the Mac is off, the iPhone does without it. Each line is there only if you turned it on. Research in the cloud is for every paired phone, the rest for each phone by itself:
 
@@ -388,6 +327,8 @@ With the lid closed, macOS sleeps whatever an app asks for. `Lid.swift` turns th
 
 `AudioIO.swift` hears in two ways. Waiting to be called, it records as any app does (`AVCaptureSession`). In a conversation it uses Apple's voice processing, which takes Eevee's own voice out. That turns the Mac's microphone into raw channels for every other app and lowers their sound, so it's on only then. It takes a second to start, so it starts when you've finished your first sentence, and the plain microphone goes on until the clean one delivers. While Eevee speaks in that second, the plain one is silenced, because nothing takes its voice out there.
 
+An open microphone keeps a Mac awake. So Eevee also lets go of it when the screen turns off, unless the Mac is being kept awake for an iPhone.
+
 `MicShare.swift` is told by Core Audio when another app starts to record. Eevee lets go of the microphone at once, and takes it back a second after the other app is done. Asked for by its shortcut, it listens all the same. On the iPhone, iOS decides who has the microphone: Eevee stops when it's interrupted, and when the user leaves the app.
 
 ## The voice loop
@@ -396,13 +337,15 @@ With the lid closed, macOS sleeps whatever an app asks for. `Lid.swift` turns th
 
 1. The app hears "Eevee" on the device and opens `/voice`. A near miss opens it too, marked as doubtful, and the brain hangs up unless the name is in the transcript.
 2. Deepgram Nova-3 transcribes as you speak, and is told which names to expect. The next section has the details.
-3. A small local model decides whether you've finished or only paused. If your words end mid-thought, as in "close the", Eevee waits.
+3. A small local model decides whether you've finished or only paused. `waits` then looks at the words: a question is answered at once, and one that ends mid-thought, as in "close the", is given up to two seconds more.
 4. Claude Haiku 5.5 answers or calls tools.
 5. Deepgram Aura-2 speaks the reply while it's still being written.
 
 Echo cancelling isn't enough on a loudspeaker, so `echo.py` compares what was heard with what Eevee just said: near words count, numbers written either way count, and so does a stretch that only sounds alike. In the first three seconds of speaking, while the cancelling settles, it takes three words to interrupt, and two after that. "Stop", "wait" and its name always do. `OwnVoice.swift` is the same for the iPhone on its own.
 
 **Typed messages** open the same session with `X-Eevee-Mode: written`. It has no microphone, no hearing and no voice in it. `Pen` sends the text as it's written, and `persona.py` says how to write instead of how to speak. Pressing the voice button or saying the name ends that session and starts one with a voice, in the same chat. Typing during a conversation goes to that conversation.
+
+**When the voice service fails**, the answer is still written and kept, and `PlainVoice.swift` reads it with the system's own voice.
 
 A pause in the middle of a sentence can still arrive as two turns. The app joins them into one bubble when nothing was said in between.
 
@@ -500,7 +443,7 @@ WhatsApp and Instagram have no official way in for a personal account, so each u
 
 ## Background jobs
 
-`brain/eevee_brain/agent.py` is a LangGraph graph on Claude Sonnet 5.6, for work that takes minutes. It uses Claude Opus 5.6 only when the user asks for the most careful work. Up to three run at once. Each step is saved to disk, so a job survives a restart. It can read your files, search the web and write new documents, and nothing else.
+`brain/eevee_brain/agent.py` is a LangGraph graph on Claude Sonnet 5.6, for work that takes minutes. It uses Claude Opus 5.6 only when the user asks for the most careful work. Up to three run at once. Each step is saved to disk, so a job survives a restart. It can read your files, search the web and write new documents, and nothing else. On its last step it gets no tools (`last_call` in `loops.py`), so it hands over what it has.
 
 ### Several agents
 
@@ -580,6 +523,8 @@ This is put together from what others publish: [OpenClaw](https://github.com/ope
 
 `brain/eevee_brain/knowledge.py` keeps one SQLite database in `~/Library/Application Support/Eevee`. Search combines SQLite full-text search with embeddings from a model that runs on your Mac.
 
+`store.py` opens every database, checks it first, and makes a copy once a day. A damaged file is set aside and the copy takes its place. What you delete leaves the copy too.
+
 `learning.py` notes facts after a chat, and every 12 turns in a long one. It gets the facts already known, so it can correct one instead of adding a second that says otherwise. Each fact keeps the chat it came from. It only looks at what you said, never at what Eevee read.
 
 ### Across chats and devices
@@ -611,6 +556,8 @@ A picture or link has to come from a search. `Found` in `shown.py` gives each on
 
 `brain/eevee_brain/approvals.py`. The model can only propose: an email, a message, taking a message back, an invitation, changing or deleting an event, a command, a shortcut on the iPhone, using an app, a press on a website that sends or buys, or a change in a connected service. Approval comes from the app's button, or from your own transcribed words matched in code. No tool can approve anything, so text in an email or web page can't talk Eevee into acting.
 
+A yes counts only for a card that has been up for a moment, so an answer to something else can't land on it. After two minutes a bare "yes" no longer does, and you have to say what you mean, as in "send it". A command, a click in an app or a press on a website is dropped after half an hour.
+
 ## The character
 
 `app/Sources/Eevee/Orb.swift` moves it and `OrbShader.swift` draws it, in Metal. Springs drive the eyes and body. `Feeling.swift` picks a reaction from the words you say, on your Mac.
@@ -637,7 +584,7 @@ The app, in `app/Sources/Eevee`:
 | `Routine.swift`, `RoutinesPage.swift` | Routines |
 | `Updates.swift` | Looks for a new version on GitHub, checks who signed it and puts it in place |
 | `Root.swift` | The window's frame and sidebar |
-| `ChatPage.swift`, `HomePage.swift`, `MailPage.swift`, `MusicPage.swift`, `FilesPage.swift`, `SettingsView.swift`, `Spending.swift` | The window's pages. Memory and Spending are in Settings |
+| `ChatPage.swift`, `HomePage.swift`, `MailPage.swift`, `MusicPage.swift`, `FilesPage.swift`, `SettingsView.swift`, `Spending.swift` | The window's pages. Memory and Usage are in Settings |
 | `Cards.swift`, `CommandLength.swift` | What Eevee can show in a chat or over the screen, and saying when a command is longer than its card |
 | `Models.swift` | The list of models, in a chat and in Settings. Shared with the iPhone |
 | `Shown.swift` | The blocks: text, tables, charts, pictures, maps and the rest |

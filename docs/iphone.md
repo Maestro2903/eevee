@@ -125,7 +125,7 @@ Turn on **Settings > iPhone > Accounts** on the Mac, next to **Works without thi
 - **Browserbase.** Eevee uses websites in a browser in the cloud. You watch it live in the chat, and take over when a page needs you to sign in.
 - **Notion, Todoist and other services** you connected by their address, under **Settings > Connectors**. Those that run as a program on the Mac, such as LinkedIn, need the Mac.
 
-Before something is changed, sent or bought, it's on a card, and nothing happens without your yes. Press **Allow**, or say "go ahead". **Allow without asking**, which you can set for a tool on the Mac, doesn't count here.
+Before something is changed, sent or bought, it's on a card, and nothing happens without your yes. Press **Allow**, or say "go ahead". A tool you set to **Allowed** on the Mac still asks here.
 
 - The sign-ins are kept on your own Cloudflare account, locked on the Mac first. Some change every hour. Whichever device renews one saves it there, so you stay signed in on both.
 - You add, sign in to and remove accounts on the Mac.

@@ -140,7 +140,7 @@ To set it up, paste one Cloudflare token on the Mac and scan a code with the pho
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.webp" />
-<img src="docs/architecture.webp" width="100%" alt="Your iPhone and your Mac talk through your own Cloudflare account, encrypted. The Mac runs the app, in SwiftUI, and the brain, in Python. Both devices use the services you choose, and the iPhone can use them by itself while the Mac is off." />
+<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The iPhone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the iPhone uses the same services by itself." />
 </picture>
 
 - **The app** owns the screen, the sound and the permissions. It hears its name on the Mac itself, without sending anything.
