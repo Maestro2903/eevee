@@ -11,7 +11,7 @@ class Asleep(music.MusicError):
     pass
 
 
-ASLEEP = "Spotify is asleep on this iPhone. Open it once, and songs start from here."
+ASLEEP = "Spotify is asleep on this phone. Open it once, and songs start from here."
 
 
 class Tunes:
@@ -63,10 +63,10 @@ class Tunes:
             if not opens:
                 raise music.MusicError(str(e)) from None
             await self._open(uri)
-            raise music.MusicError(f"{e} The song is open in Spotify on the iPhone, so it can be started there.") from None
+            raise music.MusicError(f"{e} The song is open in Spotify on the phone, so it can be started there.") from None
         if not opens:
             raise Asleep(ASLEEP)
-        raise music.MusicError("Spotify on the iPhone didn't answer. The song is open there, so it can be started there.")
+        raise music.MusicError("Spotify on the phone didn't answer. The song is open there, so it can be started there.")
 
     async def _start(self, uri: str, opens: bool) -> bool:
         if await self._spotify.play_on("Smartphone", uri):

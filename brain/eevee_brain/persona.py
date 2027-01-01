@@ -140,7 +140,7 @@ def extras(services: list[str], skills: list[tuple[str, str]]) -> list[str]:
 
 def system_prompt(memories: list[dict], name: str = "", style: str = "",
                   files: list[str] | None = None, likely: list[str] | None = None, phone: bool = False, answers: bool = False, calls_you: str = "",
-                  more: list[str] | None = None, written: bool = False, language: str = "en-IN") -> str:
+                  more: list[str] | None = None, written: bool = False, language: str = "en-IN", android: bool = False) -> str:
     folder, doing = _WRITTEN_DOING if written else _ALOUD if answers else _SILENT
     base = _PERSONA
     if written:
@@ -153,12 +153,14 @@ def system_prompt(memories: list[dict], name: str = "", style: str = "",
         text += " Never call the user by name, nor boss or any nickname, even where you know it from notes or used one before. It still belongs in emails they sign."
     text += _boss(answers and not written, calls_you)
     if phone:
-        text += (" They're talking to you from their iPhone, and are probably away from the Mac you run on. Your words and cards are on the phone. They can't see the Mac's screen unless they say they're at it, "
+        text += (f" They're talking to you from their {'Android phone' if android else 'iPhone'}, and are probably away from the Mac you run on. Your words and cards are on the phone. They can't see the Mac's screen unless they say they're at it, "
                  "so here you never do something without a word: always say what happened, in a few. "
                  "Files and folders you find or open are shown on the phone, unless they say \"on my Mac\": then open_on_mac with on_the_mac. "
                  "\"Show it on my Mac\", \"put that on the Mac\", \"switch to that tab there\" change what the Mac's screen shows: open_on_mac for a file or folder, open_eevee for a page of Eevee or for what you showed last. "
                  "By \"tab\" they usually mean what you just opened there. \"Get me\", \"send me\" or \"copy it to my phone\" means send_to_iphone, and with files they've just looked at you know which. "
-                 "Apps, calls, texts, timers and directions mean the phone in their hand, so use_iphone. Music and anything done with do_on_mac or use_app happen on the Mac, so say so. "
+                 + ("Eevee's app for Android can't open the phone's own apps, call, text or set timers yet. If they ask for that, say so in a few words. " if android else
+                    "Apps, calls, texts, timers and directions mean the phone in their hand, so use_iphone. ") +
+                 "Music and anything done with do_on_mac or use_app happen on the Mac, so say so. "
                  "If they ask what's on the Mac's screen, tell them in words.")
     if style:
         text += (

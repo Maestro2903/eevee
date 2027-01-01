@@ -1370,7 +1370,7 @@ final class PhoneModel {
         if first, ready { notice = "Eevee works on this iPhone now, even while your Mac sleeps." }
     }
 
-    static let howAlone = "Your Mac is asleep. To talk to Eevee without it, turn on Works without this Mac in Eevee’s Settings on the Mac, under iPhone."
+    static let howAlone = "Your Mac is asleep. To talk to Eevee without it, turn on Works without this Mac in Eevee’s Settings on the Mac, under Phone."
 
     private func finished() {
         (talking, muted, session, phase, liveUser, liveEevee, called, recent) = (false, false, .none, .asleep, nil, nil, "", [])
@@ -2232,7 +2232,7 @@ final class PhoneModel {
     }
 
     func look(at path: String) {
-        guard given.contains("files") else { notice = "Turn on Files for this iPhone on your Mac first: Eevee, Settings, iPhone."; return }
+        guard given.contains("files") else { notice = "Turn on Files for this iPhone on your Mac first: Eevee, Settings, Phone."; return }
         Task {
             guard await unlockFiles() else { return }
             do { showing = try await files.items("about", ["path": path]).compactMap(MacFile.init).first } catch { notice = error.localizedDescription }

@@ -145,7 +145,7 @@ enum SettingsPart: String, CaseIterable {
 
     static let groups: [[SettingsPart]] = [[.general, .look, .voice, .shortcuts], [.keys, .memory, .skills], [.accounts, .tools, .phone, .mac], [.spending, .privacy, .about]]
 
-    var name: String { [.keys: "Models and keys", .tools: "Connectors", .spending: "Usage"][self] ?? rawValue }
+    var name: String { [.keys: "Models and keys", .tools: "Connectors", .spending: "Usage", .phone: "Phone"][self] ?? rawValue }
 
     var icon: String {
         switch self {
@@ -588,7 +588,7 @@ private struct GoogleRow: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Update your relay").fontWeight(.medium)
-                        Text("The newest one can also change events and copy people into emails. Your iPhone and Google stay connected.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                        Text("The newest one can also change events and copy people into emails. Your phone and Google stay connected.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                     }
                     RelayRenewal(model: model)
                 }
@@ -624,7 +624,7 @@ private struct GoogleRow: View {
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text("First, update your relay").fontWeight(.medium)
-                Text("The one on your Cloudflare is from before Eevee knew Google. Your iPhone stays paired.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                Text("The one on your Cloudflare is from before Eevee knew Google. Your phone stays paired.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             }
             RelayRenewal(model: model)
         }
@@ -660,7 +660,7 @@ private struct GoogleRow: View {
                     }
                 }
                 if let failed { Text(failed).foregroundStyle(.red).lineSpacing(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-                Text("It’s locked before it goes to your Cloudflare. Only this Mac, and iPhones you allow, hold the key.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
+                Text("It’s locked before it goes to your Cloudflare. Only this Mac, and phones you allow, hold the key.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -26,7 +26,7 @@ from .mail import MailError
 from .routines import clean as clean_routine
 from .routines import clearly, ordered, said
 from .skills import plainly, taught
-from .pocket import NOT_GIVEN
+from .pocket import NOT_GIVEN, NOT_ON_ANDROID
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
 from .tunes import Asleep
@@ -427,7 +427,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             goal: What to do or find out, complete and exact, with every name, date, number and address the user gave. Only what they asked for.
         """
         if from_phone.get() and not kit.approvals.may(from_phone.get(), "shell"):
-            await params.result_callback({"error": "From the phone this needs Terminal, which is turned on at the Mac, in Settings under iPhone."})
+            await params.result_callback({"error": "From the phone this needs Terminal, which is turned on at the Mac, in Settings under Phone."})
             return
         said = kit.said
 
@@ -518,7 +518,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     @tool_options(timeout_secs=45)
     async def send_to_iphone(params: FunctionCallParams, paths: list[str]):
-        """Copy files or pictures from this Mac to the user's own iPhone, when they say send, get, copy, share or put something on their phone. It stays there, in the iPhone's Files app. If the phone is away it goes when it's back. Find the file first, and ask which only when several fit equally well.
+        """Copy files or pictures from this Mac to the user's own phone, an iPhone or an Android phone, when they say send, get, copy, share or put something on their phone. It stays there, in the iPhone's Files app or Android's Downloads. If the phone is away it goes when it's back. Find the file first, and ask which only when several fit equally well.
 
         Args:
             paths: Full paths of the files, from find_on_mac. Not folders.
@@ -545,6 +545,9 @@ def build_tools(kit: Kit, end_conversation) -> list:
         phone = from_phone.get()
         if not phone:
             await params.result_callback({"error": "They aren't on their iPhone."})
+            return
+        if kit.pocket.kind(phone) == "android":
+            await params.result_callback({"error": NOT_ON_ANDROID})
             return
         ask = {"action": action, "what": what.strip()[:200], "words": words.strip()[:2000], "minutes": max(0.0, min(float(minutes), 24 * 60))}
         if action == "run_shortcut":
@@ -882,7 +885,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
 
     def on_disk(path: str) -> Path:
         if no_files():
-            raise shown.Wrong("their iPhone hasn't been given this Mac's files")
+            raise shown.Wrong("their phone hasn't been given this Mac's files")
         try:
             return computer.locate(path)
         except ActionError as e:
@@ -988,9 +991,9 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 if open_app and not kit.tunes.on_phone:
                     await (await asyncio.create_subprocess_exec("/usr/bin/open", "-a", "Spotify")).wait()
                 await show_music(hub, track, card=True)
-                await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their iPhone"} if kit.tunes.away else {})}, properties=unsaid(heard=True))
+                await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their phone"} if kit.tunes.away else {})}, properties=unsaid(heard=True))
         except Asleep:
-            await params.result_callback({"error": "Spotify is asleep on their iPhone, and iOS lets nobody start it without opening it.", "found": {"title": best["title"], "by": best["by"]},
+            await params.result_callback({"error": "Spotify is asleep on their phone, and nobody can start it there without opening it.", "found": {"title": best["title"], "by": best["by"]},
                                          "note": "Don't open it. Put the song in the chat with find_videos instead, which plays right there, and say in a few words that Spotify was asleep. Open Spotify only if they ask, with open_app."})
         except (SpotifyError, music.MusicError) as e:
             await explain(params, e)
@@ -1244,7 +1247,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         which, closed, still = " ".join(which.split())[:120] or "latest", [], []
         if (phone := from_phone.get()) and not on_the_mac:
             if there := (await hub.ask_phone(phone, "close_shown", 4, which=which) or {}).get("closed"):
-                closed.append(f"{there} on the iPhone")
+                closed.append(f"{there} on the phone")
         if not closed or which == "all":
             reply = await hub.ask("close", 10, which=which, anywhere=bool(phone)) or {}
             still = [str(o)[:80] for o in reply.get("open") or []][:8]

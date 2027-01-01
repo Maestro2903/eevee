@@ -468,7 +468,7 @@ class VoiceSession:
                 model=config.model,
                 system_instruction=system_prompt(kit.knowledge.memories(), config.name, kit.knowledge.style(),
                                                [f["name"] for f in kit.knowledge.list_files()],
-                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit), written, config.language),
+                                               [*kit.expect.people[:30], *kit.expect.music[:30], *kit.expect.files[:15]] if kit.expect.on else None, phone, config.answers, config.calls_you, offered(kit), written, config.language, android=kit.pocket.kind(who) == "android"),
                 max_tokens=8192,
                 enable_prompt_caching=True,
                 effort=config.effort if written else "low",

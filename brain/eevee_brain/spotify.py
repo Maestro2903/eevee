@@ -30,7 +30,7 @@ class SpotifyError(Exception):
     ...
 
 
-ASK_AGAIN = "Connect Spotify again in Eevee's Settings on your Mac, under Accounts. It then may start songs on your iPhone. For now the song is open in Spotify there."
+ASK_AGAIN = "Connect Spotify again in Eevee's Settings on your Mac, under Accounts. It then may start songs on your phone. For now the song is open in Spotify there."
 
 
 class NeedsAgain(SpotifyError):
@@ -104,7 +104,7 @@ class Spotify:
                         break
                 await asyncio.sleep(0.6)
             else:
-                raise SpotifyError("Spotify's sign-in is being renewed on your iPhone. Try again in a moment.")
+                raise SpotifyError("Spotify's sign-in is being renewed on your phone. Try again in a moment.")
         except Away:
             raise SpotifyError("Your Cloudflare couldn't be reached for Spotify's sign-in. Try again in a moment.") from None
         lone, self.renewing = self.shared.lone, True
@@ -117,14 +117,14 @@ class Spotify:
                 raise
             if newest.get("refresh") not in (None, used):
                 self._refresh, self._access = newest["refresh"], ""
-                raise SpotifyError("Spotify's sign-in was just renewed on your iPhone. Try again.") from None
+                raise SpotifyError("Spotify's sign-in was just renewed on your phone. Try again.") from None
             if lone:
                 self.shared.undo("spotify", "tokens", had)
                 raise SpotifyError("Spotify's newest sign-in may be on your Cloudflare, which couldn't be reached. Try again later, or connect Spotify again in Settings.") from None
             if "busy" in there:
                 with contextlib.suppress(Away):
                     await self.shared.swap("spotify", "tokens", held, had)
-                raise SpotifyError("Spotify's newest sign-in is on your iPhone. Open Eevee there once, or connect Spotify again in Settings.") from None
+                raise SpotifyError("Spotify's newest sign-in is on your phone. Open Eevee there once, or connect Spotify again in Settings.") from None
             await self.disconnect()
             raise
         except SpotifyError:

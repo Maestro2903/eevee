@@ -114,7 +114,7 @@ final class CloudLogins {
         case 404: throw Away.gone
         case 409: throw Away.changed
         case 423: throw Problem(errorDescription: "This iPhone can’t open your accounts any more. Open Eevee on your Mac once, near this iPhone.")
-        case 403: throw Problem(errorDescription: "This iPhone may not use your accounts. Turn them on in Eevee’s Settings on your Mac, under iPhone.")
+        case 403: throw Problem(errorDescription: "This iPhone may not use your accounts. Turn them on in Eevee’s Settings on your Mac, under Phone.")
         default: throw Problem(errorDescription: "Your Cloudflare couldn’t give your accounts. Try again in a moment.")
         }
     }

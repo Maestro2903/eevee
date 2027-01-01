@@ -122,7 +122,7 @@ export async function logins(request: Request, stub: DurableObjectStub<Keys>, ma
   if (!mac) {
     const [phone = "", pass = ""] = (request.headers.get("X-Eevee-Phone") ?? "").split(".");
     const known = /^[0-9a-f]{16}$/.test(phone) ? await stub.sharerPass(phone) : null;
-    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not use your accounts. Turn it on in Eevee's Settings on your Mac, under iPhone." }, 403);
+    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not use your accounts. Turn it on in Eevee's Settings on your Mac, under Phone." }, 403);
     id = phone;
   }
   if (!TAG.test(tag)) return say({ problem: "Not allowed" }, 400);
@@ -159,7 +159,7 @@ export async function keys(request: Request, stub: DurableObjectStub<Keys>, mac:
   if (!mac) {
     const [phone = "", pass = ""] = (request.headers.get("X-Eevee-Phone") ?? "").split(".");
     const known = /^[0-9a-f]{16}$/.test(phone) ? await stub.passOf(phone) : null;
-    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not use your keys. Turn it on in Eevee's Settings on your Mac, under iPhone." }, 403);
+    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not use your keys. Turn it on in Eevee's Settings on your Mac, under Phone." }, 403);
     if (path.length !== 1 || path[0] !== "ai" || request.method !== "GET") return say({ problem: "Not allowed" }, 403);
   }
   const [first = ""] = path, box = path.length === 1 && BOXES.includes(first) ? first : "";

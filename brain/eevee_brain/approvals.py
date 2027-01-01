@@ -34,8 +34,8 @@ FRESH = 120.0
 LONGEST = {"run": 1800.0, "control": 1800.0, "press": 1800.0}
 _NO = re.compile(r"(?:(?:no|nope|wait|ok|okay|please) )*(?:cancel(?: it| that)?|(?:don't|dont|do not) (?:(?:send|unsend|delete)" + _ONE + r"|(?:run|do|press) (?:it|that))|discard it)(?: please)*")
 
-NOT_FROM_PHONE = ("Terminal isn't turned on for this iPhone, so it can't run commands or use apps on the Mac. It's turned on at the Mac, in Eevee's Settings "
-                  "under iPhone, with Touch ID.")
+NOT_FROM_PHONE = ("Terminal isn't turned on for this phone, so it can't run commands or use apps on the Mac. It's turned on at the Mac, in Eevee's Settings "
+                  "under Phone, with Touch ID.")
 
 
 class ActionError(Exception):

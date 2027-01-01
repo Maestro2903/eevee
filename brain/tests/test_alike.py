@@ -8,6 +8,7 @@ from pathlib import Path
 from eevee_brain.browser import may_open, names
 from eevee_brain.carried import seal, tag, unseal
 from eevee_brain.echo import OwnVoice
+from eevee_brain.link import Seal, X25519PrivateKey, prove, public
 from eevee_brain.routines import Routines
 
 HERE = Path(__file__).parent / "alike"
@@ -129,3 +130,15 @@ def test_a_chat_is_locked_as_written_down():
     uid, doc = "ab" * 16, {"v": 1, "id": "ab" * 16, "n": 3, "title": "Der Turm ü", "started": 5.0, "touched": 9.0, "pinned": True, "turns": [{"u": "0" * 16, "who": "User", "text": "Remember the lighthouse 🌊", "at": 5.0}, {"u": "1" * 16, "who": "Eevee", "text": "I will.", "at": 6.0}], "cards": []}
     there = kept("chat", {"lock": LOCK, "tag": tag(LOCK), "id": uid, "doc": doc, "sealed": seal(LOCK, uid, doc)})
     assert tag(there["lock"]) == there["tag"] and unseal(there["lock"], there["id"], there["sealed"]) == there["doc"] == doc
+
+
+def test_the_link_is_sealed_as_written_down():
+    key, phone, mac = bytes(range(32)), *(X25519PrivateKey.from_private_bytes(bytes([n]) * 32) for n in (7, 9))
+    up, down = (Seal(mine, public(theirs), key, public(phone), public(mac), is_phone=first) for mine, theirs, first in ((phone, mac, True), (mac, phone, False)))
+    says = [b"\0" + json.dumps({"hello": "Pixel \u00fc \U0001f30a"}).encode(), b"\1" + bytes(1280), b"\0{}"]
+    now = {
+        "key": key.hex(), "id": "0011223344556677", "phone": {"own": (b"\7" * 32).hex(), "public": public(phone).hex()}, "mac": {"own": (b"\x09" * 32).hex(), "public": public(mac).hex()},
+        "phoneProof": prove(key, b"phone", bytes.fromhex("0011223344556677"), public(phone)).hex(), "macProof": prove(key, b"mac", public(phone), public(mac)).hex(),
+        "says": [s.hex() for s in says], "up": [up.seal(s).hex() for s in says], "down": [down.seal(s).hex() for s in says],
+    }
+    assert now == kept("link", now)

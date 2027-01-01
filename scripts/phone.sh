@@ -32,4 +32,4 @@ xcodebuild build -project Eevee.xcodeproj -scheme Eevee -configuration Release -
 echo "Installing"
 xcrun devicectl device install app --device "$phone" "$out/Build/Products/Release-iphoneos/Eevee.app" >/dev/null
 echo "Eevee is on your iPhone. If it won't open, go to Settings > General > VPN & Device Management and trust your account."
-echo "Then on this Mac: Eevee > Settings > iPhone > Add iPhone."
+echo "Then on this Mac: Eevee > Settings > Phone > Add phone."

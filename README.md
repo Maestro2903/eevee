@@ -4,7 +4,7 @@
 
 # Eevee
 
-**The open source voice agent for your Mac and iPhone.**<br/>Say its name, ask, and it does the thing.
+**The open source voice agent for your Mac and phone.**<br/>Say its name, ask, and it does the thing.
 
 [![CI](https://github.com/Maestro2903/eevee/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Maestro2903/eevee/actions/workflows/ci.yml) [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0f0f11?logo=apple&logoColor=white)](#install) [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](app/Package.swift) [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](brain/pyproject.toml) [![License: MIT](https://img.shields.io/badge/license-MIT-cfb2f0)](LICENSE)
 
@@ -19,7 +19,7 @@ Eevee floats over whatever you're doing, answers out loud, and opens what it fin
 - **Yours to run.** Your Mac, your keys, your accounts. No Eevee account and no server of ours. By itself it only asks GitHub for a new version.
 - **Any AI.** Claude, OpenAI, Gemini, OpenRouter, NVIDIA, Groq, OpenCode, a ChatGPT plan, or Ollama on your own Mac. Use several, and switch in the middle of a chat.
 - **It asks first.** Nothing is sent, bought, deleted or run without your yes. That's checked in code, and the AI has no tool that can approve.
-- **Native.** SwiftUI on both devices. No Electron.
+- **Native.** SwiftUI on the Mac and iPhone, Jetpack Compose on Android. No Electron.
 
 > [!NOTE]
 > This is an early build. Expect rough edges.
@@ -42,7 +42,7 @@ You need an Apple silicon Mac with macOS 26 or later.
 | --- | --- | --- |
 | Thinking | [Claude](https://platform.claude.com/settings/keys), [OpenRouter](https://openrouter.ai), a ChatGPT plan, [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [NVIDIA](https://build.nvidia.com/settings/api-keys), [Groq](https://console.groq.com/keys), or your own address | You pay that company for what you use. OpenRouter and NVIDIA have free models |
 | Hearing and speaking | This Mac, with no key, or [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) for a better voice | Free with this Mac. Otherwise you pay that company, and Deepgram starts with free credit |
-| Your iPhone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token, if you want it | Free |
+| Your phone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token, if you want it | Free |
 
 **Settings > Usage** shows what you've spent, by day, by model and for what.
 
@@ -137,6 +137,12 @@ It also works while your Mac is off, if you let it:
 
 To set it up, paste one Cloudflare token on the Mac and scan a code with the phone. Eevee puts a small relay on your own free Cloudflare account. It needs iOS 18, or iOS 26 to answer to its name. [On your iPhone](docs/iphone.md) has each step, and how to install the `.ipa`.
 
+### Android
+
+Talk, chat, open old chats, answer cards, and use your Mac's files and terminal, while the Mac is on. The rest is coming. [On your Android phone](docs/android.md) has the steps.
+
+<img src="docs/android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a chart with a table, a conversation, and the list of models" />
+
 ## How it works
 
 <picture>
@@ -159,7 +165,7 @@ An agent that reads your mail can be tricked by your mail. So Eevee doesn't rely
 - **What it reads is never an order.** Emails, web pages, files and messages are information.
 - **Places it never reads.** Keys, passwords and hidden folders are blocked, and keys are taken out of what goes to your AI.
 - **Locked before it leaves.** The keys, accounts, chats and routines on your Cloudflare are encrypted on your devices first. Only the jobs you give a cloud agent can be read there.
-- **An iPhone gets what you give it.** Files, the terminal, accounts and keys are each off until you turn them on at the Mac, with Touch ID.
+- **A phone gets what you give it.** Files, the terminal, accounts and keys are each off until you turn them on at the Mac, with Touch ID.
 
 [Privacy and safety](docs/privacy.md) lists everything that leaves your Mac, and where it goes. To report a hole, see [Security](SECURITY.md).
 
@@ -168,6 +174,7 @@ An agent that reads your mail can be tricked by your mail. So Eevee doesn't rely
 - [Getting started](docs/getting-started.md): permissions, accounts, routines and updating
 - [What it can do](docs/what-it-can-do.md): the long list, with pictures
 - [On your iPhone](docs/iphone.md): the relay, the app, and working without the Mac
+- [On your Android phone](docs/android.md): setting it up, and what it can do so far
 - [Architecture](docs/architecture.md): the parts, and why they're split that way
 - [Adding a tool](docs/adding-a-tool.md): teach Eevee something new
 - [Design](docs/design.md): the look, and which element to use for what

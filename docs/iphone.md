@@ -17,7 +17,7 @@ The iPhone app is a second place to talk to the Eevee on your Mac. The work is d
 3. Install Eevee on your iPhone, in one of the two ways below.
 4. Scan the code with Eevee on the iPhone, or with the iPhone's Camera. That's all: the phone uses the keys on your Mac.
 
-You're only asked once. The token may only change Workers and read the account's name. Eevee keeps it in your Mac's keychain, and uses it again when a new version of Eevee needs a newer relay, or when you turn on cloud agents. **Settings > iPhone > Cloudflare token > Forget** removes it from the Mac. To end it for good, delete it at Cloudflare too.
+You're only asked once. The token may only change Workers and read the account's name. Eevee keeps it in your Mac's keychain, and uses it again when a new version of Eevee needs a newer relay, or when you turn on cloud agents. **Settings > Phone > Cloudflare token > Forget** removes it from the Mac. To end it for good, delete it at Cloudflare too.
 
 ### From the .ipa
 
@@ -51,7 +51,7 @@ The first time, the iPhone may ask for two things: turn on **Settings > Privacy 
 - To stop Eevee while it thinks, answers or works, press **Stop**. It's beside the microphone in the box, and beside Send while you type. While you talk, the row at the bottom has **Type**, **Mute**, **Stop** and **End**. What Eevee had already said stays in the chat. A background job has a Stop on its card, and above the box once the card has scrolled away.
 - Past chats are the same on both. **Delete all** in the sidebar deletes every chat, on both.
 - Say "Eevee" while the app is open and it answers, as on the Mac. In **Settings > Answer to "Eevee"** you can turn that off, or choose **Always** to be heard in other apps and with the phone locked. Always keeps the microphone on, so the orange dot stays, it uses more battery, and Eevee steps aside only when iOS gives the microphone to another app. iOS stops it if you close the app in the app switcher. This needs iOS 26.
-- **Your Mac has to be awake.** While an iPhone is paired, Eevee keeps a plugged-in Mac awake, and one on battery only while you're using it from the phone. The screen still turns off. Change that in **Settings > iPhone > Keep this Mac awake**. With its lid closed a Mac sleeps all the same, unless you turn on **Stay awake with the lid closed**. The phone then says **Mac asleep** and connects by itself when it wakes.
+- **Your Mac has to be awake.** While an iPhone is paired, Eevee keeps a plugged-in Mac awake, and one on battery only while you're using it from the phone. The screen still turns off. Change that in **Settings > Phone > Keep this Mac awake**. With its lid closed a Mac sleeps all the same, unless you turn on **Stay awake with the lid closed**. The phone then says **Mac asleep** and connects by itself when it wakes.
 - **Leave Eevee or lock the iPhone, and the microphone is off.** If Eevee is in the middle of an answer, you hear it to the end. To go on talking in other apps, turn on **Settings > Talk in the background**.
 - **Files** has to be on for this phone, in Settings on the Mac, before Eevee finds or reads the Mac's files when you ask here. Looking at them asks for Face ID, then not again for five minutes. Turn that off in **Settings > Face ID**.
 - Eevee stays in the Dynamic Island and on the Lock Screen after you leave the app. Tap it to talk. Touch and hold it to mute or end. The microphone is off until you do. **Settings > Dynamic Island** has **While talking** and **Off** too. iOS takes it away after 8 hours, and it's back when you next open Eevee.
@@ -68,7 +68,7 @@ Eevee talks with you in one place at a time. Talk or type on the phone and the c
 
 ## Your Mac's files
 
-Turn on **Settings > iPhone > Files** on the Mac. It asks for Touch ID or your password. **Files** then shows in the phone's sidebar.
+Turn on **Settings > Phone > Files** on the Mac. It asks for Touch ID or your password. **Files** then shows in the phone's sidebar.
 
 - Go through your folders, iCloud Drive and external disks, or search the whole Mac.
 - A folder of photos opens as photos. Swipe for the next one, which is already on its way, and pinch to look closer. The Mac sends them at the size of the phone's screen, and larger when you pinch.
@@ -92,7 +92,7 @@ iOS lets no app see or press anything inside another, so Eevee can't use your iP
 
 ## A terminal
 
-Turn on **Settings > iPhone > Terminal** on the Mac, which asks for Touch ID or your password. **Terminal** then shows in the phone's sidebar. It needs no SSH, no open port and no other app.
+Turn on **Settings > Phone > Terminal** on the Mac, which asks for Touch ID or your password. **Terminal** then shows in the phone's sidebar. It needs no SSH, no open port and no other app.
 
 - It's your own login shell. The keys a phone lacks are in a row above the keyboard: esc, ctrl, tab, arrows and more. Tap **ctrl**, then a letter. Pinch to change the text size.
 - The phone asks for Face ID each time you open it or come back to it.
@@ -104,7 +104,7 @@ Turn on **Settings > iPhone > Terminal** on the Mac, which asks for Touch ID or 
 
 ### Eevee on its own
 
-The first time an iPhone connects, Eevee on the Mac offers this on a card. You can also turn on **Settings > iPhone > Works without this Mac** there. It asks for Touch ID or your password, then copies your AI and voice keys to the phone, encrypted. From then on, when the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
+The first time an iPhone connects, Eevee on the Mac offers this on a card. You can also turn on **Settings > Phone > Works without this Mac** there. It asks for Touch ID or your password, then copies your AI and voice keys to the phone, encrypted. From then on, when the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
 
 - With [Google](getting-started.md#google) connected and turned on for this phone, it reads and searches your Gmail, sees your calendar, writes emails with files from this iPhone, and adds, changes and deletes events. Each goes on a card and waits for your yes. Without that, email waits for the Mac.
 - To have it on its own even while the Mac is awake, turn on **Settings > Only use this iPhone** on the phone.
@@ -119,7 +119,7 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 
 ### Your accounts
 
-Turn on **Settings > iPhone > Accounts** on the Mac, next to **Works without this Mac**. The phone can then use these by itself, with the sign-ins you made on the Mac:
+Turn on **Settings > Phone > Accounts** on the Mac, next to **Works without this Mac**. The phone can then use these by itself, with the sign-ins you made on the Mac:
 
 - **Spotify.** Play, pause, skip, queue and ask what's playing, without the app opening. iOS puts Spotify to sleep, so it has to have been opened once. Eevee asks before it opens it.
 - **Browserbase.** Eevee uses websites in a browser in the cloud. You watch it live in the chat, and take over when a page needs you to sign in.
@@ -148,7 +148,7 @@ With **Accounts** and **Works without this Mac** turned on for this iPhone, **Ro
 
 ### Your chats
 
-Turn on **Settings > iPhone > Chats** on the Mac. Your chats are then on the phone too while the Mac is off: open one, read it, and go on with it if the phone works on its own. What you add there is in the same chat on the Mac when it's back, and a chat deleted on one is deleted on both.
+Turn on **Settings > Phone > Chats** on the Mac. Your chats are then on the phone too while the Mac is off: open one, read it, and go on with it if the phone works on its own. What you add there is in the same chat on the Mac when it's back, and a chat deleted on one is deleted on both.
 
 - They're kept on your own Cloudflare account, locked on your device first. Cloudflare can't read them.
 - The words and what was shown go along. Cards with files on them stay on the Mac. If you or Eevee said a file's name, it's in the words.
@@ -157,7 +157,7 @@ Turn on **Settings > iPhone > Chats** on the Mac. Your chats are then on the pho
 
 ### Cloud agents
 
-You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > iPhone > Research in the cloud** on the Mac. Eevee uses the token you gave it, or asks for one if it has none.
+You can let agents work on your Cloudflare account, so research goes on without the Mac. They're off until you turn them on, in **Settings > Phone > Research in the cloud** on the Mac. Eevee uses the token you gave it, or asks for one if it has none.
 
 They run on Claude, OpenRouter, OpenAI, Gemini or Groq. With more than one of them connected, choose under **AI provider** in the same place. The others can't do it: NVIDIA, OpenCode and your own address can't search the web, and a ChatGPT plan may only be used on your own Mac.
 
@@ -177,7 +177,7 @@ The relay fits in Cloudflare's free plan, which allows 100,000 requests a day. W
 
 ## Take it away
 
-- One phone: **Settings > iPhone > Remove** on the Mac.
+- One phone: **Settings > Phone > Remove** on the Mac.
 - The relay itself, and with it every phone: delete **eevee-link** under **Workers** in Cloudflare's dashboard, and `cloud.json` in `~/Library/Application Support/Eevee`.
 
 If you have the project, `scripts/cloud.sh` does from a terminal what Settings does, and `--new-key` shuts out every phone at once.

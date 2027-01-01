@@ -61,7 +61,7 @@ class Cloud:
 
     async def start(self, title: str, task: str, pages: list[str] | None = None) -> None:
         if not self.on:
-            raise JobError("Cloud agents aren't set up. The user can turn them on in Settings, under iPhone, Cloud agents.")
+            raise JobError("Cloud agents aren't set up. The user can turn them on in Settings, under Phone, Cloud agents.")
         id_ = (await self._ask("POST", json={"title": title, "task": task[:8000], "pages": pages or []}))["id"]
         self._belongs(id_, its_talk())
         await self._show({"id": id_, "title": title, "status": "working", "step": "Getting started"})

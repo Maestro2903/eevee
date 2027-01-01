@@ -95,11 +95,11 @@ Two WebSockets run between them:
 - `/voice` carries raw audio both ways.
 - `/control` carries JSON: captions, cards, approvals, and requests only the app can carry out.
 
-## The iPhone
+## The phone
 
 ```mermaid
 sequenceDiagram
-    participant Phone as iPhone
+    participant Phone as iPhone or<br/>Android phone
     participant Relay as Relay on<br/>Cloudflare
     participant Mac as Brain on the Mac
 
@@ -115,9 +115,9 @@ sequenceDiagram
 
 Nothing on the Mac is open to the internet. The Mac and the phone both connect out to a relay, a Cloudflare Worker. One of its five Durable Objects, `Link` in `cloud/src/index.ts`, passes bytes from one to the other. It sleeps while nothing is sent, which keeps it inside the free plan.
 
-`link.py` is the Mac's end and `phone/Eevee/Link.swift` the phone's. Each connection makes new X25519 keys, mixes in the secret from pairing (HKDF, SHA-256), and seals every message with ChaCha20-Poly1305 and a counter. So the relay can't read a message, change one, repeat one or leave one out. The code on the screen holds a secret that is replaced as soon as it has been used.
+`link.py` is the Mac's end. `phone/Eevee/Link.swift` is the iPhone's and `android/…/core/Link.kt` Android's, and both speak the same. `brain/tests/alike/link.json` holds an example that the Mac's end and Android's have to agree on. Each connection makes new X25519 keys, mixes in the secret from pairing (HKDF, SHA-256), and seals every message with ChaCha20-Poly1305 and a counter. So the relay can't read a message, change one, repeat one or leave one out. The code on the screen holds a secret that is replaced as soon as it has been used.
 
-A phone then has its own place at `/control` and `/voice`, like the app on the Mac. `FROM_PHONE` in `server.py` is everything it may ask for, and `hub.py` decides which events it's told. What needs the Mac, such as the calendar or the screen, still goes to the app there.
+When it connects, a phone says its name and what kind it is, so Eevee knows what it can do there. A phone then has its own place at `/control` and `/voice`, like the app on the Mac. `FROM_PHONE` in `server.py` is everything it may ask for, and `hub.py` decides which events it's told. What needs the Mac, such as the calendar or the screen, still goes to the app there.
 
 There's one conversation, in one place at a time. When the user talks or types on the phone, a conversation on the Mac ends and goes on there, because the phone is the one in their hand. If the phone only thinks it heard its name, it leaves the Mac alone.
 
@@ -708,6 +708,29 @@ The brain, in `brain/eevee_brain`:
 | `spotify.py`, `music.py`, `tunes.py` | Searching Spotify, controlling its Mac app, and whether music plays on the Mac or the iPhone |
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
+
+The Android app, in `android/app/src/main/java/com/eevee/android`. Kotlin, Jetpack Compose and Material 3 Expressive, with nothing shared with the iPhone's code:
+
+| File | What's there |
+| --- | --- |
+| `EeveeApp.kt` | Starting, leaving and coming back, and the network |
+| `core/Eevee.kt` | The app's state, and every message from the Mac |
+| `core/Link.kt`, `core/Seal.kt`, `core/Pairing.kt` | The encrypted way to the Mac, and the code that's scanned |
+| `core/Keep.kt` | The pairing, locked with Android's Keystore, and the settings |
+| `core/Said.kt`, `core/Card.kt` | Chats, songs, letters, models, and what a card can hold |
+| `core/MacFiles.kt`, `core/Kept.kt`, `ui/Files.kt`, `ui/Gallery.kt` | The Mac's files: fetching, saving, looking and playing. `sound/MacSource.kt` lets the player read a film piece by piece |
+| `core/ShellLine.kt`, `ui/Terminal.kt` | The Mac's terminal. The screen itself is [ConnectBot's terminal](https://github.com/connectbot/termlib) |
+| `ui/Owner.kt` | Asking for the phone's fingerprint or screen lock |
+| `sound/Sound.kt` | Microphone and speaker, and the voice as one stream without clicks |
+| `sound/Dictation.kt` | Writing down what is said in the box, with the phone's own recognition |
+| `ui/Root.kt`, `ui/Chat.kt`, `ui/Composer.kt`, `ui/Drawer.kt` | The chat, its box, and the old chats beside it |
+| `ui/Models.kt` | The list of models, and effort |
+| `ui/Motion.kt` | How everything moves, with the springs of Material 3 Expressive |
+| `ui/VoiceBar.kt`, `ui/Flower.kt` | The buttons while talking, and the character |
+| `ui/Cards.kt`, `ui/Shown.kt`, `ui/Words.kt` | Cards, charts and tables, and text with its marks |
+| `ui/Pairing.kt`, `ui/Settings.kt` | Scanning the code, and Settings |
+| `ui/Theme.kt`, `ui/Colors.kt` | Type, and colours made from Eevee's violet |
+| `src/debug/…/Demo.kt` | Made-up data, to look at every page without a Mac |
 
 The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the character, the wake word, the voice's stream, the system's own voice, how long a command is, the chat's motion, what's shown in the chat, interactive cards, the list of models, routines, music's colours, Browserbase with its rules, and the spending figures.
 

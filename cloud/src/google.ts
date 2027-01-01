@@ -376,7 +376,7 @@ export async function google(request: Request, stub: DurableObjectStub<Google>, 
   if (!mac) {
     const [phone = "", pass = ""] = (request.headers.get("X-Eevee-Phone") ?? "").split(".");
     const known = /^[0-9a-f]{16}$/.test(phone) ? await stub.passOf(phone) : null;
-    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not use Google. Turn it on in Eevee's Settings on your Mac, under iPhone." }, 403);
+    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not use Google. Turn it on in Eevee's Settings on your Mac, under Phone." }, 403);
   }
   const length = Number(request.headers.get("Content-Length") ?? 0);
   if (length > MOST) return say({ problem: "That's too large to email." }, 413);

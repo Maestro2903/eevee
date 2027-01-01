@@ -1,0 +1,928 @@
+package com.eevee.android.core
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.eevee.android.core.Line.Status
+import com.eevee.android.sound.Voice
+import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+
+class Eevee(
+    private val scope: CoroutineScope,
+    private val line: Line,
+    val voice: Voice,
+    private val patience: Duration = 12.seconds,
+    private val keeps: (Pairing?) -> Boolean = { true },
+    private val box: Box = object : Box { override var unsent: String? = null },
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    interface Box { var unsent: String? }
+
+
+    enum class Felt { Asks, Done, Failed, Began, Ended, Sent }
+    private enum class Session { None, Opening, Open }
+
+    var pairing by mutableStateOf<Pairing?>(null); private set
+    var link by mutableStateOf(Status.Off); private set
+    var given by mutableStateOf<Set<String>>(emptySet()); private set
+    var phase by mutableStateOf(Phase.Asleep); private set
+    var talking by mutableStateOf(false); private set
+    var muted by mutableStateOf(false); private set
+    var here by mutableStateOf<Int?>(null); private set
+    var page by mutableIntStateOf(0); private set
+    var opening by mutableStateOf(false); private set
+    var more by mutableStateOf(false); private set
+    var chosen by mutableStateOf(Chosen()); private set
+    var track by mutableStateOf<Track?>(null); private set
+    var notice by mutableStateOf<String?>(null)
+    val rows = mutableStateListOf<Row>()
+    val cards = mutableStateMapOf<String, Card>()
+    val talks = mutableStateListOf<Talk>()
+    val found = mutableStateListOf<Talk>()
+    val companies = mutableStateListOf<Company>()
+    val attached = mutableStateListOf<Given>()
+    var suggested by mutableStateOf<String?>(null)
+    var used by mutableStateOf<Int?>(null); private set
+    val edits = mutableStateMapOf<String, Map<String, String>>()
+    val files = MacFiles(scope, { ready }, { "files" in given }, line::say)
+    val shell = ShellLine(scope, line)
+    val folders = mutableStateMapOf<String, List<MacFile>>()
+    var showing by mutableStateOf<Showing?>(null)
+    var confirm: suspend (String) -> Boolean = { false }
+    var prove: suspend (String) -> Boolean? = { false }
+        set(value) {
+            field = value
+            proof?.cancel()
+            proof = null
+        }
+    var save: suspend (MacFile) -> Unit = { throw MacFiles.Problem("This phone couldn’t save it.") }
+    private var filesOpened: Long? = null
+    var forget: () -> Unit = {}
+    var wanted by mutableStateOf<MacFile?>(null)
+    val saving = mutableStateMapOf<MacFile, Deferred<String?>>()
+    var fetch: suspend (MacFile, Boolean, (Float) -> Unit) -> (() -> Boolean) = { _, _, _ -> throw MacFiles.Problem("This phone couldn’t open it.") }
+    var coming by mutableStateOf<MacFile?>(null); private set
+    var part by mutableFloatStateOf(0f); private set
+    var arrived by mutableStateOf<(() -> Boolean)?>(null)
+    private var bringing: Job? = null
+    private var proof: Deferred<Boolean>? = null
+    private var copying = 0
+    private var tired = false
+
+    data class Showing(val all: List<MacFile>, val at: Int)
+
+    private val _felt = MutableSharedFlow<Felt>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val felt: SharedFlow<Felt> = _felt
+
+    val ready get() = link == Status.On
+    val busy get() = phase in setOf(Phase.Thinking, Phase.Working, Phase.Speaking)
+    val thinksWith get() = if (newPage) chosen.onNewPage else chosen
+    val newPage get() = here == null && rows.none { it.what is Row.Eevee || it.what is Row.Mine && it.sent == Row.Sent.Yes }
+
+    private var session = Session.None
+    private var pen = false
+    private var closing = 0
+    private var starting: Job? = null
+    private var liveMine: String? = null
+    private var liveEevee: String? = null
+    private var asked: Waiting? = null
+    private var retrying: Row? = null
+    private var tidying: Job? = null
+    private var stale = emptySet<String>()
+    private var leftAt: Long? = null
+    @Volatile private var mine: String? = null
+    private var older: Int? = null
+    private var query = ""
+    private var before = ArrayDeque<ByteArray>()
+    private val waits = LinkedHashMap<String, Waiting>()
+    private val reached = HashSet<String>()
+    private var joining: Joining? = null
+
+    private class Waiting(val text: String, val tapped: Boolean, val chat: Int?, val times: Int, val at: Long, var out: Boolean = false, var went: Boolean = false, var tries: Int = 0, val given: List<Given> = emptyList(), var there: List<String>? = null, var taking: Job? = null)
+    private class Joining(val id: Int, val turns: Int, val known: Set<String>, val mine: Boolean)
+
+    init {
+        line.onWords = { scope.launch { told(it) } }
+        line.onGiven = {
+            scope.launch {
+                given = it
+                if ("files" !in it) {
+                    files.shut()
+                    bringing?.cancel()
+                    arrived = null
+                    showing = null
+                    wanted = null
+                    folders.clear()
+                }
+            }
+        }
+        line.onPairing = { new ->
+            val saved = synchronized(this) { mine == new.id && keeps(new) }
+            if (saved) scope.launch { if (pairing?.id == new.id) pairing = new }
+            saved
+        }
+        line.onStatus = { scope.launch { turned(it) } }
+        line.onSound = { if (talking) voice.play(it) }
+        line.onFile = { scope.launch { files.came(it) } }
+        line.onShell = { scope.launch { shell.came(it) } }
+        voice.onMic = { scope.launch { mic(it) } }
+        voice.onLost = { scope.launch { if (talking) stop() } }
+    }
+
+    fun begin(kept: Pairing?) {
+        pairing = kept
+        mine = kept?.id
+        kept?.let(line::open)
+        runCatching { JSONArray(box.unsent.orEmpty()) }.getOrNull().objects().forEach {
+            val items = it.objects("given").map(Given::of)
+            val row = Row(Row.Mine(it.text("text"), items), it.text("id"), Row.Sent.Failed)
+            if (row.id.isEmpty() || rows.any { r -> r.id == row.id }) return@forEach
+            waits[row.id] = Waiting(it.text("text"), it.optBoolean("tapped"), it.whole("chat"), it.whole("times") ?: UNKNOWN, it.optLong("at"), went = true, given = items)
+            rows += row
+        }
+    }
+
+    private fun pack() {
+        val all = waits.map { (id, w) -> JSONObject().put("id", id).put("text", w.text).put("tapped", w.tapped).put("chat", w.chat).put("times", w.times).put("at", w.at).put("given", JSONArray(w.given.map { it.json })) }
+        val now = if (all.isEmpty()) null else JSONArray(all).toString()
+        if (now != box.unsent) box.unsent = now
+    }
+
+    fun pair(code: String): Boolean {
+        val new = Pairing.of(code) ?: return false
+        if (!synchronized(this) { keeps(new).also { if (it) mine = new.id } }) {
+            notice = "This phone couldn’t keep the pairing. Restart it and try again."
+            return true
+        }
+        pairing = new
+        line.open(new)
+        return true
+    }
+
+    fun unpair() {
+        stop()
+        line.close()
+        pairing = null
+        forget()
+        saving.values.forEach { it.cancel() }
+        bringing?.cancel()
+        arrived = null
+        wanted = null
+        synchronized(this) { mine = null; keeps(null) }
+        waits.values.forEach { it.taking?.cancel() }
+        attached.clear()
+        used = null
+        rows.clear(); cards.clear(); talks.clear(); found.clear(); companies.clear(); waits.clear(); reached.clear(); edits.clear()
+        here = null
+        track = null
+        given = emptySet()
+        folders.clear()
+        showing = null
+        filesOpened = null
+        asked = null
+        retrying = null
+        joining = null
+        older = null
+        more = false
+        opening = false
+        chosen = Chosen()
+        pack()
+    }
+
+    fun came() {
+        val away = leftAt?.let { clock() - it } ?: 0
+        tired = false
+        leftAt = null
+        if (away > NEW_AFTER && !talking && !busy && !newPage && waits.isEmpty() && attached.isEmpty() && cards.values.none { it.waits }) { if (pen && ready) newTalk() else freshPage() }
+        pairing?.let {
+            line.open(it)
+            line.hurry()
+        }
+    }
+
+    fun left() {
+        stop()
+        pack()
+        leftAt = clock()
+    }
+
+    fun sleeps() {
+        tired = copying > 0
+        if (!talking && !tired) line.close()
+    }
+
+    suspend fun <T> working(what: suspend () -> T): T {
+        copying += 1
+        try { return what() } finally {
+            copying -= 1
+            if (copying == 0 && tired) scope.launch {
+                delay(patience)
+                if (copying == 0 && tired && leftAt != null) sleeps()
+            }
+        }
+    }
+
+    fun keep(file: MacFile): Deferred<String?> = saving.getOrPut(file) {
+        scope.async(start = CoroutineStart.LAZY) {
+            try {
+                working { save(file) }
+                null
+            } catch (e: MacFiles.Problem) { e.message } finally { saving.remove(file) }
+        }
+    }.also { it.start() }
+
+    fun download(file: MacFile) { scope.launch { kept(listOf(file)) } }
+
+    private suspend fun kept(all: List<MacFile>): String? {
+        val problem = all.map { keep(it) }.awaitAll().firstNotNullOfOrNull { it }
+        notice = problem ?: if (all.size == 1) "“${all[0].name}” is in Downloads, in the folder Eevee." else "${all.size} files are in Downloads, in the folder Eevee."
+        return problem
+    }
+
+    fun attach(all: List<suspend () -> Given?>) {
+        scope.launch {
+            for (bring in all) {
+                if (attached.size >= Given.MOST) { notice = "Only the first ${Given.MOST} could be added."; break }
+                val one = bring()
+                if (one == null) notice = "That couldn’t be opened." else if (attached.size < Given.MOST) attached += one
+            }
+        }
+    }
+    fun online(network: Long?) = line.moved(network)
+
+    private fun turned(now: Status) {
+        val before = link
+        link = now
+        if (now == Status.On && before != Status.On) {
+            here?.takeIf { opening }?.let(::fetch)
+            waits.keys.toList().forEach { id -> if (rows.any { it.id == id && it.sent == Row.Sent.Going } && waits[id]?.out == false) deliver(id) }
+            line.ask("models")
+            tidy()
+        }
+        if (before == Status.On && now != Status.On) lost()
+        if (now == Status.Refused || now == Status.Offline || now == Status.Unreachable) waits.filter { !it.value.out }.keys.toList().forEach(::unsent)
+    }
+
+    private fun lost() {
+        waits.filter { it.value.out }.keys.toList().forEach(::unsent)
+        closing = 0
+        files.lost()
+        joining = null
+        tidying?.cancel()
+        putBack()
+        if (talking) notice = "The connection to your Mac was lost."
+        finished()
+    }
+
+    private fun tidy() {
+        stale = cards.filter { it.value.unfinished }.keys.toSet()
+        tidying?.cancel()
+        tidying = scope.launch {
+            delay(3.seconds)
+            stale.forEach(::remove)
+            stale = emptySet()
+        }
+    }
+
+    val away: String get() = when (link) {
+        Status.Offline -> "Your phone is offline."
+        Status.Refused -> "Your Mac doesn’t know this phone any more. Pair it again in Settings."
+        else -> "Your Mac isn’t answering. Wake it, and check that Eevee is open."
+    }
+
+    fun talk() {
+        if (talking) return
+        if (!ready) { notice = away; line.hurry(); return }
+        before.clear()
+        if (!voice.start()) { notice = "Eevee couldn’t use the microphone. Another app may be using it."; return }
+        talking = true
+        muted = false
+        _felt.tryEmit(Felt.Began)
+        if (session == Session.None) open()
+    }
+
+    private fun open() {
+        if (pen) {
+            pen = false
+            closing += 1
+            line.say(JSONObject().put("voice", "close"))
+        }
+        session = Session.Opening
+        phase = Phase.Listening
+        giveUpIfSilent { session == Session.Opening }
+        line.say(JSONObject().put("voice", "open").put("talk", shows))
+    }
+
+    private fun giveUpIfSilent(still: () -> Boolean) {
+        starting?.cancel()
+        starting = scope.launch {
+            delay(patience)
+            if (!still()) return@launch
+            finished()
+            silent()
+        }
+    }
+
+    private fun silent() {
+        notice = "Your Mac didn’t answer. Try again in a moment."
+        line.again()
+    }
+
+    private fun mic(sound: ByteArray) {
+        if (!talking || muted) return
+        if (session == Session.Open) line.hear(sound) else {
+            before += sound
+            while (before.size > 300) before.removeFirst()
+        }
+    }
+
+    fun mute() { muted = !muted }
+
+    fun stop() {
+        if (!talking && session == Session.None) return
+        if (session != Session.None) {
+            closing += 1
+            line.ask("sleep")
+            line.say(JSONObject().put("voice", "close"))
+        }
+        finished()
+        _felt.tryEmit(Felt.Ended)
+    }
+
+    fun interrupt() {
+        voice.hush()
+        line.ask("interrupt")
+        if (busy) phase = if (session == Session.None) Phase.Asleep else Phase.Listening
+    }
+
+    private fun lastWords() {
+        session = Session.None
+        phase = Phase.Speaking
+        starting?.cancel()
+        starting = scope.launch {
+            withTimeoutOrNull(6.seconds) { while (voice.speaksFor > 0.0) delay(50) }
+            delay(120)
+            finished()
+        }
+    }
+
+    private fun finished() {
+        starting?.cancel()
+        session = Session.None
+        pen = false
+        talking = false
+        muted = false
+        phase = Phase.Asleep
+        liveMine = null
+        before.clear()
+        voice.stop()
+    }
+
+    private val shows get() = if (newPage) "new" else here?.toString().orEmpty()
+
+    fun type(text: String, tapped: Boolean = false, with: List<Given> = emptyList()) {
+        val said = Given.asks(text.trim().take(4000), with)
+        if (said.isEmpty()) return
+        rows.removeAll { it.what is Row.Failed }
+        val row = Row(Row.Mine(said, with), sent = Row.Sent.Going)
+        val times = if (opening) UNKNOWN else rows.count { it.sent == Row.Sent.Yes && (it.what as? Row.Mine)?.text?.plain() == said.plain() }
+        waits[row.id] = Waiting(said, tapped, here, times, System.currentTimeMillis() / 1000, given = with)
+        rows += row
+        _felt.tryEmit(Felt.Sent)
+        deliver(row.id)
+    }
+
+    private fun mark(id: String, sent: Row.Sent) {
+        val at = rows.indexOfFirst { it.id == id }
+        if (at >= 0) rows[at] = rows[at].copy(sent = sent)
+    }
+
+    private fun deliver(id: String) {
+        val one = waits[id] ?: return
+        one.tries += 1
+        mark(id, Row.Sent.Going)
+        if (ready && one.given.isNotEmpty() && one.there == null) take(id, one) else if (ready) {
+            voice.hush()
+            one.there?.let { line.ask("handed", "paths" to JSONArray(it)) }
+            one.out = true
+            one.went = true
+            val more = buildList<Pair<String, Any?>> { add("text" to one.text); add("n" to id); if (one.tapped) add("tapped" to true) }
+            line.ask("text", *more.toTypedArray())
+            expire(id)
+            if (session == Session.None) answerTyped()
+        } else if (link == Status.Connecting || link == Status.WaitingForMac || link == Status.Off) {
+            came()
+            expire(id)
+        } else {
+            unsent(id)
+            notice = away
+        }
+    }
+
+    private fun take(id: String, one: Waiting) {
+        if (one.taking?.isActive == true) return
+        voice.hush()
+        one.taking = scope.launch {
+            try {
+                one.there = working { one.given.map { files.put(File(it.path), it.name) } }
+                if (waits[id] === one) deliver(id)
+            } catch (e: MacFiles.Problem) {
+                notice = e.message
+                unsent(id)
+            } catch (_: java.io.IOException) {
+                notice = "What you added isn’t on this phone any more."
+                unsent(id)
+            }
+        }
+    }
+
+    private fun answerTyped() {
+        if (talking) finished()
+        phase = Phase.Thinking
+        if (pen) return
+        pen = true
+        giveUpIfSilent { pen && session == Session.None }
+        line.say(JSONObject().put("voice", "open").put("called", "written").put("talk", shows))
+    }
+
+    private fun expire(id: String) {
+        val tries = waits[id]?.tries
+        scope.launch {
+            delay(patience)
+            val one = waits[id] ?: return@launch
+            if (one.tries != tries || rows.none { it.id == id && it.sent == Row.Sent.Going }) return@launch
+            val out = one.out
+            unsent(id)
+            if (!out) notice = away else if (session == Session.None) {
+                finished()
+                silent()
+            }
+        }
+    }
+
+    private fun unsent(id: String) {
+        waits[id]?.out = false
+        if (rows.any { it.id == id && it.sent == Row.Sent.Going }) {
+            mark(id, Row.Sent.Failed)
+            _felt.tryEmit(Felt.Failed)
+        }
+        pack()
+    }
+
+    fun again(id: String) {
+        val row = rows.firstOrNull { it.id == id && it.sent == Row.Sent.Failed } ?: return
+        rows.remove(row)
+        rows += row
+        deliver(id)
+    }
+
+    fun discard(id: String) {
+        val one = waits.remove(id)
+        one?.taking?.cancel()
+        if (one != null && ready) line.ask("unsend", "n" to id)
+        rows.removeAll { it.id == id }
+        pack()
+    }
+
+    private fun arrived(id: String) {
+        val one = waits.remove(id) ?: return
+        mark(id, Row.Sent.Yes)
+        reached += id
+        asked = one
+        pack()
+    }
+
+    fun retry() {
+        val one = asked ?: return
+        if (!ready) { notice = away; return }
+        val row = rows.lastOrNull { it.what is Row.Failed } ?: return
+        rows.removeAll { it.what is Row.Failed }
+        retrying = row
+        val more = buildList<Pair<String, Any?>> { add("text" to one.text); add("again" to true); if (one.tapped) add("tapped" to true) }
+        line.ask("text", *more.toTypedArray())
+        if (session == Session.None) answerTyped()
+        scope.launch {
+            delay(patience)
+            if (retrying !== row) return@launch
+            putBack()
+            if (session == Session.None) {
+                finished()
+                silent()
+            }
+        }
+    }
+
+    private fun putBack() {
+        retrying?.let { rows += it }
+        retrying = null
+    }
+
+    fun newTalk() {
+        freshPage()
+        if (ready) line.ask("new_talk")
+    }
+
+    private fun freshPage() {
+        stop()
+        used = null
+        val kept = standing()
+        rows.clear()
+        rows += kept
+        here = null
+        asked = null
+        retrying = null
+        joining = null
+        opening = false
+        page += 1
+    }
+
+    fun open(talk: Talk) {
+        if (!ready) { notice = "Your Mac has to be awake to open that."; return }
+        stop()
+        val kept = standing()
+        rows.clear()
+        rows += kept
+        asked = null
+        retrying = null
+        joining = null
+        here = talk.id
+        used = null
+        opening = true
+        page += 1
+        fetch(talk.id)
+    }
+
+    private fun fetch(id: Int) {
+        line.ask("talk", "id" to id)
+        line.ask("continue_talk", "id" to id)
+    }
+
+    fun pin(talk: Talk) = line.ask("pin_talk", "id" to talk.id, "on" to !talk.pinned)
+    fun rename(talk: Talk, title: String) { title.trim().take(80).takeIf { it.isNotEmpty() }?.let { line.ask("rename_talk", "id" to talk.id, "title" to it) } }
+    fun delete(talk: Talk) {
+        if (!ready) { notice = away; return }
+        line.ask("delete_talk", "id" to talk.id)
+        talks.remove(talk)
+        found.remove(talk)
+        if (here == talk.id) newTalk()
+    }
+
+    fun find(text: String) {
+        query = text.trim()
+        if (query.isEmpty()) found.clear() else if (ready) line.ask("find_talks", "query" to query)
+    }
+
+    fun loadOlder() {
+        val last = talks.lastOrNull { !it.pinned } ?: return
+        if (!more || older != null || !ready) return
+        older = last.id
+        line.ask("talks_more", "before" to last.id)
+    }
+
+    fun edit(id: String, field: String, text: String) { edits[id] = edits[id].orEmpty() + (field to text) }
+
+    fun approve(card: Card, fields: Map<String, String>) {
+        val now = card.content as? Card.Approval ?: return
+        if (!ready) { notice = away; return }
+        if (now.verb in GUARDED) scope.launch { if (confirm("Approve this on your Mac")) asShown(card, now, fields) } else asShown(card, now, fields)
+    }
+
+    private fun asShown(card: Card, now: Card.Approval, fields: Map<String, String>) {
+        if (cards[card.id] != card || now.fields + edits[card.id].orEmpty() != fields) notice = "That card has changed. Read it again." else carryOut(card, now, fields)
+    }
+
+    private fun carryOut(card: Card, now: Card.Approval, fields: Map<String, String>) {
+        if (!ready) { notice = away; return }
+        if (now.status != "waiting") return
+        cards[card.id] = card.copy(content = now.copy(fields = fields, status = "acting"))
+        line.ask("approve", "id" to card.id, "fields" to JSONObject(fields))
+    }
+
+    fun reject(card: Card) {
+        if (!ready) { notice = away; return }
+        line.ask("reject", "id" to card.id)
+        remove(card.id)
+    }
+
+    fun stopWork(card: Card) { if (ready) line.ask("cancel_job", "id" to card.id) else notice = away }
+    fun stopBrowsing() { if (ready) line.ask("browse_stop") }
+    fun play(uri: String) { if (ready) line.ask("play", "uri" to uri) else notice = away }
+    fun music(action: String) { if (ready) line.ask("music", "action" to action, "value" to 0) else notice = away }
+    fun choose(company: String, model: String) { if (ready) line.ask("choose_model", "service" to company, "model" to model, "fresh" to newPage) else notice = away }
+
+    fun makeFirst() = if (!ready) notice = away else chosen.let { line.ask("default_model", "service" to it.company, "model" to if (it.auto) "" else it.model) }
+    fun lookUpModels() { if (ready) line.ask("models") }
+
+    fun weigh(effort: String) {
+        if (!ready) { notice = away; return }
+        chosen = chosen.copy(effort = effort)
+        line.ask("choose_effort", "effort" to effort)
+    }
+
+    private fun remove(id: String) {
+        cards.remove(id)
+        edits.remove(id)
+        rows.removeAll { (it.what as? Row.Shows)?.card == id }
+    }
+
+    private fun standing() = rows.filter { row ->
+        row.id in waits || (row.what as? Row.Shows)?.let { cards[it.card]?.unfinished } == true
+    }
+
+    private fun past(e: JSONObject, most: Int = Int.MAX_VALUE): List<Row> {
+        val out = mutableListOf<Row>()
+        val shown = ArrayDeque(
+            e.objects("shown").mapNotNull { one ->
+                val after = one.whole("after") ?: return@mapNotNull null
+                val name = one.text("id")
+                if (after > most || name.isEmpty()) return@mapNotNull null
+                val id = if (name in ONCE) "$name-${e.whole("id") ?: 0}" else name
+                val card = Card.of(id, one.text("kind"), one.optJSONObject("data") ?: JSONObject()) ?: return@mapNotNull null
+                cards[id] = card
+                after to id
+            },
+        )
+        fun place(upTo: Int) { while (shown.isNotEmpty() && shown.first().first <= upTo) out += Row(Row.Shows(shown.removeFirst().second), old = true) }
+        place(0)
+        e.objects("turns").take(most).forEachIndexed { i, turn ->
+            val text = turn.text("text")
+            if (text.isNotEmpty()) out += Row(if (turn.text("who") == "User") Row.Mine(text) else Row.Eevee(text), old = true)
+            place(i + 1)
+        }
+        place(Int.MAX_VALUE)
+        return out
+    }
+
+    private fun show(rowsNow: List<Row>) {
+        val new = rowsNow.distinctBy { it.id }
+        rows.clear()
+        rows += new
+        page += 1
+    }
+
+    fun told(words: JSONObject) {
+        if (pairing == null) return
+        if (words.has("file")) {
+            files.ended(words)
+            return
+        }
+        words.text("shell").takeIf { it.isNotEmpty() }?.let(shell::said)
+        words.optString("voice").takeIf { words.has("voice") }?.let(::voiced)
+        words.optJSONObject("event")?.let(::event)
+    }
+
+    private fun voiced(what: String) {
+        when (what) {
+            "open" -> {
+                if (pen && session == Session.None && closing == 0) {
+                    starting?.cancel()
+                    waits.filter { it.value.out }.keys.forEach { waits[it]!!.tries += 1; expire(it) }
+                } else if (session == Session.Opening && closing == 0) {
+                    session = Session.Open
+                    starting?.cancel()
+                    if (!muted) before.forEach(line::hear)
+                    before.clear()
+                }
+            }
+            "flush" -> voice.hush()
+            "busy", "closed" -> {
+                if (closing > 0) { closing -= 1; return }
+                putBack()
+                waits.filter { it.value.out }.keys.toList().forEach(::unsent)
+                if (what == "busy") notice = "Eevee is busy on your Mac. Try again in a moment."
+                if (pen && session == Session.None) {
+                    pen = false
+                    phase = Phase.Asleep
+                } else if (what == "closed" && talking && voice.speaksFor > 0.05) lastWords() else finished()
+            }
+        }
+    }
+
+    private fun add(what: Row.What) = Row(what).also { rows += it }.id
+    private fun swap(id: String?, what: Row.What): Boolean {
+        val at = rows.indexOfLast { it.id == id }
+        if (id == null || at < 0) return false
+        rows[at] = rows[at].copy(what = what)
+        return true
+    }
+
+    private fun event(e: JSONObject) {
+        when (e.text("type")) {
+            "state" -> {
+                val next = Phase.of(e.text("state")) ?: return
+                if (next == Phase.Thinking || next == Phase.Working) retrying = null
+                if (session == Session.None) {
+                    if (!pen) return
+                    phase = if (next == Phase.Thinking || next == Phase.Working) next else Phase.Asleep
+                    if (next == Phase.Thinking) liveEevee = null
+                } else if (next != Phase.Asleep) {
+                    phase = next
+                    if (next == Phase.Thinking) { liveEevee = null; voice.hush() }
+                }
+            }
+            "say" -> if (session == Session.Open && talking) voice.say(e.text("text"))
+            "user_text" -> mine(e)
+            "false_wake" -> {
+                rows.lastOrNull()?.let { if (it.what is Row.Mine && it.sent == Row.Sent.Yes) rows.remove(it) }
+                liveMine = null
+            }
+            "eevee_text" -> {
+                val written = e.optBoolean("written")
+                val piece = if (written) e.text("text") else e.text("text").trim()
+                if (piece.isEmpty() || liveEevee == null && piece.isBlank()) return
+                val said = (rows.lastOrNull { it.id == liveEevee }?.what as? Row.Eevee)?.text
+                if (said == null) liveEevee = add(Row.Eevee(piece)) else swap(liveEevee, Row.Eevee(if (written) said + piece else "$said $piece"))
+            }
+            "eevee_line" -> {
+                e.text("text").takeIf { it.isNotEmpty() }?.let { swap(liveEevee, Row.Eevee(it)) }
+                liveEevee = null
+            }
+            "card" -> {
+                val id = e.text("id")
+                val card = Card.of(id, e.text("kind"), e.optJSONObject("data") ?: JSONObject()) ?: return
+                if (id.isEmpty()) return
+                val old = cards[id]
+                stale = stale - id
+                if ((old?.content as? Card.Approval)?.fields != (card.content as? Card.Approval)?.fields) edits.remove(id)
+                cards[id] = card
+                (card.content as? Card.Music)?.let { track = it.track }
+                if (rows.none { (it.what as? Row.Shows)?.card == id }) add(Row.Shows(id))
+                if (card.waits && old?.waits != true) _felt.tryEmit(Felt.Asks)
+                if (old?.unfinished == true && !card.unfinished) _felt.tryEmit(if (failed(card)) Felt.Failed else Felt.Done)
+            }
+            "card_removed" -> remove(e.text("id"))
+            "talks" -> {
+                val newest = e.objects("items").mapNotNull(Talk::of)
+                val all = Talk.joined(talks.toList(), newest, e.optBoolean("more"))
+                if (all.size == newest.size) more = e.optBoolean("more")
+                older = null
+                talks.clear()
+                talks += all
+                if (session != Session.None) here = e.whole("current") ?: here
+            }
+            "talks_older" -> {
+                if (older == null || older != e.whole("before")) return
+                older = null
+                val have = talks.map { it.id }.toSet()
+                talks += e.objects("items").mapNotNull(Talk::of).filter { it.id !in have }
+                more = e.optBoolean("more")
+            }
+            "talks_found" -> if (e.text("query") == query && query.isNotEmpty()) { found.clear(); found += e.objects("items").mapNotNull(Talk::of) }
+            "talk_now" -> {
+                val id = e.whole("id")
+                if (id == here && rows.isNotEmpty() && e.optBoolean("same")) return
+                if (id == null) {
+                    if (here != null || rows.any { it.old }) show(standing())
+                    here = null
+                    return
+                }
+                joining = Joining(id, e.whole("turns") ?: 0, rows.map { it.id }.toSet() - waits.keys, id == here || newPage)
+                line.ask("talk", "id" to id)
+            }
+            "talk" -> {
+                val id = e.whole("id")
+                val one = joining
+                if (one != null && one.id == id) {
+                    joining = null
+                    settle(e.objects("turns").take(one.turns)) { it.chat == id || it.chat == null && one.mine }
+                    val since = rows.filter { it.id !in one.known && it.id !in waits }
+                    here = id
+                    opening = false
+                    show(past(e, one.turns) + standing() + since)
+                } else if (id == here) {
+                    opening = false
+                    val began = talks.firstOrNull { it.id == id }?.started ?: 0
+                    settle(e.objects("turns")) { it.chat == id || it.chat == null && began >= it.at - 120 }
+                    show(past(e) + standing())
+                }
+            }
+            "now_playing" -> track = Track.of(e.optJSONObject("track"))
+            "models" -> e.objects("companies").mapNotNull(Company::of).distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let { companies.clear(); companies += it }
+            "model_now" -> chosen = Chosen.of(e)
+            "room" -> used = e.whole("used")
+            "show_file" -> {
+                val file = e.optJSONObject("file")?.let(MacFile::of)
+                val here = file != null && leftAt == null && "files" in given
+                if (here) look(file)
+                if (here) line.ask("phone_reply", "id" to e.text("id"), "ok" to true) else line.ask("phone_reply", "id" to e.text("id"), "ok" to false, "problem" to "It’s on a card on the phone. Eevee isn’t in front there, so it isn’t open yet.")
+            }
+            "take_files" -> take(e.text("id"), e.objects("files").mapNotNull(MacFile::of))
+            "use_phone" -> line.ask("phone_reply", "id" to e.text("id"), "ok" to false, "problem" to "This Android app can’t do that yet.")
+            "close_shown" -> line.ask("phone_reply", "id" to e.text("id"), "closed" to "")
+            "browse_live" -> line.ask("phone_reply", "id" to e.text("id"), "done" to false)
+            "notice", "error" -> {
+                val message = e.text("message").ifEmpty { e.text("text") }
+                if (e.text("type") == "error" && e.optBoolean("failed") && asked != null && !talking) {
+                    retrying = null
+                    rows.removeAll { it.what is Row.Failed }
+                    add(Row.Failed(message.ifEmpty { "That didn’t work. Try again." }))
+                    phase = Phase.Asleep
+                } else if (message.isNotEmpty()) notice = message
+            }
+        }
+    }
+
+    private fun settle(turns: List<JSONObject>, here: (Waiting) -> Boolean) {
+        val there = turns.filter { it.text("who") == "User" }.map { it.text("text").plain() }
+        val came = waits.filter { (_, w) -> w.went && w.times != UNKNOWN && here(w) && w.text.plain().let { mine -> there.count { it == mine || it.length > 3000 && mine.startsWith(it) } } > w.times }
+        for ((id, w) in came) {
+            waits.remove(id)
+            reached += id
+            asked = w
+            rows.removeAll { it.id == id }
+        }
+        if (came.isNotEmpty()) pack()
+    }
+
+    suspend fun unlocksFiles(): Boolean {
+        if (filesOpened?.let { clock() - it < NEW_AFTER } == true) return true
+        val going = proof?.takeIf { it.isActive } ?: scope.async { (prove("See your Mac’s files") != false).also { if (it) filesOpened = clock() } }.also { proof = it }
+        return going.await()
+    }
+
+    fun filesSeen() { if (filesOpened != null) filesOpened = clock() }
+
+    fun bring(file: MacFile, share: Boolean = false) {
+        if (coming == file) return
+        bringing?.cancel()
+        coming = file
+        part = 0f
+        val one = scope.launch(start = CoroutineStart.LAZY) {
+            val me = coroutineContext[Job]
+            try {
+                arrived = working { fetch(file, share) { part = it } }
+            } catch (e: MacFiles.Problem) { notice = e.message } finally { if (bringing === me) coming = null }
+        }
+        bringing = one
+        one.start()
+    }
+
+    fun stopBringing() { bringing?.cancel() }
+
+    fun look(file: MacFile) {
+        showing = if (file.shows || file.plays) Showing(listOf(file), 0) else null
+        wanted = file.takeIf { showing == null }
+    }
+
+    fun look(path: String) {
+        if ("files" !in given) { notice = "Turn on Files for this phone on your Mac first: Eevee, Settings, Phone."; return }
+        scope.launch {
+            try {
+                files.items("about", "path" to path).firstOrNull()?.let(::look)
+            } catch (e: MacFiles.Problem) { notice = e.message }
+        }
+    }
+
+    private fun take(id: String, wanted: List<MacFile>) {
+        scope.launch {
+            val problem = kept(wanted)
+            if (problem == null) line.ask("phone_reply", "id" to id, "ok" to true) else line.ask("phone_reply", "id" to id, "ok" to false, "problem" to problem)
+        }
+    }
+
+    private fun failed(card: Card) = when (val c = card.content) { is Card.Approval -> c.status == "failed"; is Card.Work -> c.status == "failed"; is Card.Web -> c.status == "failed"; else -> false }
+
+    private fun mine(e: JSONObject) {
+        liveEevee = null
+        val text = e.text("text")
+        val n = e.text("n")
+        if (n in reached) return
+        if (e.optBoolean("final") && n in waits) { arrived(n); return }
+        if (liveMine == null) {
+            asked = null
+            rows.removeAll { it.what is Row.Failed }
+        }
+        if (!swap(liveMine, Row.Mine(text))) liveMine = add(Row.Mine(text))
+        if (e.optBoolean("final")) liveMine = null
+    }
+
+    private fun String.plain() = trim().split(SPACE).joinToString(" ")
+
+    private companion object {
+        val ONCE = setOf("files", "songs", "music")
+        val GUARDED = setOf("run", "control", "press", "tool")
+        val SPACE = Regex("\\s+")
+        const val NEW_AFTER = 300_000L
+        const val UNKNOWN = -1
+    }
+}

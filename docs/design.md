@@ -97,3 +97,5 @@ In the sidebar, a thin line separates the chats from Settings. No fade, box or s
 ## Movement
 
 Things move with the springs in `Motion.swift` and `ChatMotion.swift`. A new message rises into the chat. A chat that is opened again appears at its end, without moving. With Reduce Motion on, things fade.
+
+On Android everything moves with the springs of Material 3 Expressive (`MaterialTheme.motionScheme`), through `ui/Motion.kt`: spatial springs for place and size, effects springs for colour and fading, never a fixed time. Whole pages use the same spring without the bounce, or the page behind would show at the edge. Pages are solid and slide over each other, and follow the finger on the way back. A photo grows out of its tile. What is counted per frame (`eased`) goes by time, so it's the same at 60 and 120 Hz.

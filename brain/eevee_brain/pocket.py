@@ -12,7 +12,8 @@ from .approvals import ActionError
 from .hub import Hub, from_phone
 
 MOST_AT_ONCE = 20
-NOT_GIVEN = "Files isn't turned on for that iPhone. It's turned on here on the Mac, in Eevee's Settings under iPhone, with Touch ID."
+NOT_GIVEN = "Files isn't turned on for that phone. It's turned on here on the Mac, in Eevee's Settings under Phone, with Touch ID."
+NOT_ON_ANDROID = "Eevee's app for Android can't do that yet. Say so in a few words."
 
 
 class Pocket:
@@ -20,6 +21,7 @@ class Pocket:
         self._hub, self._kept = hub, data / "for the iPhone.json"
         self.paired: Callable[[], dict[str, str]] = dict
         self.may: Callable[[str, str], bool] = lambda _id, _what: False
+        self.kind: Callable[[str], str] = lambda _id: "iphone"
         self._waiting: dict[str, list[str]] = {}
         with contextlib.suppress(OSError, ValueError, AttributeError):
             self._waiting = {str(k): [str(p) for p in v] for k, v in json.loads(self._kept.read_text()).items()}
@@ -42,7 +44,7 @@ class Pocket:
     async def give(self, paths: list[str]) -> dict[str, Any]:
         paired = self.paired()
         if not paired:
-            raise ActionError("No iPhone has been added. That's in Settings, under iPhone.")
+            raise ActionError("No phone has been added. That's in Settings, under Phone.")
         here = [p for p in self._hub.phones() if p in paired]
         phone = from_phone.get() or (here or [p for p in paired if self.may(p, "files")] or list(paired))[-1]
         if not self.may(phone, "files"):
@@ -52,7 +54,7 @@ class Pocket:
             raise ActionError("A whole folder can't be copied. Name the files in it, or make a zip of it first.")
         if not files:
             raise ActionError("Nothing to copy.")
-        name = paired.get(phone, "iPhone")
+        name = paired.get(phone, "the phone")
         if phone not in here:
             self._hold(phone, [f["path"] for f in files])
             return {"waiting": [f["name"] for f in files], "note": f"{name} isn't connected. They're copied as soon as Eevee is open on it. Say so."}
@@ -77,12 +79,12 @@ class Pocket:
         if reply is None:
             if phone not in self._hub.phones():
                 self._hold(phone, [f["path"] for f in files])
-                return {"waiting": names, "note": "The iPhone went away. They're copied when it's back."}
-            return {"copying": names, "note": "It's on its way and still copying. The card on the iPhone shows how far it is."}
+                return {"waiting": names, "note": "The phone went away. They're copied when it's back."}
+            return {"copying": names, "note": "It's on its way and still copying."}
         if not reply.get("ok"):
-            raise ActionError(str(reply.get("problem") or "The iPhone couldn't take it.")[:200])
-        logger.info("copied to the iPhone")
-        return {"copied": names, "where": "On the iPhone, in the Files app under On My iPhone, Eevee."}
+            raise ActionError(str(reply.get("problem") or "The phone couldn't take it.")[:200])
+        logger.info("copied to the phone")
+        return {"copied": names, "where": "On the phone, in Downloads, in the folder Eevee." if self.kind(phone) == "android" else "On the iPhone, in the Files app under On My iPhone, Eevee."}
 
     def _hold(self, phone: str, paths: list[str]) -> None:
         kept = self._waiting.setdefault(phone, [])
@@ -94,5 +96,5 @@ class Pocket:
     async def _file(path: str) -> dict[str, Any]:
         full = await asyncio.to_thread(reach.place, path)
         if not (found := await asyncio.to_thread(reach.describe, full)):
-            raise ActionError("That can't be shown on the iPhone.")
+            raise ActionError("That can't be shown on the phone.")
         return found

@@ -248,7 +248,7 @@ def create_app(config: Config) -> FastAPI:
     far = Relay() if config.away else config.relay or relay(config.data_dir)
     pocket = Pocket(hub, Path(config.data_dir))
     link = Link(far.url, far.key, far.mac, config.token, config.phones, phones_changed, config.mac_name, Path(config.folder) / "From iPhone", code_ended, keys_for_phone)
-    pocket.paired, pocket.may, hub.may = link.names, link.may, link.may
+    pocket.paired, pocket.may, pocket.kind, hub.may = link.names, link.may, link.kind, link.may
 
     async def token_changed(token: str) -> None:
         await hub.send("spotify", connected=bool(token), token=token)
@@ -608,7 +608,7 @@ def create_app(config: Config) -> FastAPI:
 
     async def take_over(phone: str) -> None:
         if not phone or not link.may(phone, "shell"):
-            await hub.send("notice", message="Turn on Terminal for this iPhone on your Mac first: Eevee, Settings, iPhone.")
+            await hub.send("notice", message="Turn on Terminal for this phone on your Mac first: Eevee, Settings, Phone.")
             return
         there = await hub.ask("browse", 8, do="live") or {}
         url = str(there.get("url", ""))
@@ -876,7 +876,7 @@ def create_app(config: Config) -> FastAPI:
                 if message.get("type") not in ("new_talk", "continue_talk"):
                     session = None
                 elif not session.written:
-                    await hub.send("notice", message="Eevee is in a conversation on your Mac. End that one first." if not session.phone else "Eevee is in a conversation on another iPhone. End that one first.")
+                    await hub.send("notice", message="Eevee is in a conversation on your Mac. End that one first." if not session.phone else "Eevee is in a conversation on another phone. End that one first.")
                     return
         match message.get("type"):
             case "text":

@@ -5,6 +5,7 @@ struct Phones: Equatable {
     struct One: Equatable, Identifiable {
         let id, name: String
         let on: Bool
+        var android = false
         var shell = false, files = false, keys = false, google = false, chats = false, logins = false, open = false
     }
     var ready = false, connected = false, agents = false, mind = Service.claude, problem = "", items: [One] = [], leaving: [String] = []
@@ -14,12 +15,12 @@ struct Phones: Equatable {
         agents = e["agents"] as? Bool ?? false
         leaving = (e["leaving"] as? [[String: Any]] ?? []).map {
             let what = ($0["what"] as? [String] ?? []).compactMap { ["jobs": "cloud agents", "google": "Google", "keys": "your keys"][$0] }
-            return "\($0["name"] as? String ?? "An iPhone") can still use \(what.formatted(.list(type: .and))) until your Cloudflare answers. Eevee keeps trying."
+            return "\($0["name"] as? String ?? "A phone") can still use \(what.formatted(.list(type: .and))) until your Cloudflare answers. Eevee keeps trying."
         }
         mind = Service(rawValue: e["mind"] as? String ?? "") ?? .claude
         items = (e["items"] as? [[String: Any]] ?? []).compactMap {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
-            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, chats: $0["chats"] as? Bool ?? false, logins: $0["logins"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
+            return One(id: id, name: name, on: $0["on"] as? Bool ?? false, android: $0["kind"] as? String == "android", shell: $0["shell"] as? Bool ?? false, files: $0["files"] as? Bool ?? false, keys: $0["keys"] as? Bool ?? false, google: $0["google"] as? Bool ?? false, chats: $0["chats"] as? Bool ?? false, logins: $0["logins"] as? Bool ?? false, open: $0["open"] as? Bool ?? false)
         }
     }
 }
@@ -43,19 +44,21 @@ struct PhonePage<Group: View, Line: View>: View {
                     group("", note(phone), AnyView(VStack(spacing: 0) {
                         line("phone", phone.name, phone.on ? "Connected now" : "Not connected", phone.on, AnyView(Button("Remove") { removing = phone }.buttonStyle(QuietButton())))
                         Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                        line("power", "Works without this Mac", phone.keys ? "Has a copy of your AI and voice keys" : "", phone.keys, given(phone, "keys", phone.keys))
-                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                        if model.google.access != nil {
-                            line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
+                        if !phone.android {
+                            line("power", "Works without this Mac", phone.keys ? "Has a copy of your AI and voice keys" : "", phone.keys, given(phone, "keys", phone.keys))
                             Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                        }
-                        line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, needsNewest(phone, "chats", "Chats", phone.chats))
-                        if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
-                        Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
-                        if !model.lentAccounts.isEmpty || phone.logins {
-                            line("account", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
-                            if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your iPhone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
+                            if model.google.access != nil {
+                                line("mail", "Google", "Gmail and calendar", phone.google, given(phone, "google", phone.google))
+                                Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
+                            }
+                            line("chat", "Chats", "Also while this Mac is off, locked on your Cloudflare", phone.chats, needsNewest(phone, "chats", "Chats", phone.chats))
+                            if wants == "chats", relayIsOld == true { RelayRenewal(model: model, why: "Chats need the newest one. It takes a Cloudflare token, once for all of them. Your phone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
                             Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
+                            if !model.lentAccounts.isEmpty || phone.logins {
+                                line("account", "Accounts", (model.lentAccounts == ["routines"] ? "Routines" : model.lentAccounts.formatted(.list(type: .and))) + ", also while this Mac is off", phone.logins, needsNewest(phone, "logins", "Accounts", phone.logins))
+                                if wants == "logins", relayIsOld == true { RelayRenewal(model: model, why: "Accounts need the newest one. It takes a Cloudflare token, once for all of them. Your phone stays connected.").padding(.leading, 49).padding(.trailing, 16).padding(.bottom, 18) }
+                                Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
+                            }
                         }
                         line("folder", "Files", "To look at, not to change", phone.files, given(phone, "files", phone.files))
                         Color.hairline.frame(height: 1).padding(.leading, 49).padding(.trailing, 15)
@@ -66,7 +69,7 @@ struct PhonePage<Group: View, Line: View>: View {
             ForEach(phones.leaving, id: \.self) { Text($0).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 15) }
             if !phones.items.isEmpty {
                 group("Staying in reach", "", AnyView(
-                    line("power", "Keep this Mac awake", model.stayAwake == .always ? "On battery too" : model.stayAwake == .plugged ? "And on battery while your iPhone is using Eevee" : "Your iPhone can’t reach a sleeping Mac", false, AnyView(
+                    line("power", "Keep this Mac awake", model.stayAwake == .always ? "On battery too" : model.stayAwake == .plugged ? "And on battery while your phone is using Eevee" : "Your phone can’t reach a sleeping Mac", false, AnyView(
                         Choice("Keep this Mac awake", .init(get: { model.stayAwake }, set: { model.stayAwake = $0 }), StayAwake.allCases.map { ($0, $0.rawValue) })))))
                 LidGroup(model: model) { title, note, content in group(title, note, content) }
             }
@@ -84,13 +87,13 @@ struct PhonePage<Group: View, Line: View>: View {
         }
         .onDisappear { model.dropCode() }
         .onChange(of: model.ring.relay) { if model.ring.relay == .ready, relayIsOld == true { Task { for _ in 0..<20 { relayIsOld = await model.relayIsOld(for: wants) ?? true; if relayIsOld == false { return }; try? await Task.sleep(for: .seconds(2)) } } } }
-        .confirmationDialog("Remove \(removing?.name ?? "this iPhone")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { phone in
+        .confirmationDialog("Remove \(removing?.name ?? "this phone")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { phone in
             Button("Remove", role: .destructive) { model.removePhone(phone.id) }
         } message: { _ in Text("It can’t reach Eevee any more until you add it again.") }
     }
 
     private func note(_ phone: Phones.One) -> String {
-        [phone.keys || phone.logins ? "If you lose the iPhone, make new keys\(phone.logins ? " and sign in to your accounts again" : "")." : "",
+        [phone.keys || phone.logins ? "If you lose the phone, make new keys\(phone.logins ? " and sign in to your accounts again" : "")." : "",
          phone.shell ? "Terminal commands run without asking here." : ""].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
@@ -112,11 +115,11 @@ struct PhonePage<Group: View, Line: View>: View {
         group("", phones.problem, AnyView(
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(phones.items.isEmpty ? "Talk to Eevee from anywhere" : "Add another iPhone").font(.ui(phones.items.isEmpty ? 17 : 14, phones.items.isEmpty ? .semibold : .medium))
-                    if phones.items.isEmpty { Text("Open Eevee on your iPhone, then scan the code.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    Text(phones.items.isEmpty ? "Talk to Eevee from anywhere" : "Add another phone").font(.ui(phones.items.isEmpty ? 17 : 14, phones.items.isEmpty ? .semibold : .medium))
+                    if phones.items.isEmpty { Text("Open Eevee on your phone, then scan the code.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 8)
-                Button("Add iPhone") { model.addPhone() }.buttonStyle(InkButton()).fixedSize()
+                Button("Add phone") { model.addPhone() }.buttonStyle(InkButton()).fixedSize()
             }
             .padding(18)))
     }

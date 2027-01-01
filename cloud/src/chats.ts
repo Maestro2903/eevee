@@ -81,7 +81,7 @@ export async function chats(request: Request, stub: DurableObjectStub<Chats>, ma
   if (!mac) {
     const [phone = "", pass = ""] = (request.headers.get("X-Eevee-Phone") ?? "").split(".");
     const known = /^[0-9a-f]{16}$/.test(phone) ? await stub.passOf(phone) : null;
-    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not see your chats here. Turn it on in Eevee's Settings on your Mac, under iPhone." }, 403);
+    if (!known || !(await same(pass, known))) return say({ problem: "This iPhone may not see your chats here. Turn it on in Eevee's Settings on your Mac, under Phone." }, 403);
   }
   const [first = "", ...rest] = path, lock = request.headers.get("X-Eevee-Lock") ?? "";
   if (first !== "phones" && request.method !== "DELETE" && (!TAG.test(lock) || lock !== (await stub.lock()))) return say({ problem: "Your chats have a new lock. Connect to your Mac once to get it." }, 423);

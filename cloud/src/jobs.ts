@@ -416,7 +416,7 @@ function sources(turns: Said[]): string[] {
 
 function why(e: unknown, name: string): string {
   if (e instanceof Problem) return e.message;
-  const refused = `${name} refused the key. Turn cloud agents off and on again in Eevee's Settings on your Mac, under iPhone.`;
+  const refused = `${name} refused the key. Turn cloud agents off and on again in Eevee's Settings on your Mac, under Phone.`;
   if (e instanceof Refused) {
     const limit = tooSmall(e.message);
     if (limit) return `Your ${name} plan allows ${limit} tokens a minute, and a job needs more than that. Choose a bigger plan at ${name}, or another AI for cloud agents.`;
@@ -453,7 +453,7 @@ export async function jobs(request: Request, stub: DurableObjectStub<Jobs>, on: 
   if (!path[0]) {
     if (request.method === "GET") return say({ on, jobs: await stub.list() });
     if (request.method === "POST") {
-      if (!on) return say({ problem: "Cloud agents are off. Turn them on in Eevee's Settings on your Mac, under iPhone." }, 409);
+      if (!on) return say({ problem: "Cloud agents are off. Turn them on in Eevee's Settings on your Mac, under Phone." }, 409);
       const { title, task, pages: named } = (await body(request)) as { title?: unknown; task?: unknown; pages?: unknown };
       if (typeof task !== "string" || !task.trim() || task.length > LONGEST) return say({ problem: "That's empty, or too long for a cloud job." }, 400);
       const name = (typeof title === "string" && title.trim()) || task.trim().split("\n")[0]!;

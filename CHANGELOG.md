@@ -2,6 +2,14 @@
 
 The newest version is at [the releases](https://github.com/Maestro2903/eevee/releases/latest).
 
+## 0.31.0
+
+**New**
+- **Eevee for Android.** With a Mac and an Android phone, you can now talk to Eevee from anywhere: pair with a code, talk, type, dictate, give it photos and files, choose the model, open old chats, look at your Mac's files, use its terminal, and say yes or no to emails, events and commands. It follows Android's own design, and can take its colors from your wallpaper. This is the first version: mail, music, routines and working without the Mac come next. [On your Android phone](docs/android.md) has the steps.
+
+**Changed**
+- **Settings > iPhone** on the Mac is now **Settings > Phone**.
+
 ## 0.30.0
 
 **New**

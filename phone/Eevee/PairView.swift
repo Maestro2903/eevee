@@ -14,7 +14,7 @@ struct PairView: View {
             Text("Eevee, wherever you are").font(.ui(30, .semibold)).multilineTextAlignment(.center).padding(.top, 26)
             VStack(alignment: .leading, spacing: 18) {
                 step(1, "Open Eevee on your Mac")
-                step(2, "Go to Settings, then iPhone")
+                step(2, "Go to Settings, then Phone")
                 step(3, "Scan the code it shows")
             }
             .padding(.top, 34)
@@ -34,7 +34,7 @@ struct PairView: View {
                 VStack {
                     HStack { Spacer(); RoundButton("dismiss", "Close") { scanning = false } }
                     Spacer()
-                    Text(wrong ? "That isn’t Eevee’s code. It’s in Eevee’s Settings on your Mac, under iPhone." : "Point it at the code on your Mac")
+                    Text(wrong ? "That isn’t Eevee’s code. It’s in Eevee’s Settings on your Mac, under Phone." : "Point it at the code on your Mac")
                         .font(.ui(16, .medium)).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 14).floating(.rect(cornerRadius: 22))
                 }
                 .padding(20)

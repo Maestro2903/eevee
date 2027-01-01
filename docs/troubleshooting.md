@@ -30,13 +30,13 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It asks for my keychain password after an update.** Eevee's app ID changed with its name, so macOS checks before it hands over the keys saved under the old one. Choose **Allow**. It asks once for each key.
 
-**"Terminal isn't turned on for this iPhone", or Files isn't.** On the Mac, open **Settings > iPhone** and turn it on for that phone. It asks for Touch ID or your password.
+**"Terminal isn't turned on for this iPhone", or Files isn't.** On the Mac, open **Settings > Phone** and turn it on for that phone. It asks for Touch ID or your password.
 
 **The Mac slept although it should stay awake with the lid closed.** On battery that stops at 20%, and at any time when the Mac gets too hot. It goes on once the Mac is plugged in or has cooled. Eevee has to be running: when it quits, the Mac sleeps as usual again.
 
-**The iPhone keeps losing the Mac.** The Mac has gone to sleep. In Eevee on the Mac, open **Settings > iPhone** and set **Keep this Mac awake**. If the lid is closed, turn on **Stay awake with the lid closed** too. For research while the Mac sleeps, turn on **Cloud agents** there.
+**The iPhone keeps losing the Mac.** The Mac has gone to sleep. In Eevee on the Mac, open **Settings > Phone** and set **Keep this Mac awake**. If the lid is closed, turn on **Stay awake with the lid closed** too. For research while the Mac sleeps, turn on **Cloud agents** there.
 
-**A routine didn't run while the Mac was off.** The iPhone reminds you at its time and runs it when you open Eevee. In Eevee on the Mac, turn on **Settings > iPhone > Accounts** and **Works without this Mac** for that phone. If no notification comes, open **Routines** on the iPhone once and allow them, or turn them on for Eevee in the iPhone's Settings. A routine that needs WhatsApp, files or music waits for the Mac.
+**A routine didn't run while the Mac was off.** The iPhone reminds you at its time and runs it when you open Eevee. In Eevee on the Mac, turn on **Settings > Phone > Accounts** and **Works without this Mac** for that phone. If no notification comes, open **Routines** on the iPhone once and allow them, or turn them on for Eevee in the iPhone's Settings. A routine that needs WhatsApp, files or music waits for the Mac.
 
 **The iPhone doesn't answer to "Eevee".** Eevee has to be open on the screen, unless you chose **Always**. It needs iOS 26 and the microphone, and your Mac has to be awake unless this iPhone works without it. Look under **Settings > Answer to "Eevee"** on the phone. The start page says when it's ready to hear its name, and why if it can't. A phone call or another app that records stops it until you open Eevee again.
 
@@ -68,15 +68,15 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **A cloud agent says your AI refused the key.** The key was cancelled or changed. Put a working one in **Settings > Models and keys**, then turn cloud agents off and on again under **iPhone**.
 
-**Files or Terminal isn't on my iPhone.** Turn it on for that phone on the Mac, in **Settings > iPhone**. If a folder says macOS is keeping Eevee out, turn Eevee on in **System Settings > Privacy & Security > Full Disk Access**. A film that won't play is probably not MP4 or MOV: share it to an app that plays it.
+**Files or Terminal isn't on my iPhone.** Turn it on for that phone on the Mac, in **Settings > Phone**. If a folder says macOS is keeping Eevee out, turn Eevee on in **System Settings > Privacy & Security > Full Disk Access**. A film that won't play is probably not MP4 or MOV: share it to an app that plays it.
 
-**A file didn't arrive on my iPhone.** **Files** has to be on for that phone, in **Settings > iPhone** on the Mac, and Eevee has to be open on the phone. iOS stops the copy soon after you leave the app, and it goes on when you come back. A folder can't be copied: name the files in it, or zip it first.
+**A file didn't arrive on my iPhone.** **Files** has to be on for that phone, in **Settings > Phone** on the Mac, and Eevee has to be open on the phone. iOS stops the copy soon after you leave the app, and it goes on when you come back. A folder can't be copied: name the files in it, or zip it first.
 
 **Eevee won't open an app on my iPhone.** Eevee has to be the app on the screen, because iOS lets only that one open another. Some apps have no address Eevee knows. Make a shortcut that opens the app, then say "run" and its name.
 
 **The conversation left my Mac.** You talked or typed on your iPhone, so it went on there. Say "Eevee" to the Mac when that one is over.
 
-**My iPhone says it was removed.** Its pairing isn't on the Mac any more. Choose **Scan a new code** on the phone and **Settings > iPhone > Add iPhone** on the Mac.
+**My iPhone says it was removed.** Its pairing isn't on the Mac any more. Choose **Scan a new code** on the phone and **Settings > Phone > Add phone** on the Mac.
 
 **Eevee won't open on my iPhone after a week.** With a free Apple account Apple lets an app run for seven days. Renew it in the tool you installed it with, or run `./scripts/phone.sh` again. The pairing stays.
 
@@ -90,7 +90,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It says the AI can't search the web, see pictures or use an app.** Not every AI can. Add a second one that can, and Eevee uses it for that. Claude does all of it. OpenRouter, OpenAI, a ChatGPT plan and Gemini do everything except using apps. Change it under **Settings > Models and keys > Default model**.
 
-**The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > iPhone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.
+**The iPhone says "Mac asleep" and not "On its own".** Turn on **Works without this Mac** in **Settings > Phone** on the Mac, while the phone is connected. The phone needs a passcode, and an AI that isn't a ChatGPT plan or an address at home.
 
 **Google says Gmail or Calendar isn't turned on.** Choose **Turn them on** in **Settings > Accounts > Google**, and pick the project you made for Eevee at the top of Google's page. It can take a few minutes.
 

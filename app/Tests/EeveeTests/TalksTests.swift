@@ -15,6 +15,12 @@ struct TalksTests {
         #expect(Talk.joined([3, 9, 8, 7].map(talk), newest: [9, 8].map(talk), more: true).map(\.id) == [9, 8])
     }
 
+    @Test func anAndroidPhoneIsToldApart() {
+        let p = Phones(["ready": true, "items": [["id": "a", "name": "Pixel", "kind": "android", "on": true], ["id": "b", "name": "iPhone", "kind": "iphone"], ["id": "c", "name": "Older brain"]]])
+        #expect(p.items.map(\.android) == [true, false, false])
+        #expect(SettingsPart.phone.name == "Phone" && SettingsPart(rawValue: "iPhone") == .phone)
+    }
+
     @Test func aRemovedPhoneThatCanStillGetInIsNamed() {
         let p = Phones(["ready": true, "leaving": [["id": "a", "name": "Old iPhone", "what": ["keys", "google"]]]])
         #expect(p.items.isEmpty && p.leaving.count == 1)

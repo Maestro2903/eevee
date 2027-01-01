@@ -243,7 +243,7 @@ final class GoogleLink {
     private enum Old: Error { case relay }
 
     private func ask(_ method: String, _ access: GoogleAccess, _ body: [String: Any]?) async throws -> [String: Any] {
-        guard let relay = relay(), let url = URL(string: relay.url + "/google") else { throw SignInProblem.odd("This needs your relay on Cloudflare. Set it up under iPhone first.") }
+        guard let relay = relay(), let url = URL(string: relay.url + "/google") else { throw SignInProblem.odd("This needs your relay on Cloudflare. Set it up under Phone first.") }
         var r = URLRequest(url: url, timeoutInterval: 40)
         r.httpMethod = method
         r.setValue("Bearer \(relay.mac)", forHTTPHeaderField: "Authorization")
@@ -253,7 +253,7 @@ final class GoogleLink {
         do { (data, reply) = try await session.data(for: r) } catch is CancellationError { throw CancellationError() } catch { throw SignInProblem.odd("Your relay couldn’t be reached. Check your connection, then try again.") }
         let given = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], status = (reply as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404, given == nil { throw Old.relay }
-        guard (200..<300).contains(status) else { throw SignInProblem.odd(given?["problem"] as? String ?? "Your relay refused that. Set it up again, under iPhone.") }
+        guard (200..<300).contains(status) else { throw SignInProblem.odd(given?["problem"] as? String ?? "Your relay refused that. Set it up again, under Phone.") }
         return given ?? [:]
     }
 }

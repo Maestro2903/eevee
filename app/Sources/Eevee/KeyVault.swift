@@ -94,7 +94,7 @@ final class KeyVault {
     }
 
     private func ask(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> (status: Int, said: [String: Any]) {
-        guard let relay = relay(), let url = URL(string: relay.url + "/keys/" + path), url.scheme == "https" || url.host() == "127.0.0.1" else { throw Trouble(words: "Set up your Cloudflare first, in Settings, under iPhone.") }
+        guard let relay = relay(), let url = URL(string: relay.url + "/keys/" + path), url.scheme == "https" || url.host() == "127.0.0.1" else { throw Trouble(words: "Set up your Cloudflare first, in Settings, under Phone.") }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         r.httpMethod = method
         r.setValue("Bearer \(relay.mac)", forHTTPHeaderField: "Authorization")
@@ -116,7 +116,7 @@ final class KeyVault {
     private func fetch(_ box: Keychain.Key.Box, _ locks: [String: String]) async throws -> [Keychain.Key: String]? {
         let (status, said) = try await ask("GET", box.rawValue)
         if status == 404 { turns[box] = 0; return nil }
-        guard status == 200, let sealed = said["sealed"] as? String, let turn = said["turn"] as? Int else { throw Trouble(words: status == 401 ? "Your Cloudflare didn’t accept this Mac. Set it up again in Settings, under iPhone." : "Your Cloudflare couldn’t give the keys. Try again in a moment.") }
+        guard status == 200, let sealed = said["sealed"] as? String, let turn = said["turn"] as? Int else { throw Trouble(words: status == 401 ? "Your Cloudflare didn’t accept this Mac. Set it up again in Settings, under Phone." : "Your Cloudflare couldn’t give the keys. Try again in a moment.") }
         turns[box] = turn
         guard let inside = SealedBox.open(sealed, locks[box.rawValue] ?? "") else { throw Locked() }
         return inside.reduce(into: [:]) { if let key = Keychain.Key(rawValue: $1.key), key.box == box { $0[key] = $1.value } }

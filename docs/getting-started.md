@@ -76,13 +76,13 @@ macOS asks for each of these when it's first needed. **Settings > This Mac** sho
 
 ## Google
 
-This gives Eevee your Gmail and calendar, on the Mac and from your [iPhone](iphone.md) while the Mac sleeps. It needs your relay on Cloudflare, which **Settings > iPhone** sets up.
+This gives Eevee your Gmail and calendar, on the Mac and from your [iPhone](iphone.md) while the Mac sleeps. It needs your relay on Cloudflare, which **Settings > Phone** sets up.
 
 1. In **Settings > Accounts > Google**, choose **Connect**. If your relay is older than this feature, Eevee updates it first, and asks for a Cloudflare token if it has none. Paired iPhones stay paired.
 2. Choose **Open Google's page**. Google calls this *Personal mode*: a connection that only your own account can use, with nothing for Google to review. Choose **Desktop app** and create it.
 3. Choose **Turn them on**, pick the same project, and enable Gmail and Calendar.
 4. Bring the Client ID and Client secret to Eevee: paste them, drop the file Google gave you, or choose it. Then **Sign in with Google**, and allow what it asks for: reading and sending email, and calendar events.
-5. For the iPhone, turn on **Settings > iPhone > Google**.
+5. For your phone, turn on **Settings > Phone > Google**.
 
 On the Mac, Eevee then shows Google Calendar together with the Mac's own, and puts new events in Google. A new event has **Undo**.
 

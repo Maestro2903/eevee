@@ -104,7 +104,7 @@ struct Shell: View {
         .overlay(alignment: .bottom) { Toast(model: model) }
         .confirmationDialog("Delete “\(model.deleting?.title ?? "")”?", isPresented: .init(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }), presenting: model.deleting) { talk in
             Button("Delete chat", role: .destructive) { model.delete(talk) }
-        } message: { _ in Text("It goes from this Mac and your iPhone. You can’t undo this.") }
+        } message: { _ in Text("It goes from this Mac and your phone. You can’t undo this.") }
         .onGeometryChange(for: Room.self) { Room(width: $0.size.width) } action: { room = $0 }
         .onChange(of: model.place) { peeking = false }
         .animation(still ? nil : .fluid, value: showing)
@@ -286,7 +286,7 @@ struct Sidebar: View {
             }
             .confirmationDialog("Delete every chat?", isPresented: name == "Recents" ? $clearing : .constant(false), titleVisibility: .visible) {
                 Button("Delete all chats", role: .destructive) { model.deleteAllTalks() }
-            } message: { Text("They go from this Mac and your iPhone. You can’t undo this. What Eevee remembers about you stays.") }
+            } message: { Text("They go from this Mac and your phone. You can’t undo this. What Eevee remembers about you stays.") }
         if open.wrappedValue {
             ForEach(talks) { talk in
                 if renaming == talk.id {

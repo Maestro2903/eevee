@@ -1,0 +1,4 @@
+HSPLcom/eevee/android/**->**(**)**
+Lcom/eevee/android/**;
+HSPLorg/connectbot/terminal/**->**(**)**
+Lorg/connectbot/terminal/**;

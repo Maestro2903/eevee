@@ -66,11 +66,12 @@ if [[ -n $mine ]] && grep -rqaF -e "$mine" "$app"; then echo "This build still s
 zip=Eevee-$version-arm64.zip
 ditto -c -k --sequesterRsrc --keepParent "$app" "dist/$zip"
 mv "$app" dist/
-dmg=Eevee-$version-arm64.dmg ipa=Eevee-$version-iPhone-unsigned.ipa
+dmg=Eevee-$version-arm64.dmg ipa=Eevee-$version-iPhone-unsigned.ipa apk=Eevee-$version-Android.apk
 ./scripts/dmg.sh dist/Eevee.app "dist/$dmg"
 ./scripts/ipa.sh "dist/$ipa"
+./scripts/apk.sh "dist/$apk"
 cd dist
-for made in "$dmg" "$zip" "$ipa"; do
+for made in "$dmg" "$zip" "$ipa" "$apk"; do
     shasum -a 256 "$made" > "$made.sha256"
     echo "Made dist/$made ($(du -h "$made" | cut -f1 | tr -d ' '))"
 done

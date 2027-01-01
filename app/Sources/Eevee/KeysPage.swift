@@ -15,7 +15,7 @@ struct SetupView: View {
                 }
                 Minds(ring: ring)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("On your iPhone too").font(.ui(17, .semibold))
+                    Text("On your phone too").font(.ui(17, .semibold))
                     Text("You can also do this later, in Settings.").foregroundStyle(.secondary)
                     KeyPanel { PhoneSetup(model: model) }.padding(.top, 4).opacity(ring.enough ? 1 : 0.45).disabled(!ring.enough)
                 }
@@ -281,7 +281,7 @@ struct PhoneSetup: View {
 
     private var detail: String {
         if connected != nil { return "Connected" }
-        if model.phones.ready { return model.phoneCode.isEmpty ? "Open Eevee on your iPhone and scan the code." : "Scan this with Eevee on your iPhone, or with its Camera." }
+        if model.phones.ready { return model.phoneCode.isEmpty ? "Open Eevee on your phone and scan the code." : "Scan this with Eevee on your phone." }
         return Service.cloudflare.about + " Cloudflare can’t read what you say."
     }
 
@@ -317,7 +317,7 @@ struct PairCode: View {
         VStack(spacing: 16) {
             if let picture = PhonePage<EmptyView, EmptyView>.picture(of: code) {
                 Image(nsImage: picture).interpolation(.none).resizable().frame(width: 208, height: 208).padding(14)
-                    .background(.white, in: .rect(cornerRadius: 24, style: .continuous)).accessibilityLabel("The code to scan with your iPhone")
+                    .background(.white, in: .rect(cornerRadius: 24, style: .continuous)).accessibilityLabel("The code to scan with your phone")
             }
             Text("Works once, for five minutes. Don’t share a picture of it.")
                 .font(.ui(13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 330).fixedSize(horizontal: false, vertical: true)
@@ -338,7 +338,7 @@ struct KeysPart<Group: View>: View {
         if model.ring.works(model.ring.mind) { group("Models", "", AnyView(Minds.models(model.ring))) }
         group("AI providers", "", AnyView(Minds.companies(model.ring)))
         group("Voice provider", "", AnyView(Minds.voices(model.ring)))
-        group("For your iPhone", "", AnyView(PhoneSetup(model: model)))
+        group("For your phone", "", AnyView(PhoneSetup(model: model)))
         group("Optional", "", AnyView(VStack(spacing: 0) {
             row("gmail", "Gmail", model.mailAddress.isEmpty ? "An app password from your Google account." : model.mailAddress, lit: !model.mailAddress.isEmpty) {
                 if model.mailAddress.isEmpty { Button("Add") { model.place = .mail }.buttonStyle(QuietButton()) } else { Works() }
@@ -389,7 +389,7 @@ private struct VaultRow: View {
     private var vault: KeyVault { model.vault }
 
     private var detail: String {
-        if vault.on { return "Locked. Only this Mac can open them, and iPhones you allow open the AI and voice keys." }
+        if vault.on { return "Locked. Only this Mac can open them, and phones you allow open the AI and voice keys." }
         return vault.hasRelay ? "" : "Set up Cloudflare below to keep them there."
     }
 

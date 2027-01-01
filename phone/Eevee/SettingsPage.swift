@@ -30,7 +30,7 @@ struct SettingsPage: View {
                     }
                     .buttonStyle(RowPress(radius: 0))
                 }
-                RowCard(note: model.ownKeys == nil ? "First turn on “Works without this Mac” on your Mac, in Settings under iPhone." : prefs.standalone ? "It can’t use your Mac’s files, apps or messages." : "") {
+                RowCard(note: model.ownKeys == nil ? "First turn on “Works without this Mac” on your Mac, in Settings under Phone." : prefs.standalone ? "It can’t use your Mac’s files, apps or messages." : "") {
                     SwitchRow("phone", "Only use this iPhone", $prefs.standalone).disabled(model.ownKeys == nil && !prefs.standalone)
                 }
                 RowCard(title: "Eevee") {
@@ -103,14 +103,14 @@ private struct MacPage: View {
                 CardRow("plug_connected", "Connection", model.status.title, on: model.ready)
                 CardRow("cloudflare", "Relay", model.pairing.flatMap { URL(string: $0.url)?.host() } ?? "")
             }
-            RowCard(note: model.cloudOn == true ? "" : "Turn them on at your Mac, in Settings under iPhone.") {
+            RowCard(note: model.cloudOn == true ? "" : "Turn them on at your Mac, in Settings under Phone.") {
                 CardRow("cloud", "Cloud agents", model.cloudOn.map { $0 ? "On" : "Off" } ?? "", on: model.cloudOn == true)
             }
-            RowCard(note: model.whyNoKeys ?? (model.ownKeys?.vault != nil ? "The keys are locked on your Cloudflare. This iPhone can open them." : model.ownKeys != nil ? "The keys are in this iPhone’s keychain." : "Turn it on at your Mac, in Settings under iPhone.")) {
+            RowCard(note: model.whyNoKeys ?? (model.ownKeys?.vault != nil ? "The keys are locked on your Cloudflare. This iPhone can open them." : model.ownKeys != nil ? "The keys are in this iPhone’s keychain." : "Turn it on at your Mac, in Settings under Phone.")) {
                 CardRow("phone", "Works without the Mac", model.ownKeys != nil ? "On" : "Off", on: model.ownKeys != nil)
                 if let keys = model.ownKeys { CardRow(Logo.of(keys.thinks) ?? "lock_closed", "AI provider", keys.thinks); CardRow(Logo.of(keys.speaks) ?? "lock_closed", "Voice provider", keys.speaks) }
             }
-            RowCard(note: "Turn these on at your Mac, in Settings under iPhone.") {
+            RowCard(note: "Turn these on at your Mac, in Settings under Phone.") {
                 allowed("google", "Google", "google")
                 allowed("folder", "Files", "files")
                 allowed("chat", "Chats without the Mac", "chats")

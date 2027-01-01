@@ -460,7 +460,7 @@ async def test_the_mac_does_not_sign_out_over_an_unfinished_renewal_of_the_phone
         left = json.dumps({"refresh": "refresh-0", "busy": time.time() - 1, "by": "phone"})
         renewed_by_phone(a, "spotify", tokens=left)
         it.fake.state.refresh = "refresh-7"
-        with pytest.raises(spotify.SpotifyError, match="on your iPhone"):
+        with pytest.raises(spotify.SpotifyError, match="on your phone"):
             await it.search("x")
         assert it.connected and "" not in it.saved and there(a, "spotify")[1]["tokens"] == left, "the iPhone can still send it"
         renewed_by_phone(a, "spotify", tokens=json.dumps({"refresh": "refresh-7"}))

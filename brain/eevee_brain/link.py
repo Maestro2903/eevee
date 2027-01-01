@@ -173,6 +173,10 @@ class Phone:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
+def kind(said: object) -> str:
+    return "android" if said == "android" else "iphone"
+
+
 class Link:
 
     def __init__(self, url: str, access: str, own: str, token: str, phones: str, changed: Callable[..., Awaitable[None]], named: str = "",
@@ -189,7 +193,7 @@ class Link:
         self.port = 0
         self._paired: dict[str, dict] = {}
         with contextlib.suppress(ValueError, TypeError, KeyError):
-            self._paired = {p["id"]: {"name": str(p["name"])[:60], "key": unb64(p["key"]), **{g: p.get(g) is True for g in GIVEN}} for p in json.loads(phones or "[]")}
+            self._paired = {p["id"]: {"name": str(p["name"])[:60], "kind": kind(p.get("kind")), "key": unb64(p["key"]), **{g: p.get(g) is True for g in GIVEN}} for p in json.loads(phones or "[]")}
         self._pairing: dict[str, Any] | None = None
         self._here: dict[int, Phone] = {}
         self._shells: dict[str, Shell] = {}
@@ -216,6 +220,9 @@ class Link:
     def names(self) -> dict[str, str]:
         return {i: p["name"] for i, p in self._paired.items()}
 
+    def kind(self, id_: str) -> str:
+        return self._paired[id_]["kind"] if id_ in self._paired else "iphone"
+
     def may(self, id_: str, what: str) -> bool:
         if id_.startswith(PHONES):
             return all(self.may(i, "logins") and self.may(i, what) for i in id_.removeprefix(PHONES).split(","))
@@ -226,9 +233,9 @@ class Link:
 
     async def report(self, keep: bool = False) -> None:
         on = {p.id for p in self._here.values() if p.sure}
-        saved = {"saved": json.dumps([{"id": i, "name": p["name"], "key": b64(p["key"]), **{g: True for g in GIVEN if p[g]}} for i, p in self._paired.items()])} if keep else {}
+        saved = {"saved": json.dumps([{"id": i, "name": p["name"], **({"kind": p["kind"]} if p["kind"] != "iphone" else {}), "key": b64(p["key"]), **{g: True for g in GIVEN if p[g]}} for i, p in self._paired.items()])} if keep else {}
         await self._changed(ready=self.ready, connected=self._socket is not None, problem=self.problem,
-                            items=[{"id": i, "name": p["name"], "on": i in on, **{g: p[g] for g in GIVEN}, "open": i in self._shells} for i, p in self._paired.items()], **saved)
+                            items=[{"id": i, "name": p["name"], "kind": p["kind"], "on": i in on, **{g: p[g] for g in GIVEN}, "open": i in self._shells} for i, p in self._paired.items()], **saved)
 
     async def pair(self) -> str:
         if not self.ready or len(self._paired) >= MOST_PHONES:
@@ -441,12 +448,12 @@ class Link:
 
     async def _welcome(self, slot: int, phone: Phone, inside: bytes) -> None:
         words = json.loads(inside[1:]) if inside[0] == WORDS else {}
-        name = " ".join(str(words.get("hello", "")).split())[:60] or "iPhone"
+        name = " ".join(str(words.get("hello", "")).split())[:60] or {"android": "Android phone"}.get(words.get("kind"), "iPhone")
         for other, old in list(self._here.items()):
             if other != slot and old.id == phone.id:
                 await self._drop(other, quiet=True)
         if self._pairing and phone.id == self._pairing["id"]:
-            self._pairing.update(name=name, new=secrets.token_bytes(32))
+            self._pairing.update(name=name, kind=kind(words.get("kind")), new=secrets.token_bytes(32))
             await phone.say(rekey=b64(self._pairing["new"]))
             return
         if phone.id not in self._paired:
@@ -484,7 +491,7 @@ class Link:
     async def _settle(self, phone: Phone) -> None:
         made, self._pairing = self._pairing, None
         assert made
-        self._paired[made["id"]] = {"name": made["name"], "key": made["new"], **dict.fromkeys(GIVEN, False)}
+        self._paired[made["id"]] = {"name": made["name"], "kind": made["kind"], "key": made["new"], **dict.fromkeys(GIVEN, False)}
         await self.report(keep=True)
         await phone.say(ready=True, mac=self._named, given=self._given(phone.id))
         phone.begin()

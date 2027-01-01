@@ -36,6 +36,8 @@ class Pocket:
         self.url, self.access, self.id, self.key = url, access, id_, key
         self.words, self.sound, self.screen, self.draws, self.files = [], bytearray(), bytearray(), True, {}
 
+    says = {"hello": "Test iPhone"}
+
     @classmethod
     def scan(cls, code):
         q = {k: v[0] for k, v in parse_qs(urlsplit(code).query).items()}
@@ -54,7 +56,7 @@ class Pocket:
         assert reply[0] == REPLY and proof == prove(self.key, b"mac", public(mine), theirs)
         self.seal = Seal(mine, theirs, self.key, public(mine), theirs, is_phone=True)
         self.reading = asyncio.create_task(self.read())
-        await self.say(hello="Test iPhone")
+        await self.say(**self.says)
         return self
 
     async def __aexit__(self, *_):
@@ -533,7 +535,7 @@ async def test_a_file_asked_for_on_the_phone_opens_there_and_can_be_copied(monke
         token = from_phone.set(phone.id)
         try:
             assert quiet() is None
-            with pytest.raises(ActionError, match="Settings under iPhone"):
+            with pytest.raises(ActionError, match="Settings under Phone"):
                 await pocket.show(str(home / "Documents/Trip"))
             await rig.control.send(json.dumps({"type": "phone_give", "what": "files", "id": phone.id, "on": True}))
             await phone.until(lambda w: w.get("given") == ["files"])
@@ -644,6 +646,46 @@ async def test_using_the_phones_own_apps():
             assert (await answer(ok=True))["what"] == "Good night"
         finally:
             from_phone.reset(token)
+
+
+async def test_an_android_phone_is_told_apart(monkeypatch, tmp_path):
+    monkeypatch.setattr(Pocket, "says", {"hello": "Pixel", "kind": "android"})
+    async with paired([HELLO]) as rig:
+        async with Pocket.scan(rig.code) as phone:
+            await phone.until(ready)
+            shown = await rig.until(lambda e: e["type"] == "phones" and e.get("saved"))
+            assert shown["items"][0]["kind"] == "android" and json.loads(shown["saved"])[0]["kind"] == "android"
+            await phone.say(voice="open", called="written")
+            await phone.say(ask={"type": "text", "text": "hello"})
+            await phone.until(lambda e: e.get("type") == "eevee_done")
+            told = json.dumps(rig.fake.state.requests[-1]["system"])
+            assert "from their Android phone" in told and "from their iPhone" not in told and "can't open the phone's own apps" in told
+            heard, tools = [], {t.__name__: t for t in build_tools(rig.kit, lambda: True)}
+
+            class Asked:
+                async def result_callback(self, result, properties=None):
+                    heard.append(result)
+
+            token = from_phone.set(phone.id)
+            try:
+                await tools["use_iphone"](Asked(), "call", "Asha")
+                assert "app for Android" in heard[-1]["error"]
+                await rig.control.send(json.dumps({"type": "phone_give", "id": phone.id, "what": "files", "on": True}))
+                await phone.until(lambda e: e.get("given") == ["files"])
+                (note := tmp_path / "note.txt").write_text("hi")
+                monkeypatch.setattr(rig.kit.pocket, "_file", lambda path: asyncio.sleep(0, {"name": Path(path).name, "path": path, "kind": "text"}))
+
+                async def answer(kind, **reply):
+                    asked = await phone.until(lambda e: e.get("type") == kind)
+                    await phone.say(ask={"type": "phone_reply", "id": asked["id"], **reply})
+
+                shown, _ = await asyncio.gather(rig.kit.pocket.show(str(note)), answer("show_file", ok=True))
+                assert shown == {"open_on_their_iphone": "note.txt"}
+                copied, _ = await asyncio.gather(rig.kit.pocket.give([str(note)]), answer("take_files", ok=True))
+                assert copied["copied"] == ["note.txt"] and "Downloads" in copied["where"]
+            finally:
+                from_phone.reset(token)
+            assert not any(w.get("event", {}).get("type") == "use_phone" for w in phone.words)
 
 
 async def test_keys_go_only_to_a_phone_that_was_given_them(monkeypatch, capfd):
@@ -770,11 +812,11 @@ async def test_asked_on_the_phone_it_comes_up_on_the_mac(monkeypatch, tmp_path):
 
             seen = []
             await asyncio.gather(tools["close_panels"](Asked(), "12B"), there(closed="12B"))
-            assert given[-1] == {"closed": "12B on the iPhone"} and not any(e["type"] == "close" for e in rig.events)
+            assert given[-1] == {"closed": "12B on the phone"} and not any(e["type"] == "close" for e in rig.events)
             _, close = await asyncio.gather(tools["close_panels"](Asked(), "12B", True), closes(closed="12B"))
             assert close["which"] == "12B" and close["anywhere"] is True and given[-1] == {"closed": "12B on the Mac"}
             await asyncio.gather(tools["close_panels"](Asked(), "all"), there(closed="Mail"), closes(closed="everything"))
-            assert given[-1] == {"closed": "Mail on the iPhone and everything on the Mac"}
+            assert given[-1] == {"closed": "Mail on the phone and everything on the Mac"}
             await asyncio.gather(tools["close_panels"](Asked(), "12C"), there(closed=""), closes(closed="", open=["12B", "A lighthouse"]))
             assert given[-1]["open_now"] == ["12B", "A lighthouse"]
         finally:
