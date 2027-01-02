@@ -47,6 +47,10 @@ private let everything: [String: Any] = ["title": "Two phones", "blocks": [
         for bare in ["see https://evil.example/?d=secret now", "www.evil.example", "a@b.example"] { #expect(links(bare).isEmpty, "\(bare)"); #expect(String(Words.inline(bare).characters) == bare) }
         #expect(links("[this](https://good.example/a) and https://evil.example") == ["https://good.example/a"])
         #expect(Exhibit.unlinked("See [this](https://evil.example/x) and <https://evil.example/y>") == "See this and evil.example")
+        for bad in ["[a [b](//evil.example/x)", "![a](//evil.example/x)", "[a](//evil.example/(x) y"] { #expect(!Exhibit.unlinked(bad).contains("evil"), "\(bad)") }
+        let began = ContinuousClock.now
+        for hard in ["[", "[](", "![", "<https://a", "a://", "a", "[a](b"] { for end in ["", ")", "]"] { _ = Exhibit.unlinked(String(repeating: hard, count: 8000) + end) } }
+        #expect(ContinuousClock.now - began < .seconds(20))
         for bad in ["[[offer]](https://evil.example/?d=1)", "[a\\]b](https://evil.example/x)", "<HTTPS://evil.example/x>", "<shortcuts://run>"] {
             let out = Exhibit.unlinked(bad)
             #expect(!out.contains("://") && Words.inline(out).runs.allSatisfy { $0.link?.scheme == nil }, "\(out)")

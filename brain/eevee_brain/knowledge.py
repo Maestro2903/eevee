@@ -55,7 +55,8 @@ class Embedder:
             left = self._used + self.rests_after - time.monotonic()
             if left > 0:
                 return self._later(left)
-            self._model = None
+            gone, self._model = self._model, None
+        del gone
         gc.collect()
 
     def _later(self, secs: float) -> None:

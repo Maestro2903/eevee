@@ -322,6 +322,22 @@ def test_an_odd_call_is_asked_about(tmp_path, call):
     assert judged(call, tmp_path.resolve()) == "ask" and told(call)
 
 
+async def test_git_is_looked_up_once_and_outside_the_wall(desk, monkeypatch):
+    git = await desk.c._git()
+    assert os.access(git, os.X_OK)
+    monkeypatch.setenv("xcrun_nocache", "1")
+    began = time.monotonic()
+    for _ in range(3):
+        assert await desk.c._changes(desk.project) is not None
+    if git != "/usr/bin/git":
+        assert time.monotonic() - began < 2.5
+    desk.c._real = "/nowhere/git"
+    assert await desk.c._git() == git, "Xcode was moved"
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", lambda *_a, **_k: (_ for _ in ()).throw(FileNotFoundError()))
+    desk.c._real = None
+    assert await desk.c._git() == "/usr/bin/git"
+
+
 async def test_large_files_dont_hide_the_changes(desk):
     git = ["git", "-C", desk.project, "-c", "user.name=x", "-c", "user.email=x@example.com"]
     (desk.project / "a.bin").write_text("big")

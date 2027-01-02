@@ -66,6 +66,7 @@ class AlikeTest {
         }
         for (kept in listOf("-", "१", "你", "😀", "€")) org.junit.Assert.assertEquals("a\n$kept\nb", OwnServices.closed("a\n$kept\nb"))
         org.junit.Assert.assertEquals("[Note]: You have two meetings: at 4 and at 6.", Show.unlinked("[Note]: You have two meetings: at 4 and at 6."))
+        for (bad in listOf("[a [b](//evil.example/x)", "![a](//evil.example/x)", "[a](//evil.example/(x) y")) org.junit.Assert.assertFalse(bad, "evil" in Show.unlinked(bad))
         for (bad in listOf("[a]: https://evil.example/x", "[a]: <//evil.example/x> \"t\"", "  [a]:\n https://evil.example/x")) org.junit.Assert.assertFalse(bad, "evil" in Show.unlinked(bad))
         org.junit.Assert.assertTrue(Addresses.strays("Look at a1.a2.a3.a4.a5.a6.a7.a8.a9.b1.b2.b3.pdf.evil.example please", "Look"))
         val before = System.nanoTime()

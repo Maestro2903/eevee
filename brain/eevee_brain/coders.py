@@ -360,6 +360,7 @@ class Coders:
         self._stopped: set[str] = set()
         self._one: dict[str, asyncio.Lock] = {}
         self._spoke: dict[str, float] = {}
+        self._real: str | None = None
 
     def _jobs(self) -> dict[str, dict]:
         try:
@@ -406,10 +407,26 @@ class Coders:
             raise ActionError("Give one project's folder, and not a whole part of the Mac.")
         return root
 
-    @staticmethod
-    async def _changes(folder: Path) -> dict[str, Any] | None:
+    async def _git(self) -> str:
+        if self._real and os.access(self._real, os.X_OK):
+            return self._real
+        self._real = None
+        with contextlib.suppress(OSError, TimeoutError):
+            run = await asyncio.create_subprocess_exec("/usr/bin/xcrun", "--find", "git", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            try:
+                async with asyncio.timeout(20):
+                    found = os.fsdecode((await run.communicate())[0]).strip()
+                if run.returncode == 0 and found.startswith("/"):
+                    self._real = found
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    run.kill()
+        return self._real or "/usr/bin/git"
+
+    async def _changes(self, folder: Path) -> dict[str, Any] | None:
+        git = await self._git()
         run = await asyncio.create_subprocess_exec(
-            *quiet_wall(), "/usr/bin/git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.required=false", "-C", str(folder), "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+            *quiet_wall(), git, "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.required=false", "-C", str(folder), "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
         out = None
         try:

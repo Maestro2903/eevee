@@ -2,6 +2,12 @@
 
 The newest version is at [the releases](https://github.com/Maestro2903/eevee/releases/latest).
 
+## 0.33.0
+
+**Fixed**
+- Text made of thousands of brackets can't hold up the Mac app or a phone for seconds any more.
+- Giving a coding agent a project is quicker on a Mac with Xcode, and Eevee finds Git again when Xcode was moved.
+
 ## 0.32.0
 
 **New on Android**

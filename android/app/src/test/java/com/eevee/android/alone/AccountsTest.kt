@@ -213,7 +213,7 @@ class AccountsTest {
         )) assertTrue("$said > $task", Addresses.strays(task, said))
         val began = System.nanoTime()
         for (hard in listOf("a.", "a-", "1.", "www.", "a.b/")) Addresses.strays(hard.repeat(4000), hard)
-        Secret.hide("key=".repeat(20_000)); Show.unlinked("[".repeat(20_000)); Show.unlinked("a://".repeat(20_000))
+        Secret.hide("key=".repeat(20_000)); for (hard in listOf("[", "[](", "![", "<https://a", "a://", "a", "[a](b")) for (end in listOf("", ")", "]")) Show.unlinked(hard.repeat(20_000) + end)
         assertTrue((System.nanoTime() - began) / 1e9 < 5)
         assertEquals(listOf("https://a.example/X_(b)", "https://b.example"), Addresses.pages("Compare a.example/X_(b), www.b.example and report.pdf."))
     }

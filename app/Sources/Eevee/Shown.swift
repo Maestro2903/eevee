@@ -87,7 +87,8 @@ struct Exhibit: Equatable {
     }
 
     static func unlinked(_ text: Any?) -> String {
-        (text.map { "\($0)" } ?? "").replacing(#/!?\[([^\]]*)\]\([^)]*\)/#) { String($0.1) }.replacing(#/<https?:\/\/([^\/>\s]+)[^>\s]*>/#) { String($0.1) }.replacing(#/(?m)^[ \t]*\[[^\]\n]+\]:\s*<?(?:[A-Za-z][A-Za-z0-9+.\-]{0,30}:\/\/|\/\/|www\.|mailto:).*$/#, with: "").replacing(#/[A-Za-z][A-Za-z0-9+.-]*:\/\/([^\s\/<>()\[\]"'`]*)[^\s<>()\[\]"'`]*/#) { String($0.1) }
+        let text = text.map { "\($0)" } ?? "", end = text.lastIndex(of: ")").map(text.index(after:)) ?? text.startIndex
+        return (String(text[..<end]).replacing(#/!?\[([^\[\]]*)\]\([^)]*\)/#) { String($0.1) } + String(text[end...])).replacing(#/<https?:\/\/([^\/<>\s]+)[^<>\s]*>/#) { String($0.1) }.replacing(#/(?m)^[ \t]*\[[^\]\n]+\]:\s*<?(?:[A-Za-z][A-Za-z0-9+.\-]{0,30}:\/\/|\/\/|www\.|mailto:).*$/#, with: "").replacing(#/[A-Za-z][A-Za-z0-9+.\-]{0,30}:\/\/([^\s\/<>()\[\]"'`]*)[^\s<>()\[\]"'`]*/#) { String($0.1) }
     }
 
     static func asked(_ input: [String: Any]) -> (data: [String: Any], wrong: [String]) {

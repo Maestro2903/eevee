@@ -3,14 +3,15 @@ package com.eevee.android.alone
 import com.eevee.android.core.Block
 
 object Show {
-    private val LINK = Regex("!?\\[([^\\]]*+)\\]\\([^)]*+\\)")
-    private val ANGLE = Regex("<https?://([^/>\\s]++)[^>\\s]*+>")
+    private val LINK = Regex("!?\\[([^\\[\\]]*+)\\]\\([^)]*+\\)")
+    private val ANGLE = Regex("<https?://([^/<>\\s]++)[^<>\\s]*+>")
     private val NOTE = Regex("(?m)^[ \\t]*+\\[[^\\]\\n]++\\]:\\s*+<?(?:[A-Za-z][A-Za-z0-9+.-]{0,30}+://|//|www\\.|mailto:)\\S*+.*+$")
     private val BARE = Regex("\\b[A-Za-z][A-Za-z0-9+.-]{0,30}://([^\\s/<>()\\[\\]\"'`]*+)[^\\s<>()\\[\\]\"'`]*+")
 
     fun unlinked(value: Any?): String {
         val text = when (value) { null -> ""; is String -> value; is Double -> if (value == Math.floor(value) && Math.abs(value) < 1e15) value.toLong().toString() else value.toString(); else -> value.toString() }
-        return text.replace(LINK) { it.groupValues[1] }.replace(ANGLE) { it.groupValues[1] }.replace(NOTE, "").replace(BARE) { it.groupValues[1] }
+        val end = text.lastIndexOf(')') + 1
+        return (text.take(end).replace(LINK) { it.groupValues[1] } + text.drop(end)).replace(ANGLE) { it.groupValues[1] }.replace(NOTE, "").replace(BARE) { it.groupValues[1] }
     }
 
     fun asked(input: Doc): Pair<Doc, List<String>> {
