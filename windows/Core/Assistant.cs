@@ -15,7 +15,7 @@ public abstract record Place
 }
 
 [Flags]
-public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, Mail = 16384, Music = 32768, Routines = 65536, Google = 131072, Ringers = 262144, All = 524287 }
+public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, Mail = 16384, Music = 32768, Routines = 65536, Google = 131072, Ringers = 262144, Tools = 524288, All = 1048575 }
 
 public sealed record Fact(int Id, string Text);
 
@@ -91,8 +91,11 @@ public sealed partial class Assistant
 
     private async Task Launch(bool again)
     {
-        if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; brain.Stop(); Say(Part.Setup); return; }
         var mine = ++launches;
+        if (vault is { On: true, IsOpen: false } && !await OpenVault(mine)) return;
+        if (mine != launches) return;
+        if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; brain.Stop(); Say(Part.Setup); return; }
+        KeysAway = false;
         launching = true;
         if (!again) { Setup = Setup.Starting; Say(Part.Setup); }
         try
@@ -108,8 +111,10 @@ public sealed partial class Assistant
             if (mine != launches) return;
             speaksWith = voice;
             Setup = Setup.Ready;
+            if (vault is not null) _ = vault.AsWished();
             brain.Send("check_keys");
             brain.Send("skills");
+            StartTools();
             brain.Send("phones");
             brain.Send("routines");
             if (HasSpotify) { Music("refresh"); brain.Send("music_find", new JsonObject { ["query"] = "" }); }
@@ -170,7 +175,7 @@ public sealed partial class Assistant
         var text = given.Trim();
         var with = Giving;
         if (text.Length == 0 && with.Count > 0) text = with.All(IsPicture) ? "Look at this." : "Look at this file.";
-        if (text.Length == 0 || Setup != Setup.Ready) return false;
+        if (text.Length == 0 || Setup != Setup.Ready || NoKeys()) return false;
         if (launching) { Report("Eevee is starting again. Send it in a moment."); return false; }
         moments.RemoveAll(m => m.What is What.Failed);
         if (Place is Place.Past p) CarryOn(p.Id);
@@ -330,7 +335,7 @@ public sealed partial class Assistant
     {
         var type = e.Text("type");
         if (answers.ContainsKey(type)) { _ = Reply(type, e); return; }
-        if (FromPhones(e) || FromLists(e)) return;
+        if (FromPhones(e) || FromLists(e) || FromTools(e)) return;
         switch (type)
         {
             case "state":

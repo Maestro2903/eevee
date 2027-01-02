@@ -21,6 +21,7 @@ from mcp.types import Implementation
 from . import home
 from .approvals import NOT_FROM_PHONE, ActionError, Approvals
 from .config import safe_address
+from .here import DEVICE
 from .hub import Hub, whose
 from .logins import Logins
 from .loops import last_call
@@ -161,7 +162,7 @@ class Plug:
         found = shutil.which(s["command"], path=path())
         if not found:
             get = GET.get(Path(s["command"]).name)
-            raise Shut(f"This needs {get}. Install it, then try again." if get else f"“{s['command']}” isn’t on this Mac.")
+            raise Shut(f"This needs {get}. Install it, then try again." if get else f"“{s['command']}” isn’t on this {DEVICE}.")
         return Client(StdioServerParameters(command=found, args=s["args"], env={**get_default_environment(), "PATH": path(), **s["env"]}), client_info=who)
 
     async def _stay(self) -> None:

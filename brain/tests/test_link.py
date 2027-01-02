@@ -200,7 +200,7 @@ async def test_a_phone_without_a_terminal_cannot_run_a_command(monkeypatch):
         await rig.control.send(json.dumps({"type": "sleep"}))
         await rig.until(lambda e: e.get("state") == "asleep" and e["at"] > card.get("at", 0) and e is not rig.events[0])
         await rig.open_voice()
-        end = time.monotonic() + 15
+        end = time.monotonic() + 15 * SLOWER
         while "Terminal isn't turned on" not in json.dumps(rig.fake.state.requests) and time.monotonic() < end:
             await asyncio.sleep(0.05)
         assert not ran

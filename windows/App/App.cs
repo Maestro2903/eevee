@@ -76,13 +76,18 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         Look.Begin(Resources);
         var prefs = new Prefs(Path.Combine(Folder, "settings.json"));
         ISafe safe = Demo ? new Memory() : new Safe(Path.Combine(Folder, "Keys"));
+        var vault = Demo ? null : new Vault(safe, prefs, () => Relay.Read(Path.Combine(Folder, "cloud.json")));
+        if (vault is not null) safe = vault;
         if (Demo && !args.Contains("--new")) { foreach (var s in new[] { "claude", "deepgram", "mail" }) safe.Write(s, "good"); safe.Write("spotify", "refresh-0"); prefs.Set("mailAddress", "you@gmail.com"); }
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
         it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
         if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), new Ear(Path.Combine(AppContext.BaseDirectory, "Ear")));
         it.Use(safe, t => new RelaySetup(t, Path.Combine(Folder, "cloud.json"), () => File.Exists(RelayCode) ? File.ReadAllBytes(RelayCode) : null), Hello.Asks);
         it.Use(Web, Apps.Quit);
+        if (vault is not null) it.Use(vault);
         it.Rings += Ring;
+        it.Tells += (title, text) => tray?.Tell(title, text);
+        it.Plays += Play;
         it.Changed += p => { if (p.HasFlag(Part.Ringers)) Wait(); };
         it.Copies += Copy;
         it.Opens += Show;
@@ -141,6 +146,15 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     private DispatcherQueueTimer Alarm() { var t = main!.CreateTimer(); t.IsRepeating = false; t.Tick += (_, _) => { it?.Tick(); Wait(); }; return t; }
 
     [System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)][return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static extern bool PlaySoundW(string file, nint module, uint how);
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll", EntryPoint = "PlaySoundW")][return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static extern bool PlayHeld(byte[]? wave, nint module, uint how);
+
+    private static void Play(byte[] wave)
+    {
+        if (Demo || wave.Length < 44 || wave[0] != 'R') return;
+        PlayHeld(null, 0, 0);
+        _ = Task.Run(() => PlayHeld(wave, 0, 4 | 2));
+    }
 
     private void Ring(Ringer r, bool late)
     {

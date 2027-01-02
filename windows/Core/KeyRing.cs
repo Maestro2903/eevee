@@ -29,6 +29,11 @@ public sealed class KeyRing
     {
         (this.safe, this.prefs, check) = (safe, prefs, new KeyCheck(through));
         http = new HttpClient(through ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
+        Again();
+    }
+
+    public void Again()
+    {
         foreach (var s in Service.All) state[s] = s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
         if (!Works(Mind) && Service.Minds.FirstOrDefault(Works) is { } other) Mind = other;
     }

@@ -43,14 +43,14 @@ public class RelayTests
                 if (method == "PUT") Subdomain = Json.Read(body)!.Text("subdomain");
                 return Subdomain is null ? No(404, 10007, "You do not have a workers.dev subdomain") : Ok(new JsonObject { ["subdomain"] = Subdomain });
             }
-            if (path.EndsWith("/eevee-link/subdomain", StringComparison.Ordinal)) return Ok(new JsonObject { ["enabled"] = true });
+            if (path.EndsWith("/eevee-pc/subdomain", StringComparison.Ordinal)) return Ok(new JsonObject { ["enabled"] = true });
             if (path.EndsWith("/secrets", StringComparison.Ordinal)) { Secrets.Add(Json.Read(body)!.Text("name")); return Ok(new JsonObject()); }
             if (path.Contains("/secrets/")) return Secrets.Remove(path.Split('/')[^1]) ? Ok(new JsonObject()) : No(404, 10056, "Secret not found");
-            if (!path.EndsWith("/scripts/eevee-link", StringComparison.Ordinal)) return No(404, 7003, "No route");
+            if (!path.EndsWith("/scripts/eevee-pc", StringComparison.Ordinal)) return No(404, 7003, "No route");
             var steps = Meta(body).Inside("migrations");
-            if (steps is not null && steps.Text("old_tag") != Scripts.GetValueOrDefault("eevee-link", "")) return No(412, 10079, "Migration tag precondition failed");
-            if (steps is null && Scripts.GetValueOrDefault("eevee-link") != "v5") return No(400, 10061, "Cannot create binding for class 'Link'");
-            if (steps is not null) Scripts["eevee-link"] = steps.Text("new_tag");
+            if (steps is not null && steps.Text("old_tag") != Scripts.GetValueOrDefault("eevee-pc", "")) return No(412, 10079, "Migration tag precondition failed");
+            if (steps is null && Scripts.GetValueOrDefault("eevee-pc") != "v5") return No(400, 10061, "Cannot create binding for class 'Link'");
+            if (steps is not null) Scripts["eevee-pc"] = steps.Text("new_tag");
             return Ok(new JsonObject());
         }
 
@@ -72,9 +72,9 @@ public class RelayTests
         await setup.Run(null, steps.Add);
         Assert.Equal([RelayStep.Account, RelayStep.Upload, RelayStep.Start], steps);
         var relay = Relay.Read(file)!;
-        Assert.True(relay.Url == $"https://eevee-link.{there.Subdomain}.workers.dev" && there.Subdomain!.StartsWith("eevee-"));
+        Assert.True(relay.Url == $"https://eevee-pc.{there.Subdomain}.workers.dev" && there.Subdomain!.StartsWith("eevee-"));
         Assert.True(relay.Key.Length == 64 && relay.Mac.Length == 64 && relay.Key != relay.Mac && !relay.Agents);
-        var sent = there.Asked.First(a => a.Method == "PUT" && a.Path.EndsWith("/eevee-link")).Body;
+        var sent = there.Asked.First(a => a.Method == "PUT" && a.Path.EndsWith("/eevee-pc")).Body;
         var secrets = Cloudflare.Meta(sent).Objects("bindings").Where(b => b.Text("type") == "secret_text").ToDictionary(b => b.Text("name"), b => b.Text("text"));
         Assert.Equal(new() { ["LINK_KEY"] = relay.Key, ["MAC_KEY"] = relay.Mac }, secrets);
         Assert.Contains("name=\"index.js\"; filename=\"index.js\"", sent);
@@ -95,7 +95,7 @@ public class RelayTests
         await Set(there, file: file).Setup.Run(null, _ => { });
         Assert.Equal(before, Relay.Read(file));
         Assert.Null(Cloudflare.Meta(there.Asked.First(a => a.Method == "PUT").Body).Inside("migrations"));
-        there.Scripts["eevee-link"] = "v1";
+        there.Scripts["eevee-pc"] = "v1";
         there.Asked.Clear();
         await Set(there, file: file).Setup.Run(null, _ => { });
         var steps = Cloudflare.Meta(there.Asked.First(a => a.Method == "PUT").Body).Inside("migrations")!;
@@ -137,7 +137,7 @@ public class RelayTests
         Assert.True(there.Secrets.SetEquals(["ANTHROPIC_API_KEY"]) && Relay.Read(file) is { Agents: true, Mind: "claude" });
         there.Asked.Clear();
         await setup.Agents("gemini", "made-up", "gemini-4-neon");
-        Assert.True(there.Secrets.SetEquals(["AGENT"]) && Relay.Read(file)!.Mind == "gemini" && there.Asked.Any(a => a.Path.EndsWith("/scripts/eevee-link") && a.Method == "PUT"));
+        Assert.True(there.Secrets.SetEquals(["AGENT"]) && Relay.Read(file)!.Mind == "gemini" && there.Asked.Any(a => a.Path.EndsWith("/scripts/eevee-pc") && a.Method == "PUT"));
         Assert.Equal("""{"key":"made-up","lead":"gemini-4-neon","mind":"gemini"}""", Json.Read(there.Asked.First(a => a.Path.EndsWith("/secrets")).Body)!.Text("text"));
         await setup.Agents(null, "", "");
         await setup.Agents(null, "", "");

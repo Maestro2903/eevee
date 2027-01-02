@@ -59,7 +59,7 @@ internal sealed partial class MainWindow : Window
         Keys();
         Size();
         it.Changed += Draw;
-        it.OpensPart += p => { if (p is "settings" or "memory" or "spending" or "tools" or "skills") it.Go(new Place.Settings()); else it.Go(p switch { "mail" => new Place.Mail(), "music" => new Place.Music(), "routines" => new Place.Routines(), _ => new Place.Chat() }); Front(); };
+        it.OpensPart += p => { if (p is "settings" or "memory" or "spending" or "tools" or "skills") { it.Go(new Place.Settings()); if (p != "settings") settings?.Show(p); } else it.Go(p switch { "mail" => new Place.Mail(), "music" => new Place.Music(), "routines" => new Place.Routines(), _ => new Place.Chat() }); Front(); };
         Closed += (_, _) => { it.Changed -= Draw; Keep(); };
         Activated += (_, a) => Seen = a.WindowActivationState != WindowActivationState.Deactivated;
         Draw(Part.All);

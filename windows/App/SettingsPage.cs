@@ -17,7 +17,21 @@ internal sealed partial class SettingsPage : UserControl
     private readonly TextBlock main = Look.Text("", "Small"), work = Look.Text("", "Small");
     private readonly Button usual;
     private readonly StackPanel accounts = new() { Spacing = 4 };
+    private readonly SelectorBar bar = new();
+    private readonly ContentControl holder;
+    private readonly Dictionary<string, StackPanel> made = [];
+    private readonly (string Id, string Title, Func<UIElement[]> Make)[] parts;
     private bool filling;
+
+    public void Show(string part) { if (bar.Items.FirstOrDefault(i => i.Tag as string == part) is { } one) bar.SelectedItem = one; }
+
+    private void Fill(string id)
+    {
+        if (!made.TryGetValue(id, out var page)) { made[id] = page = Look.Stack(4, parts.First(p => p.Id == id).Make()); Draw(Part.All); }
+        holder.Content = page;
+        Scroll?.ChangeView(null, 0, null, true);
+    }
+
 
     public ScrollViewer Scroll { get; }
 
@@ -51,22 +65,27 @@ internal sealed partial class SettingsPage : UserControl
         voice.SelectionChanged += (_, _) => { if (!filling && voice.SelectedItem is ComboBoxItem { Tag: string id }) it.Voice = id; };
         AutomationProperties.SetName(voice, "Voice");
 
-        var all = Look.Stack(4,
-            Look.Text("Settings", "Title"),
-            Head("You"), Row("Name", "", name), Row("What Eevee calls you", "", calls), Row("Your English", "So names and words are spelled your way.", english),
-            Head("Models"), Row("AI provider", "", mind), Row("Default model", main, change), Row("Background tasks", work, Look.Side(8, usual, longer)),
-            Head("AI providers"), Keys(Service.Minds),
-            Head("Voice"), Row("Voice provider", "", speech), Row("Voice", "", voice),
-            Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
-            Row("Shortcut to talk", "", shortcut), Keys(Service.Speakers),
-            Head("Phone"), new PhonePart(it),
-            Head("Accounts"), new GooglePart(it), accounts,
-            Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6)),
-            Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16)),
-            Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays),
-            Head("About"), Row("Eevee", "Version " + (typeof(SettingsPage).Assembly.GetName().Version?.ToString(3) ?? ""), Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee")))));
+        parts =
+        [
+            ("general", "General", () => [Head("You"), Row("Name", "", name), Row("What Eevee calls you", "", calls), Row("Your English", "So names and words are spelled your way.", english),
+                Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays), Row("Eevee", "Version " + (typeof(SettingsPage).Assembly.GetName().Version?.ToString(3) ?? ""), Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee"))))]),
+            ("keys", "Models", () => [Head("Models"), Row("AI provider", "", mind), Row("Default model", main, change), Row("Background tasks", work, Look.Side(8, usual, longer)), Head("AI providers"), Keys(Service.Minds), Head("Where keys are kept"), new VaultPart(it)]),
+            ("voice", "Voice", () => [Head("Voice"), Row("Voice provider", "", speech), Row("Voice", "", voice), Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
+                Row("Shortcut to talk", "", shortcut), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), new VocabularyPart(it)]),
+            ("phone", "Phone", () => [Head("Phone"), new PhonePart(it)]),
+            ("accounts", "Accounts", () => [Head("Accounts"), new GooglePart(it), accounts, new MessagesPart(it)]),
+            ("tools", "Tools", () => [new ToolsPart(it)]),
+            ("skills", "Skills", () => [Head("Your skills"), new SkillsPart(it)]),
+            ("memory", "Memory", () => [Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6))]),
+            ("spending", "Usage", () => [Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16))]),
+        ];
+        foreach (var (id, title, _) in parts) bar.Items.Add(new SelectorBarItem { Text = title, Tag = id });
+        bar.SelectionChanged += (_, _) => { if (bar.SelectedItem?.Tag is string id) Fill(id); };
+        holder = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var all = Look.Stack(4, Look.Text("Settings", "Title"), new ScrollViewer { Content = bar, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(-12, 4, 0, 0) }, holder);
         (all.MaxWidth, all.Padding) = (820, new Thickness(24, 20, 24, 48));
         Content = Scroll = new ScrollViewer { Content = all };
+        bar.SelectedItem = bar.Items[0];
 
         Loaded += (_, _) => { it.AskSpending(); _ = it.Ring.Stock(); _ = it.LoadVoices(); };
         it.Changed += Draw;

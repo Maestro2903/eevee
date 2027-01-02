@@ -122,7 +122,7 @@ internal sealed partial class PhonePart : UserControl
         return it.AgentsProblem is { } why ? Look.Stack(8, row, Look.Text(why, "Wrong")) : row;
     }
 
-    private StackPanel Code(string code)
+    public static Border Square(string code, double size, string name)
     {
         using var made = QRCodeGenerator.GenerateQrCode(code, QRCodeGenerator.ECCLevel.M);
         var dots = new GeometryGroup { FillRule = FillRule.Nonzero };
@@ -136,8 +136,15 @@ internal sealed partial class PhonePart : UserControl
                 dots.Children.Add(new RectangleGeometry { Rect = new Rect(from, y, x - from + 1, 1.02) });
             }
         var picture = new Microsoft.UI.Xaml.Shapes.Path { Data = dots, Fill = new SolidColorBrush(Look.Of(0xFF000000)), Width = rows.Count, Height = rows.Count };
-        var sheet = new Border { Background = new SolidColorBrush(Look.Of(0xFFFFFFFF)), CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Center, Child = new Viewbox { Width = 240, Height = 240, Child = picture } };
-        AutomationProperties.SetName(sheet, "Code for your phone");
+        var sheet = new Border { Background = new SolidColorBrush(Look.Of(0xFFFFFFFF)), CornerRadius = new CornerRadius(8), Child = new Viewbox { Width = size, Height = size, Child = picture } };
+        AutomationProperties.SetName(sheet, name);
+        return sheet;
+    }
+
+    private StackPanel Code(string code)
+    {
+        var sheet = Square(code, 240, "Code for your phone");
+        sheet.HorizontalAlignment = HorizontalAlignment.Center;
         var stop = Look.Press("Cancel", it.DropCode);
         stop.HorizontalAlignment = HorizontalAlignment.Center;
         var say = Look.Text("Open Eevee on your phone, then scan the code.", "Quiet");

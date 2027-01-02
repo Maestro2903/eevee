@@ -124,14 +124,11 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             window.Chat.Box.Picker.Hide();
             it.Go(new Place.Settings());
             await Picture("7 settings");
-            ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 620, null, true);
-            await Picture("8 keys");
-            ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 1500, null, true);
-            await Picture("8b voice and phone");
-            ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 1900, null, true);
-            await Picture("8c accounts");
-            ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 5000, null, true);
-            await Picture("9 usage");
+            foreach (var part in new[] { "keys", "voice", "phone", "accounts", "tools", "skills", "memory", "spending" })
+            {
+                ((SettingsPage)window.Settings!).Show(part);
+                await Picture("8 " + part);
+            }
             it.Go(new Place.Mail());
             await Until("the letters", () => it.Mail.Items.Count > 0);
             it.Read(it.Mail.Items[0]);

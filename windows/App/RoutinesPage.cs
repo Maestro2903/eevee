@@ -26,7 +26,7 @@ internal sealed partial class RoutinesPage : UserControl
 
     private void Draw(Part what)
     {
-        if (!what.HasFlag(Part.Routines)) return;
+        if ((what & (Part.Routines | Part.Tools)) == 0) return;
         if (it.Editing is { } now && editor is not null && editor.Of == now.Id && all.Children.Contains(editor)) { editor.Problem(it.RoutineProblem); return; }
         (words.Parent as Panel)?.Children.Remove(words);
         all.Children.Clear();
@@ -45,12 +45,22 @@ internal sealed partial class RoutinesPage : UserControl
             if (name.Length > 0) { var head = Look.Text(name, "Strong"); head.Margin = new Thickness(2, 12, 0, 0); all.Children.Add(head); }
             foreach (var r in items) all.Children.Add(editor is not null && editor.Of == r.Id ? editor : Card(r));
         }
+        if (editor is null) Watching();
         var left = Routine.Ideas.Where(i => it.Routines.All(r => r.Name != i.Name)).ToList();
         if (editor is not null || left.Count == 0) return;
         var ideas = Look.Text("Ideas", "Strong");
         ideas.Margin = new Thickness(2, 12, 0, 0);
         all.Children.Add(ideas);
         foreach (var i in left) { var b = new Button { Style = Look.Style("Row"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Content = Look.Stack(2, Look.Text(i.Name), Look.Text(i.What, "Small", 2)) }; b.Click += (_, _) => it.Edit(i); all.Children.Add(b); }
+    }
+
+    private void Watching()
+    {
+        var head = Look.Text("Tell me when", "Strong");
+        head.Margin = new Thickness(2, 12, 0, 0);
+        all.Children.Add(head);
+        if (it.Watches.Count == 0) all.Children.Add(Parts.Card(Look.Text("Say “Tell me when Priya emails me”.", "Quiet")));
+        foreach (var w in it.Watches) all.Children.Add(Parts.Row(w.Said, w.Why.Length > 0 ? w.Why : w.Last, Look.Side(4, Look.Icon("\uE74D", $"Delete: {w.Said}", () => it.Remove(w)), Parts.Switch(w.Said, w.On, on => it.Turn(w, on)))));
     }
 
     private Expander Card(Routine r)

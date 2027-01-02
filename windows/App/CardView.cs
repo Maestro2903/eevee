@@ -36,10 +36,33 @@ internal sealed partial class CardView : UserControl
             "agenda" => Agenda(d),
             "added" => Added(d),
             "timer" => Timer(d),
+            "reply" => Reply(d),
+            "connect_mail" => Connect("Connect your mail to read and answer it here.", () => it.Go(new Place.Mail())),
+            "connect_spotify" => Connect("Connect Spotify to search and choose songs.", it.ConnectSpotify),
+            "music" => Song(d),
+            "place" => Look.Stack(0, Row("\uE8A5", d.Inside("file")?.Text("name") ?? "", "On your phone", null)),
             "app" => Look.Side(10, Look.Glyph("\uE8A7"), Look.Text($"Opened {d.Text("name")}", "Strong")),
             _ => Look.Text("This card can’t be shown on Windows yet.", "Quiet"),
         };
         Content = Look.Boxed("Card", inside, Look.All(16));
+    }
+
+    private static Grid Connect(string why, Action act) => Look.Spread(16, (Look.Text(why), true), (Look.Press("Connect", act, true), false));
+
+    private Grid Song(JsonObject d) => Look.Spread(12, (Look.Glyph("\uE8D6"), false), (Look.Stack(1, Look.Text(d.Text("title"), "Strong", 1), Look.Text(d.Text("artist"), "Quiet", 1)), true), (Look.Side(2, Look.Icon("\uE892", "Previous", () => it.Music("previous")), Look.Icon("\uE769", "Play or pause", () => it.Music("toggle")), Look.Icon("\uE893", "Next", () => it.Music("next"))), false));
+
+    private StackPanel Reply(JsonObject d)
+    {
+        var writing = d.Text("writing");
+        var moods = Look.Side(8);
+        foreach (var mood in d.Texts("moods"))
+        {
+            var b = Look.Press(mood switch { "nice" => "Nice", "like_me" => "Like me", "blunt" => "Blunt", "explicit" => "Explicit", _ => mood }, () => it.AnswerIn(card, mood));
+            b.IsEnabled = writing.Length == 0;
+            moods.Children.Add(b);
+        }
+        if (writing.Length > 0) moods.Children.Add(new ProgressRing { Width = 16, Height = 16 });
+        return Look.Stack(12, Look.Text(d.Text("name"), "Strong", 1), d.Text("text").Length > 0 ? Look.Chosen(d.Text("text")) : null, d.Text("problem").Length > 0 ? Look.Text(d.Text("problem"), "Wrong") : null, Look.Spread(8, (moods, true), (Look.Press("Leave it", () => it.Dismiss(card.Id)), false)));
     }
 
     private static StackPanel Agenda(JsonObject d)

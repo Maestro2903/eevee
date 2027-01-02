@@ -157,7 +157,7 @@ public sealed partial class Assistant
 
     public void Speak(Call call)
     {
-        if (Setup != Setup.Ready || launching || line is not null || sound is null) return;
+        if (Setup != Setup.Ready || launching || line is not null || sound is null || NoKeys()) return;
         if (!CanTalk) { Report($"Talking needs a {Ring.Speech.Name} key. Add it in Settings."); return; }
         var inside = InWindow();
         if (inside && Place is Place.Past p) CarryOn(p.Id);

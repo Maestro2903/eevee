@@ -45,6 +45,36 @@ public sealed partial class Assistant
     public bool AgentsBusy { get; private set; }
     public string? AgentsProblem { get; private set; }
 
+    private Vault? vault;
+    public Vault? Vault => vault;
+    public bool KeysAway { get; private set; }
+
+    public void Use(Vault vault)
+    {
+        this.vault = vault;
+        vault.Changed += () => main(() => Say(Part.Model));
+        vault.Moved += () => main(() => { ReadAgain(); if (line is not null) Ended(); _ = Launch(true); });
+    }
+
+    private void ReadAgain() { Ring.Again(); Google = GoogleAccess.Of(safe?.Read("google") ?? ""); }
+
+    private async Task<bool> OpenVault(int mine)
+    {
+        if (!KeysAway && Setup != Setup.Failed) { Setup = Setup.Starting; Say(Part.Setup); }
+        try { await vault!.Open(); if (mine == launches) ReadAgain(); return mine == launches; }
+        catch (VaultTrouble e)
+        {
+            if (mine != launches) return false;
+            if (!e.Away) (Setup, Why) = (Setup.Failed, e.Message);
+            else if (!KeysAway) try { await brain.Start(new JsonObject { ["away"] = true }); if (mine != launches) return false; (KeysAway, Setup) = (true, Setup.Ready); brain.Send("skills"); } catch (Exception) when (mine == launches) { (Setup, Why) = (Setup.Failed, e.Message); }
+            later(TimeSpan.FromSeconds(15), () => { if (mine == launches) _ = Launch(true); });
+            Say(Part.All);
+            return false;
+        }
+    }
+
+    private bool NoKeys() { if (KeysAway) Report("Your keys are on your Cloudflare, which can’t be reached right now."); return KeysAway; }
+
     public void Use(ISafe safe, Func<string, RelaySetup> relays, Func<string, Task<bool>> sure)
     {
         (this.safe, this.relays, this.sure) = (safe, relays, sure);
@@ -72,6 +102,7 @@ public sealed partial class Assistant
     {
         if (safe is null) return;
         config["phones"] = safe.Read("phones");
+        config["vault_key"] = vault?.LockForPhones ?? "";
         var chats = safe.Read("chats");
         if (!IsLock(chats)) chats = Lock("chats", "", true);
         var logins = safe.Read("logins");
@@ -150,6 +181,7 @@ public sealed partial class Assistant
             if (token == key) KeepsToken = safe?.Write("cloudflare", key) == true;
             Relay = new RelayState.Ready();
             Say(Part.Phones);
+            if (vault is not null) _ = vault.RelayChanged();
             var now = its.Kept;
             if (had is null || now is null || had.Url != now.Url || had.Key != now.Key || had.Mac != now.Mac || !Phones.Ready) await Renewed();
         }

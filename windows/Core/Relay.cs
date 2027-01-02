@@ -43,7 +43,7 @@ public sealed class RelayFailure(string why, IReadOnlyList<CloudAccount>? severa
 public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, HttpMessageHandler? through = null, TimeSpan? pause = null)
 {
     public const int Version = 10, AnyMind = 9;
-    public const string Script = "eevee-link";
+    public const string Script = "eevee-pc";
     private static readonly (string Tag, string Class)[] Tags = [("v1", "Link"), ("v2", "Jobs"), ("v3", "Google"), ("v4", "Keys"), ("v5", "Chats")];
     private readonly HttpClient http = new(through ?? new SocketsHttpHandler { AllowAutoRedirect = false }, through is null) { Timeout = TimeSpan.FromSeconds(60) };
 

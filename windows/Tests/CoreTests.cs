@@ -25,7 +25,8 @@ public sealed class Still : IBrain
     public Exception? Fails { get; set; }
     public Action? Closes { get; private set; }
     public string Wrote { get; private set; } = "";
-    public Task Start(JsonObject config) { Started++; return Fails is null ? Task.CompletedTask : Task.FromException(Fails); }
+    public JsonObject? Config { get; private set; }
+    public Task Start(JsonObject config) { Started++; Config = config; return Fails is null ? Task.CompletedTask : Task.FromException(Fails); }
     public void Stop() { }
     public void Send(string type, JsonObject? data = null) { var all = data?.DeepClone().AsObject() ?? []; all["type"] = type; Sent.Add(all); }
     public void Write(string talk, Action ended) => (Wrote, Closes) = (talk, ended);
