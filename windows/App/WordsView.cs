@@ -81,7 +81,7 @@ internal sealed partial class WordsView : StackPanel
     public static FrameworkElement Code(string text)
     {
         var said = new TextBlock { Text = text, FontFamily = Mono, FontSize = 13, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.NoWrap };
-        var copy = Look.Icon("\uE8C8", "Copy", () => App.Copy(text));
+        var copy = Look.Icon("copy", "Copy", () => App.Copy(text));
         copy.HorizontalAlignment = HorizontalAlignment.Right;
         copy.VerticalAlignment = VerticalAlignment.Top;
         copy.Margin = new Thickness(0, -7, -7, -7);

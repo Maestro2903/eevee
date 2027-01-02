@@ -30,6 +30,8 @@
     <ProjectReference Include="../Core/Eevee.Core.csproj" />
     <Content Include="../../app/Resources/Logos/*.svg" Link="Logos/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../cloud/relay.js" Link="relay.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts/Icons.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../app/Resources/Fonts/Geist.ttf" Link="Fonts/Geist.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Eevee.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

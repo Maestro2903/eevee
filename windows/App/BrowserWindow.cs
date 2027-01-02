@@ -43,9 +43,9 @@ internal sealed partial class BrowserWindow : Window, IPage
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"));
         Look.Size(this, 1180, 860);
         AutomationProperties.SetName(where, "Address");
-        back = Look.Icon("\uE72B", "Back", () => core?.GoBack());
-        forward = Look.Icon("\uE72A", "Forward", () => core?.GoForward());
-        reload = Look.Icon("\uE72C", "Load again", () => { if (loading) core?.Stop(); else core?.Reload(); });
+        back = Look.Icon("chevron_left", "Back", () => core?.GoBack());
+        forward = Look.Icon("chevron_right", "Forward", () => core?.GoForward());
+        reload = Look.Icon("arrow_clockwise", "Load again", () => { if (loading) core?.Stop(); else core?.Reload(); });
         where.KeyDown += (_, e) => { if (e.Key != Windows.System.VirtualKey.Enter) return; Go(where.Text); view.Focus(FocusState.Programmatic); };
         done = Look.Press("Done", Finish, true);
         var top = Look.Spread(6, (back, false), (forward, false), (reload, false), (where, true));
@@ -72,7 +72,7 @@ internal sealed partial class BrowserWindow : Window, IPage
     private void Draw()
     {
         (back.IsEnabled, forward.IsEnabled) = (core?.CanGoBack == true, core?.CanGoForward == true);
-        ((FontIcon)reload.Content).Glyph = loading ? "\uE711" : "\uE72C";
+        ((FontIcon)reload.Content).Glyph = Icons.Of[loading ? "dismiss" : "arrow_clockwise"];
         bar.Visibility = Working || Turn.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         doing.Text = Turn.Length > 0 ? Turn : Goal;
         (from.Text, from.Visibility) = (Turn.Length > 0 && Uri.TryCreate(core?.Source ?? "", UriKind.Absolute, out var u) ? $"This page is from {u.Host}" : "", Turn.Length > 0 ? Visibility.Visible : Visibility.Collapsed);

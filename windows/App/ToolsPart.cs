@@ -6,12 +6,12 @@ namespace Eevee;
 
 internal static class Parts
 {
-    public static TextBlock Head(string text) { var t = Look.Text(text, "Strong"); t.Margin = new Thickness(0, 24, 0, 8); AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2); return t; }
+    public static TextBlock Head(string text) { var t = Look.Text(text, "Strong"); t.Margin = new Thickness(0, 20, 0, 6); AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2); return t; }
     public static Border Card(UIElement inside) => Look.Boxed("Card", inside, new Thickness(16));
 
     public static Expander Opens(FrameworkElement head, UIElement inside, bool open = false)
     {
-        var sheet = new Grid { Children = { head }, MinHeight = 66, Padding = new Thickness(0, 8, 0, 8) };
+        var sheet = new Grid { Children = { head }, MinHeight = 60, Padding = new Thickness(0, 8, 0, 8) };
         head.VerticalAlignment = VerticalAlignment.Center;
         return new Expander { Header = sheet, Content = inside, IsExpanded = open, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     }
@@ -22,8 +22,26 @@ internal static class Parts
     {
         if (control is TextBox or ComboBox) { AutomationProperties.SetName(control, title); control.MinWidth = Look.Control; if (control is TextBox) control.Width = Look.Control; }
         var row = Look.Spread(16, (about is null ? Look.Text(title) : Look.Stack(2, Look.Text(title), about), true), (control, false));
-        row.MinHeight = 50;
-        return Look.Boxed("Card", row, new Thickness(16, 8, 16, 8));
+        row.MinHeight = 44;
+        var box = Look.Boxed("Card", row, new Thickness(16, 8, 16, 8));
+        box.Tag = "row";
+        return box;
+    }
+
+    public static void Gather(StackPanel all)
+    {
+        var old = all.Children.ToList();
+        if (!old.Zip(old.Skip(1)).Any(p => p.First is Border { Tag: "row" } && p.Second is Border { Tag: "row" })) return;
+        all.Children.Clear();
+        StackPanel? group = null;
+        foreach (var e in old)
+        {
+            if (e is not Border { Tag: "row" } row) { group = null; all.Children.Add(e); continue; }
+            if (group is null) { group = new StackPanel(); all.Children.Add(Look.Boxed("Card", group)); }
+            else { var line = new Border { Style = Look.Style("Line") }; line.Margin = new Thickness(16, 0, 16, 0); group.Children.Add(line); }
+            row.Background = null;
+            group.Children.Add(row);
+        }
     }
 
     public static ToggleSwitch Switch(string name, bool on, Action<bool> act)
@@ -155,7 +173,7 @@ internal sealed partial class SkillsPart : UserControl
         all.Children.Clear();
         if (it.Shaping is { } one) { Shape(one); return; }
         foreach (var s in it.Skills)
-            all.Children.Add(Parts.Row(s.Name, s.About, Look.Side(4, Look.Icon("\uE70F", $"Edit {s.Name}", () => it.Shape(s)), Look.Icon("\uE74D", $"Delete {s.Name}", () => App.Try(async () => { if (await App.Sure($"Delete “{s.Name}”?", "Its folder goes to the Recycle Bin.", "Delete")) it.Remove(s); })), Parts.Switch(s.Name, s.On, on => it.Turn(s, on)))));
+            all.Children.Add(Parts.Row(s.Name, s.About, Look.Side(4, Look.Icon("edit", $"Edit {s.Name}", () => it.Shape(s)), Look.Icon("delete", $"Delete {s.Name}", () => App.Try(async () => { if (await App.Sure($"Delete “{s.Name}”?", "Its folder goes to the Recycle Bin.", "Delete")) it.Remove(s); })), Parts.Switch(s.Name, s.On, on => it.Turn(s, on)))));
         var make = Look.Side(8, Look.Press("New skill", () => it.Shape(Skill.Empty), true), Look.Press("Import", () => App.Try(Import)));
         make.Margin = new Thickness(0, 8, 0, 0);
         all.Children.Add(make);
@@ -271,7 +289,7 @@ internal sealed partial class VocabularyPart : UserControl
         {
             if (!what.HasFlag(Part.Tools)) return;
             rows.Children.Clear();
-            foreach (var w in it.Vocabulary) rows.Children.Add(Look.Spread(8, (Look.Text(w.Heard.Length > 0 ? $"{w.Meant}, heard as {w.Heard}" : w.Meant), true), (Look.Icon("\uE74D", $"Forget {w.Meant}", () => it.Forget(w)), false)));
+            foreach (var w in it.Vocabulary) rows.Children.Add(Look.Spread(8, (Look.Text(w.Heard.Length > 0 ? $"{w.Meant}, heard as {w.Heard}" : w.Meant), true), (Look.Icon("delete", $"Forget {w.Meant}", () => it.Forget(w)), false)));
         }
         Loaded += (_, _) => { it.Changed += Draw; Draw(Part.Tools); };
         Unloaded += (_, _) => it.Changed -= Draw;

@@ -24,6 +24,10 @@ Microsoft Edge WebView2 SDK
 Copyright (C) Microsoft Corporation. BSD License.
 https://aka.ms/webview
 
+WinUIEx (how a window is made see-through)
+Copyright (c) Morten Nielsen. MIT License.
+https://github.com/dotMorten/WinUIEx
+
 QRCoder
 Copyright (c) Raffael Herrmann and Shane Krueger. MIT License.
 https://github.com/Shane32/QRCoder

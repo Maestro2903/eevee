@@ -116,6 +116,7 @@ public sealed partial class Assistant
     }
 
     public void DisconnectMail() => brain.Send("mail_disconnect");
+    public int Unread => Mail.Query.Length == 0 ? Mail.Items.Count(l => l.Unread) : 0;
     public void LoadMail(string query) { Mail = Mail with { Query = query.Trim(), Loading = true, Problem = null }; brain.Send("mail_list", new JsonObject { ["query"] = Mail.Query }); Say(Part.Mail); }
     public void Read(Letter l) { (Opened, Opening, OpenProblem) = (l, true, null); brain.Send("mail_open", new JsonObject { ["id"] = l.Id }); Say(Part.Mail); }
     public void Shut() { Opened = null; Say(Part.Mail); }

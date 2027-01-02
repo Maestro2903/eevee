@@ -13,15 +13,14 @@ namespace Eevee;
 internal sealed partial class ChatPage : Grid
 {
     private const int Part_ = 80;
-    private const double Column = 760;
+    public const double Column = 808;
     private readonly Assistant it;
     private readonly StackPanel list = new() { Spacing = 20, MaxWidth = Column, Padding = new Thickness(24, 16, 24, 24) };
     private readonly ScrollViewer scroll;
     private readonly Composer composer;
-    private readonly StackPanel hello;
-    private readonly TextBlock greeting = Look.Text("", "Title");
+    private readonly HomeView hello;
     private readonly StackPanel busy;
-    private readonly Flower small = new(26), large = new(84);
+    private readonly Flower small = new(30);
     private readonly TextBlock doing = Look.Text("Thinking", "Quiet");
     private readonly HyperlinkButton earlier = new() { Content = "Earlier messages", HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Dictionary<int, (Moment Of, FrameworkElement View)> drawn = [];
@@ -35,10 +34,7 @@ internal sealed partial class ChatPage : Grid
         this.it = it;
         scroll = Look.Scroll(list);
         composer = new Composer(it) { MaxWidth = Column - 48, Margin = new Thickness(24, 0, 24, 20) };
-        greeting.HorizontalAlignment = HorizontalAlignment.Center;
-        large.HorizontalAlignment = HorizontalAlignment.Center;
-        hello = Look.Stack(20, large, greeting);
-        hello.VerticalAlignment = VerticalAlignment.Center;
+        hello = new HomeView(it);
         busy = Look.Side(12, small, doing);
         doing.VerticalAlignment = VerticalAlignment.Center;
         RowDefinitions.Add(new RowDefinition());
@@ -79,8 +75,6 @@ internal sealed partial class ChatPage : Grid
         var (now, home) = (past is null, all.Count == 0 && past is null && !it.Writing);
         hello.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
         scroll.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
-        if (home) greeting.Text = it.Name.Length == 0 ? Greeting() : $"{Greeting()}, {it.Name}";
-        large.Phase = it.Phase;
         Tell();
         if ((what & (Part.Chat | Part.Cards | Part.Place | Part.Setup)) != 0) Fill(all);
         var works = now && it.Writing && it.Phase is Phase.Thinking or Phase.Working;
@@ -95,8 +89,6 @@ internal sealed partial class ChatPage : Grid
             FrameworkElementAutomationPeer.CreatePeerForElement(composer)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, said.Text, "answer");
         worked = works;
     }
-
-    private static string Greeting() => DateTime.Now.Hour switch { < 5 => "Still up", < 12 => "Good morning", < 17 => "Good afternoon", _ => "Good evening" };
 
     private void Empty() { var keep = list.ChildrenTransitions; list.ChildrenTransitions = null; list.Children.Clear(); drawn.Clear(); list.ChildrenTransitions = keep; }
 
@@ -150,8 +142,8 @@ internal sealed partial class ChatPage : Grid
         {
             FrameworkElement inside;
             if (Assistant.IsPicture(path)) { var size = off is null ? 132 : 56; inside = new Image { Width = size, Height = size, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill, Source = new BitmapImage(new Uri(path)) { DecodePixelHeight = size * 2 } }; }
-            else { var row = Look.Side(8, Look.Glyph("\uE8A5"), Look.Text(Path.GetFileName(path), "Body", 1)); row.Padding = new Thickness(12, 9, off is null ? 12 : 4, 9); row.MaxWidth = 240; inside = row; }
-            var chip = new Border { Style = Look.Style("Chip"), Child = off is null ? inside : Look.Side(2, inside, Look.Icon("\uE711", "Take off " + Path.GetFileName(path), () => off(path), 10)) };
+            else { var row = Look.Side(8, Look.Glyph("document"), Look.Text(Path.GetFileName(path), "Body", 1)); row.Padding = new Thickness(12, 9, off is null ? 12 : 4, 9); row.MaxWidth = 240; inside = row; }
+            var chip = new Border { Style = Look.Style("Chip"), Child = off is null ? inside : Look.Side(2, inside, Look.Icon("dismiss", "Take off " + Path.GetFileName(path), () => off(path), 10)) };
             ToolTipService.SetToolTip(chip, Path.GetFileName(path));
             all.Children.Add(chip);
         }
@@ -165,8 +157,8 @@ internal sealed partial class Asked : Grid
 
     public Asked(Assistant it, string said)
     {
-        text = new TextBlock { Text = said, FontSize = 15, LineHeight = 22, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-        var acts = Look.Side(0, Look.Icon("\uE8C8", "Copy", () => App.Copy(text.Text)), Look.Icon("\uE70F", "Edit and send again", () => it.Correct(text.Text)));
+        text = new TextBlock { Text = said, Style = Look.Style("Body"), FontSize = 15, LineHeight = 22, IsTextSelectionEnabled = true };
+        var acts = Look.Side(0, Look.Icon("copy", "Copy", () => App.Copy(text.Text)), Look.Icon("edit", "Edit and send again", () => it.Correct(text.Text)));
         acts.VerticalAlignment = VerticalAlignment.Center;
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 580 });
@@ -193,8 +185,8 @@ internal sealed partial class Said : Grid
     {
         text = said;
         words = new WordsView(said);
-        var copy = Look.Icon("\uE8C8", "Copy", () => App.Copy(text));
-        var aloud = Look.Icon("\uE767", "Read aloud", () => read(text));
+        var copy = Look.Icon("copy", "Copy", () => App.Copy(text));
+        var aloud = Look.Icon("speaker_2", "Read aloud", () => read(text));
         var acts = Look.Side(0, aloud, copy);
         (acts.VerticalAlignment, acts.Margin) = (VerticalAlignment.Top, new Thickness(4, -4, 0, 0));
         ColumnDefinitions.Add(new ColumnDefinition());

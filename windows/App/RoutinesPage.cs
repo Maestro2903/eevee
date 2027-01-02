@@ -9,7 +9,7 @@ namespace Eevee;
 internal sealed partial class RoutinesPage : UserControl
 {
     private readonly Assistant it;
-    private readonly StackPanel all = new() { Spacing = 4, MaxWidth = Look.Column, Padding = Look.Page };
+    private readonly StackPanel all = new() { Spacing = 8, MaxWidth = Look.Column, Padding = Look.Page, Tag = "sheet" };
     private readonly TextBox words = new() { PlaceholderText = "Every Friday at 5, sum up my week" };
     private readonly HashSet<string> open = [];
     private RoutineEditor? editor;
@@ -54,13 +54,14 @@ internal sealed partial class RoutinesPage : UserControl
         if (editor is not null || left.Count == 0) return;
         all.Children.Add(Parts.Head("Ideas"));
         foreach (var i in left) all.Children.Add(Parts.Row(i.Name, i.What, Parts.Named(Look.Press("View", () => it.Edit(i)), "View " + i.Name)));
+        Parts.Gather(all);
     }
 
     private void Watching()
     {
         all.Children.Add(Parts.Head("Tell me when"));
         if (it.Watches.Count == 0) all.Children.Add(Parts.Card(Look.Text("Say “Tell me when Priya emails me”.", "Quiet")));
-        foreach (var w in it.Watches) all.Children.Add(Parts.Row(w.Said, w.Why.Length > 0 ? w.Why : w.Last, Look.Side(4, Look.Icon("\uE74D", $"Delete: {w.Said}", () => it.Remove(w)), Parts.Switch(w.Said, w.On, on => it.Turn(w, on)))));
+        foreach (var w in it.Watches) all.Children.Add(Parts.Row(w.Said, w.Why.Length > 0 ? w.Why : w.Last, Look.Side(4, Look.Icon("delete", $"Delete: {w.Said}", () => it.Remove(w)), Parts.Switch(w.Said, w.On, on => it.Turn(w, on)))));
     }
 
     private Expander Card(Routine r)

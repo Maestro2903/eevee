@@ -66,11 +66,14 @@ object Sealed {
           Object.defineProperty(window, "eevee", { value: Object.freeze({ ask: t => send({ ask: String(t).slice(0, 400) }) }) });
           addEventListener("error", e => send({ error: `${'$'}{e.message || "error"}${'$'}{e.lineno ? " (line " + e.lineno + ")" : ""}` }));
           addEventListener("unhandledrejection", e => send({ error: String(e.reason).slice(0, 300) }));
-          addEventListener("DOMContentLoaded", () => {
-            const tell = () => send({ height: Math.ceil(document.getElementById("card").getBoundingClientRect().height) });
-            new ResizeObserver(tell).observe(document.getElementById("card"));
+          const begin = () => {
+            const card = document.getElementById("card");
+            if (!card) return setTimeout(begin, 20);
+            const tell = () => send({ height: Math.ceil(card.getBoundingClientRect().height) });
+            new ResizeObserver(tell).observe(card);
             tell();
-          });
+          };
+          begin();
         })();
     """.trimIndent()
 

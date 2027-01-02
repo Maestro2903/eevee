@@ -26,6 +26,7 @@ internal sealed partial class FilesPart : UserControl
         all.Children.Clear();
         foreach (var f in it.Files) all.Children.Add(Parts.Row(f.Name, f.Problem ?? "", Look.Press("Open", () => it.OpenHere(Path.Combine(Folder, f.Name)))));
         all.Children.Add(Parts.Row("Resumes, notes or emails you’ve written", "", Look.Side(8, it.Files.Count > 0 ? Look.Press("Open the folder", () => it.OpenHere(Folder)) : null, Look.Press("Add files", () => App.Try(Pick)))));
+        Parts.Gather(all);
     }
 
     private async Task Pick()

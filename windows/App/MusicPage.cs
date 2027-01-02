@@ -69,19 +69,14 @@ internal sealed partial class MusicPage : UserControl
         foreach (var s in shown) songs.Children.Add(Row(s));
     }
 
-    private static Border Cover(string art, double size)
-    {
-        var box = new Border { Width = size, Height = size, Style = Look.Style("Chip") };
-        if (art.StartsWith("https://", StringComparison.Ordinal)) box.Child = new Image { Source = new BitmapImage(new Uri(art)) { DecodePixelWidth = (int)size * 2 }, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill }; else { var note = Look.Glyph("\uE8D6", size / 3); (note.HorizontalAlignment, note.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); box.Child = note; }
-        return box;
-    }
+    private static Border Cover(string art, double size) => Art.Cover(art, size, size > 80 ? 14 : 8);
 
     private Grid Row(Song s)
     {
         var play = new Button { Style = Look.Style("Row"), HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch, Content = Look.Spread(12, (Cover(s.Art, 42), false), (Look.Stack(1, Look.Text(s.Title, "Body", 1), s.By.Length > 0 ? Look.Text(s.By, "Small", 1) : null), true)) };
         play.Click += (_, _) => it.Play(s);
         AutomationProperties.SetName(play, $"Play {s.Title}{(s.By.Length > 0 ? " by " + s.By : "")}");
-        return s.Uri.Contains(":track:", StringComparison.Ordinal) ? Look.Spread(4, (play, true), (Look.Icon("\uE710", "Play it next", () => it.Queue(s)), false)) : Look.Spread(0, (play, true));
+        return s.Uri.Contains(":track:", StringComparison.Ordinal) ? Look.Spread(4, (play, true), (Look.Icon("add", "Play it next", () => it.Queue(s)), false)) : Look.Spread(0, (play, true));
     }
 
     private Border Playing(Track t)
@@ -91,10 +86,10 @@ internal sealed partial class MusicPage : UserControl
         filling = true;
         loud.Value = t.Volume;
         filling = false;
-        var acts = Look.Side(4, Side("\uE8B1", "Shuffle", t.Shuffling, "shuffle"), Look.Icon("\uE892", "Previous", () => it.Music("previous"), 16), Look.Icon(t.Playing ? "\uE769" : "\uE768", t.Playing ? "Pause" : "Play", () => it.Music("toggle"), 20), Look.Icon("\uE893", "Next", () => it.Music("next"), 16), Side("\uE8EE", "Repeat", t.Repeating, "repeat"));
+        var acts = Look.Side(4, Side("arrow_shuffle", "Shuffle", t.Shuffling, "shuffle"), Look.Icon("previous_filled", "Previous", () => it.Music("previous"), 16), Look.Icon(t.Playing ? "pause_filled" : "play_filled", t.Playing ? "Pause" : "Play", () => it.Music("toggle"), 20), Look.Icon("next_filled", "Next", () => it.Music("next"), 16), Side("arrow_repeat_all", "Repeat", t.Repeating, "repeat"));
         foreach (var a in acts.Children.OfType<FrameworkElement>()) a.VerticalAlignment = VerticalAlignment.Center;
         var said = Look.Stack(2, Look.Text(t.Title, "Strong", 1), Look.Text(t.Artist, "Quiet", 1));
-        var right = Look.Stack(8, said, Look.Spread(10, (at, false), (place, true), (ends, false)), Look.Spread(12, (acts, false), (new Grid(), true), (Look.Glyph("\uE767", 14), false), (loud, false)));
+        var right = Look.Stack(8, said, Look.Spread(10, (at, false), (place, true), (ends, false)), Look.Spread(12, (acts, false), (new Grid(), true), (Look.Glyph("speaker_2", 14), false), (loud, false)));
         return Look.Boxed("Card", Look.Spread(16, (Cover(t.Art, 116), false), (right, true)), Look.All(16));
     }
 }

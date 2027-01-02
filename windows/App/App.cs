@@ -183,6 +183,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     private Dictating? dictating;
     private Selected? selected;
     private static readonly Ear Ear = new(Path.Combine(AppContext.BaseDirectory, "Ear"));
+    public static FloatingWindow? Floats => ((App)Current).floats;
     public static Dictating? Dictating => ((App)Current).dictating;
     public static Selected? Selected => ((App)Current).selected;
     public static bool InFront => ((App)Current).window?.Seen == true;
@@ -199,6 +200,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         return s;
     }
 
+    public static void Settings(string part) => ((App)Current).window?.Parts(part);
     public static void Say(string why) => ((App)Current).it?.Report(why);
     public static bool Locked() { var desk = OpenInputDesktop(0, false, 0x100); if (desk == 0) return true; CloseDesktop(desk); return false; }
 

@@ -249,7 +249,12 @@ public sealed partial class Assistant
         if (seconds <= 0) Go(); else later(TimeSpan.FromSeconds(seconds), Go);
     }
 
-    private bool Lasts(string id) => cards.GetValueOrDefault(id) is { } c && (c.Waits || c.Looked);
+    private bool Lasts(string id) => cards.GetValueOrDefault(id) is { } c && (c.Waits || c.Looked || pinned.Contains(id));
+
+    private readonly HashSet<string> pinned = [];
+    public bool Pinned(string id) => pinned.Contains(id);
+    public void PinCard(string id) { if (!pinned.Remove(id)) pinned.Add(id); }
+    public void Hold(bool on) { if (on) clearing++; else if (line is null && floating.Any(f => !Lasts(f))) Clear(6); }
 
     private void Float(Card card)
     {
@@ -267,6 +272,7 @@ public sealed partial class Assistant
 
     public void PutDown(string id)
     {
+        pinned.Remove(id);
         floating = [.. floating.Where(f => f != id)];
         Say(Part.Voice);
     }

@@ -19,7 +19,7 @@ internal static class Look
         window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
     }
 
-    public const double Column = 820, Control = 200;
+    public const double Column = 808, Control = 200;
     public static Thickness Page => new(24, 20, 24, 48);
 
     public static ScrollViewer Scroll(FrameworkElement page)
@@ -31,7 +31,7 @@ internal static class Look
         return s;
     }
 
-    public static StackPanel Sheet(double gap, params UIElement?[] all) { var s = Stack(gap, all); (s.MaxWidth, s.Padding) = (Column, Page); return s; }
+    public static StackPanel Sheet(double gap, params UIElement?[] all) { var s = Stack(gap, all); (s.MaxWidth, s.Padding, s.Tag) = (Column, Page, "sheet"); return s; }
 
     public static T Detached<T>(T e) where T : FrameworkElement
     {
@@ -43,45 +43,212 @@ internal static class Look
         <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary x:Key="Light">
+              <SolidColorBrush x:Key="PageBrush" Color="#FEFDFF"/>
+              <SolidColorBrush x:Key="PanelBrush" Color="#F6F4F8"/>
+              <SolidColorBrush x:Key="InkBrush" Color="#211F26"/>
+              <SolidColorBrush x:Key="QuietBrush" Color="#65636D"/>
+              <SolidColorBrush x:Key="MarkerBrush" Color="#6E4FC6"/>
+              <SolidColorBrush x:Key="OnMarkerBrush" Color="#FFFFFF"/>
               <SolidColorBrush x:Key="SoftBrush" Color="#266E4FC6"/>
-              <SolidColorBrush x:Key="CardBrush" Color="#B3FFFFFF"/>
-              <SolidColorBrush x:Key="WellBrush" Color="#0A211F26"/>
-              <SolidColorBrush x:Key="LineBrush" Color="#14211F26"/>
+              <SolidColorBrush x:Key="LineBrush" Color="#17211F26"/>
+              <SolidColorBrush x:Key="SideBrush" Color="#59EDE9F3"/>
+              <SolidColorBrush x:Key="GlassBrush" Color="#FAF9FC"/>
+              <SolidColorBrush x:Key="CardBrush" Color="#F6F4F8"/>
+              <SolidColorBrush x:Key="WellBrush" Color="#0D211F26"/>
               <SolidColorBrush x:Key="PetalBrush" Color="#CDB4F2"/>
+              <SolidColorBrush x:Key="FillBrush" Color="#12211F26"/>
+              <SolidColorBrush x:Key="FillOverBrush" Color="#1F211F26"/>
+              <SolidColorBrush x:Key="FillDownBrush" Color="#2B211F26"/>
+              <SolidColorBrush x:Key="ButtonBackground" Color="#12211F26"/>
+              <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1F211F26"/>
+              <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#2B211F26"/>
+              <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#0A211F26"/>
+              <SolidColorBrush x:Key="ButtonForeground" Color="#211F26"/>
+              <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#211F26"/>
+              <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#211F26"/>
+              <SolidColorBrush x:Key="AccentButtonBackground" Color="#6E4FC6"/>
+              <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#E66E4FC6"/>
+              <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#CC6E4FC6"/>
+              <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#14211F26"/>
+              <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
+              <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
+              <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
+              <SolidColorBrush x:Key="ComboBoxBackground" Color="#12211F26"/>
+              <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1F211F26"/>
+              <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#1F211F26"/>
+              <SolidColorBrush x:Key="TextControlBackground" Color="#FEFDFF"/>
+              <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FEFDFF"/>
+              <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FEFDFF"/>
+              <SolidColorBrush x:Key="TextControlBorderBrush" Color="#24211F26"/>
+              <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#3D211F26"/>
+              <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#6E4FC6"/>
+              <SolidColorBrush x:Key="TextControlForeground" Color="#211F26"/>
+              <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#211F26"/>
+              <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#211F26"/>
+              <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#65636D"/>
+              <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#65636D"/>
+              <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#65636D"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#F6F4F8"/>
+              <SolidColorBrush x:Key="ExpanderContentBackground" Color="#F6F4F8"/>
+              <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#66211F26"/>
+              <SolidColorBrush x:Key="ContentDialogBackground" Color="#FEFDFF"/>
+              <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="#FEFDFF"/>
+              <SolidColorBrush x:Key="ContentDialogSeparatorBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#17211F26"/>
+              <SolidColorBrush x:Key="ButtonBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#00000000"/>
+              <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#00000000"/>
+              <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="#00000000"/>
+              <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#00000000"/>
+              <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBorderPointerOverBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBorderPressedBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="SplitViewPaneBackground" Color="#00000000"/>
             </ResourceDictionary>
             <ResourceDictionary x:Key="Dark">
-              <SolidColorBrush x:Key="SoftBrush" Color="#2ECDB4F2"/>
-              <SolidColorBrush x:Key="CardBrush" Color="#0FFFFFFF"/>
-              <SolidColorBrush x:Key="WellBrush" Color="#0DFFFFFF"/>
-              <SolidColorBrush x:Key="LineBrush" Color="#17FFFFFF"/>
+              <SolidColorBrush x:Key="PageBrush" Color="#121116"/>
+              <SolidColorBrush x:Key="PanelBrush" Color="#1E1C21"/>
+              <SolidColorBrush x:Key="InkBrush" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="QuietBrush" Color="#B5B2BC"/>
+              <SolidColorBrush x:Key="MarkerBrush" Color="#CDB4F2"/>
+              <SolidColorBrush x:Key="OnMarkerBrush" Color="#1A1326"/>
+              <SolidColorBrush x:Key="SoftBrush" Color="#26CDB4F2"/>
+              <SolidColorBrush x:Key="LineBrush" Color="#1AEEEEF0"/>
+              <SolidColorBrush x:Key="SideBrush" Color="#33231F2A"/>
+              <SolidColorBrush x:Key="GlassBrush" Color="#1C1B20"/>
+              <SolidColorBrush x:Key="CardBrush" Color="#1E1C21"/>
+              <SolidColorBrush x:Key="WellBrush" Color="#12EEEEF0"/>
               <SolidColorBrush x:Key="PetalBrush" Color="#CDB4F2"/>
+              <SolidColorBrush x:Key="FillBrush" Color="#12EEEEF0"/>
+              <SolidColorBrush x:Key="FillOverBrush" Color="#1FEEEEF0"/>
+              <SolidColorBrush x:Key="FillDownBrush" Color="#2BEEEEF0"/>
+              <SolidColorBrush x:Key="ButtonBackground" Color="#12EEEEF0"/>
+              <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1FEEEEF0"/>
+              <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#2BEEEEF0"/>
+              <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#0AEEEEF0"/>
+              <SolidColorBrush x:Key="ButtonForeground" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="AccentButtonBackground" Color="#CDB4F2"/>
+              <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#E6CDB4F2"/>
+              <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#CCCDB4F2"/>
+              <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#14EEEEF0"/>
+              <SolidColorBrush x:Key="AccentButtonForeground" Color="#1A1326"/>
+              <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#1A1326"/>
+              <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#1A1326"/>
+              <SolidColorBrush x:Key="ComboBoxBackground" Color="#12EEEEF0"/>
+              <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1FEEEEF0"/>
+              <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#1FEEEEF0"/>
+              <SolidColorBrush x:Key="TextControlBackground" Color="#121116"/>
+              <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#121116"/>
+              <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#121116"/>
+              <SolidColorBrush x:Key="TextControlBorderBrush" Color="#24EEEEF0"/>
+              <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#3DEEEEF0"/>
+              <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#CDB4F2"/>
+              <SolidColorBrush x:Key="TextControlForeground" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#EEEEF0"/>
+              <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#B5B2BC"/>
+              <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#B5B2BC"/>
+              <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#B5B2BC"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#1E1C21"/>
+              <SolidColorBrush x:Key="ExpanderContentBackground" Color="#1E1C21"/>
+              <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#66EEEEF0"/>
+              <SolidColorBrush x:Key="ContentDialogBackground" Color="#121116"/>
+              <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="#121116"/>
+              <SolidColorBrush x:Key="ContentDialogSeparatorBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#1AEEEEF0"/>
+              <SolidColorBrush x:Key="ButtonBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#00000000"/>
+              <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#00000000"/>
+              <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#00000000"/>
+              <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="#00000000"/>
+              <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#00000000"/>
+              <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBorderPointerOverBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderHeaderBorderPressedBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#00000000"/>
+              <SolidColorBrush x:Key="SplitViewPaneBackground" Color="#00000000"/>
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
+              <SolidColorBrush x:Key="PageBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="PanelBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="InkBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+              <SolidColorBrush x:Key="QuietBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+              <SolidColorBrush x:Key="MarkerBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+              <SolidColorBrush x:Key="OnMarkerBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
               <SolidColorBrush x:Key="SoftBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="LineBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+              <SolidColorBrush x:Key="SideBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="GlassBrush" Color="{ThemeResource SystemColorWindowColor}"/>
               <SolidColorBrush x:Key="CardBrush" Color="{ThemeResource SystemColorWindowColor}"/>
               <SolidColorBrush x:Key="WellBrush" Color="{ThemeResource SystemColorWindowColor}"/>
-              <SolidColorBrush x:Key="LineBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+              <SolidColorBrush x:Key="FillBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="FillOverBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="FillDownBrush" Color="{ThemeResource SystemColorWindowColor}"/>
               <SolidColorBrush x:Key="PetalBrush" Color="#CDB4F2"/>
             </ResourceDictionary>
           </ResourceDictionary.ThemeDictionaries>
-          <Style x:Key="Body" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
-          <Style x:Key="Quiet" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/></Style>
-          <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource Quiet}"><Setter Property="FontSize" Value="12"/></Style>
+          <FontFamily x:Key="Geist">ms-appx:///Fonts/Geist.ttf#Geist</FontFamily>
+          <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Fonts/Geist.ttf#Geist</FontFamily>
+          <FontFamily x:Key="EeveeIcons">ms-appx:///Fonts/Icons.ttf#Eevee Icons</FontFamily>
+          <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+          <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+          <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="14,0,0,0"/></Style>
+          <Style TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}"><Setter Property="CornerRadius" Value="10"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="12,7,10,7"/></Style>
+          <Style TargetType="PasswordBox" BasedOn="{StaticResource DefaultPasswordBoxStyle}"><Setter Property="CornerRadius" Value="10"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="12,7,10,7"/></Style>
+          <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="15,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
+          <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="18,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
+          <Style x:Key="Round" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="CornerRadius" Value="18"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="0"/></Style>
+          <Style TargetType="Expander" BasedOn="{StaticResource DefaultExpanderStyle}"><Setter Property="CornerRadius" Value="16"/></Style>
+          <Style x:Key="Body" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="Foreground" Value="{ThemeResource InkBrush}"/><Setter Property="FontSize" Value="14"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+          <Style x:Key="Plain" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="FontSize" Value="14"/></Style>
+          <Style x:Key="Quiet" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="Foreground" Value="{ThemeResource QuietBrush}"/></Style>
+          <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource Quiet}"><Setter Property="FontSize" Value="13"/></Style>
           <Style x:Key="Strong" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+          <Style x:Key="Medium" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="FontWeight" Value="Medium"/></Style>
           <Style x:Key="Wrong" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-          <Style x:Key="Head" TargetType="TextBlock" BasedOn="{StaticResource Strong}"><Setter Property="FontSize" Value="18"/><Setter Property="FontFamily" Value="Segoe UI Variable Display"/></Style>
-          <Style x:Key="Title" TargetType="TextBlock" BasedOn="{StaticResource Head}"><Setter Property="FontSize" Value="28"/></Style>
-          <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/></Style>
-          <Style x:Key="Mine" TargetType="Border"><Setter Property="Background" Value="{ThemeResource SoftBrush}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="14,9"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
-          <Style x:Key="Well" TargetType="Border"><Setter Property="Background" Value="{ThemeResource WellBrush}"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="12,10"/></Style>
-          <Style x:Key="Chip" TargetType="Border"><Setter Property="Background" Value="{ThemeResource SoftBrush}"/><Setter Property="CornerRadius" Value="6"/></Style>
-          <Style x:Key="Box" TargetType="Border"><Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="8"/></Style>
+          <Style x:Key="Head" TargetType="TextBlock" BasedOn="{StaticResource Strong}"><Setter Property="FontSize" Value="17"/></Style>
+          <Style x:Key="Title" TargetType="TextBlock" BasedOn="{StaticResource Strong}"><Setter Property="FontSize" Value="26"/><Setter Property="CharacterSpacing" Value="-20"/></Style>
+          <Style x:Key="Big" TargetType="TextBlock" BasedOn="{StaticResource Strong}"><Setter Property="FontSize" Value="30"/><Setter Property="CharacterSpacing" Value="-23"/></Style>
+          <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{ThemeResource PanelBrush}"/><Setter Property="CornerRadius" Value="16"/></Style>
+          <Style x:Key="Widget" TargetType="Border"><Setter Property="Background" Value="{ThemeResource PanelBrush}"/><Setter Property="CornerRadius" Value="24"/></Style>
+          <Style x:Key="Glass" TargetType="Border"><Setter Property="Background" Value="{ThemeResource GlassBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="24"/></Style>
+          <Style x:Key="Page" TargetType="Border"><Setter Property="Background" Value="{ThemeResource PageBrush}"/></Style>
+          <Style x:Key="Side" TargetType="Border"><Setter Property="Background" Value="{ThemeResource SideBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}"/><Setter Property="BorderThickness" Value="0,0,1,0"/></Style>
+          <Style x:Key="Mine" TargetType="Border"><Setter Property="Background" Value="{ThemeResource SoftBrush}"/><Setter Property="CornerRadius" Value="19"/><Setter Property="Padding" Value="16,9"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+          <Style x:Key="Well" TargetType="Border"><Setter Property="Background" Value="{ThemeResource WellBrush}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="12,10"/></Style>
+          <Style x:Key="Chip" TargetType="Border"><Setter Property="Background" Value="{ThemeResource SoftBrush}"/><Setter Property="CornerRadius" Value="10"/></Style>
+          <Style x:Key="Face" TargetType="Border"><Setter Property="Background" Value="{ThemeResource FillOverBrush}"/></Style>
+          <Style x:Key="Box" TargetType="Border"><Setter Property="Background" Value="{ThemeResource PanelBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="26"/><Setter Property="Padding" Value="7"/></Style>
+          <Style x:Key="Gone" TargetType="Border"><Setter Property="Background" Value="{ThemeResource MarkerBrush}"/></Style>
+          <Style x:Key="Ink" TargetType="Border"><Setter Property="Background" Value="{ThemeResource InkBrush}"/></Style>
+          <Style x:Key="IconOn" TargetType="FontIcon"><Setter Property="Foreground" Value="{ThemeResource MarkerBrush}"/></Style>
+          <Style x:Key="IconOff" TargetType="FontIcon"><Setter Property="Foreground" Value="{ThemeResource QuietBrush}"/></Style>
+          <Style x:Key="IconInk" TargetType="FontIcon"><Setter Property="Foreground" Value="{ThemeResource InkBrush}"/></Style>
+          <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{ThemeResource QuietBrush}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Padding" Value="9,3"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="8"/></Style>
+          <Style x:Key="Field" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="BorderThickness" Value="0"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="11,0"/><Setter Property="CornerRadius" Value="17"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+          <Style x:Key="Disc" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="BorderThickness" Value="0"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/><Setter Property="CornerRadius" Value="17"/></Style>
+          <Style x:Key="Bare" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><ContentPresenter Content="{TemplateBinding Content}" Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"/></ControlTemplate></Setter.Value></Setter></Style>
+          <Style x:Key="Float" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="{ThemeResource GlassBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="17"/></Style>
           <Style x:Key="Line" TargetType="Border"><Setter Property="Background" Value="{ThemeResource LineBrush}"/><Setter Property="Height" Value="1"/></Style>
-          <Style x:Key="Bar" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}"/></Style>
+          <Style x:Key="Bar" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MarkerBrush}"/></Style>
           <Style x:Key="Petal" TargetType="Path" xmlns:s="using:Microsoft.UI.Xaml.Shapes"><Setter Property="Fill" Value="{ThemeResource PetalBrush}"/></Style>
-          <Style x:Key="Words" TargetType="RichTextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="LineHeight" Value="23"/><Setter Property="IsTextSelectionEnabled" Value="True"/></Style>
-          <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/></Style>
-          <Style x:Key="Row" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="12,8"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+          <Style x:Key="Words" TargetType="RichTextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Foreground" Value="{ThemeResource InkBrush}"/><Setter Property="FontSize" Value="15"/><Setter Property="LineHeight" Value="23"/><Setter Property="IsTextSelectionEnabled" Value="True"/></Style>
+          <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="17"/></Style>
+          <Style x:Key="Row" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="12,8"/><Setter Property="CornerRadius" Value="10"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
         </ResourceDictionary>
         """;
 
@@ -99,7 +266,8 @@ internal static class Look
 
     public static TextBlock Text(string text, string style = "Body", int lines = 0) => new() { Text = text, Style = Style(style), MaxLines = lines, TextTrimming = lines > 0 ? TextTrimming.CharacterEllipsis : TextTrimming.None, TextWrapping = lines == 1 ? TextWrapping.NoWrap : TextWrapping.Wrap };
     public static TextBlock Chosen(string text, string style = "Body") { var t = Text(text, style); t.IsTextSelectionEnabled = true; return t; }
-    public static FontIcon Glyph(string code, double size = 16) => new() { Glyph = code, FontSize = size };
+    private static FontFamily? icons;
+    public static FontIcon Glyph(string name, double size = 16) => new() { Glyph = Icons.Of.GetValueOrDefault(name, name), FontSize = size * 1.1, FontFamily = icons ??= (FontFamily)Application.Current.Resources["EeveeIcons"] };
 
     public static StackPanel Stack(double gap, params UIElement?[] all) => Fill(new StackPanel { Spacing = gap }, all);
     public static StackPanel Side(double gap, params UIElement?[] all) => Fill(new StackPanel { Spacing = gap, Orientation = Orientation.Horizontal }, all);
@@ -124,12 +292,12 @@ internal static class Look
     public static Button Press(string text, Action act, bool main = false)
     {
         var b = new Button { Content = text };
-        if (main) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        if (main) b.Style = Style("Main");
         b.Click += (_, _) => act();
         return b;
     }
 
-    public static Button Icon(string glyph, string name, Action act, double size = 14)
+    public static Button Icon(string glyph, string name, Action act, double size = 18)
     {
         var b = new Button { Content = Glyph(glyph, size), Style = Style("Icon") };
         AutomationProperties.SetName(b, name);

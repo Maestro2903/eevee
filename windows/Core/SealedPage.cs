@@ -45,11 +45,14 @@ public static partial class SealedPage
           addEventListener("wheel", e => { if (!e.ctrlKey) send({ wheel: e.deltaY * (e.deltaMode === 1 ? 32 : 1) }) }, { passive: true });
           addEventListener("error", e => send({ error: `${e.message || "error"}${e.lineno ? " (line " + e.lineno + ")" : ""}` }));
           addEventListener("unhandledrejection", e => send({ error: String(e.reason).slice(0, 300) }));
-          addEventListener("DOMContentLoaded", () => {
-            const tell = () => send({ height: Math.ceil(document.getElementById("card").getBoundingClientRect().height) });
-            new ResizeObserver(tell).observe(document.getElementById("card"));
+          const begin = () => {
+            const card = document.getElementById("card");
+            if (!card) return setTimeout(begin, 20);
+            const tell = () => send({ height: Math.ceil(card.getBoundingClientRect().height) });
+            new ResizeObserver(tell).observe(card);
             tell();
-          });
+          };
+          begin();
         })();
         """;
 

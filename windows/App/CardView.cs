@@ -14,7 +14,9 @@ internal sealed partial class CardView : UserControl
     private Card card;
     private ApprovalView? approval;
 
-    public CardView(Assistant it, Card card) { (this.it, this.card) = (it, card); HorizontalContentAlignment = HorizontalAlignment.Stretch; Draw(); }
+    private readonly bool floats;
+
+    public CardView(Assistant it, Card card, bool floats = false) { (this.it, this.card, this.floats) = (it, card, floats); HorizontalContentAlignment = HorizontalAlignment.Stretch; Draw(); }
 
     public void Show(Card now) { if (ReferenceEquals(now, card)) return; card = now; if (approval is not null && now.Kind == "approval") approval.Show(now); else Draw(); }
 
@@ -26,12 +28,12 @@ internal sealed partial class CardView : UserControl
         {
             "approval" => approval = new ApprovalView(it, card),
             "search" => Search(d),
-            "files" => Titled("Files", d.Text("query"), Rows(d.Objects("items").Select(f => Row("\uE8A5", f.Text("name"), f.Text("text"), () => App.Show(f.Text("path")))))),
-            "github" => Titled(d.Text("title"), "", Look.Stack(6, Look.Chosen(d.Text("answer"), "Quiet"), Rows(d.Objects("sources").Select(s => Row("\uE8A7", s.Text("title"), s.Text("about"), () => App.Web(s.Text("url"))))))),
+            "files" => Titled("Files", d.Text("query"), Rows(d.Objects("items").Select(f => Row("document", f.Text("name"), f.Text("text"), () => App.Show(f.Text("path")))))),
+            "github" => Titled(d.Text("title"), "", Look.Stack(6, Look.Chosen(d.Text("answer"), "Quiet"), Rows(d.Objects("sources").Select(s => Row("open", s.Text("title"), s.Text("about"), () => App.Web(s.Text("url"))))))),
             "task" => Job(d),
             "show" => Titled(d.Text("title"), "", Look.Stack(14, [.. d.Objects("blocks").Select(Block)])),
-            "songs" => Titled("Music", d.Text("query"), Rows(d.Objects("items").Select(s => Row("\uE8D6", s.Text("title"), s.Text("by"), null)))),
-            "inbox" => Titled("Mail", d.Text("query"), Rows(d.Objects("items").Select(l => Row("\uE715", l.Text("subject"), l.Text("from"), null)))),
+            "songs" => Titled("Music", d.Text("query"), Rows(d.Objects("items").Select(s => Row("music_note_2", s.Text("title"), s.Text("by"), null)))),
+            "inbox" => Titled("Mail", d.Text("query"), Rows(d.Objects("items").Select(l => Row("mail", l.Text("subject"), l.Text("from"), null)))),
             "letter" => Titled(d.Text("subject"), d.Text("from"), Look.Chosen(d.Text("text"))),
             "agenda" => Agenda(d),
             "added" => Added(d),
@@ -42,17 +44,19 @@ internal sealed partial class CardView : UserControl
             "connect_mail" => Connect("Connect your mail to read and answer it here.", () => it.Go(new Place.Mail())),
             "connect_spotify" => Connect("Connect Spotify to search and choose songs.", it.ConnectSpotify),
             "music" => Song(d),
-            "place" => Look.Side(12, Look.Glyph("\uE8A5"), Look.Stack(1, Look.Text(d.Inside("file")?.Text("name") ?? "", "Body", 1), Look.Text("On your phone", "Small", 1))),
-            "app" => Look.Side(10, Look.Glyph("\uE8A7"), Look.Text($"Opened {d.Text("name")}", "Strong")),
+            "place" => Look.Side(12, Look.Glyph("document"), Look.Stack(1, Look.Text(d.Inside("file")?.Text("name") ?? "", "Body", 1), Look.Text("On your phone", "Small", 1))),
+            "app" => Look.Side(10, Look.Glyph("open"), Look.Text($"Opened {d.Text("name")}", "Strong")),
             _ => Look.Text("This card can’t be shown on Windows yet.", "Quiet"),
         };
-        Content = Look.Boxed("Card", inside, Look.All(16));
+        if (!floats) { Content = Look.Boxed("Card", inside, Look.All(16)); return; }
+        if (!card.Waits && inside is StackPanel { Children.Count: > 0 } all && all.Children[0] is FrameworkElement first) first.Margin = new Thickness(first.Margin.Left, first.Margin.Top, 60, first.Margin.Bottom);
+        Content = new Border { Child = inside, Padding = new Thickness(18, 15, 18, 18) };
     }
 
     private StackPanel Browsed(JsonObject d)
     {
         var (works, steps, turn) = (d.Text("status") == "working", d.Texts("steps"), d.Text("turn"));
-        var head = Look.Spread(12, (works ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(d.Text("status") == "done" ? "\uE73E" : "\uE783"), false), (Look.Stack(1, Look.Text(d.Text("goal"), "Strong", 2), Look.Text(works ? turn.Length > 0 ? turn : d.Text("step") : d.Text("status") == "done" ? "Done" : "Stopped", "Quiet", 2)), true));
+        var head = Look.Spread(12, (works ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(d.Text("status") == "done" ? "checkmark" : "error_circle"), false), (Look.Stack(1, Look.Text(d.Text("goal"), "Strong", 2), Look.Text(works ? turn.Length > 0 ? turn : d.Text("step") : d.Text("status") == "done" ? "Done" : "Stopped", "Quiet", 2)), true));
         var acts = Look.Side(8, Look.Press("Show browser", () => App.Reach?.ShowBrowser()), works ? Look.Press("Stop", () => it.Signal("browse_stop")) : null);
         var more = steps.Count > 1 ? new Expander { Header = Look.Text($"{steps.Count} steps"), Content = Look.Chosen(string.Join("\n", steps.Select((s, i) => $"{i + 1}. {s}"))), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null;
         return Look.Stack(12, head, more, acts);
@@ -60,7 +64,7 @@ internal sealed partial class CardView : UserControl
 
     private static Grid Connect(string why, Action act) => Look.Spread(16, (Look.Text(why), true), (Look.Press("Connect", act, true), false));
 
-    private Grid Song(JsonObject d) => Look.Spread(12, (Look.Glyph("\uE8D6"), false), (Look.Stack(1, Look.Text(d.Text("title"), "Strong", 1), Look.Text(d.Text("artist"), "Quiet", 1)), true), (Look.Side(2, Look.Icon("\uE892", "Previous", () => it.Music("previous")), Look.Icon("\uE769", "Play or pause", () => it.Music("toggle")), Look.Icon("\uE893", "Next", () => it.Music("next"))), false));
+    private Grid Song(JsonObject d) => Look.Spread(12, (Look.Glyph("music_note_2"), false), (Look.Stack(1, Look.Text(d.Text("title"), "Strong", 1), Look.Text(d.Text("artist"), "Quiet", 1)), true), (Look.Side(2, Look.Icon("previous_filled", "Previous", () => it.Music("previous")), Look.Icon("pause_filled", "Play or pause", () => it.Music("toggle")), Look.Icon("next_filled", "Next", () => it.Music("next"))), false));
 
     private StackPanel Reply(JsonObject d)
     {
@@ -140,13 +144,13 @@ internal sealed partial class CardView : UserControl
     private StackPanel Job(JsonObject d)
     {
         var (status, working) = (d.Text("status"), d.Text("status") is not ("done" or "failed"));
-        FrameworkElement mark = working ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(status == "done" ? "\uE73E" : "\uE783");
+        FrameworkElement mark = working ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(status == "done" ? "checkmark" : "error_circle");
         var said = Look.Stack(1, Look.Text(d.Text("title"), "Strong", 1), Look.Text(working ? d.Text("step") : status == "done" ? "Finished" : "Didn’t finish", "Small", 1));
         var head = working ? Look.Spread(12, (mark, false), (said, true), (Look.Press("Stop", () => it.Dismiss(card.Id)), false)) : Look.Spread(12, (mark, false), (said, true));
         var helpers = Look.Stack(6, [.. d.Objects("helpers").Select(h => Look.Spread(8, (Look.Text(h.Text("name"), "Body", 1), true), (Look.Text(h.Text("status") == "working" ? h.Text("step") : h.Text("status") == "done" ? "Done" : "Didn’t finish", "Small", 1), false)))]);
         var body = d.Text("body");
         return Look.Stack(12, head, working && helpers.Children.Count > 0 ? Look.Boxed("Well", helpers) : null, !working && d.Text("summary").Length > 0 ? new WordsView(d.Text("summary")) : null,
-            d.Texts("documents").Count > 0 ? Rows(d.Texts("documents").Select(p => Row("\uE8A5", System.IO.Path.GetFileName(p), "", () => App.Show(p)))) : null,
+            d.Texts("documents").Count > 0 ? Rows(d.Texts("documents").Select(p => Row("document", System.IO.Path.GetFileName(p), "", () => App.Show(p)))) : null,
             !working && body.Length > 0 ? new Expander { Header = "Details", Content = new WordsView(body), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null);
     }
 
@@ -160,8 +164,8 @@ internal sealed partial class CardView : UserControl
             case "table": return WordsView.Table(b.Texts("columns"), (b.Has("rows") ? b["rows"] as JsonArray ?? [] : []).OfType<JsonArray>().Select(r => (IReadOnlyList<string>)r.Select(c => c?.ToString() ?? "").ToList()).ToList());
             case "facts": return Flow(items.Select(f => Look.Boxed("Well", Look.Stack(2, Look.Text(f.Text("name"), "Small"), Look.Text(f.Text("value"), "Head"), f.Text("note").Length > 0 ? Look.Text(f.Text("note"), "Small") : null))));
             case "steps": return Look.Stack(12, [.. items.Select((s, i) => Look.Spread(12, (Top(Look.Text($"{i + 1}.", "Quiet")), false), (Look.Stack(2, Look.Text(s.Text("title"), "Strong"), s.Text("text").Length > 0 ? Look.Chosen(s.Text("text")) : null), true)))]);
-            case "places": return Rows(items.Select(p => Row("\uE707", p.Text("title"), p.Text("address"), () => App.Web("https://www.bing.com/maps?q=" + Uri.EscapeDataString($"{p.Text("title")} {p.Text("address")}")))));
-            case "links": return Rows(items.Select(l => Row("\uE71B", l.Text("title"), Uri.TryCreate(l.Text("url"), UriKind.Absolute, out var u) ? u.Host : "", () => App.Web(l.Text("url")))));
+            case "places": return Rows(items.Select(p => Row("globe", p.Text("title"), p.Text("address"), () => App.Web("https://www.bing.com/maps?q=" + Uri.EscapeDataString($"{p.Text("title")} {p.Text("address")}")))));
+            case "links": return Rows(items.Select(l => Row("globe", l.Text("title"), Uri.TryCreate(l.Text("url"), UriKind.Absolute, out var u) ? u.Host : "", () => App.Web(l.Text("url")))));
             case "choices":
                 var picks = Flow(items.Select(c => Look.Press(c.Text("title"), () => it.Type(c.Text("title"), true))));
                 return b.Text("text").Length > 0 ? Look.Stack(10, Look.Text(b.Text("text")), picks) : picks;
@@ -278,7 +282,7 @@ internal sealed partial class ApprovalView : UserControl
         var longs = new List<(Func<string> Text, int Most)>();
         var (d, open, verb) = (card.Data, card.Waits, card.Data.Text("verb"));
         var (fields, status, note) = (d.Inside("fields") ?? [], d.Text("status"), d.Text("note").Trim());
-        FrameworkElement mark = status == "acting" ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(status == "done" ? "\uE73E" : open ? verb switch { "send" or "message" or "unsend" => "\uE724", "event" or "change_event" or "delete_event" => "\uE787", "run" => "\uE756", _ => "\uE8D7" } : "\uE783", 18);
+        FrameworkElement mark = status == "acting" ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(status == "done" ? "checkmark" : open ? verb switch { "send" or "message" or "unsend" => "send", "event" or "change_event" or "delete_event" => "calendar_ltr", "run" => "window_console", _ => "lock_closed" } : "error_circle", 18);
         var all = Look.Stack(12, Look.Spread(12, (mark, false), (Look.Text(Asking.Title(card), "Strong"), true)));
         foreach (var f in Asking.Fields(verb))
         {

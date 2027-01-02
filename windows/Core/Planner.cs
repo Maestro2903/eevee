@@ -156,6 +156,20 @@ public sealed partial class Assistant
         return p.CanChange ? p : throw new SignInProblem($"“{p.Title}” is in a calendar Eevee can’t change.");
     }
 
+    private DateTimeOffset looked = DateTimeOffset.MinValue;
+    public IReadOnlyList<Plan> Today { get; private set; } = [];
+
+    public async Task LoadToday()
+    {
+        var now = DateTimeOffset.Now;
+        if (Google is null) { if (Today.Count > 0) { Today = []; Say(Part.Google); } return; }
+        if (now - looked < TimeSpan.FromMinutes(5) && looked.Date == now.Date) return;
+        looked = now;
+        var first = new DateTimeOffset(now.Date);
+        try { Today = await Plans(first, Plan.Later(first, 1)); } catch (Exception e) when (e is SignInProblem or TaskCanceledException or HttpRequestException) { looked = DateTimeOffset.MinValue; return; }
+        Say(Part.Google);
+    }
+
     private async Task<IReadOnlyList<Plan>> Plans(DateTimeOffset from, DateTimeOffset to)
     {
         var said = await AskGoogle(HttpMethod.Post, Google!, new JsonObject { ["do"] = "events", ["from"] = Stamp(from, false), ["to"] = Stamp(to, false) });

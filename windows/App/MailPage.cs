@@ -44,7 +44,7 @@ internal sealed partial class MailPage : Grid
 
     private FrameworkElement Back()
     {
-        var b = Look.Icon("\uE72B", "Back to the list", () => { it.Write(null); list.SelectedItem = null; it.Shut(); Lay(); });
+        var b = Look.Icon("chevron_left", "Back to the list", () => { it.Write(null); list.SelectedItem = null; it.Shut(); Lay(); });
         b.Margin = new Thickness(-8, 0, 0, 0);
         b.Visibility = ActualWidth < 760 ? Visibility.Visible : Visibility.Collapsed;
         return backs = b;

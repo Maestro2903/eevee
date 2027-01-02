@@ -144,6 +144,7 @@ jobs:
           if ((Test-Path $shortcut) -or (Test-Path "$there\Eevee.exe") -or (Test-Path "$there\brain")) { Get-ChildItem $there -Recurse | Select-Object -First 20 FullName; throw "something was left behind" }
           "installed, opened and removed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: try
           path: out/*.exe

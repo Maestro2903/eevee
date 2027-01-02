@@ -83,7 +83,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             var (a, b) = (box.TransformToVisual(window.Content).TransformPoint(new Windows.Foundation.Point(box.ActualWidth, 0)).X, mine.TransformToVisual(window.Content).TransformPoint(new Windows.Foundation.Point(mine.ActualWidth, 0)).X);
             if (Math.Abs(a - b) > 0.5) crooked.Add($"{page}: a message ends at {b:0.0} and the box at {a:0.0}");
         }
-        foreach (var sheet in Under(window.Content).OfType<StackPanel>().Where(s => s.MaxWidth == Look.Column && s.Padding.Left == 24))
+        foreach (var sheet in Under(window.Content).OfType<StackPanel>().Where(s => s.Tag is "sheet"))
         {
             string Name(FrameworkElement e) => $"{e.GetType().Name} {(Under(e).Prepend(e).OfType<TextBlock>().FirstOrDefault()?.Text is { } s ? s[..Math.Min(30, s.Length)] : "")}";
             (double Left, double Right) Sides(FrameworkElement e, FrameworkElement of) { var x = e.TransformToVisual(of).TransformPoint(new Windows.Foundation.Point(0, 0)).X; return (x, of.ActualWidth - x - e.ActualWidth); }
@@ -94,12 +94,12 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             }
             foreach (var e in Under(sheet).Where(e => e.ActualWidth > 0))
             {
-                var inCard = Over(e).TakeWhile(u => u != sheet).OfType<FrameworkElement>().FirstOrDefault(u => u is Border b && b.Style == card || u is Expander);
-                if (e is Border c && c.Style == card || e is Expander) { if (inCard is null) Wants(e, sheet, 24, 24); else if (e is Border) crooked.Add($"{page}: {Name(e)} is a card in a card"); }
-                if (inCard is Border && VisualTreeHelper.GetParent(e) is Grid g && g.Parent == inCard && g.Children.Count > 1)
+                var inCard = Over(e).TakeWhile(u => u != sheet).OfType<FrameworkElement>().FirstOrDefault(u => u is Border b && (b.Style == card || b.Tag is "row") || u is Expander);
+                if (e is Border c && c.Style == card && c.Tag is not "row" || e is Expander) { if (inCard is null) Wants(e, sheet, 24, 24); else if (e is Border) crooked.Add($"{page}: {Name(e)} is a card in a card"); }
+                if (inCard is Border { Tag: "row" } && VisualTreeHelper.GetParent(e) is Grid g && g.Parent == inCard && g.Children.Count > 1)
                 {
-                    if (g.Children[0] == e) Wants(e, inCard, 17, null);
-                    if (g.Children[^1] == e) Wants(e, inCard, null, e is ToggleSwitch ? 5 : 17);
+                    if (g.Children[0] == e) Wants(e, inCard, 16, null);
+                    if (g.Children[^1] == e) Wants(e, inCard, null, e is ToggleSwitch ? 4 : 16);
                 }
                 if (e.Parent == sheet && e is TextBox or AutoSuggestBox && e.Parent == sheet) Wants(e, sheet, 24, 24);
                 if (e is TextBlock or Button or TextBox or ComboBox && Sides(e, sheet) is var (x, y) && (x < 11.5 || y < 11.5) && !Over(e).TakeWhile(u => u != sheet).Any(u => u is ScrollViewer)) crooked.Add($"{page}: {Name(e)} leaves the page, {x:0.0} and {y:0.0}");
@@ -300,6 +300,9 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             if (it.Setup == Setup.NeedsKeys) { await Picture("1 first run"); Done("ok"); return; }
             await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
+            it.LoadMail("");
+            await Until("the mail at home", () => it.Mail.Items.Count > 0 && it.Track is not null, 20);
+            await Task.Delay(600);
             await Picture("2 home");
             await Part("browser", Pages);
             it.Toggle();
@@ -312,6 +315,11 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             it.Type("tidy my desktop");
             await Until("the card outside", () => it.Floating.Any(f => it.Cards[f].Waits));
             await Picture("2c floating", true);
+            App.Floats!.Pose(true, false);
+            await Picture("2c hover", true);
+            App.Floats.Pose(false, true);
+            await Picture("2c typing", true);
+            App.Floats.Pose(false, false);
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
             await Part("apps", Uses);
             await Part("writing", Dictates);
@@ -341,6 +349,10 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Task.Delay(900);
             await Picture("6 model");
             window.Chat.Box.Picker.Hide();
+            window.Search();
+            await Picture("6b search");
+            it.Find("weather");
+            window.CloseSearch();
             it.Go(new Place.Settings());
             await Picture("7 settings");
             foreach (var part in new[] { "keys", "voice", "phone", "accounts", "tools", "skills", "memory", "spending" })

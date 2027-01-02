@@ -145,7 +145,7 @@ internal sealed partial class Videos : UserControl
         foreach (var v in items)
         {
             var code = v.Text("id");
-            var row = Look.Spread(12, (Look.Glyph("\uE768"), false), (Look.Stack(1, Look.Text(v.Text("title"), "Strong", 2), Look.Text(v.Text("by"), "Quiet", 1)), true));
+            var row = Look.Spread(12, (Look.Glyph("play_filled"), false), (Look.Stack(1, Look.Text(v.Text("title"), "Strong", 2), Look.Text(v.Text("by"), "Quiet", 1)), true));
             var press = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsEnabled = SealedPage.IsVideo(code) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(press, "Play " + v.Text("title"));
             press.Click += (_, _) => _ = Play(code);

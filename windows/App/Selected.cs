@@ -65,7 +65,7 @@ internal sealed class Selected
     public void Open(string found)
     {
         (text, asking, ask, way) = (found, "", "", "");
-        var top = Look.Spread(8, (Look.Text(found.Trim(), "Quiet", 2), true), (Look.Icon("\uE711", "Close", Close, 12), false));
+        var top = Look.Spread(8, (Look.Text(found.Trim(), "Quiet", 2), true), (Look.Icon("dismiss", "Close", Close, 12), false));
         var all = Look.Stack(12, top, Look.Detached(body));
         all.Padding = new Thickness(16);
         var esc = new KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
@@ -101,7 +101,7 @@ internal sealed class Selected
     {
         var words = new ScrollViewer { Content = Look.Chosen(now), MaxHeight = 260 };
         var left = Look.Side(8, way == "explain" ? null : Look.Press("Replace", () => _ = Replace(now), true), Look.Press("Copy", () => { _ = Clip.Put(now); Close(); }));
-        Put(words, Look.Spread(4, (left, true), (Look.Icon("\uE72C", "Try again", () => Want(way, ask)), false), (Look.Icon("\uE72B", "Something else", Choose), false)));
+        Put(words, Look.Spread(4, (left, true), (Look.Icon("arrow_clockwise", "Try again", () => Want(way, ask)), false), (Look.Icon("chevron_left", "Something else", Choose), false)));
     }
 
     private void Failed(string why) => Put(Look.Text(why), Look.Side(8, way.Length + ask.Length == 0 ? null : Look.Press("Try again", () => Want(way, ask)), Look.Press("Something else", Choose)));
