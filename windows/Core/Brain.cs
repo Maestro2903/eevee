@@ -15,6 +15,7 @@ public interface IBrain
     void Stop();
     void Send(string type, JsonObject? data = null);
     void Write(string talk, Action ended);
+    ILine Talk(string talk, Call call, Action<byte[]> sound, Action hush, Action ended);
 }
 
 public sealed class BrainMissing() : Exception("Eevee’s brain is missing. Install Eevee again.");
@@ -99,25 +100,31 @@ public sealed class Brain(string python, string folder, string log, Action<Actio
         catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }
     }
 
-    public static async IAsyncEnumerable<string> Read(WebSocket socket, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken until)
+    private static async IAsyncEnumerable<(byte[]? Bytes, string? Text)> Parts(WebSocket socket, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken until)
     {
         var piece = new byte[64 * 1024];
         using var whole = new MemoryStream();
         while (true)
         {
+            bool isText;
             try
             {
                 var got = await socket.ReceiveAsync(piece.AsMemory(), until);
                 if (got.MessageType == WebSocketMessageType.Close || whole.Length + got.Count > Most) yield break;
                 whole.Write(piece, 0, got.Count);
                 if (!got.EndOfMessage) continue;
-                if (got.MessageType != WebSocketMessageType.Text) { whole.SetLength(0); continue; }
+                isText = got.MessageType == WebSocketMessageType.Text;
             }
             catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) { yield break; }
-            var text = Encoding.UTF8.GetString(whole.GetBuffer(), 0, (int)whole.Length);
+            var all = whole.ToArray();
             whole.SetLength(0);
-            yield return text;
+            yield return isText ? (null, Encoding.UTF8.GetString(all)) : (all, null);
         }
+    }
+
+    public static async IAsyncEnumerable<string> Read(WebSocket socket, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken until)
+    {
+        await foreach (var (_, text) in Parts(socket, until)) if (text is not null) yield return text;
     }
 
     private async Task Listen(ClientWebSocket socket, Process p, CancellationTokenSource alive)
@@ -146,6 +153,37 @@ public sealed class Brain(string python, string folder, string log, Action<Actio
             catch (Exception e) when (e is WebSocketException or OperationCanceledException) { }
             main(ended);
         });
+    }
+
+    private sealed class Line(CancellationToken until) : ILine
+    {
+        private readonly CancellationTokenSource life = CancellationTokenSource.CreateLinkedTokenSource(until);
+        public Channel<byte[]> Going { get; } = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1500) { FullMode = BoundedChannelFullMode.DropOldest });
+        public CancellationToken Until => life.Token;
+        public void Send(byte[] sound) => Going.Writer.TryWrite(sound);
+        public void Close() { Going.Writer.TryComplete(); life.Cancel(); }
+    }
+
+    public ILine Talk(string talk, Call call, Action<byte[]> sound, Action hush, Action ended)
+    {
+        var line = new Line(life?.Token ?? new CancellationToken(true));
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var heads = new List<(string, string)>();
+                if (talk.Length > 0) heads.Add(("X-Eevee-Talk", talk));
+                if (call != Call.No) heads.Add(("X-Eevee-Woke", call == Call.Maybe ? "maybe" : "yes"));
+                using var socket = await Open("voice", line.Until, [.. heads]);
+                var up = Task.Run(async () => { try { await foreach (var piece in line.Going.Reader.ReadAllAsync(line.Until)) await socket.SendAsync(piece, WebSocketMessageType.Binary, true, line.Until); } catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { } });
+                await foreach (var (bytes, text) in Parts(socket, line.Until)) if (bytes is not null) sound(bytes); else if (text!.Contains("flush", StringComparison.Ordinal)) hush();
+                line.Close();
+                await up;
+            }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException) { }
+            main(ended);
+        });
+        return line;
     }
 
     public void Stop()

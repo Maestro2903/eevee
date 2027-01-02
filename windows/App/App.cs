@@ -132,5 +132,6 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         public void Stop() => brain.Stop();
         public void Send(string type, JsonObject? data = null) => brain.Send(type, data);
         public void Write(string talk, Action ended) => brain.Write(talk, ended);
+        public ILine Talk(string talk, Call call, Action<byte[]> sound, Action hush, Action ended) => brain.Talk(talk, call, sound, hush, ended);
     }
 }

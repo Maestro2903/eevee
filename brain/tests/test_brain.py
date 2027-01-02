@@ -128,7 +128,10 @@ class Rig:
     async def play(self, pcm):
         began = time.monotonic()
         for i in range(0, len(pcm), 640):
-            await self.voice.send(pcm[i : i + 640])
+            try:
+                await self.voice.send(pcm[i : i + 640])
+            except websockets.ConnectionClosedOK:
+                return
             await asyncio.sleep(max(0, began + (i / 640 + 1) * 0.02 - time.monotonic()))
 
     async def until(self, check, secs=12):

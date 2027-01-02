@@ -24,11 +24,14 @@ public sealed class Still : IBrain
     public int Started { get; private set; }
     public Exception? Fails { get; set; }
     public Action? Closes { get; private set; }
-    public string Talk { get; private set; } = "";
+    public string Wrote { get; private set; } = "";
     public Task Start(JsonObject config) { Started++; return Fails is null ? Task.CompletedTask : Task.FromException(Fails); }
     public void Stop() { }
     public void Send(string type, JsonObject? data = null) { var all = data?.DeepClone().AsObject() ?? []; all["type"] = type; Sent.Add(all); }
-    public void Write(string talk, Action ended) => (Talk, Closes) = (talk, ended);
+    public void Write(string talk, Action ended) => (Wrote, Closes) = (talk, ended);
+    public sealed class Line : ILine { public List<byte> Sent { get; } = []; public bool Closed { get; private set; } public void Send(byte[] sound) => Sent.AddRange(sound); public void Close() => Closed = true; }
+    public (string Talk, Call Call, Action<byte[]> Sound, Action Hush, Action Ended, Line Line)? Spoken { get; private set; }
+    public ILine Talk(string talk, Call call, Action<byte[]> sound, Action hush, Action ended) { var l = new Line(); Spoken = (talk, call, sound, hush, ended, l); return l; }
     public void Say(string json) => Came!(JsonNode.Parse(json)!.AsObject());
     public void Break() => Ended!();
     public JsonObject? Last(string type) => Sent.LastOrDefault(s => s.Text("type") == type);
@@ -119,7 +122,7 @@ public class CoreTests
         var (it, brain, _) = await Ready();
         it.Type(" What's on today? ");
         Assert.Equal("What's on today?", brain.Last("text")!.Text("text"));
-        Assert.Equal("new", brain.Talk);
+        Assert.Equal("new", brain.Wrote);
         brain.Say("""{"type":"user_text","text":"What's on today?","final":true}""");
         brain.Say("""{"type":"state","state":"thinking"}""");
         brain.Say("""{"type":"eevee_text","text":"Two ","written":true}""");
@@ -156,7 +159,7 @@ public class CoreTests
         Assert.Equal([new What.Mine("Hi there"), new What.Shows("files-7"), new What.Eevee("Hello.")], it.PastMoments.Select(m => m.What));
         it.Type("And now?");
         Assert.Equal(7, brain.Last("continue_talk")!.Whole("id"));
-        Assert.Equal((7, "7"), (it.CurrentTalk, brain.Talk));
+        Assert.Equal((7, "7"), (it.CurrentTalk, brain.Wrote));
         Assert.IsType<Place.Chat>(it.Place);
         Assert.Equal(3, it.Moments.Count);
         it.NewChat();

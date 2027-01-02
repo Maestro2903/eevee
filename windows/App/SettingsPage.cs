@@ -97,8 +97,8 @@ internal sealed partial class SettingsPage : UserControl
         if (what.HasFlag(Part.Model))
         {
             filling = true;
-            Fill(mind, [.. Service.Minds.Where(s => it.Ring.Works(s) || s == it.Ring.Mind)], it.Ring.Mind);
-            Fill(speech, [.. Service.Speakers.Where(s => it.Ring.Works(s) || s == it.Ring.Speech)], it.Ring.Speech);
+            Fill(mind, Service.Minds.Where(s => it.Ring.Works(s) || s == it.Ring.Mind).ToList(), it.Ring.Mind);
+            Fill(speech, Service.Speakers.Where(s => it.Ring.Works(s) || s == it.Ring.Speech).ToList(), it.Ring.Speech);
             foreach (var (s, text) in states) text.Text = it.Ring.Works(s) ? "Connected" : "";
             main.Text = it.Ring.Pick(it.Ring.Mind) is { Length: > 0 } m ? Model.Short(m) : $"Automatic, with {it.Ring.Mind.Name}";
             work.Text = it.Ring.Work is { } w ? $"{Model.Short(w.Model)}, with {w.Service.Name}" : "Automatic";
@@ -115,11 +115,10 @@ internal sealed partial class SettingsPage : UserControl
         if (what.HasFlag(Part.Spending)) Spend();
     }
 
-    private static void Fill(ComboBox box, IReadOnlyList<Service> all, Service now)
+    private static void Fill(ComboBox box, List<Service> all, Service now)
     {
-        var want = all.ToList();
-        if (!want.SequenceEqual(box.Items.OfType<ComboBoxItem>().Select(i => (Service)i.Tag))) { box.Items.Clear(); foreach (var s in want) box.Items.Add(new ComboBoxItem { Content = s.Name, Tag = s }); }
-        box.SelectedIndex = want.IndexOf(now);
+        if (!all.SequenceEqual(box.Items.OfType<ComboBoxItem>().Select(i => (Service)i.Tag))) { box.Items.Clear(); foreach (var s in all) box.Items.Add(new ComboBoxItem { Content = s.Name, Tag = s }); }
+        box.SelectedIndex = all.IndexOf(now);
     }
 
     private void Spend()

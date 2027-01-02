@@ -12,15 +12,16 @@ public abstract record Place
 }
 
 [Flags]
-public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, All = 4095 }
+public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, All = 8191 }
 
 public sealed record Fact(int Id, string Text);
 
-public sealed class Assistant
+public sealed partial class Assistant
 {
     private readonly IBrain brain;
     private readonly Prefs prefs;
     private readonly Action<TimeSpan, Action> later;
+    private readonly Action<Action> main;
     private readonly Dictionary<string, Card> cards = [];
     private readonly Dictionary<string, Func<JsonObject, Task<JsonObject>>> answers = [];
     private List<Moment> moments = [];
@@ -37,15 +38,15 @@ public sealed class Assistant
     public event Action<string>? Copies;
     public event Action<string>? OpensPart;
 
-    public Assistant(IBrain brain, KeyRing ring, Prefs prefs, Action<TimeSpan, Action> later)
+    public Assistant(IBrain brain, KeyRing ring, Prefs prefs, Action<TimeSpan, Action> later, Action<Action>? main = null)
     {
-        (this.brain, Ring, this.prefs, this.later) = (brain, ring, prefs, later);
+        (this.brain, Ring, this.prefs, this.later, this.main) = (brain, ring, prefs, later, main ?? (act => act()));
         brain.Came += Handle;
         brain.Ended += () => { if (Setup == Setup.Ready) _ = Again(); };
         ring.Chose += () => _ = KeysChanged();
         ring.Changed += () => Say(Part.Model);
         Answer("models_wanted", async _ => { await ring.Stock(); return new JsonObject { ["companies"] = new JsonArray([.. ring.Companies.Select(c => (JsonNode)new JsonObject { ["id"] = c.Service.Id, ["name"] = c.Service.Name, ["failed"] = c.Failed, ["models"] = new JsonArray([.. c.Models.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["name"] = m.Name, ["about"] = m.About, ["room"] = m.Room ?? 0, ["weighs"] = m.Weighs })]) })]) }; });
-        Answer("news_state", _ => Task.FromResult(new JsonObject { ["state"] = "busy" }));
+        Answer("news_state", _ => Task.FromResult(new JsonObject { ["state"] = Talking || Overlaid ? "busy" : "free" }));
         Answer("close", _ => Task.FromResult(new JsonObject { ["closed"] = "", ["open"] = new JsonArray() }));
         foreach (var no in new[] { "timer", "calendar", "coming", "add_event", "add_reminder", "quit_app", "find_event", "change_event", "delete_events" }) Answer(no, _ => Task.FromResult(new JsonObject { ["error"] = NotYet }));
         foreach (var no in new[] { "capture", "hands_begin", "hands_see", "hands_do", "marks", "browse", "show_here" }) Answer(no, _ => Task.FromResult(new JsonObject { ["problem"] = NotYet }));
@@ -111,6 +112,7 @@ public sealed class Assistant
         catch (Exception e) { if (mine != launches) return; (Setup, Why) = (Setup.Failed, e.Message); }
         finally { if (mine == launches) launching = false; }
         Say(Part.All);
+        await Listen();
     }
 
     public Task Retry() { restarts = 0; return Launch(); }
@@ -118,6 +120,7 @@ public sealed class Assistant
     private async Task Again()
     {
         (writing, Phase) = (false, Phase.Asleep);
+        if (line is not null) Ended();
         if (restarts++ < 3) { await Launch(true); return; }
         (Setup, Why) = (Setup.Failed, "Eevee’s brain keeps stopping. Try again, or look at the log.");
         Say(Part.All);
@@ -140,7 +143,7 @@ public sealed class Assistant
         if (Setup != Setup.NeedsKeys || !launching && Ring.CanWrite) await Launch(Setup == Setup.Ready);
     }
 
-    public void Stop() { launches++; brain.Stop(); }
+    public void Stop() { launches++; ear?.Stop(); sound?.End(); uplink.Close(); line = null; brain.Stop(); }
 
     public void Go(Place to)
     {
@@ -190,7 +193,7 @@ public sealed class Assistant
 
     private void Write()
     {
-        if (writing) return;
+        if (writing || Talking) return;
         writing = true;
         brain.Write(OnNewPage ? "new" : CurrentTalk?.ToString() ?? "", () => { writing = false; Phase = Phase.Asleep; Say(Part.Phase); });
     }
@@ -249,7 +252,7 @@ public sealed class Assistant
         Remove(id);
     }
 
-    private void Remove(string id) { cards.Remove(id); moments.RemoveAll(m => m.What is What.Shows s && s.Card == id); Say(Part.Cards | Part.Chat); }
+    private void Remove(string id) { cards.Remove(id); moments.RemoveAll(m => m.What is What.Shows s && s.Card == id); Say(Part.Cards | Part.Chat); if (floating.Contains(id)) PutDown(id); }
 
     public void Think(Service s, string model) => brain.Send("choose_model", new JsonObject { ["service"] = s.Id, ["model"] = model, ["fresh"] = OnNewPage });
     public void Weigh(string effort) { prefs.Set("effort", effort); brain.Send("choose_effort", new JsonObject { ["effort"] = effort }); }
@@ -318,8 +321,10 @@ public sealed class Assistant
         {
             case "state":
                 if (!Enum.TryParse<Phase>(e.Text("state"), true, out var next)) break;
+                if (next == Phase.Asleep && Talking) break;
                 Phase = next;
                 if (next == Phase.Thinking) hers = null;
+                if (next == Phase.Listening) Caption = "";
                 Say(Part.Phase);
                 break;
             case "user_text":
@@ -328,11 +333,13 @@ public sealed class Assistant
                 var heard = before + e.Text("text");
                 if (Last(mine) is >= 0 and var at) moments[at] = moments[at] with { What = new What.Mine(heard) }; else mine = Add(new What.Mine(heard));
                 if (final) (mine, before) = (null, "");
+                if (Overlaid) Caption = heard;
                 Say(Part.Chat);
                 break;
             case "false_wake":
                 if (moments.Count > 0 && moments[^1].What is What.Mine) moments.RemoveAt(moments.Count - 1);
-                mine = null;
+                (mine, Caption) = (null, "");
+                Clear(0);
                 Say(Part.Chat);
                 break;
             case "eevee_text":
@@ -341,6 +348,7 @@ public sealed class Assistant
                 if (piece.Length == 0 || hers is null && string.IsNullOrWhiteSpace(piece)) break;
                 if (Last(hers) is >= 0 and var i && moments[i].What is What.Eevee said) moments[i] = moments[i] with { What = new What.Eevee(written ? said.Text + piece : Words.Unlinked(said.Text + " " + piece)) };
                 else hers = Add(new What.Eevee(written ? piece : Words.Unlinked(piece)));
+                if (Overlaid) Caption = piece.Trim();
                 Say(Part.Chat);
                 break;
             case "eevee_line":
@@ -355,7 +363,10 @@ public sealed class Assistant
                 if (known && card.Kind is "songs" or "inbox" or "files" or "music") moments.RemoveAll(m => m.What is What.Shows s && s.Card == card.Id);
                 if (!moments.Any(m => m.What is What.Shows s && s.Card == card.Id)) Add(new What.Shows(card.Id));
                 Say(Part.Cards | Part.Chat);
+                Float(card);
                 break;
+            case "say": if (Talking) sound?.Say(e.Text("text"), English); break;
+            case "put_away": Goodbye(); break;
             case "card_removed": Remove(e.Text("id")); break;
             case "model_now": thinks = Chosen.Of(e); prefs.Set("effort", thinks.Effort); Say(Part.Model); break;
             case "default_wanted": _ = Wanted(e.Text("service"), e.Text("model")); break;

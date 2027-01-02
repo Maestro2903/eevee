@@ -50,6 +50,7 @@ public class ReviewTests
         public void Stop() { }
         public void Send(string type, System.Text.Json.Nodes.JsonObject? data = null) => Sent.Add(type);
         public void Write(string talk, Action ended) { }
+        public ILine Talk(string talk, Call call, Action<byte[]> sound, Action hush, Action ended) => new Still.Line();
         public void Break() { Up = new(); Ended!(); }
     }
 
