@@ -1,14 +1,18 @@
 import asyncio
+import codecs
 import contextlib
 import os
+import queue
 import re
 import signal
 import struct
 import subprocess
 import sys
+import threading
+import time
 from collections.abc import Awaitable, Callable
 
-from .approvals import ActionError
+from . import windows
 from .here import WINDOWS
 
 if not WINDOWS:
@@ -52,8 +56,6 @@ def program() -> str:
 
 class Shell:
     def __init__(self, columns: int, rows: int, ended: Callable[[], Awaitable[None]]):
-        if WINDOWS:
-            raise ActionError("The terminal doesn't work on Windows yet.")
         self._ended = ended
         self._loop = asyncio.get_running_loop()
         self._size = (0, 0)
@@ -67,6 +69,10 @@ class Shell:
         self._late: asyncio.TimerHandle | None = None
         self._reading = self._over = False
         self._last: asyncio.Task | None = None
+        self._begin(columns, rows)
+        self._listen()
+
+    def _begin(self, columns: int, rows: int) -> None:
         self._ours, theirs = pty.openpty()
         try:
             self.resize(columns, rows)
@@ -78,7 +84,6 @@ class Shell:
         finally:
             os.close(theirs)
         os.set_blocking(self._ours, False)
-        self._listen()
 
     async def attach(self, send: Callable[[bytes], Awaitable[None]], columns: int, rows: int) -> None:
         await self.detach()
@@ -114,6 +119,9 @@ class Shell:
 
     def resize(self, columns: int, rows: int) -> None:
         self._size = columns, rows = max(20, min(columns, 500)), max(5, min(rows, 300))
+        self._resized(columns, rows)
+
+    def _resized(self, columns: int, rows: int) -> None:
         with contextlib.suppress(OSError):
             fcntl.ioctl(self._ours, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
 
@@ -142,6 +150,9 @@ class Shell:
         if not data:
             self.end()
             return
+        self._came(data)
+
+    def _came(self, data: bytes) -> None:
         self._note(data)
         self._kept += data
         if len(self._kept) > KEPT:
@@ -192,7 +203,7 @@ class Shell:
             return
         self._over = True
         self._rest()
-        self._loop.remove_writer(self._ours)
+        self._no_more()
         if self._late:
             self._late.cancel()
         self._last = asyncio.create_task(self._finish())
@@ -204,6 +215,13 @@ class Shell:
             await asyncio.sleep(0.02)
         if self._pump:
             self._pump.cancel()
+        await self._stop()
+        await self._ended()
+
+    def _no_more(self) -> None:
+        self._loop.remove_writer(self._ours)
+
+    async def _stop(self) -> None:
         with contextlib.suppress(OSError):
             os.killpg(self._process.pid, signal.SIGHUP)
         os.close(self._ours)
@@ -213,9 +231,81 @@ class Shell:
             with contextlib.suppress(OSError):
                 os.killpg(self._process.pid, signal.SIGKILL)
             await asyncio.to_thread(self._process.wait)
-        await self._ended()
 
     async def close(self) -> None:
         self.end()
         if self._last and self._last is not asyncio.current_task():
             await asyncio.gather(self._last, return_exceptions=True)
+
+
+class WindowsShell(Shell):
+    def _begin(self, columns: int, rows: int) -> None:
+        import winpty
+
+        self.resize(columns, rows)
+        self._pty = winpty.PTY(*self._size)
+        program, around, home = windows.terminal()
+        self._pty.spawn(program, cmdline=" -NoLogo", cwd=home, env="\0".join(f"{k}={v}" for k, v in around.items()) + "\0")
+        self._job = windows.Job(self._pty.pid)
+        self._go, self._typed = threading.Event(), queue.SimpleQueue()
+        self._letters = codecs.getincrementaldecoder("utf-8")("replace")
+        threading.Thread(target=self._reads, name="terminal-out", daemon=True).start()
+        threading.Thread(target=self._writes, name="terminal-in", daemon=True).start()
+
+    def _tell(self, what: Callable, *given) -> bool:
+        try:
+            self._loop.call_soon_threadsafe(what, *given)
+        except RuntimeError:
+            return False
+        return True
+
+    def _reads(self) -> None:
+        while not self._over:
+            self._go.wait()
+            try:
+                data = self._pty.read(blocking=True)
+            except Exception:
+                break
+            if data and not self._tell(self._came, data.encode("utf-8", "replace")):
+                return
+            if not data:
+                if not self._pty.isalive():
+                    break
+                time.sleep(0.01)
+        self._tell(self.end)
+
+    def _writes(self) -> None:
+        while (text := self._typed.get()) is not None:
+            with contextlib.suppress(Exception):
+                self._pty.write(text)
+
+    def _resized(self, columns: int, rows: int) -> None:
+        with contextlib.suppress(Exception):
+            self._pty.set_size(columns, rows)
+
+    def _listen(self) -> None:
+        if not self._reading and not self._over and (self._send is None or self._sent + len(self._out) - self._drawn < AHEAD):
+            self._reading = True
+            self._go.set()
+
+    def _rest(self) -> None:
+        self._reading = False
+        self._go.clear()
+
+    def _write(self) -> None:
+        if text := self._letters.decode(bytes(self._in)):
+            self._typed.put(text)
+        self._in.clear()
+
+    def _no_more(self) -> None:
+        self._typed.put(None)
+        self._go.set()
+
+    async def _stop(self) -> None:
+        self._job.end()
+        with contextlib.suppress(Exception):
+            self._pty.cancel_io()
+
+
+def opened(columns: int, rows: int, ended: Callable[[], Awaitable[None]]) -> Shell:
+    return (WindowsShell if WINDOWS else Shell)(columns, rows, ended)

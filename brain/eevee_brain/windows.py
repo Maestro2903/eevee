@@ -65,6 +65,18 @@ def recycle(path: Path) -> None:
         raise OSError(failed, "The Recycle Bin didn't take it.")
 
 
+def terminal() -> tuple[str, dict[str, str], str]:
+    import win32api
+    import win32con
+    import win32profile
+    import win32security
+
+    mine = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY | win32con.TOKEN_DUPLICATE)
+    around = {**win32profile.CreateEnvironmentBlock(mine, False), "TERM_PROGRAM": "Eevee", "COLORTERM": "truecolor"}
+    new = Path(around.get("ProgramFiles") or r"C:\Program Files") / "PowerShell" / "7" / "pwsh.exe"
+    return str(new) if new.is_file() else POWERSHELL, around, str(Path.home())
+
+
 def _index(question: str, most: int) -> list[str]:
     import pythoncom
     import win32com.client

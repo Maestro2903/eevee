@@ -21,7 +21,7 @@ from loguru import logger
 from .films import Films
 from .hub import PHONES
 from .reach import Reader
-from .shell import Shell
+from .shell import Shell, opened
 
 HELLO, REPLY, SEALED, UNKNOWN = 1, 2, 3, 4
 WORDS, SOUND, SHELL, FILE = 0, 1, 2, 3
@@ -312,7 +312,7 @@ class Link:
                                 await watching.say(shell="closed")
                         await self.report()
 
-                    shell = self._shells[phone.id] = Shell(*size, ended)
+                    shell = self._shells[phone.id] = opened(*size, ended)
                     logger.info("a phone opened a terminal")
                 self._watched[phone.id] = phone
                 await phone.say(shell="open")

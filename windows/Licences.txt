@@ -34,6 +34,10 @@ pywin32
 Copyright (c) Mark Hammond and others. Python Software Foundation License.
 https://github.com/mhammond/pywin32
 
+pywinpty
+Copyright (c) 2017 Spyder IDE. MIT License.
+https://github.com/andfoy/pywinpty
+
 pycaw and comtypes
 Copyright (c) their authors. MIT License.
 https://github.com/AndreMiras/pycaw

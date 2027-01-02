@@ -10,6 +10,7 @@ from PIL import Image
 
 from eevee_brain import computer, here, windows
 from eevee_brain.approvals import ActionError
+from eevee_brain.shell import opened
 
 only_windows = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 
@@ -109,3 +110,41 @@ async def test_files_are_found_and_the_pc_is_described(monkeypatch, tmp_path):
 @only_windows
 async def test_an_app_that_isnt_there():
     assert not await windows.open_app("No such app '; Remove-Item x; '")
+
+
+@only_windows
+async def test_the_terminal_is_powershell_and_is_shown_again_to_a_phone_that_comes_back():
+    seen, over = bytearray(), asyncio.Event()
+
+    async def came(data: bytes) -> None:
+        seen.extend(data)
+        shell.drawn(len(seen))
+
+    async def ended() -> None:
+        over.set()
+
+    async def until(text: bytes) -> None:
+        for _ in range(1500):
+            if text in seen:
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError(bytes(seen[-800:]))
+
+    shell = opened(100, 30, ended)
+    await shell.attach(came, 100, 30)
+    await until(b"PS ")
+    shell.type("'na\u00efve ' + (40+2) + ' \u20b9'\r".encode())
+    await until("na\u00efve 42 \u20b9".encode())
+    shell.type(b"ping -t 127.0.0.1\r")
+    await until(b"TTL=")
+    shell.type(b"\x03")
+    await until(b"Control-C")
+    await shell.detach()
+    seen.clear()
+    await shell.attach(came, 80, 24)
+    await until(b"Control-C")
+    shell.type(b"ping -n 60 127.0.0.1\r")
+    await asyncio.sleep(1)
+    await shell.close()
+    await asyncio.wait_for(over.wait(), 10)
+    assert await computer.run_command("(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Measure-Object).Count") == "0"

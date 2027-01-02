@@ -25,9 +25,9 @@ uv pip install --quiet --python (Join-Path $python "python.exe") --link-mode cop
 Remove-Item $list
 Copy-Item brain/eevee_brain $brain -Recurse
 Set-Content (Join-Path $app "Licences.txt") ((Get-Content app/Resources/Licences.txt -Raw) + (Get-Content windows/Licences.txt -Raw)) -NoNewline
-$sdk = (Select-String windows/App/Eevee.csproj -Pattern 'WindowsAppSDK" Version="([^"]+)').Matches[0].Groups[1].Value
+$sdk = (Select-String windows/App/Eevee.csproj -Pattern 'WindowsAppSDK.WinUI" Version="([^"]+)').Matches[0].Groups[1].Value
 $packs = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME ".nuget/packages" }
-Copy-Item (Join-Path $packs "microsoft.windowsappsdk/$sdk/license.txt") (Join-Path $app "Windows App SDK licence.txt")
+Copy-Item (Join-Path $packs "microsoft.windowsappsdk.winui/$sdk/license.txt") (Join-Path $app "Windows App SDK licence.txt")
 
 $ear = Join-Path $app "Ear"
 $model = "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06"
