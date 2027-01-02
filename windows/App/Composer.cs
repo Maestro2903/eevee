@@ -50,6 +50,7 @@ internal sealed partial class Composer : UserControl
         given.Margin = new Thickness(10, 10, 10, 0);
         Content = Look.Boxed("Box", Look.Stack(0, talking, fixing, given, box, row));
         it.Changed += Draw;
+        it.Composes += text => { box.Text = text.Replace("\n", "\r"); box.Select(box.Text.Length, 0); Focus(); };
         Draw(Part.All);
     }
 

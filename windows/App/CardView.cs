@@ -37,6 +37,7 @@ internal sealed partial class CardView : UserControl
             "added" => Added(d),
             "timer" => Timer(d),
             "web" => Browsed(d),
+            "widget" => d.Text("html") is { Length: > 0 and < SealedPage.Most } html ? Titled(d.Text("title"), "", new SealedView(html, it.Compose, why => it.Signal("widget_failed", new JsonObject { ["id"] = card.Id, ["error"] = why }))) : Look.Side(10, new ProgressRing { Width = 18, Height = 18 }, Look.Text("Making it", "Quiet")),
             "reply" => Reply(d),
             "connect_mail" => Connect("Connect your mail to read and answer it here.", () => it.Go(new Place.Mail())),
             "connect_spotify" => Connect("Connect Spotify to search and choose songs.", it.ConnectSpotify),
@@ -166,7 +167,7 @@ internal sealed partial class CardView : UserControl
                 return b.Text("text").Length > 0 ? Look.Stack(10, Look.Text(b.Text("text")), picks) : picks;
             case "pictures": return Flow(items.Select(Picture));
             case "chart": return Chart(b);
-            case "video": return Rows(items.Select(v => Row("\uE714", v.Text("title"), v.Text("by"), v.Text("id").Length == 11 ? () => App.Web("https://www.youtube.com/watch?v=" + v.Text("id")) : null)));
+            case "video": return new Videos(items);
             default: return Look.Text("This part can’t be shown on Windows yet.", "Quiet");
         }
     }

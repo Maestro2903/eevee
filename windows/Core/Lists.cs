@@ -178,6 +178,8 @@ public sealed partial class Assistant
         if (Writes is { Sending: true } w) Writes = w with { Sending = false, Problem = "Eevee started again, so it may not have been sent. Look in Sent before trying again." };
         if (Mail.Loading) { Mail = Mail with { Loading = false }; if (HasMail) LoadMail(Mail.Query); }
         if (Opening && Opened is { } l) Read(l);
+        (Reading, readingAs) = (null, "");
+        if (Backup is BackupState.Busy) Backup = new BackupState.Failed("Eevee restarted before it was done. Try again.");
     }
 
     private bool FromLists(JsonObject e)

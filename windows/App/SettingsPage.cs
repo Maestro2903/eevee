@@ -80,7 +80,7 @@ internal sealed partial class SettingsPage : UserControl
             ("accounts", "Accounts", () => [Head("Accounts"), new GooglePart(it), accounts, new MessagesPart(it)]),
             ("tools", "Tools", () => [new ToolsPart(it)]),
             ("skills", "Skills", () => [Head("Your skills"), new SkillsPart(it)]),
-            ("memory", "Memory", () => [Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6))]),
+            ("memory", "Memory", () => [Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6)), Head("Files"), new FilesPart(it), Head("Backup"), new BackupPart(it)]),
             ("spending", "Usage", () => [Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16))]),
         ];
         foreach (var (id, title, _) in parts) bar.Items.Add(new SelectorBarItem { Text = title, Tag = id });

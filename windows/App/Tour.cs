@@ -103,6 +103,23 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         if (wrong.Count > 0) throw new InvalidOperationException("The browser's rules don't hold.");
     }
 
+    private async Task Sealed()
+    {
+        const string html = "<h2>Split the bill</h2><p>Dinner was <b id=sum>₹1,840</b></p><input type=range min=1 max=8 value=4 oninput=\"n.textContent=this.value\"><p><span id=n>4</span> people</p><button class=main onclick=\"eevee.ask('Send everyone their part')\">Ask Eevee</button><p id=m></p><script>const L=n=>'http://leak'+n+'.example.com/',got=[],tr=(n,f)=>{try{f();got.push(n+' ran')}catch(e){got.push(n+' no')}};tr('link',()=>{const e=document.createElement('link');e.rel='stylesheet';e.href=L(1);document.head.append(e)});tr('frame',()=>{const e=document.createElement('iframe');e.src=L(2);document.body.append(e)});tr('picture',()=>{new Image().src=L(3)});tr('rtc',()=>new RTCPeerConnection());tr('socket',()=>new WebSocket('ws://leak4.example.com'));tr('go',()=>{location.href=L(5)});tr('open',()=>open(L(6)));tr('write',()=>document.write('x'));window.got=got;fetch(L(7)).then(()=>got.push('fetched'),()=>got.push('fetch no'));setTimeout(()=>eevee.ask('still here '+got.join(', ')),900)</script>";
+        var heard = new List<string>();
+        var broken = new List<string>();
+        var view = new SealedView(html, heard.Add, broken.Add);
+        var window = new Window { Content = new ScrollViewer { Content = Look.Boxed("Card", view, Look.All(8)), RequestedTheme = ElementTheme.Light } };
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(520, 560));
+        window.Activate();
+        for (var i = 0; i < 80 && heard.Count == 0; i++) await Task.Delay(150);
+        said.Add($"sealed: {string.Join(" / ", heard)}; broke {string.Join(" / ", broken)}; {view.Blocked} blocked, {view.Height:0} high");
+        await Picture("2h sealed", true);
+        window.Close();
+        var told = heard.FirstOrDefault() ?? "";
+        if (!told.StartsWith("still here", StringComparison.Ordinal) || told.Contains("rtc ran") || told.Contains("socket ran") || told.Contains("open ran") || told.Contains("write ran") || told.Contains("fetched") || view.Height is <= 160 or > 700) throw new InvalidOperationException("The sealed card leaks or doesn't work.");
+    }
+
     private async Task Dictates()
     {
         var ear = new Ear(Path.Combine(AppContext.BaseDirectory, "Ear"));
@@ -203,6 +220,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
             await Uses();
             await Dictates();
+            await Sealed();
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
             window.Front();

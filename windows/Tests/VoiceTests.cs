@@ -65,6 +65,41 @@ public class VoiceTests
     }
 
     [Fact]
+    public async Task AnAnswerIsReadAloudAndEveesOwnVoiceIsNoCall()
+    {
+        var (it, brain, room, clock) = await Ready();
+        static string Wave(int samples) { var w = new byte[44 + samples * 2]; System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(w, 0); System.Text.Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(w, 8); w[16] = 16; w[20] = 1; w[22] = 1; BitConverter.GetBytes(24_000).CopyTo(w, 24); BitConverter.GetBytes(48_000).CopyTo(w, 28); w[32] = 2; w[34] = 16; System.Text.Encoding.ASCII.GetBytes("data").CopyTo(w, 36); BitConverter.GetBytes(samples * 2).CopyTo(w, 40); return Convert.ToBase64String(w); }
+        it.ReadAloud("Hello there.");
+        var id = brain.Last("read_aloud")!.Text("id");
+        brain.Say("""{"type":"read_out","of":"old","audio":"","last":true}""");
+        Assert.Equal("Hello there.", it.Reading);
+        brain.Say($$"""{"type":"read_out","of":"{{id}}","audio":"{{Wave(2400)}}","last":false}""");
+        brain.Say($$"""{"type":"read_out","of":"{{id}}","audio":"{{Wave(1200)}}","last":true}""");
+        Assert.Equal(2, room.Did.Count(d => d.StartsWith("plays")));
+        clock.Run();
+        Assert.Null(it.Reading);
+        it.ReadAloud("Again.");
+        it.ReadAloud("Again.");
+        Assert.True(it.Reading is null && room.Did.Contains("hush"));
+    }
+
+    [Fact]
+    public async Task ABackupIsSavedAndBroughtBack()
+    {
+        var (it, brain, _, _) = await Ready();
+        it.SaveBackup("C:\\b.eeveebackup", "longenough");
+        var id = brain.Last("back_up")!.Text("id");
+        brain.Say("""{"type":"backed_up","id":"other","size":5}""");
+        Assert.IsType<BackupState.Busy>(it.Backup);
+        brain.Say($$"""{"type":"backed_up","id":"{{id}}","size":2500000}""");
+        Assert.StartsWith("2", ((BackupState.Saved)it.Backup).Size);
+        it.OpenBackup("C:\\b.eeveebackup", "longenough");
+        id = brain.Last("restore_backup")!.Text("id");
+        brain.Say($$$"""{"type":"backed_up","id":"{{{id}}}","added":{"chats":2,"facts":1,"skills":3,"settings":{"name":"Sam","odd":1} } }""");
+        Assert.Equal("Added 2 chats, 1 fact and 3 skills. Quit and open Eevee again for its settings.", ((BackupState.Back)it.Backup).What);
+    }
+
+    [Fact]
     public async Task DictatingEndsATalkAndGivesTheMicrophoneBack()
     {
         var (it, _, room, _) = await Ready();

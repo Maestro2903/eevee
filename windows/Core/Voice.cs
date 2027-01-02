@@ -177,7 +177,7 @@ public sealed partial class Assistant
 
     private void Called(Call call)
     {
-        if (line is not null || Dictating || !Wakes || call == Call.No) return;
+        if (line is not null || Dictating || !Wakes || call == Call.No || Reading is not null && (sound?.SpeaksFor ?? 0) > 0) return;
         if (Now() - ended < TimeSpan.FromSeconds(1.2)) { _ = Listen(); return; }
         Speak(call);
     }
@@ -192,6 +192,7 @@ public sealed partial class Assistant
         if (inside && Place is Place.Past p) CarryOn(p.Id);
         ear?.Stop();
         sound.Hush();
+        (Reading, readingAs) = (null, "");
         ILine? mine = null;
         mine = brain.Talk(OnNewPage && inside ? "new" : inside ? CurrentTalk?.ToString() ?? "" : "", call, s => sound.Speak(s), sound.Hush, () => { if (line == mine) Ended(); });
         line = mine;

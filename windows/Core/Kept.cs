@@ -31,12 +31,13 @@ public sealed class Prefs
     public void Hold(string name, string value) => Put(name, JsonValue.Create(value));
     public bool Has(string name) => all.Has(name);
     public bool Yes(string name, bool usual = false) => all.Has(name) ? all.Yes(name) : usual;
+    public JsonNode? Raw(string name) => all[name]?.DeepClone();
     public double Number(string name, double usual) => all.Number(name) ?? usual;
     public void Set(string name, string? value) => Put(name, string.IsNullOrEmpty(value) ? null : JsonValue.Create(value));
     public void Set(string name, bool value) => Put(name, JsonValue.Create(value));
     public void Set(string name, double value) => Put(name, JsonValue.Create(value));
 
-    private void Put(string name, JsonNode? value)
+    public void Put(string name, JsonNode? value)
     {
         if (value is null) all.Remove(name); else all[name] = value;
         if (file is null) return;

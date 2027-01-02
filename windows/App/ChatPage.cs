@@ -129,7 +129,7 @@ internal sealed partial class ChatPage : Grid
     private FrameworkElement? Build(Moment m) => m.What switch
     {
         What.Mine x => new Asked(it, x.Text),
-        What.Eevee x => new Said(x.Text),
+        What.Eevee x => new Said(x.Text, it.ReadAloud),
         What.Shows x => it.Cards.TryGetValue(x.Card, out var card) ? new CardView(it, card) : null,
         What.Given x => Given(x.Paths),
         What.Failed x => Failed(x),
@@ -189,20 +189,22 @@ internal sealed partial class Said : Grid
     private readonly WordsView words;
     private string text;
 
-    public Said(string said)
+    public Said(string said, Action<string> read)
     {
         text = said;
         words = new WordsView(said);
         var copy = Look.Icon("\uE8C8", "Copy", () => App.Copy(text));
-        (copy.VerticalAlignment, copy.Margin) = (VerticalAlignment.Top, new Thickness(4, -4, 0, 0));
+        var aloud = Look.Icon("\uE767", "Read aloud", () => read(text));
+        var acts = Look.Side(0, aloud, copy);
+        (acts.VerticalAlignment, acts.Margin) = (VerticalAlignment.Top, new Thickness(4, -4, 0, 0));
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        SetColumn(copy, 1);
+        SetColumn(acts, 1);
         Children.Add(words);
-        Children.Add(copy);
+        Children.Add(acts);
         Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Look.Of(0));
         AutomationProperties.SetName(this, "Eevee");
-        Look.Hovering(this, copy);
+        Look.Hovering(this, acts);
     }
 
     public void Show(string now) { text = now; words.Show(now); }

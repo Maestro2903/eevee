@@ -116,6 +116,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         ring.HearsHere = !Demo && Ear.Here;
         near = new Near(it, Ear);
         tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
+        tray.Slept += sleeps => { it.Signal(sleeps ? "mac_sleeps" : "mac_wakes"); if (!sleeps) _ = it.Listen(); };
+        it.Changed += p => { if ((p & (Part.Phones | Part.Setup)) != 0) Awake.Keep(prefs.Yes("awake") && it.Setup == Setup.Ready && it.Phones.Items.Count > 0); };
         dictating = new Dictating(it, prefs, Ear, tray);
         selected = new Selected(it, prefs, dictating, tray);
         it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };
@@ -160,6 +162,15 @@ internal sealed partial class App : Application, IXamlMetadataProvider
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint OpenInputDesktop(uint how, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool inherit, uint rights);
     [System.Runtime.InteropServices.DllImport("user32.dll")][return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static extern bool CloseDesktop(nint desk);
+    public static Microsoft.UI.Xaml.Controls.ToggleSwitch Stay()
+    {
+        var prefs = ((App)Current).prefs!;
+        var s = new Microsoft.UI.Xaml.Controls.ToggleSwitch { IsOn = prefs.Yes("awake"), OnContent = "", OffContent = "", MinWidth = 0 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(s, "Keep this PC awake");
+        s.Toggled += (_, _) => { prefs.Set("awake", s.IsOn); Awake.Keep(s.IsOn); };
+        return s;
+    }
+
     public static void Say(string why) => ((App)Current).it?.Report(why);
     public static bool Locked() { var desk = OpenInputDesktop(0, false, 0x100); if (desk == 0) return true; CloseDesktop(desk); return false; }
 

@@ -85,6 +85,7 @@ internal sealed partial class PhonePart : UserControl
         {
             all.Children.Add(Card(Row(it.Phones.Items.Count == 0 ? "Talk to Eevee from anywhere" : "Add another phone", it.Phones.Problem.Length > 0 ? it.Phones.Problem : it.Phones.Items.Count == 0 ? "Open Eevee on your phone, then scan the code." : "", Look.Press("Add phone", it.AddPhone, it.Phones.Items.Count == 0))));
             all.Children.Add(Card(Agents()));
+            if (it.Phones.Items.Count > 0) all.Children.Add(Card(Row("Keep this PC awake", "So your phone can reach it. The screen still turns off. With the lid closed, Windows decides.", App.Stay())));
         }
         if (!it.Phones.Ready || adding || it.Relay is not (RelayState.Idle or RelayState.Ready)) all.Children.Add(Card(Relay()));
         else if (it.RelayIsOld && it.HasToken) all.Children.Add(Card(Row("Your relay needs an update", "", Look.Press("Update", () => App.Try(() => it.Renew()), true))));

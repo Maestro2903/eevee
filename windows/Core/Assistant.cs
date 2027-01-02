@@ -15,7 +15,7 @@ public abstract record Place
 }
 
 [Flags]
-public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, Mail = 16384, Music = 32768, Routines = 65536, Google = 131072, Ringers = 262144, Tools = 524288, All = 1048575 }
+public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, Mail = 16384, Music = 32768, Routines = 65536, Google = 131072, Ringers = 262144, Tools = 524288, Extras = 1048576, All = 2097151 }
 
 public sealed record Fact(int Id, string Text);
 
@@ -41,6 +41,8 @@ public sealed partial class Assistant
     public event Action<string>? Copies;
     public event Action<string>? OpensPart;
     public event Action<JsonObject>? Others;
+    public event Action<string>? Composes;
+    public void Compose(string text) { Composes?.Invoke(text); OpensPart?.Invoke("window"); }
     public void Signal(string type, JsonObject? data = null) => brain.Send(type, data);
 
     public Assistant(IBrain brain, KeyRing ring, Prefs prefs, Action<TimeSpan, Action> later, Action<Action>? main = null)
@@ -349,7 +351,7 @@ public sealed partial class Assistant
     {
         var type = e.Text("type");
         if (answers.ContainsKey(type)) { _ = Reply(type, e); return; }
-        if (FromPhones(e) || FromLists(e) || FromTools(e)) return;
+        if (FromPhones(e) || FromLists(e) || FromTools(e) || FromExtras(e)) return;
         switch (type)
         {
             case "state":
