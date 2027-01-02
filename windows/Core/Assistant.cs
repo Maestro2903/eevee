@@ -104,7 +104,8 @@ public sealed partial class Assistant
     public void Use(BrowsePlace place) { Browses = place; place.Changed += () => { SendSpot(); Say(Part.Tools); }; }
     private async void SendSpot() { if (Browses is { } b && Setup == Setup.Ready) brain.Send("browses", await b.Lent(Phones.Items.Any(p => p.Logins))); }
     public Func<bool> Composing { get; set; } = () => false;
-    public bool Idle => line is null && !writing && !Dictating && Reading is null && Using.Length == 0 && Phase == Phase.Asleep && !Composing() && Writes is null && Ringers.Count == 0 && Relay is not RelayState.Setting
+    public Func<bool> Busy { get; set; } = () => false;
+    public bool Idle => line is null && !Busy() && Teaching.Length == 0 && renewing.IsCompleted && !writing && !Dictating && Reading is null && Using.Length == 0 && Phase == Phase.Asleep && !Composing() && Writes is null && !Ringers.Any(r => !r.Reminder || r.At < DateTimeOffset.UtcNow.AddMinutes(10)) && Relay is not RelayState.Setting
         && !Phones.Items.Any(p => p.On) && !Routines.Any(r => r.Running) && Backup is not BackupState.Busy && !cards.Values.Any(c => c.Waits || c.Kind is "task" or "web" && c.Data.Text("status") == "working");
 
     public Task Launch() => Launch(false);

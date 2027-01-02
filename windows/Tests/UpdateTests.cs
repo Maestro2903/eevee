@@ -30,7 +30,7 @@ public class UpdateTests
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var (hub, ran) = (new Hub(key, version, [.. "an installer"u8]), new List<string>());
-        return (new Updates("0.33.0", "x64", Path.Combine(Path.GetTempPath(), "eevee-" + Guid.NewGuid().ToString("N")), new Prefs(), ran.Add, hub, Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())), hub, ran);
+        return (new Updates("0.33.0", "x64", Path.Combine(Path.GetTempPath(), "eevee-" + Guid.NewGuid().ToString("N")), new Prefs(), ran.Add, hub, Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), _ => long.MaxValue), hub, ran);
     }
 
     [Fact]
@@ -42,6 +42,16 @@ public class UpdateTests
         await it.Tick(() => true);
         Assert.Equal("an installer", File.ReadAllText(ran.Single()));
         Directory.Delete(Path.GetDirectoryName(ran[0])!, true);
+    }
+
+    [Fact]
+    public async Task AFullDiskStopsItBeforeAnythingIsReplaced()
+    {
+        var (_, hub, ran) = Made();
+        var it = new Updates("0.33.0", "x64", Path.Combine(Path.GetTempPath(), "eevee-" + Guid.NewGuid().ToString("N")), new Prefs(), ran.Add, hub, free: _ => 900_000_000);
+        await it.Check();
+        await it.Install();
+        Assert.True(ran.Count == 0 && it.State is UpdateState.Failed { Why: var why } && why.Contains("free space"));
     }
 
     [Fact]

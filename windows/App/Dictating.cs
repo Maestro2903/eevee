@@ -78,9 +78,11 @@ internal sealed class Dictating
         try
         {
             var focus = await Typing.Here();
-            if (scribe != mine) return;
+            if (scribe != mine || state != State.Hearing) return;
             if (focus.Secret) { Cancel(); Note("That’s a password box, so Eevee stays out of it."); return; }
             await it.Dictate(mine.Hear);
+            if (state != State.Hearing) { it.Undictate(); return; }
+            if (scribe != mine) return;
             await opening;
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or DllNotFoundException) { if (scribe == mine) Broke(e is IOException ? e.Message : "Your PC couldn’t get ready to hear you."); }
@@ -94,6 +96,7 @@ internal sealed class Dictating
     {
         if (state != State.Hearing || scribe is not { } mine) return;
         state = State.Writing;
+        var into = Typing.GetForegroundWindow();
         hold.End();
         await Task.Delay(200);
         if (scribe != mine) return;
@@ -109,19 +112,20 @@ internal sealed class Dictating
         if (scribe != mine) return;
         if (text.Length == 0) { End(); return; }
         Last = text;
-        var why = await Write(text);
+        var why = await Write(text, into);
         if (scribe != mine) return;
         End();
         if (why is not null) Note(why);
     }
 
-    private async Task<string?> Write(string text)
+    private async Task<string?> Write(string text, nint into)
     {
         await Typing.LetGo();
         var focus = await Typing.Here();
         async Task<string> Copied(string why) { await Clip.Put(text); return why; }
         if (focus.Window == 0 || Eyes.Mine.Contains(focus.Window) && !App.InFront) return await Copied("What you said is copied. Paste it with Ctrl + V.");
         if (focus.Secret) return await Copied("That’s a password box, so what you said is only copied.");
+        if (focus.Window != into) return await Copied("You changed apps, so what you said is copied. Paste it with Ctrl + V.");
         if (focus.Id != Environment.ProcessId && Hands.Raised(focus.Id)) return await Copied($"{focus.Name} runs as an administrator, so Windows keeps Eevee out. What you said is copied.");
         var fitted = Tidy.Fitted(text, focus.Before, Tidy.RunsLines(focus.Process));
         if (!fitted.Contains('\n')) return await Typing.Write(fitted, focus.Window) ? null : await Copied("You changed apps, so what you said is copied. Paste it with Ctrl + V.");
@@ -187,6 +191,7 @@ internal sealed class Dictating
 
     public async void Note(string why)
     {
+        if (On) { Announce(why); return; }
         var mine = ++notes;
         pill?.Close();
         said.Text = why;

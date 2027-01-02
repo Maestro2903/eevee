@@ -50,6 +50,7 @@ internal sealed class Reach
     }
 
     private Shot? shot;
+    private int hires;
     private Board? board;
     public Board? Board { get => board; set => board = value; }
     private static double Zoom(Shot s) => Eyes.Zoom(s.Screen);
@@ -57,18 +58,22 @@ internal sealed class Reach
     private async Task<JsonObject> Browses(JsonObject e)
     {
         var what = e.Text("do");
+        if (what == "end") hires++;
         if (what == "begin" && it.Browses is { Cloud: true } place)
         {
             if (cloud is null)
             {
                 CloudBrowser hired;
+                var mine = ++hires;
                 try { hired = await place.Hire(); } catch (SignInProblem p) { return Browsing.No(p.Message); }
+                if (hires != mine) { hired.Dispose(); return Browsing.No("The browser was closed."); }
                 (cloud, acts) = (hired, new Browsing(hired));
                 hired.Ended += () => it.OnMain(() => { if (cloud == hired) { Dropped(); it.Signal("browse_stop"); } });
                 hired.Changed += () => it.OnMain(() => { if (cloud == hired && hired.Turn.Length > 0) ShowBrowser(); });
             }
+            var used = cloud;
             var began = await acts!.Act(e);
-            if (began.Has("problem")) Dropped();
+            if (began.Has("problem") && cloud == used) Dropped();
             return began;
         }
         if (acts is null) return await Browser().Act(e);

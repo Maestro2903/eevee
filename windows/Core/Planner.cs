@@ -255,12 +255,13 @@ public sealed partial class Assistant
 
     private async Task Renewing()
     {
+        Ring.SavePlan();
         if (vault is { On: true, IsOpen: false } || Ring.Plan is not { } plan || !Ring.Works(Service.ChatGPT) || plan.Until > DateTimeOffset.UtcNow.AddMinutes(15)) return;
         try
         {
             var now = await plan.Renewed(web);
             if (Ring.Plan?.Refresh != plan.Refresh) return;
-            Ring.TakePlan(now);
+            Ring.TakePlan(now, true);
             brain.Send("mind_key", new JsonObject { ["key"] = now.Access, ["service"] = "chatgpt" });
         }
         catch (Declined) { if (Ring.Plan?.Refresh == plan.Refresh) Ring.SignedOut(); }

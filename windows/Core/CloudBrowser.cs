@@ -19,7 +19,7 @@ public sealed class CloudBrowser(string key, Uri? at = null) : IPage, IDisposabl
     private ClientWebSocket? socket;
     private TaskCompletionSource<bool>? turn;
     private string id = "", target = "", page = "", frame = "", latest = "";
-    private int next;
+    private int next, begun;
     private int? world;
 
     public string Failed { get; set; } = "";
@@ -73,25 +73,41 @@ public sealed class CloudBrowser(string key, Uri? at = null) : IPage, IDisposabl
     public async Task Begin(string goal)
     {
         if (socket is not null) { Goal = goal; Changed?.Invoke(); return; }
+        var mine = ++begun;
         var settings = new JsonObject { ["viewport"] = new JsonObject { ["width"] = 1280, ["height"] = 800 }, ["blockAds"] = true, ["solveCaptchas"] = false, ["recordSession"] = false, ["logSession"] = false };
         if (Context is not null) settings["context"] = new JsonObject { ["id"] = Context, ["persist"] = true };
         var made = await Rest(HttpMethod.Post, "v1/sessions", new JsonObject { ["browserSettings"] = settings, ["timeout"] = 1800, ["keepAlive"] = false, ["region"] = Region(TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalHours) }) as JsonObject;
-        id = made?.Text("id") ?? "";
-        if (id.Length == 0 || id.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')) { id = ""; throw new SignInProblem("Browserbase couldn’t open a browser."); }
+        var its = made?.Text("id") ?? "";
+        if (its.Length == 0 || its.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')) throw new SignInProblem("Browserbase couldn’t open a browser.");
+        ClientWebSocket? way = null;
+        void Mine() { if (begun != mine) throw new SignInProblem("The browser was closed."); }
         try
         {
             var to = Trusts(made!.Text("connectUrl"), home == Home ? ["wss"] : ["ws", "wss"]) ?? throw new SignInProblem("Browserbase couldn’t open a browser.");
-            var mine = new ClientWebSocket();
-            using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(25))) await mine.ConnectAsync(new Uri(to), patience.Token);
-            socket = mine;
-            _ = Receive(mine);
+            Mine();
+            id = its;
+            way = new ClientWebSocket();
+            using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(25))) await way.ConnectAsync(new Uri(to), patience.Token);
+            Mine();
+            socket = way;
+            _ = Receive(way);
             await Attach();
-            try { Live = Trusts((await Rest(HttpMethod.Get, $"v1/sessions/{id}/debug") as JsonObject)?.Text("debuggerFullscreenUrl") ?? "", home == Home ? ["https"] : ["http", "https"]) ?? ""; } catch (SignInProblem) { }
-            Goal = goal;
+            Mine();
+            var live = "";
+            try { live = Trusts((await Rest(HttpMethod.Get, $"v1/sessions/{its}/debug") as JsonObject)?.Text("debuggerFullscreenUrl") ?? "", home == Home ? ["https"] : ["http", "https"]) ?? ""; } catch (SignInProblem) { }
+            Mine();
+            (Live, Goal) = (live, goal);
             Changed?.Invoke();
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { await End(); throw e as SignInProblem ?? new SignInProblem("Browserbase’s browser didn’t answer."); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (begun == mine) await End();
+            else { way?.Dispose(); await Release(its); }
+            throw e as SignInProblem ?? new SignInProblem("Browserbase’s browser didn’t answer.");
+        }
     }
+
+    private async Task Release(string which) { try { await Rest(HttpMethod.Post, $"v1/sessions/{which}", new() { ["status"] = "REQUEST_RELEASE" }); } catch (SignInProblem) { } }
 
     private async Task Attach()
     {
@@ -114,6 +130,7 @@ public sealed class CloudBrowser(string key, Uri? at = null) : IPage, IDisposabl
 
     public async Task End()
     {
+        begun++;
         var (old, was) = (socket, id);
         (socket, id, page, world, Live, latest, Loading, Address, Goal, Turn) = (null, "", "", null, "", "", false, "", "", "");
         lock (frames) { frames.Clear(); closing.Clear(); }
@@ -122,7 +139,7 @@ public sealed class CloudBrowser(string key, Uri? at = null) : IPage, IDisposabl
         try { old?.Abort(); } catch (ObjectDisposedException) { }
         old?.Dispose();
         Changed?.Invoke();
-        if (was.Length > 0) try { await Rest(HttpMethod.Post, $"v1/sessions/{was}", new() { ["status"] = "REQUEST_RELEASE" }); } catch (SignInProblem) { }
+        if (was.Length > 0) await Release(was);
     }
 
     private async Task<JsonObject> Call(string method, JsonObject? given = null, bool whole = false, string? on = null, double wait = 20)

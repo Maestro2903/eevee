@@ -8,6 +8,7 @@ internal sealed partial class LiveWindow : Window
 {
     private readonly CloudBrowser page;
     private readonly WebView2 view = new();
+    private readonly Border cover = new() { Background = new SolidColorBrush(Look.Of(0)) };
     private readonly TextBlock doing = Look.Text("", "Body", 2);
     private readonly Button done;
     private string shown = "";
@@ -28,6 +29,8 @@ internal sealed partial class LiveWindow : Window
         Grid.SetRow(view, 1);
         all.Children.Add(bar);
         all.Children.Add(view);
+        Grid.SetRow(cover, 1);
+        all.Children.Add(cover);
         Content = all;
         page.Changed += Draw;
         Closed += (_, _) => { over = true; page.Changed -= Draw; view.Close(); if (page.Turn.Length > 0) stop(); };
@@ -39,6 +42,9 @@ internal sealed partial class LiveWindow : Window
         if (over) return;
         if (!page.Opened) { Close(); return; }
         doing.Text = page.Turn.Length > 0 ? page.Turn : page.Goal;
+        cover.Visibility = page.Turn.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        view.IsTabStop = page.Turn.Length > 0;
+        if (page.Turn.Length == 0 && view.FocusState != FocusState.Unfocused) done.Focus(FocusState.Programmatic);
         done.Visibility = page.Turn.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (page.Live.Length > 0 && page.Live != shown) { shown = page.Live; _ = Open(shown); }
     });

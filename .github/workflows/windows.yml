@@ -111,10 +111,36 @@ jobs:
           $app = Start-Process "$there\Eevee.exe" -ArgumentList '--demo', '--place', "$env:RUNNER_TEMP\place2", '--look', "$env:RUNNER_TEMP\look2", '--new' -PassThru
           if (-not $app.WaitForExit(90000)) { Stop-Process $app; throw "the installed app didn't finish" }
           if ((Get-Content "$env:RUNNER_TEMP\look2\tour.txt" -TotalCount 1) -ne 'ok') { Get-Content "$env:RUNNER_TEMP\look2\tour.txt"; exit 1 }
+          $again = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+          if (-not $again.WaitForExit(240000) -or $again.ExitCode -ne 0 -or (Test-Path "$there\old") -or -not (Test-Path "$there\brain")) { throw "updating over it went wrong" }
+          "updated in place"
+          Set-Content "$there\mine.txt" "the old copy"
+          Remove-Item "$there\Eevee.ico"
+          $stuck = [IO.File]::Open("$there\relay.js", 'Open', 'Read', 'None')
+          $broken = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+          if (-not $broken.WaitForExit(240000)) { Stop-Process $broken; throw "a failing update hangs" }
+          $stuck.Close()
+          if ($broken.ExitCode -eq 0 -or -not (Test-Path "$there\mine.txt") -or -not (Test-Path "$there\Eevee.exe") -or -not (Test-Path "$there\brain\python") -or (Test-Path "$there\old")) { "exit $($broken.ExitCode)"; Get-ChildItem $there | Select-Object Name; throw "a failed update broke the old copy" }
+          "a failed update left the old copy"
+          $half = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\look\half.txt" -PassThru
+          for ($i = 0; $i -lt 3000 -and -not (Test-Path "$there\old\mine.txt"); $i++) { Start-Sleep -Milliseconds 20 }
+          Start-Sleep -Milliseconds 300
+          $held = Get-ChildItem "$there\old" -File | Where-Object { $_.Name -ne 'mine.txt' -and -not (Test-Path "$there\$($_.Name)") } | ForEach-Object { try { [IO.File]::Open("$there\$($_.Name)", 'CreateNew', 'ReadWrite', 'None') } catch { } }
+          "held $(@($held).Count) files while it was copying"
+          for ($i = 0; $i -lt 240 -and -not $half.HasExited -and -not (Select-String -Path "$env:RUNNER_TEMP\look\half.txt" -Pattern 'Rolling back' -Quiet); $i++) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep 2
+          $held | ForEach-Object { $_.Close() }
+          if (-not $half.WaitForExit(120000)) { Stop-Process $half; throw "a half update hangs" }
+          if ($half.ExitCode -eq 0 -or -not (Test-Path "$there\mine.txt") -or (Get-Item "$there\Eevee.exe").Length -lt 1000 -or -not (Test-Path "$there\brain\python") -or (Test-Path "$there\old")) { "exit $($half.ExitCode)"; Get-Content "$env:RUNNER_TEMP\look\half.txt" -Tail 25; throw "a half update broke the old copy" }
+          "a half update put the old copy back"
+          $open = Start-Process "$there\Eevee.exe" -ArgumentList '--demo', '--place', "$env:RUNNER_TEMP\place3" -PassThru
+          Start-Sleep 6
+          if ($open.HasExited) { throw "Eevee didn't stay open" }
           $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Eevee.lnk"
           if (-not (Test-Path $shortcut)) { throw "no shortcut" }
           (Start-Process "$there\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru).WaitForExit(120000) | Out-Null
           Start-Sleep 4
+          if (-not $open.HasExited) { throw "it still runs after it was uninstalled" }
           if ((Test-Path $shortcut) -or (Test-Path "$there\Eevee.exe") -or (Test-Path "$there\brain")) { Get-ChildItem $there -Recurse | Select-Object -First 20 FullName; throw "something was left behind" }
           "installed, opened and removed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

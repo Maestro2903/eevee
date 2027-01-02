@@ -215,7 +215,7 @@ public sealed record ChatGPTPlan(string Client, string Host, string Access, stri
     }
 
     public async Task<ChatGPTPlan> Renewed(HttpClient web) =>
-        Made(await Trade(web, new() { ["grant_type"] = "refresh_token", ["client_id"] = Client, ["refresh_token"] = Refresh, ["resource"] = Resource }, default), Client, Host, Email) ?? throw new SignInProblem("OpenAI’s answer was incomplete.");
+        Made(Whole(await Trade(web, new() { ["grant_type"] = "refresh_token", ["client_id"] = Client, ["refresh_token"] = Refresh, ["resource"] = Resource }, default)), Client, Host, Email) ?? throw new SignInProblem("OpenAI’s answer was incomplete.");
 
     public static JsonObject Claims(string token, string client, string nonce, DateTimeOffset now)
     {
@@ -224,6 +224,8 @@ public sealed record ChatGPTPlan(string Client, string Host, string Access, stri
             && said.Text("nonce") == nonce && said.Number("exp") > now.ToUnixTimeSeconds()) return said;
         throw new SignInProblem("The sign-in couldn’t be checked, so it wasn’t used. Try again.");
     }
+
+    private JsonObject Whole(JsonObject given) { if (given.Text("refresh_token").Length == 0) given["refresh_token"] = Refresh; return given; }
 
     private static ChatGPTPlan? Made(JsonObject given, string client, string host, string email) => given.Text("access_token") is { Length: > 0 } access && given.Text("refresh_token") is { Length: > 0 } refresh
         ? new(client, host, access, refresh, email, DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(given.Number("expires_in") ?? 3600, 60, 1e7))) : null;

@@ -28,6 +28,7 @@ internal sealed partial class BrowserWindow : Window, IPage
     private int? world;
     private int begun, turns;
     private bool loading, opened, quits;
+    private Gate? gate;
 
     public string Goal { get; private set; } = "";
     public string Turn { get; private set; } = "";
@@ -82,10 +83,10 @@ internal sealed partial class BrowserWindow : Window, IPage
 
     private void Settle(bool went) { var w = waiting; waiting = null; w?.TrySetResult(went); }
     private void Finish() { Turn = ""; Settle(true); Draw(); }
-    public void Quit() { quits = true; Settle(false); view.Close(); Close(); }
+    public void Quit() { quits = true; Settle(false); view.Close(); gate?.Dispose(); Close(); }
     public void Leave() { begun++; (Goal, Turn) = ("", ""); Settle(false); Draw(); }
 
-    public void Front(bool active) { opened = true; AppWindow.Show(active); if (active) Activate(); Draw(); }
+    public void Front(bool active) { opened = true; AppWindow.Show(active); if (active) Activate(); Draw(); if (core is null) App.Try(async () => { await Made(); Draw(); }); }
 
     private void Go(string text)
     {
@@ -95,10 +96,13 @@ internal sealed partial class BrowserWindow : Window, IPage
         if (Rules.Openable(to)) core.Navigate(to);
     }
 
-    private async Task<CoreWebView2> Made()
+    private Task<CoreWebView2>? making;
+    private Task<CoreWebView2> Made() => making is { IsFaulted: false } ? making : making = Make();
+
+    private async Task<CoreWebView2> Make()
     {
-        if (core is not null) return core;
-        var how = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disable-features=msWebOOUI,msPdfOOUI --force-webrtc-ip-handling-policy=disable_non_proxied_udp", AreBrowserExtensionsEnabled = false };
+        gate ??= new Gate(u => HttpClient.DefaultProxy.GetProxy(u));
+        var how = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = $"--proxy-server=http://127.0.0.1:{gate.Port} --proxy-bypass-list=<-loopback> --disable-features=msWebOOUI,msPdfOOUI --force-webrtc-ip-handling-policy=disable_non_proxied_udp", AreBrowserExtensionsEnabled = false };
         var place = await CoreWebView2Environment.CreateWithOptionsAsync(null, folder, how);
         await view.EnsureCoreWebView2Async(place);
         var web = view.CoreWebView2;
@@ -253,9 +257,11 @@ internal sealed partial class BrowserWindow : Window, IPage
         Turn = why;
         turns++;
         Settle(false);
-        waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mine = waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var which = turns;
         Front(true);
-        var went = await waiting.Task;
+        var went = await mine.Task;
+        if (turns != which) return false;
         Turn = "";
         Draw();
         return went;

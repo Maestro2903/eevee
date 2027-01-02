@@ -52,9 +52,10 @@ public abstract record UpdateState
     public sealed record Failed(string Why) : UpdateState;
 }
 
-public sealed class Updates(string version, string kind, string folder, Prefs prefs, Action<string> run, HttpMessageHandler? through = null, string? maker = null)
+public sealed class Updates(string version, string kind, string folder, Prefs prefs, Action<string> run, HttpMessageHandler? through = null, string? maker = null, Func<string, long>? free = null)
 {
-    private const long Most = 1_500_000_000;
+    private readonly Func<string, long> room = free ?? (at => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(at))!).AvailableFreeSpace);
+    private const long Most = 1_500_000_000, Needs = 1_600_000_000;
     private readonly HttpClient web = new(through ?? new SocketsHttpHandler()) { Timeout = TimeSpan.FromMinutes(30), DefaultRequestHeaders = { { "User-Agent", "Eevee" } } };
     private DateTime asked = DateTime.MinValue;
 
@@ -97,6 +98,7 @@ public sealed class Updates(string version, string kind, string folder, Prefs pr
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
+            if (room(folder) < Needs) throw new SignInProblem("The update needs 1.6 GB of free space on this PC.");
             var signature = await web.GetStringAsync(release.Signature);
             if (!Release.Made(release.Version, release.Sha, signature, maker ?? Release.Key)) throw new SignInProblem("The update isn’t signed by the people who made this copy, so it wasn’t used.");
             using (var reply = await web.GetAsync(release.Installer, HttpCompletionOption.ResponseHeadersRead))

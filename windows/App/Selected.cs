@@ -17,6 +17,7 @@ internal sealed class Selected
     private Focus? from;
     private string text = "", asking = "", ask = "", way = "";
     private bool grabbing;
+    public bool On => panel is not null || grabbing;
 
     public Selected(Assistant it, Prefs prefs, Dictating says, Tray tray)
     {

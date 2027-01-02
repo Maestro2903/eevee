@@ -181,6 +181,41 @@ public class PlanTests
         Assert.Equal("", safe.Read("chatgpt"));
     }
 
+    private sealed class Full : ISafe
+    {
+        private readonly Memory inside = new();
+        public bool Refuses { get; set; }
+        public string Read(string name) => inside.Read(name);
+        public bool Write(string name, string value) => !Refuses && inside.Write(name, value);
+    }
+
+    [Fact]
+    public void ARenewedSignInOutlivesAFailedSave()
+    {
+        var safe = new Full();
+        var ring = new KeyRing(safe, new Prefs(), new Pretend(_ => (503, "")));
+        ChatGPTPlan Plan(string n) => new("client", "host", "access-" + n, "refresh-" + n, "me@mail.example", DateTimeOffset.UtcNow.AddHours(1));
+        Assert.True(ring.TakePlan(Plan("1")));
+        safe.Refuses = true;
+        Assert.False(ring.TakePlan(Plan("x")));
+        Assert.True(ring.TakePlan(Plan("2"), true));
+        Assert.Equal(("refresh-2", "access-2"), (ring.Plan!.Refresh, ring.Key(Service.ChatGPT)));
+        Assert.True(ring.TakePlan(Plan("3"), true));
+        ring.SavePlan();
+        Assert.Equal("refresh-3", ring.Plan!.Refresh);
+        safe.Refuses = false;
+        ring.SavePlan();
+        Assert.Equal("refresh-3", ChatGPTPlan.Of(safe.Read("chatgpt"))!.Refresh);
+        safe.Refuses = true;
+        ring.TakePlan(Plan("4"), true);
+        safe.Refuses = false;
+        safe.Write("chatgpt", Plan("signed in again").Kept());
+        ring.SavePlan();
+        Assert.Equal("refresh-signed in again", ring.Plan!.Refresh);
+        safe.Write("chatgpt", "");
+        Assert.Null(ring.Plan);
+    }
+
     private sealed class Trading(List<string> asked) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken until)

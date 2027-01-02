@@ -48,10 +48,16 @@ public sealed class KeyRing
     public bool HearsHere { get; set { field = value; state[Service.ThisPC] = value ? new KeyState.Works("") : new KeyState.None(); } }
     public KeyState State(Service s) => state[s];
     public string Key(Service s) => s == Service.ChatGPT ? Plan?.Access ?? "" : s.TakesKey ? safe.Read(s.Id) : "";
-    public ChatGPTPlan? Plan => ChatGPTPlan.Of(safe.Read("chatgpt"));
-    public bool TakePlan(ChatGPTPlan plan)
+    private (string Instead, ChatGPTPlan Plan)? unsaved;
+    public ChatGPTPlan? Plan => ChatGPTPlan.Of(safe.Read("chatgpt")) is not { } kept ? null : unsaved is { } u && u.Instead == kept.Refresh ? u.Plan : kept;
+    public void SavePlan() { if (unsaved is { } u && (ChatGPTPlan.Of(safe.Read("chatgpt"))?.Refresh != u.Instead || safe.Write("chatgpt", u.Plan.Kept()))) unsaved = null; }
+
+    public bool TakePlan(ChatGPTPlan plan, bool renewed = false)
     {
-        if (!safe.Write("chatgpt", plan.Kept())) return false;
+        var was = ChatGPTPlan.Of(safe.Read("chatgpt"))?.Refresh;
+        if (safe.Write("chatgpt", plan.Kept())) unsaved = null;
+        else if (renewed && was is not null) unsaved = (was, plan);
+        else return false;
         shelf.Remove(Service.ChatGPT);
         if (!Works(Mind)) Mind = Service.ChatGPT;
         Be(Service.ChatGPT, new KeyState.Works(plan.Email));

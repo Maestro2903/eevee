@@ -74,6 +74,21 @@ internal sealed class Clip
         return false;
     }
 
+    private async Task Back(List<(uint Format, byte[] Data)> kept, uint was)
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            await Task.Delay(300);
+            if (GetClipboardSequenceNumber() != was) return;
+            if (!OpenClipboard(window)) continue;
+            promised = null;
+            Empty();
+            foreach (var (format, data) in kept) Give(format, data);
+            CloseClipboard();
+            return;
+        }
+    }
+
     private static List<(uint Format, byte[] Data)> Copies()
     {
         var all = new List<(uint, byte[])>();
@@ -139,7 +154,8 @@ internal sealed class Clip
         for (var i = 0; i < 100 && pressed && !lost && reads == before; i++) await Task.Delay(20);
         var taken = pressed && reads > before;
         if (taken) await Task.Delay(250);
-        if (lost || !await Opened()) { promised = null; return End.Lost; }
+        if (lost) { promised = null; return End.Lost; }
+        if (!await Opened()) { if (taken) _ = Back(kept, GetClipboardSequenceNumber()); return taken ? End.Taken : End.Left; }
         promised = null;
         Empty();
         if (!taken) Give(Text, Bytes(text)); else foreach (var (format, data) in kept) Give(format, data);
@@ -162,7 +178,7 @@ internal sealed class Clip
             if (!press()) before = uint.MaxValue;
             for (var i = 0; i < 30 && before != uint.MaxValue && GetClipboardSequenceNumber() == before; i++) await Task.Delay(20);
             await Task.Delay(30);
-            if (!await it.Opened()) return "";
+            if (!await it.Opened()) { _ = it.Back(kept, GetClipboardSequenceNumber()); return ""; }
             if (GetClipboardData(Text) is not 0 and var held && GlobalLock(held) is not 0 and var at) { text = Marshal.PtrToStringUni(at) ?? ""; GlobalUnlock(held); }
             it.Empty();
             foreach (var (format, data) in kept) Give(format, data);

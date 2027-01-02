@@ -75,9 +75,40 @@ public class RulesTests
     }
 
     [Fact]
+    public void ReturnNeverRunsACommand()
+    {
+        var ask = new Verdict.Ask("Return, which may send or submit it");
+        static Verdict Return(Control on, string app) => HandRules.Press("Return", With.None, on, app);
+        Assert.Equal((ask, ask, ask), (Return(new("Edit", "Address Bar"), "explorer"), Return(new("Edit", "Terminal 1, powershell"), "Code"), Return(new("Edit", "Address"), "OUTLOOK")));
+        Assert.Equal((Go, Go), (Return(new("Edit", "Address and search bar"), "msedge"), Return(new("Edit", "Address bar"), "chrome")));
+    }
+
+    [Fact]
+    public void WhatCantBeSeenIsAskedAbout()
+    {
+        foreach (var role in new[] { "Window", "Pane", "Document" }) Assert.IsType<Verdict.Unsure>(HandRules.Click(new(role, "Telegram"), "Telegram"));
+        Assert.Equal(Go, HandRules.Click(new("Document", "Text editor"), "notepad"));
+        Assert.IsType<Verdict.Ask>(HandRules.Type(null));
+        Assert.IsType<Verdict.Ask>(HandRules.Press("A", With.None, null, "notepad"));
+        Assert.IsType<Verdict.No>(HandRules.Type(new("Edit", "Password", Secret: true)));
+        Assert.Equal(Go, HandRules.Type(new("Edit", "Message")));
+    }
+
+    [Fact]
+    public void OnlyTheAppThatWasNamedIsUsed()
+    {
+        const string word = @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", whats = @"C:\Program Files\WindowsApps\5319275A.WhatsAppDesktop_2.1_x64__cv1g1gvanyjgm\WhatsApp.Root.exe";
+        Assert.True(HandRules.Named(word, "Microsoft Word", "Document1 - Word", "Word") && HandRules.Named(edge, "Microsoft Edge", "News", "edge") && HandRules.Named(whats, "", "WhatsApp", "WhatsApp"));
+        Assert.False(HandRules.Named(@"C:\Windows\explorer.exe", "Windows Explorer", "WhatsApp", "WhatsApp") || HandRules.Named(edge, "Microsoft Edge", "Gmail", "Gmail") || HandRules.Named(edge, "Microsoft Edge", "Inbox - Outlook", "Outlook"));
+        Assert.True(HandRules.Belongs(word, "Microsoft.Office.WINWORD.EXE.15") && HandRules.Belongs(edge, "MSEdge") && HandRules.Belongs(whats, "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App") && HandRules.Belongs(@"C:\Windows\System32\notepad.exe", @"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe"));
+        Assert.False(HandRules.Belongs(@"C:\Program Files\Outlook\OUTLOOK.EXE", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App") || HandRules.Belongs("", "MSEdge") || HandRules.Belongs(edge, "Microsoft.Office.WINWORD.EXE.15"));
+    }
+
+    [Fact]
     public void SomeAppsAreNeverUsed()
     {
         foreach (var (process, name) in new[] { ("WindowsTerminal", "Terminal"), ("powershell", "Windows PowerShell"), ("cmd", "Command Prompt"), ("SystemSettings", "Settings"), ("regedit", "Registry Editor"), ("1Password", "1Password"), ("Bitwarden", "Bitwarden"), ("KeePassXC", "KeePassXC"), ("Eevee", "Eevee"), ("x", "Proton Pass"), ("taskmgr", "Task Manager") }) Assert.True(HandRules.Blocked(process, name), name);
+        foreach (var (process, name) in new[] { ("explorer", "Windows Explorer"), ("File Explorer", "File Explorer"), ("Settings", "Settings"), ("windows.immersivecontrolpanel_cw5n1h2txyewy!App", "Settings"), ("Tabby", "Tabby"), ("MobaXterm", "MobaXterm"), ("AnyDesk", "AnyDesk"), ("TeamViewer", "TeamViewer") }) Assert.True(HandRules.Blocked(process, name), name);
         foreach (var (process, name) in new[] { ("notepad", "Notepad"), ("chrome", "Google Chrome"), ("WhatsApp", "WhatsApp"), ("Photos", "Passport photos"), ("mspaint", "Paint") }) Assert.False(HandRules.Blocked(process, name), name);
     }
 }

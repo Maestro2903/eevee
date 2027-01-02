@@ -33,7 +33,7 @@ internal sealed partial class ChatPage : Grid
     public ChatPage(Assistant it)
     {
         this.it = it;
-        scroll = new ScrollViewer { Content = list, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll = Look.Scroll(list);
         composer = new Composer(it) { MaxWidth = Column - 48, Margin = new Thickness(24, 0, 24, 20) };
         greeting.HorizontalAlignment = HorizontalAlignment.Center;
         large.HorizontalAlignment = HorizontalAlignment.Center;
@@ -47,7 +47,7 @@ internal sealed partial class ChatPage : Grid
         Children.Add(hello);
         Children.Add(scroll);
         Children.Add(composer);
-        list.ChildrenTransitions = [new EntranceThemeTransition { FromVerticalOffset = 14, IsStaggeringEnabled = false }];
+        list.ChildrenTransitions = [new EntranceThemeTransition { FromHorizontalOffset = 0, FromVerticalOffset = 14, IsStaggeringEnabled = false }];
         scroll.ViewChanged += (_, _) => Moved();
         list.SizeChanged += (_, _) => { if (following) ToEnd(); };
         earlier.Click += (_, _) => { more += Part_; following = false; Draw(Part.Chat); };

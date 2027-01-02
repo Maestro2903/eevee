@@ -41,11 +41,6 @@ CloseApplications=force
 RestartApplications=no
 SetupMutex=EeveeSetup
 
-[InstallDelete]
-Type: filesandordirs; Name: "{app}\brain"
-Type: filesandordirs; Name: "{app}\Ear"
-Type: files; Name: "{app}\*.dll"
-
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -61,17 +56,110 @@ Filename: "{app}\Eevee.exe"; Parameters: "--quiet"; Flags: nowait; Check: Reopen
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\brain"
+Type: filesandordirs; Name: "{app}\old"
 
 [Code]
+var
+  Moved, Copying, Finished: Boolean;
+
 function Reopens: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:reopen|no}') = 'yes');
 end;
 
+procedure Wipe(Path: String);
+begin
+  if DirExists(Path) then DelTree(Path, True, True, True) else DeleteFile(Path);
+end;
+
+function Shift(From, Into: String): Integer;
+var
+  Found: TFindRec;
+  Names: TStringList;
+  I: Integer;
+begin
+  Result := 0;
+  Names := TStringList.Create;
+  try
+    if FindFirst(From + '\*', Found) then
+    try
+      repeat
+        if (Found.Name <> '.') and (Found.Name <> '..') and (Found.Name <> 'old') and (Pos('unins', Found.Name) <> 1) then Names.Add(Found.Name);
+      until not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+    for I := 0 to Names.Count - 1 do
+    begin
+      if Into = '' then Wipe(From + '\' + Names[I])
+      else
+      begin
+        Wipe(Into + '\' + Names[I]);
+        if not RenameFile(From + '\' + Names[I], Into + '\' + Names[I]) then Result := Result + 1;
+      end;
+    end;
+  finally
+    Names.Free;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Here, Old: String;
+begin
+  Here := ExpandConstant('{app}');
+  Old := Here + '\old';
+  if CurStep = ssInstall then
+  begin
+    if FileExists(Here + '\Eevee.exe') then
+    begin
+      DelTree(Old, True, True, True);
+      ForceDirectories(Old);
+      Moved := True;
+      if Shift(Here, Old) > 0 then RaiseException('Eevee is still open. Close it and try again.');
+    end
+    else
+      Moved := FileExists(Old + '\Eevee.exe');
+    Copying := True;
+  end;
+  if CurStep = ssPostInstall then
+  begin
+    Finished := True;
+    DelTree(Old, True, True, True);
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Here: String;
+  Code, Tries: Integer;
+begin
+  if Finished then exit;
+  Here := ExpandConstant('{userpf}\Eevee');
+  if Moved then
+  begin
+    if Copying then Shift(Here, '');
+    for Tries := 1 to 40 do
+    begin
+      if Shift(Here + '\old', Here) = 0 then break;
+      Sleep(500);
+    end;
+    if Tries <= 40 then DelTree(Here + '\old', True, True, True) else Log('The old copy could not be put back.');
+  end;
+  if (ExpandConstant('{param:reopen|no}') = 'yes') and FileExists(Here + '\Eevee.exe') then
+    Exec(Here + '\Eevee.exe', '--quiet', Here, SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Place: String;
+  Code: Integer;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM Eevee.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(1500);
+  end;
   if CurUninstallStep <> usPostUninstall then exit;
   Place := ExpandConstant('{localappdata}\Eevee');
   if DirExists(Place) and not UninstallSilent and

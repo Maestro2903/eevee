@@ -24,8 +24,10 @@ internal static class Look
 
     public static ScrollViewer Scroll(FrameworkElement page)
     {
-        var s = new ScrollViewer { Content = page, HorizontalScrollMode = ScrollMode.Disabled };
-        s.SizeChanged += (_, e) => page.Width = Math.Min(page.MaxWidth, Math.Max(0, e.NewSize.Width - page.Margin.Left - page.Margin.Right));
+        var room = new Grid { Children = { page }, HorizontalAlignment = HorizontalAlignment.Left };
+        var s = new ScrollViewer { Content = room, HorizontalScrollMode = ScrollMode.Disabled };
+        page.HorizontalAlignment = HorizontalAlignment.Center;
+        s.SizeChanged += (_, e) => (room.Width, page.Width) = (e.NewSize.Width, Math.Min(page.MaxWidth, Math.Max(0, e.NewSize.Width - page.Margin.Left - page.Margin.Right)));
         return s;
     }
 

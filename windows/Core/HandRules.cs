@@ -12,12 +12,33 @@ public sealed record Control(string Role = "", string Label = "", string Id = ""
 
 public static partial class HandRules
 {
-    private static readonly HashSet<string> Whole = new(["systemsettings", "control", "cmd", "powershell", "pwsh", "powershell_ise", "windowsterminal", "openconsole", "conhost", "wt", "regedit", "mmc", "taskmgr", "msconfig", "credwiz", "gpedit", "secpol", "certmgr", "certlm", "eventvwr", "services", "diskpart", "diskmgmt", "compmgmt", "perfmon", "resmon", "consent", "logonui", "lsass", "winlogon", "secureassessmentbrowser", "eevee", "wsl", "wslhost", "bash", "mintty", "git-bash", "conemu", "conemu64", "putty", "msra", "mstsc", "securityhealthui", "windowssandbox", "vmconnect"], StringComparer.OrdinalIgnoreCase);
-    private static readonly string[] Partly = ["1password", "agilebits", "bitwarden", "lastpass", "dashlane", "keepass", "enpass", "protonpass", "proton.pass", "proton pass", "nordpass", "strongbox", "keepersecurity", "keeperpassword", "roboform", "siber", "passwordmanager", "password manager", "authy", "authenticator", "warp", "ghostty", "alacritty", "wezterm", "kitty", "hyper", "terminal", "credential"];
-    private static readonly HashSet<string> Writers = new(["notepad", "winword", "wordpad", "onenote", "onenoteim", "code", "devenv", "notepad++"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Whole = new(["systemsettings", "control", "cmd", "powershell", "pwsh", "powershell_ise", "windowsterminal", "openconsole", "conhost", "wt", "regedit", "mmc", "taskmgr", "msconfig", "credwiz", "gpedit", "secpol", "certmgr", "certlm", "eventvwr", "services", "diskpart", "diskmgmt", "compmgmt", "perfmon", "resmon", "consent", "logonui", "lsass", "winlogon", "secureassessmentbrowser", "eevee", "wsl", "wslhost", "bash", "mintty", "git-bash", "conemu", "conemu64", "putty", "msra", "mstsc", "securityhealthui", "windowssandbox", "vmconnect", "settings", "windows settings", "applicationframehost", "explorer", "file explorer", "windows explorer", "tabby", "mobaxterm", "anydesk", "teamviewer", "rustdesk", "securecrt", "termius", "kitty_portable", "vncviewer"], StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] Partly = ["1password", "agilebits", "bitwarden", "lastpass", "dashlane", "keepass", "enpass", "protonpass", "proton.pass", "proton pass", "nordpass", "strongbox", "keepersecurity", "keeperpassword", "roboform", "siber", "passwordmanager", "password manager", "authy", "authenticator", "warp", "ghostty", "alacritty", "wezterm", "kitty", "hyper", "terminal", "credential", "immersivecontrolpanel"];
+    private static readonly HashSet<string> Writers = new(["notepad", "winword", "wordpad", "onenote", "onenoteim", "notepad++"], StringComparer.OrdinalIgnoreCase);
 
     [GeneratedRegex("password|passwort|nordpass|proton pass|bitwarden|lastpass|dashlane|strongbox|enpass|keepass|roboform", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Vaults();
-    [GeneratedRegex("search|address|find|url|filter", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Finds();
+    [GeneratedRegex("search|find|filter", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Finds();
+
+    [GeneratedRegex("address|url", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Addresses();
+    private static readonly HashSet<string> Browsers = new(["msedge", "chrome", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "librewolf", "duckduckgo"], StringComparer.OrdinalIgnoreCase);
+
+    private static string Leaf(string path) { var last = path.Split('\\', '/')[^1]; return last.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? last[..^4] : last; }
+
+    public static bool Named(string exe, string about, string title, string wanted)
+    {
+        bool Ends(string text, string end) => text.EndsWith(end, StringComparison.OrdinalIgnoreCase);
+        var store = exe.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) || exe.Contains("\\SystemApps\\", StringComparison.OrdinalIgnoreCase);
+        return wanted.Length > 0 && (about.Equals(wanted, StringComparison.OrdinalIgnoreCase) || Ends(about, " " + wanted) || Leaf(exe).Equals(wanted, StringComparison.OrdinalIgnoreCase) || store && (title.Equals(wanted, StringComparison.OrdinalIgnoreCase) || Ends(title, " - " + wanted)));
+    }
+
+    public static bool Belongs(string exe, string app)
+    {
+        var leaf = Leaf(exe);
+        if (leaf.Length == 0) return false;
+        if (app.Contains('!')) return exe.Contains($"\\{app.Split('!')[0].Split('_')[0]}_", StringComparison.OrdinalIgnoreCase);
+        if (app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && app.Contains('\\')) return Leaf(app).Equals(leaf, StringComparison.OrdinalIgnoreCase);
+        return app.Split('.', ' ', '_', '-').Contains(leaf, StringComparer.OrdinalIgnoreCase) || leaf.Length > 4 && app.Contains(leaf, StringComparison.OrdinalIgnoreCase);
+    }
 
     public static bool Blocked(string process, string name) => Whole.Contains(process) || Partly.Any(p => process.Contains(p, StringComparison.OrdinalIgnoreCase) || name.Contains(p, StringComparison.OrdinalIgnoreCase)) || Vaults().IsMatch(name);
 
@@ -63,25 +84,32 @@ public static partial class HandRules
 
     private static string Short(string text) => text.Length <= 60 ? text : text[..(char.IsHighSurrogate(text[59]) ? 59 : 60)];
 
-    public static Verdict Click(Control t)
+    public static Verdict Click(Control t, string process = "")
     {
         if (t.Secret) return new Verdict.No("That's a password field. Eevee never uses one.");
         if (t.Writes || t.Searches) return new Verdict.Go();
         var label = t.Label.Trim();
         if (Rules.Serious(t.Id) && !Rules.Serious(label)) return new Verdict.Ask($"“{Short(label.Length == 0 ? t.Id : label)}”");
+        if (t.Role is "Window" or "Pane" or "Document" && !(t.Pages && Writers.Contains(process))) return new Verdict.Unsure();
         if (!label.Any(c => char.IsAsciiLetter(c) || char.IsNumber(c))) return new Verdict.Unsure();
         return Rules.Serious(label) ? new Verdict.Ask($"“{Short(label)}”") : new Verdict.Go();
     }
 
-    public static Verdict Press(string key, With with, Control on, string process)
+    private const string Blind = "typing where Eevee can’t see what the box is for";
+
+    public static Verdict Type(Control? on) => on is null ? new Verdict.Ask(Blind) : on.Secret ? new Verdict.No("That's a password field. Eevee never types in one.") : new Verdict.Go();
+
+    public static Verdict Press(string key, With with, Control? where, string process)
     {
+        if (where is null && key.Length == 1 && (with & (With.Ctrl | With.Alt | With.Win)) == 0) return new Verdict.Ask(Blind);
+        var on = where ?? new Control();
         var (ctrl, alt, shift) = (with.HasFlag(With.Ctrl), with.HasFlag(With.Alt), with.HasFlag(With.Shift));
         if (with.HasFlag(With.Win)) return new Verdict.No("That leaves the app. On Windows, shortcuts use ctrl.");
         if (ctrl && alt || alt && key is "Tab" or "Escape" or "Space" || ctrl && key == "Escape") return new Verdict.No("That leaves the app.");
         if (on.Secret && !ctrl && key is not ("Tab" or "Escape")) return new Verdict.No("That's a password field. Eevee never types in one.");
         switch (key)
         {
-            case "Return": return !ctrl && !alt && ((on.Searches || on.Writes && Finds().IsMatch(on.Label)) || (on.Writes || on.Pages) && Writers.Contains(process)) ? new Verdict.Go() : new Verdict.Ask("Return, which may send or submit it");
+            case "Return": return !ctrl && !alt && ((on.Searches || on.Writes && (Finds().IsMatch(on.Label) || Browsers.Contains(process) && Addresses().IsMatch(on.Label))) || (on.Writes || on.Pages) && Writers.Contains(process)) ? new Verdict.Go() : new Verdict.Ask("Return, which may send or submit it");
             case "Back" or "Delete": return ctrl || alt || shift || !(on.Writes || on.Pages) ? new Verdict.Ask("Delete") : new Verdict.Go();
             case "Space": return on.Writes || !Rules.Serious(on.Label) && !Rules.Serious(on.Id) ? new Verdict.Go() : new Verdict.Ask($"“{Short(on.Label.Length == 0 ? on.Id : on.Label)}”");
             case "F4" when alt || ctrl: return new Verdict.Ask("Close");

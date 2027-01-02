@@ -72,6 +72,17 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
     private void Edges(string page)
     {
         var card = Look.Style("Card");
+        foreach (var s in Under(window.Content).OfType<ScrollViewer>().Where(s => s.Content is Grid { Children.Count: 1 } g && g.Children[0] is FrameworkElement { ActualWidth: > 0 } && s.ActualWidth > 0))
+        {
+            var inside = (FrameworkElement)((Grid)s.Content).Children[0];
+            var left = inside.TransformToVisual(s).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            if (Math.Abs(left - (s.ActualWidth - left - inside.ActualWidth)) > 1.1) crooked.Add($"{page}: the page isn't in the middle, {left:0.0} of {s.ActualWidth:0.0} with {inside.ActualWidth:0.0}");
+        }
+        if (Under(window.Content).OfType<Composer>().FirstOrDefault(c => c.ActualWidth > 0) is { } box && Under(window.Content).OfType<Asked>().FirstOrDefault(m => m.ActualWidth > 0) is { } mine)
+        {
+            var (a, b) = (box.TransformToVisual(window.Content).TransformPoint(new Windows.Foundation.Point(box.ActualWidth, 0)).X, mine.TransformToVisual(window.Content).TransformPoint(new Windows.Foundation.Point(mine.ActualWidth, 0)).X);
+            if (Math.Abs(a - b) > 0.5) crooked.Add($"{page}: a message ends at {b:0.0} and the box at {a:0.0}");
+        }
         foreach (var sheet in Under(window.Content).OfType<StackPanel>().Where(s => s.MaxWidth == Look.Column && s.Padding.Left == 24))
         {
             string Name(FrameworkElement e) => $"{e.GetType().Name} {(Under(e).Prepend(e).OfType<TextBlock>().FirstOrDefault()?.Text is { } s ? s[..Math.Min(30, s.Length)] : "")}";
@@ -135,6 +146,13 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         foreach (var c in all.Objects("goes")) if (await After(c.Text("html"), c.Inside("what")!) is var r && r.Inside("page")?.Text("title") != "ok") wrong.Add($"didn't go: {c.Text("html")} {Short(r)}");
         foreach (var c in all.Objects("links")) if (await After(c.Text("html"), new JsonObject { ["do"] = "click", ["n"] = 0 }) is var r && r.Has("confirm") != c.Yes("asks")) wrong.Add($"link: {c.Text("html")} {Short(r)}");
         foreach (var html in all.Texts("secret")) if (await After(html, new JsonObject { ["do"] = "fill", ["n"] = 0, ["text"] = "1" }) is var r && !r.Text("problem").Contains("Only the user", StringComparison.Ordinal)) wrong.Add($"secret: {html} {Short(r)}");
+        var home = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        home.Start();
+        var port = ((System.Net.IPEndPoint)home.LocalEndpoint).Port;
+        await web.Lay($"<p>ready</p><img src='http://127.0.0.1:{port}/a'><script>for (const a of ['127.0.0.1', 'localhost', '[::1]']) {{ try {{ new WebSocket('ws://' + a + ':{port}/') }} catch {{}} try {{ new WebSocket('wss://' + a + ':{port}/') }} catch {{}} fetch('http://' + a + ':{port}/', {{ mode: 'no-cors' }}).catch(() => 0); fetch('https://' + a + ':{port}/', {{ mode: 'no-cors' }}).catch(() => 0) }}</script>");
+        await Task.Delay(2500);
+        if (home.Pending()) wrong.Add("a page reached this PC");
+        home.Stop();
         await web.Lay("<h1>Lamps</h1><p>Three lamps for your desk.</p><form role=search><input name=q placeholder='Search lamps'><button>Search</button></form><ul><li><a href='/a'>Brass lamp</a> ₹499<li><a href='/b'>Paper lamp</a> ₹299</ul>");
         await web.Act(new JsonObject { ["do"] = "begin", ["goal"] = "Finding a lamp for the desk" });
         await Picture("2a browser", true);
@@ -245,7 +263,13 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
     private async Task Uses()
     {
         var hands = new Hands(() => { });
-        foreach (var no in new[] { "cmd", "Windows PowerShell", "Settings", "Terminal", "Registry Editor" }) try { await hands.Begin(no); throw new InvalidOperationException("used " + no); } catch (SignInProblem) { }
+        foreach (var no in new[] { "cmd", "Windows PowerShell", "Settings", "Terminal", "Registry Editor", "File Explorer" })
+        {
+            var used = true;
+            try { await hands.Begin(no); } catch (SignInProblem) { used = false; }
+            hands.End();
+            if (used) throw new InvalidOperationException("used " + no);
+        }
         said.Add("using " + await hands.Begin("Notepad"));
         await Task.Delay(1500);
         var typed = await hands.Act("type", new JsonObject { ["text"] = "Hello from Eevee, 42 €\nsecond line" }, null);

@@ -291,7 +291,7 @@ internal sealed partial class ApprovalView : UserControl
                 continue;
             }
             var box = new TextBox { Header = f.Mono || f.Long && verb == "message" ? null : f.Name, Text = text.Replace("\n", "\r"), AcceptsReturn = f.Long, TextWrapping = f.Long ? TextWrapping.Wrap : TextWrapping.NoWrap, MaxHeight = f.Long ? 320 : double.PositiveInfinity, IsSpellCheckEnabled = !f.Mono };
-            if (f.Mono) box.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+            if (f.Mono) (box.FontFamily, box.Padding) = (new FontFamily("Cascadia Mono, Consolas"), new Thickness(10, 7, 6, 6));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, f.Name);
             box.TextChanged += (_, _) => { telling.Stop(); telling.Start(); };
             boxes[f.Id] = box;

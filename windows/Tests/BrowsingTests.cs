@@ -13,6 +13,7 @@ public class BrowsingTests
         public Uri At { get; }
         public List<(string Line, JsonObject Body, string? Key)> Asked { get; } = [];
         public string Socket { get; set; } = "";
+        public TaskCompletionSource? Waits { get; set; }
         public int Status { get; set; } = 200;
 
         public Base()
@@ -39,6 +40,7 @@ public class BrowsingTests
                         "POST /v1/contexts" => """{"id":"6B1F0E8A-4C0D-4F62-9C39-EE0EE0EE0EE1"}""",
                         _ => "{}",
                     });
+                    if (line == "POST /v1/sessions" && Waits is { } w) await w.Task;
                     c.Response.StatusCode = Status;
                     c.Response.OutputStream.Write(reply);
                     c.Response.Close();
@@ -47,6 +49,20 @@ public class BrowsingTests
         }
 
         public void Dispose() => ear.Close();
+    }
+
+    [Fact]
+    public async Task StoppingWhileItOpensClosesTheBrowserThere()
+    {
+        using var there = new Base { Socket = "ws://127.0.0.1:9/", Waits = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var it = new CloudBrowser("key", there.At);
+        var begins = it.Begin("Find a lamp");
+        for (var i = 0; i < 200; i++) { lock (there.Asked) if (there.Asked.Count > 0) break; await Task.Delay(10); }
+        await it.End();
+        there.Waits.SetResult();
+        await Assert.ThrowsAsync<SignInProblem>(() => begins);
+        Assert.False(it.Opened);
+        lock (there.Asked) Assert.Equal("REQUEST_RELEASE", Assert.Single(there.Asked, a => a.Line == "POST /v1/sessions/made-up-session").Body.Text("status"));
     }
 
     [Fact]
