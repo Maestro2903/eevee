@@ -63,6 +63,14 @@ internal sealed class Tray : IDisposable
         Put(0);
     }
 
+    public void Tell(string title, string text)
+    {
+        var d = new Data { Size = (uint)Marshal.SizeOf<Data>(), Window = window, Id = 1, Flags = 0x10, Callback = Callback, Icon = icon, Tip = tip, Title = Short(title, 60), Info = Short(text, 250), InfoFlags = 4 | 0x20, Balloon = icon };
+        Shell_NotifyIconW(1, ref d);
+    }
+
+    private static string Short(string text, int most) => text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 2]) ? most - 2 : most - 1)] + "…";
+
     private void Put(uint what)
     {
         var d = new Data { Size = (uint)Marshal.SizeOf<Data>(), Window = window, Id = 1, Flags = 1 | 2 | 4 | 0x80, Callback = Callback, Icon = icon, Tip = tip, Info = "", Title = "", Version = 4 };
@@ -88,7 +96,7 @@ internal sealed class Tray : IDisposable
     {
         if (message == again && again != 0) Put(0);
         else if (message == 0x0312 && keys.TryGetValue((int)a, out var act)) act();
-        else if (message == Callback) switch ((uint)(b & 0xFFFF)) { case 0x0400 or 0x0401: open(); break; case 0x007B: Menu(); break; }
+        else if (message == Callback) switch ((uint)(b & 0xFFFF)) { case 0x0400 or 0x0401 or 0x0405: open(); break; case 0x007B: Menu(); break; }
         else return DefWindowProcW(w, message, a, b);
         return 0;
     }

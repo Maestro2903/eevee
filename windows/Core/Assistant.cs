@@ -9,10 +9,13 @@ public abstract record Place
     public sealed record Chat : Place;
     public sealed record Past(int Id) : Place;
     public sealed record Settings : Place;
+    public sealed record Mail : Place;
+    public sealed record Music : Place;
+    public sealed record Routines : Place;
 }
 
 [Flags]
-public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, All = 16383 }
+public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, Mail = 16384, Music = 32768, Routines = 65536, Google = 131072, Ringers = 262144, All = 524287 }
 
 public sealed record Fact(int Id, string Text);
 
@@ -100,6 +103,7 @@ public sealed partial class Assistant
             config["effort"] = prefs.Text("effort", "low");
             config["mac_name"] = Environment.MachineName;
             AddPhoneKeys(config);
+            AddAccounts(config);
             await brain.Start(config);
             if (mine != launches) return;
             speaksWith = voice;
@@ -107,6 +111,8 @@ public sealed partial class Assistant
             brain.Send("check_keys");
             brain.Send("skills");
             brain.Send("phones");
+            brain.Send("routines");
+            if (HasSpotify) { Music("refresh"); brain.Send("music_find", new JsonObject { ["query"] = "" }); }
             SendSpeech();
             later(TimeSpan.FromMinutes(1), () => { if (mine == launches) restarts = 0; });
         }
@@ -324,7 +330,7 @@ public sealed partial class Assistant
     {
         var type = e.Text("type");
         if (answers.ContainsKey(type)) { _ = Reply(type, e); return; }
-        if (FromPhones(e)) return;
+        if (FromPhones(e) || FromLists(e)) return;
         switch (type)
         {
             case "state":

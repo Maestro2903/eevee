@@ -24,7 +24,7 @@ public class PhonesTests
         var (safe, brain, prefs, cloud, asked) = (new Memory(), new Still(), new Prefs(), new Cloud(), new List<string>());
         safe.Write("claude", "sk-ant-" + new string('a', 40));
         var file = Path.Combine(Directory.CreateTempSubdirectory("eevee").FullName, "cloud.json");
-        var it = new Assistant(brain, new KeyRing(safe, prefs), prefs, (_, _) => { });
+        var it = new Assistant(brain, new KeyRing(safe, prefs, new Pretend(_ => (503, ""))), prefs, (_, _) => { });
         it.Use(safe, t => new RelaySetup(t, file, () => [1], cloud, TimeSpan.FromMilliseconds(1)), why => { asked.Add(why); return Task.FromResult(yes); });
         await it.Launch();
         return (it, brain, safe, cloud, asked);

@@ -16,6 +16,7 @@ internal sealed partial class SettingsPage : UserControl
     private readonly ComboBox mind = new() { MinWidth = 180 }, speech = new() { MinWidth = 180 }, voice = new() { MinWidth = 180 };
     private readonly TextBlock main = Look.Text("", "Small"), work = Look.Text("", "Small");
     private readonly Button usual;
+    private readonly StackPanel accounts = new() { Spacing = 4 };
     private bool filling;
 
     public ScrollViewer Scroll { get; }
@@ -59,6 +60,7 @@ internal sealed partial class SettingsPage : UserControl
             Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
             Row("Shortcut to talk", "", shortcut), Keys(Service.Speakers),
             Head("Phone"), new PhonePart(it),
+            Head("Accounts"), new GooglePart(it), accounts,
             Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6)),
             Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16)),
             Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays),
@@ -112,7 +114,7 @@ internal sealed partial class SettingsPage : UserControl
         states[s] = Look.Text("", "Quiet", 1);
         var head = Look.Spread(14, (Look.Logo(s), false), (Look.Stack(1, Look.Text(s.Name), Look.Text(s.About, "Small", 2)), true), (states[s], false));
         head.Padding = new Thickness(0, 10, 8, 10);
-        return (UIElement)new Expander { Header = head, Content = new KeyBox(it.Ring, s), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        return (UIElement)new Expander { Header = head, Content = new KeyBox(it.Ring, s, s == Service.OpenRouter ? it.SignInToOpenRouter : null), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     })]);
 
     private void Draw(Part what)
@@ -128,6 +130,12 @@ internal sealed partial class SettingsPage : UserControl
             work.Text = it.Ring.Work is { } w ? $"{Model.Short(w.Model)}, with {w.Service.Name}" : "Automatic";
             usual.Visibility = it.Ring.Work is null ? Visibility.Collapsed : Visibility.Visible;
             filling = false;
+        }
+        if ((what & (Part.Mail | Part.Music | Part.Google)) != 0)
+        {
+            accounts.Children.Clear();
+            if (it.Google is null) accounts.Children.Add(Row("Gmail only", it.HasMail ? it.MailAddress : "", it.HasMail ? Look.Press("Disconnect", it.DisconnectMail) : Look.Press("Connect", () => it.Go(new Place.Mail()))));
+            accounts.Children.Add(Row("Spotify", it.HasSpotify ? "Connected" : "", it.HasSpotify ? Look.Press("Disconnect", it.DisconnectSpotify) : Look.Press("Connect", it.ConnectSpotify)));
         }
         if (what.HasFlag(Part.Memory))
         {

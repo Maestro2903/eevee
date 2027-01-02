@@ -58,7 +58,7 @@ internal sealed partial class PhonePart : UserControl
     private void Draw(Part what)
     {
         if (!what.HasFlag(Part.Phones)) return;
-        var now = $"{it.Phones} {string.Join("|", it.Phones.Items)} {string.Join("|", it.Phones.Leaving)} {it.PhoneCode} {it.Relay} {it.KeepsToken} {it.HasToken} {it.AgentsBusy} {it.AgentsProblem} {adding}";
+        var now = $"{it.Phones} {string.Join("|", it.Phones.Items)} {string.Join("|", it.Phones.Leaving)} {it.PhoneCode} {it.Relay} {it.KeepsToken} {it.HasToken} {it.AgentsBusy} {it.AgentsProblem} {adding} {it.Google is null} {it.HasSpotify}";
         if (now == drawn) return;
         drawn = now;
         all.Children.Clear();
@@ -71,6 +71,8 @@ internal sealed partial class PhonePart : UserControl
                 Row(p.Name, p.On ? "Connected now" : "Not connected", Look.Press("Remove", () => App.Try(async () => { if (await App.Sure($"Remove {p.Name}?", "It can’t reach Eevee any more until you add it again.", "Remove")) it.RemovePhone(p); }))),
                 Row("Works without this PC", p.Keys ? "Has a copy of your AI and voice keys" : "", Right(p, "keys", "Works without this PC")),
                 Row("Chats", "Also while this PC is off, locked on your Cloudflare", Right(p, "chats", "Chats")),
+                it.Google is null ? null : Row("Google", "Your Gmail and calendar, also while this PC is off", Right(p, "google", "Google")),
+                !it.HasSpotify ? null : Row("Accounts", "Spotify, also while this PC is off", Right(p, "logins", "Accounts")),
                 Row("Files", "To look at, not to change", Right(p, "files", "Files")),
                 Row("Terminal", p.Open ? "Open now" : "", Right(p, "shell", "Terminal")),
                 risks.Count > 0 ? Look.Text(string.Join(" ", risks), "Small") : null)));

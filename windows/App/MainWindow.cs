@@ -21,6 +21,9 @@ internal sealed partial class MainWindow : Window
     private readonly ContentControl over = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ChatPage chat;
     private SettingsPage? settings;
+    private MailPage? mail;
+    private MusicPage? music;
+    private RoutinesPage? routines;
     private Setup shown = (Setup)(-1);
     private bool filling;
 
@@ -56,7 +59,7 @@ internal sealed partial class MainWindow : Window
         Keys();
         Size();
         it.Changed += Draw;
-        it.OpensPart += p => { if (p is "settings" or "memory" or "spending" or "tools" or "skills") it.Go(new Place.Settings()); else it.Go(new Place.Chat()); Front(); };
+        it.OpensPart += p => { if (p is "settings" or "memory" or "spending" or "tools" or "skills") it.Go(new Place.Settings()); else it.Go(p switch { "mail" => new Place.Mail(), "music" => new Place.Music(), "routines" => new Place.Routines(), _ => new Place.Chat() }); Front(); };
         Closed += (_, _) => { it.Changed -= Draw; Keep(); };
         Activated += (_, a) => Seen = a.WindowActivationState != WindowActivationState.Deactivated;
         Draw(Part.All);
@@ -131,12 +134,13 @@ internal sealed partial class MainWindow : Window
         else if (e.InvokedItemContainer?.Tag is Talk t) it.Open(it.Talks.FirstOrDefault(x => x.Id == t.Id) ?? t);
         else if (e.InvokedItemContainer?.Tag is "new") { it.NewChat(); chat.Focus(); }
         else if (e.InvokedItemContainer?.Tag is "more") it.Older();
+        else if (e.InvokedItemContainer?.Tag is Place to) it.Go(to);
     }
 
     private void Draw(Part what)
     {
         if (what.HasFlag(Part.Setup) || shown != it.Setup) Stage();
-        if (what.HasFlag(Part.Place)) { nav.Content = it.Place is Place.Settings ? settings ??= new SettingsPage(it, this, prefs) : chat; }
+        if (what.HasFlag(Part.Place)) { nav.Content = it.Place switch { Place.Settings => settings ??= new SettingsPage(it, this, prefs), Place.Mail => mail ??= new MailPage(it), Place.Music => music ??= new MusicPage(it), Place.Routines => routines ??= new RoutinesPage(it), _ => (UIElement)chat }; }
         if ((what & (Part.Talks | Part.Place | Part.Chat)) != 0) List(what.HasFlag(Part.Talks));
         if (what.HasFlag(Part.Found))
             search.ItemsSource = it.Query.Length == 0 ? null : it.Found.Count == 0 ? new List<FrameworkElement> { Look.Text("Nothing found", "Quiet") } : it.Found.Take(12).Select(f => { var row = Look.Stack(1, Look.Text(f.Talk.Title, "Body", 1), f.Text.Length > 0 ? Look.Text(f.Text, "Small", 1) : null); row.Tag = f.Talk; return (FrameworkElement)row; }).ToList();
@@ -170,6 +174,7 @@ internal sealed partial class MainWindow : Window
         {
             nav.MenuItems.Clear();
             nav.MenuItems.Add(new NavigationViewItem { Content = "New chat", Icon = Look.Glyph("\uE70F"), Tag = "new", SelectsOnInvoked = false });
+            foreach (var (name, glyph, to) in new (string, string, Place)[] { ("Mail", "\uE715", new Place.Mail()), ("Music", "\uE8D6", new Place.Music()), ("Routines", "\uE823", new Place.Routines()) }) nav.MenuItems.Add(new NavigationViewItem { Content = name, Icon = Look.Glyph(glyph), Tag = to });
             foreach (var (name, talks) in Talk.Grouped(it.Talks, DateOnly.FromDateTime(DateTime.Now)))
             {
                 nav.MenuItems.Add(new NavigationViewItemHeader { Content = name });
@@ -178,7 +183,7 @@ internal sealed partial class MainWindow : Window
             if (it.MoreTalks) nav.MenuItems.Add(new NavigationViewItem { Content = "Older chats", Icon = Look.Glyph("\uE81C"), Tag = "more", SelectsOnInvoked = false });
         }
         var open = it.Place is Place.Past p ? p.Id : it.Place is Place.Chat ? it.CurrentTalk : null;
-        nav.SelectedItem = it.Place is Place.Settings ? nav.SettingsItem : nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is Talk t && t.Id == open);
+        nav.SelectedItem = it.Place is Place.Settings ? nav.SettingsItem : nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is Talk t && t.Id == open || i.Tag is Place at && at == it.Place);
         filling = false;
     }
 

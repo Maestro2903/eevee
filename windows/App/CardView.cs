@@ -33,10 +33,39 @@ internal sealed partial class CardView : UserControl
             "songs" => Titled("Music", d.Text("query"), Rows(d.Objects("items").Select(s => Row("\uE8D6", s.Text("title"), s.Text("by"), null)))),
             "inbox" => Titled("Mail", d.Text("query"), Rows(d.Objects("items").Select(l => Row("\uE715", l.Text("subject"), l.Text("from"), null)))),
             "letter" => Titled(d.Text("subject"), d.Text("from"), Look.Chosen(d.Text("text"))),
+            "agenda" => Agenda(d),
+            "added" => Added(d),
+            "timer" => Timer(d),
             "app" => Look.Side(10, Look.Glyph("\uE8A7"), Look.Text($"Opened {d.Text("name")}", "Strong")),
             _ => Look.Text("This card can’t be shown on Windows yet.", "Quiet"),
         };
         Content = Look.Boxed("Card", inside, Look.All(16));
+    }
+
+    private static StackPanel Agenda(JsonObject d)
+    {
+        var all = Look.Stack(14);
+        foreach (var day in d.Objects("items").GroupBy(i => i.Text("day")))
+            all.Children.Add(Look.Stack(8, [Look.Text(day.Key, "Strong"), .. day.Select(i => Look.Spread(16, (Look.Stack(1, Look.Text(i.Text("title"), "Body", 2), i.Text("place").Length > 0 ? Look.Text(i.Text("place"), "Small", 1) : null), true), (Look.Text(i.Text("when"), "Quiet", 1), false)))]));
+        return all;
+    }
+
+    private Grid Added(JsonObject d)
+    {
+        var undo = Look.Press("Undo", () => App.Try(async () => { try { await it.UndoAdded(card.Id, d.Text("undo")); } catch (SignInProblem e) { it.Report(e.Message); } }));
+        return Look.Spread(12, (Look.Stack(1, Look.Text(d.Text("title"), "Strong", 2), Look.Text(d.Text("when"), "Quiet", 1), Look.Text("Added to " + d.Text("to"), "Small", 1)), true), (undo, false));
+    }
+
+    private Grid Timer(JsonObject d)
+    {
+        var (left, end) = (Look.Text("", "Title"), DateTimeOffset.FromUnixTimeMilliseconds((long)(Math.Clamp(d.Number("end") ?? 0, 0, 4e9) * 1000)));
+        var beat = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        void Now() { var secs = Math.Ceiling((end - DateTimeOffset.UtcNow).TotalSeconds); left.Text = secs <= 0 ? "Done" : Track.Clock(secs); if (secs <= 0) beat.Stop(); }
+        beat.Tick += (_, _) => Now();
+        left.Loaded += (_, _) => { Now(); beat.Start(); };
+        left.Unloaded += (_, _) => beat.Stop();
+        Now();
+        return Look.Spread(16, (Look.Stack(1, Look.Text(d.Text("title"), "Quiet", 1), left), true), (Look.Press(d.Yes("rang") ? "Close" : "Cancel", () => it.StopTimer(card.Id)), false));
     }
 
     private static StackPanel Titled(string title, string detail, UIElement inside) => Look.Stack(12, title.Length == 0 ? null : Look.Spread(8, (Look.Text(title, "Strong", 1), false), (Look.Text(detail, "Quiet", 1), true)), inside);

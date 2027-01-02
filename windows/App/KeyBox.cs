@@ -17,7 +17,7 @@ internal sealed partial class KeyBox : UserControl
     private readonly TextBlock said = Look.Text("", "Quiet");
     private readonly StackPanel entry, state, acts;
 
-    public KeyBox(KeyRing ring, Service service)
+    public KeyBox(KeyRing ring, Service service, Func<Task>? signIn = null)
     {
         (this.ring, this.service) = (ring, service);
         var own = service == Service.Own;
@@ -31,7 +31,7 @@ internal sealed partial class KeyBox : UserControl
         if (own) { key.PlaceholderText = "Key, if it needs one"; address.Text = ring.OwnAddress; }
         var get = Look.Press(own ? "How to set it up" : $"Get a key at {service.Name}", () => App.Web(service.Page));
         var paste = Look.Spread(8, (key, true), (connect, false));
-        entry = Look.Stack(12, Look.Text(service.Steps, "Quiet"), get, own ? address : null, paste);
+        entry = Look.Stack(12, signIn is null ? null : Look.Side(0, Look.Press($"Sign in with {service.Name}", () => App.Try(signIn), true)), Look.Text(signIn is null ? service.Steps : "Or paste a key.", "Quiet"), get, own ? address : null, paste);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         state = Look.Side(10, busy, said);
         acts = Look.Side(8, bill, remove);

@@ -76,11 +76,14 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         Look.Begin(Resources);
         var prefs = new Prefs(Path.Combine(Folder, "settings.json"));
         ISafe safe = Demo ? new Memory() : new Safe(Path.Combine(Folder, "Keys"));
-        if (Demo && !args.Contains("--new")) foreach (var s in new[] { "claude", "deepgram" }) safe.Write(s, "good");
+        if (Demo && !args.Contains("--new")) { foreach (var s in new[] { "claude", "deepgram", "mail" }) safe.Write(s, "good"); safe.Write("spotify", "refresh-0"); prefs.Set("mailAddress", "you@gmail.com"); }
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
         it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
         if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), new Ear(Path.Combine(AppContext.BaseDirectory, "Ear")));
         it.Use(safe, t => new RelaySetup(t, Path.Combine(Folder, "cloud.json"), () => File.Exists(RelayCode) ? File.ReadAllBytes(RelayCode) : null), Hello.Asks);
+        it.Use(Web, Apps.Quit);
+        it.Rings += Ring;
+        it.Changed += p => { if (p.HasFlag(Part.Ringers)) Wait(); };
         it.Copies += Copy;
         it.Opens += Show;
         window = new MainWindow(it, prefs);
@@ -99,6 +102,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };
         this.prefs = prefs;
         Shortcut();
+        Wait();
         if (!args.Contains("--quiet") || !ring.CanWrite) window.Activate();
         _ = it.Launch();
         if (Demo && Given("--look") is { } look) _ = new Tour(it, window, look).Run();
@@ -121,6 +125,27 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         timer.IsRepeating = false;
         timer.Tick += (_, _) => act();
         timer.Start();
+    }
+
+    private DispatcherQueueTimer? alarm;
+
+    private void Wait()
+    {
+        alarm ??= Alarm();
+        alarm.Stop();
+        if (it?.NextRing is not { } next) return;
+        alarm.Interval = TimeSpan.FromSeconds(Math.Clamp((next - DateTimeOffset.UtcNow).TotalSeconds + 0.05, 0.05, 60));
+        alarm.Start();
+    }
+
+    private DispatcherQueueTimer Alarm() { var t = main!.CreateTimer(); t.IsRepeating = false; t.Tick += (_, _) => { it?.Tick(); Wait(); }; return t; }
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)][return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static extern bool PlaySoundW(string file, nint module, uint how);
+
+    private void Ring(Ringer r, bool late)
+    {
+        if (!Demo) PlaySoundW(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", r.Reminder ? "Windows Notify Calendar.wav" : "Alarm01.wav"), 0, 0x20000 | 1 | 2);
+        tray?.Tell(r.Title, r.Reminder ? late ? $"You asked to be reminded {r.At.ToLocalTime():g}." : "You asked to be reminded now." : "Time’s up.");
     }
 
     public static async void Try(Func<Task> what)

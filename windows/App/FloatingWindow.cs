@@ -94,6 +94,7 @@ internal sealed partial class FloatingWindow : Window
         all.Measure(new Size(Wide, double.PositiveInfinity));
         var (w, h) = ((int)Math.Ceiling(Wide * Scale), (int)Math.Ceiling(Math.Min(all.DesiredSize.Height * Scale, area.Height * 0.8)));
         var (x, y) = (prefs.Number("floatX", 0.5), prefs.Number("floatY", 0));
+        (w, h) = (w + AppWindow.Size.Width - AppWindow.ClientSize.Width, h + AppWindow.Size.Height - AppWindow.ClientSize.Height);
         AppWindow.MoveAndResize(new RectInt32(area.X + (int)((area.Width - w) * Math.Clamp(x, 0, 1)), area.Y + (int)(Gap * Scale) + (int)((area.Height - h - 2 * Gap * Scale) * Math.Clamp(y, 0, 1)), w, h));
     }
 
