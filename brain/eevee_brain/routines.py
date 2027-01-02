@@ -139,7 +139,8 @@ def latest(when: dict, first: float, now: float) -> float:
 
 
 def zone() -> str:
-    time.tzset()
+    if hasattr(time, "tzset"):
+        time.tzset()
     return os.environ.get("TZ") or os.path.realpath("/etc/localtime").partition("zoneinfo/")[2]
 
 

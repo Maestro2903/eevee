@@ -1,6 +1,18 @@
+import sys
+
 import pytest
 
 from eevee_brain import music, pictures
+
+ON_THE_MAC = {
+    "test_the_mac_is_checked_without_asking", "test_finding_folders_and_files", "test_devices_are_not_read", "test_spending_adds_up_and_keeps_no_words", "test_names_are_expected_when_they_are_likely",
+}
+
+
+def pytest_collection_modifyitems(items):
+    for item in items if sys.platform == "win32" else ():
+        if item.path.name == "test_coders.py" or item.originalname in ON_THE_MAC:
+            item.add_marker(pytest.mark.skip(reason="only on a Mac"))
 
 
 @pytest.fixture(autouse=True)

@@ -16,6 +16,9 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response, JSONResponse, StreamingResponse
 
+from eevee_brain import windows
+from eevee_brain.here import WINDOWS
+
 
 def refused_by_older(body: dict) -> str:
     if not re.search(r"claude-(?:[a-z]+-)?(?:3|4)-[0-5](?!\d)", body.get("model", "")):
@@ -30,12 +33,19 @@ def refused_by_older(body: dict) -> str:
 
 
 @functools.lru_cache
+def saying(text: str, path: Path, rate: int) -> list[str]:
+    if not WINDOWS:
+        return ["say", "-v", "Samantha", "-o", str(path), f"--data-format=LEI16@{rate}", text]
+    plain = re.sub(r"\[\[.*?\]\]", "", text).replace("'", "\u2019").replace("\u2019", "''")
+    return windows.powershell(f"Add-Type -AssemblyName System.Speech;$s=New-Object Speech.Synthesis.SpeechSynthesizer;$s.SetOutputToWaveFile('{path}',(New-Object Speech.AudioFormat.SpeechAudioFormatInfo({rate},'Sixteen','Mono')));$s.Speak('{plain}');$s.Dispose()")
+
+
 def speak(text: str, rate: int) -> bytes:
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "a.wav"
         for tries_left in (2, 1, 0):
             try:
-                subprocess.run(["say", "-v", "Samantha", "-o", path, f"--data-format=LEI16@{rate}", text], check=True, timeout=12)
+                subprocess.run(saying(text, path, rate), check=True, timeout=40 if WINDOWS else 12)
                 break
             except subprocess.TimeoutExpired:
                 if not tries_left:

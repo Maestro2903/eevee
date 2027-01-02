@@ -12,3 +12,4 @@ xcuserdata/
 design/
 *.db
 dist/
+windows/.build/
