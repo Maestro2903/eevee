@@ -101,7 +101,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
                     if (g.Children[0] == e) Wants(e, inCard, 16, null);
                     if (g.Children[^1] == e) Wants(e, inCard, null, e is ToggleSwitch ? 4 : 16);
                 }
-                var (edge, thick) = e switch { Control k => (k.BorderBrush, k.BorderThickness), Border b => (b.BorderBrush, b.BorderThickness), _ => (null, default) };
+                (Brush? edge, Thickness thick) = e switch { Microsoft.UI.Xaml.Controls.Control k => (k.BorderBrush, k.BorderThickness), Border b => (b.BorderBrush, b.BorderThickness), _ => (null, default) };
                 if (edge is GradientBrush && thick.Bottom > 0) crooked.Add($"{page}: {Name(e)} has a raised edge");
                 if (e.Parent == sheet && e is TextBox or AutoSuggestBox && e.Parent == sheet) Wants(e, sheet, 24, 24);
                 if (e is TextBlock or Button or TextBox or ComboBox && Sides(e, sheet) is var (x, y) && (x < 11.5 || y < 11.5) && !Over(e).TakeWhile(u => u != sheet).Any(u => u is ScrollViewer)) crooked.Add($"{page}: {Name(e)} leaves the page, {x:0.0} and {y:0.0}");
