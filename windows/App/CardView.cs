@@ -213,7 +213,7 @@ internal sealed partial class ApprovalView : UserControl
         telling.Stop();
         boxes.Clear();
         var (d, open, verb) = (card.Data, card.Waits, card.Data.Text("verb"));
-        var (fields, status, note) = (d.Inside("fields") ?? [], d.Text("status"), d.Text("note"));
+        var (fields, status, note) = (d.Inside("fields") ?? [], d.Text("status"), d.Text("note").Trim());
         FrameworkElement mark = status == "acting" ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(status == "done" ? "\uE73E" : open ? verb switch { "send" or "message" or "unsend" => "\uE724", "event" or "change_event" or "delete_event" => "\uE787", "run" => "\uE756", _ => "\uE8D7" } : "\uE783", 18);
         var all = Look.Stack(12, Look.Spread(12, (mark, false), (Look.Text(Asking.Title(card), "Strong"), true)));
         foreach (var f in Asking.Fields(verb))

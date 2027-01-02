@@ -15,7 +15,7 @@ internal sealed partial class KeyBox : UserControl
     private readonly Button connect, remove, bill;
     private readonly ProgressRing busy = new() { Width = 18, Height = 18 };
     private readonly TextBlock said = Look.Text("", "Quiet");
-    private readonly StackPanel entry;
+    private readonly StackPanel entry, state, acts;
 
     public KeyBox(KeyRing ring, Service service)
     {
@@ -33,7 +33,9 @@ internal sealed partial class KeyBox : UserControl
         var paste = Look.Spread(8, (key, true), (connect, false));
         entry = Look.Stack(12, Look.Text(service.Steps, "Quiet"), get, own ? address : null, paste);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = Look.Stack(12, entry, Look.Side(10, busy, said), Look.Side(8, bill, remove));
+        state = Look.Side(10, busy, said);
+        acts = Look.Side(8, bill, remove);
+        Content = Look.Stack(12, entry, state, acts);
         said.VerticalAlignment = VerticalAlignment.Center;
         said.MaxWidth = 520;
         ring.Changed += Draw;
@@ -59,6 +61,8 @@ internal sealed partial class KeyBox : UserControl
         said.Style = Look.Style(now is KeyState.Problem ? "Wrong" : "Quiet");
         said.Text = now switch { KeyState.Checking => $"Trying it with {service.Name}", KeyState.Problem p => p.Why, KeyState.Works w => w.Hint.Length > 0 ? $"Connected, {w.Hint}" : "Connected", _ => ring.Moved is { } moved && !ring.Works(service) ? moved : "" };
         said.Visibility = said.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        state.Visibility = said.Visibility;
+        acts.Visibility = remove.Visibility == Visibility.Visible || bill.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         if (now is KeyState.Works) key.Password = "";
     }
 }

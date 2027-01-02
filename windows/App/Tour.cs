@@ -1,8 +1,7 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices.WindowsRuntime;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -16,16 +15,41 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
     {
         await Task.Delay(700);
         Directory.CreateDirectory(folder);
-        var drawn = new RenderTargetBitmap();
-        await drawn.RenderAsync(window.Root);
-        var pixels = (await drawn.GetPixelsAsync()).ToArray();
+        window.Front();
+        var (w, h) = (window.AppWindow.Size.Width, window.AppWindow.Size.Height);
+        var pixels = Screen(window.AppWindow.Position.X, window.AppWindow.Position.Y, w, h);
         using var to = new InMemoryRandomAccessStream();
         var made = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, to);
-        made.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)drawn.PixelWidth, (uint)drawn.PixelHeight, 96, 96, pixels);
+        made.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
         await made.FlushAsync();
         to.Seek(0);
         using (var file = File.Create(Path.Combine(folder, name + ".png"))) await to.AsStreamForRead().CopyToAsync(file);
-        said.Add($"{name} {drawn.PixelWidth}x{drawn.PixelHeight}");
+        said.Add($"{name} {w}x{h}");
+    }
+
+    [DllImport("user32.dll")] private static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleBitmap(nint dc, int w, int h);
+    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint dc, nint what);
+    [DllImport("gdi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool BitBlt(nint to, int x, int y, int w, int h, nint from, int fx, int fy, uint how);
+    [DllImport("gdi32.dll")] private static extern int GetDIBits(nint dc, nint bitmap, uint first, uint lines, byte[] bits, int[] header, uint use);
+    [DllImport("gdi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteObject(nint what);
+    [DllImport("gdi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteDC(nint dc);
+
+    private static byte[] Screen(int x, int y, int w, int h)
+    {
+        var screen = GetDC(0);
+        var (dc, bitmap) = (CreateCompatibleDC(screen), CreateCompatibleBitmap(screen, w, h));
+        var old = SelectObject(dc, bitmap);
+        BitBlt(dc, 0, 0, w, h, screen, x, y, 0x00CC0020 | 0x40000000);
+        SelectObject(dc, old);
+        var bits = new byte[w * h * 4];
+        _ = GetDIBits(dc, bitmap, 0, (uint)h, bits, [40, w, -h, 1 | 32 << 16, 0, 0, 0, 0, 0, 0], 0);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        _ = ReleaseDC(0, screen);
+        return bits;
     }
 
     private async Task Until(string what, Func<bool> yes, double secs = 60)
@@ -42,6 +66,9 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Picture("2 home");
             it.Type("What's the weather in Tokyo?");
             await Until("an answer", () => it.Moments.Any(m => m.What is What.Eevee e && e.Text.Contains("nine degrees", StringComparison.Ordinal)));
+            await Until("the end", () => it.Phase is Phase.Asleep or Phase.Listening);
+            it.NewChat();
+            await Until("the chat in the list", () => it.Talks.Count > 0);
             it.Type("compare the two phones");
             await Until("the comparison", () => it.Cards.Values.Any(c => c.Kind == "show"));
             await Until("the end", () => it.Phase == Phase.Asleep || it.Phase == Phase.Listening);

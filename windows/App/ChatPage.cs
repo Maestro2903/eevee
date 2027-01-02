@@ -26,6 +26,7 @@ internal sealed partial class ChatPage : Grid
     private readonly Dictionary<int, (Moment Of, FrameworkElement View)> drawn = [];
     private (int Page, int? Past) page = (-1, null);
     private bool following = true;
+    private (double At, double Most) last;
     private int more;
 
     public ChatPage(Assistant it)
@@ -46,7 +47,7 @@ internal sealed partial class ChatPage : Grid
         Children.Add(scroll);
         Children.Add(composer);
         list.ChildrenTransitions = [new EntranceThemeTransition { FromVerticalOffset = 14, IsStaggeringEnabled = false }];
-        scroll.ViewChanged += (_, e) => { if (!e.IsIntermediate || scroll.VerticalOffset >= scroll.ScrollableHeight - 2) following = scroll.VerticalOffset >= scroll.ScrollableHeight - 60; };
+        scroll.ViewChanged += (_, _) => Moved();
         list.SizeChanged += (_, _) => { if (following) ToEnd(); };
         earlier.Click += (_, _) => { more += Part_; following = false; Draw(Part.Chat); };
         AllowDrop = true;
@@ -59,6 +60,14 @@ internal sealed partial class ChatPage : Grid
     public void Focus() => composer.Focus();
     public Composer Box => composer;
     private void ToEnd() => DispatcherQueue.TryEnqueue(() => scroll.ChangeView(null, scroll.ScrollableHeight, null, true));
+
+    private void Moved()
+    {
+        var now = (At: scroll.VerticalOffset, Most: scroll.ScrollableHeight);
+        if (now.At >= now.Most - 24) following = true;
+        else if (now.At < last.At - 1 && now.Most >= last.Most - 1) following = false;
+        last = now;
+    }
 
     private void Draw(Part what)
     {
