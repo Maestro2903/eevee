@@ -22,15 +22,29 @@ public sealed class Gate : IDisposable
         _ = Task.Run(Open);
     }
 
-    private static (DateTime At, List<byte[]> All) homes = (DateTime.MinValue, []);
+    private sealed record Homes(DateTime At, List<byte[]> All);
+    private static volatile Homes homes = new(DateTime.MinValue, []);
+
+    private static IEnumerable<byte[]> Own()
+    {
+        NetworkInterface[] all;
+        try { all = NetworkInterface.GetAllNetworkInterfaces(); } catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException) { yield break; }
+        foreach (var n in all)
+        {
+            List<byte[]> its;
+            try { its = [.. n.GetIPProperties().UnicastAddresses.Where(u => u.Address.AddressFamily == AddressFamily.InterNetworkV6).Select(u => u.Address.GetAddressBytes()[..8])]; }
+            catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException) { continue; }
+            foreach (var one in its) yield return one;
+        }
+    }
 
     private static bool AtHome(IPAddress a)
     {
         if (a.AddressFamily != AddressFamily.InterNetworkV6 || a.IsIPv4MappedToIPv6) return false;
-        if (DateTime.UtcNow - homes.At > TimeSpan.FromSeconds(20))
-            try { homes = (DateTime.UtcNow, [.. NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(u => u.Address.AddressFamily == AddressFamily.InterNetworkV6).Select(u => u.Address.GetAddressBytes()[..8])]); }
-            catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException) { }
-        return homes.All.Any(h => h.AsSpan().SequenceEqual(a.GetAddressBytes().AsSpan(0, 8)));
+        var now = homes;
+        if (DateTime.UtcNow - now.At > TimeSpan.FromSeconds(20)) homes = now = new(DateTime.UtcNow, [.. Own()]);
+        var its = a.GetAddressBytes();
+        return now.All.Any(h => h.AsSpan().SequenceEqual(its.AsSpan(0, 8)));
     }
 
     public int Port => ((IPEndPoint)door.LocalEndpoint).Port;

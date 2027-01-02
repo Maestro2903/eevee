@@ -24,7 +24,7 @@ public static partial class HandRules
 
     [GeneratedRegex(@"\b(run|runs|execute|debug|launch|install|uninstall|macro|script)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Runs();
     [GeneratedRegex(@"\A(cancel|close|no|help|back)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Leaves();
-    private static bool Starts(Control t) => t.Role is "Button" or "SplitButton" or "MenuItem" && Runs().IsMatch(t.Label);
+    private static bool Starts(Control t) => t.Role is "Button" or "SplitButton" or "MenuItem" or "Hyperlink" && Runs().IsMatch(t.Label);
     public static bool Console(string kind) => kind is "ConsoleWindowClass" or "CASCADIA_HOSTING_WINDOW_CLASS" or "PseudoConsoleWindow" or "VirtualConsoleClass" or "mintty" or "PuTTY";
 
     private static string Leaf(string path) { var last = path.Split('\\', '/')[^1]; return last.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? last[..^4] : last; }
@@ -35,12 +35,20 @@ public static partial class HandRules
         return wanted.Length > 0 && (about.Equals(wanted, StringComparison.OrdinalIgnoreCase) || Ends(about, " " + wanted) || Leaf(exe).Equals(wanted, StringComparison.OrdinalIgnoreCase));
     }
 
+    private static bool Under(string exe, string end, bool anywhere)
+    {
+        if (anywhere ? exe.EndsWith(end, StringComparison.OrdinalIgnoreCase) : exe.Equals(end, StringComparison.OrdinalIgnoreCase)) return true;
+        var place = end[..(end.LastIndexOf('\\') + 1)];
+        if (place.EndsWith(@"\current\", StringComparison.OrdinalIgnoreCase)) place = place[..^8];
+        return place.Trim('\\').Contains('\\') && Leaf(exe).Equals(Leaf(end), StringComparison.OrdinalIgnoreCase) && (anywhere ? exe.Contains(place, StringComparison.OrdinalIgnoreCase) : exe.StartsWith(place, StringComparison.OrdinalIgnoreCase));
+    }
+
     public static bool Belongs(string exe, string app)
     {
         var leaf = Leaf(exe);
         if (leaf.Length == 0 || app.Contains("_crx_", StringComparison.OrdinalIgnoreCase)) return false;
         if (app.Contains('!')) return exe.Contains($"\\{app.Split('!')[0].Split('_')[0]}_", StringComparison.OrdinalIgnoreCase);
-        if (app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && app.Contains('\\')) return app.StartsWith('{') ? exe.EndsWith(app[(app.IndexOf('}') + 1)..], StringComparison.OrdinalIgnoreCase) : exe.Equals(app, StringComparison.OrdinalIgnoreCase);
+        if (app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && app.Contains('\\')) return app.StartsWith('{') ? Under(exe, app[(app.IndexOf('}') + 1)..], true) : Under(exe, app, false);
         return app.Split('.', ' ', '_', '-').Contains(leaf, StringComparer.OrdinalIgnoreCase) || leaf.Length > 4 && app.Contains(leaf, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -91,7 +99,7 @@ public static partial class HandRules
     public static Verdict Click(Control t, string process = "", string how = "left_click")
     {
         if (how == "right_click") return t.Box ? new Verdict.No("That menu could start a file. Use the window's own buttons.") : t.Secret ? new Verdict.No("That's a password field. Eevee never uses one.") : new Verdict.Go();
-        if (t.Box && !t.Secret && !t.Writes && (how != "left_click" || t.Role is "Button" or "SplitButton" && !Leaves().IsMatch(t.Label.Trim()))) return new Verdict.Ask(t.Label.Trim().Length == 0 ? "a button without a name" : $"“{Short(t.Label.Trim())}”");
+        if (t.Box && !t.Secret && !t.Writes && (how != "left_click" || t.Role is not ("ListItem" or "TreeItem" or "TabItem") && !Leaves().IsMatch(t.Label.Trim()))) return new Verdict.Ask(t.Label.Trim().Length == 0 ? "a button without a name" : $"“{Short(t.Label.Trim())}”");
         if (t.Secret) return new Verdict.No("That's a password field. Eevee never uses one.");
         if (t.Writes || t.Searches) return new Verdict.Go();
         var label = t.Label.Trim();

@@ -113,7 +113,7 @@ begin
   if CurStep = ssInstall then
   begin
     Place := Here;
-    if FileExists(Old + '\Eevee.exe') then
+    if FileExists(Old + '\whole') and FileExists(Old + '\Eevee.exe') then
     begin
       Moved := True;
       Shift(Here, '');
@@ -124,12 +124,14 @@ begin
       ForceDirectories(Old);
       Moved := True;
       if Shift(Here, Old) > 0 then RaiseException('Eevee is still open. Close it and try again.');
+      SaveStringToFile(Old + '\whole', 'yes', False);
     end;
     Copying := True;
   end;
   if CurStep = ssPostInstall then
   begin
     Finished := True;
+    DeleteFile(Old + '\whole');
     DelTree(Old, True, True, True);
   end;
 end;
@@ -147,6 +149,7 @@ begin
   if Moved then
   begin
     if Copying then Shift(Here, '');
+    DeleteFile(Here + '\old\whole');
     for Tries := 1 to 40 do
     begin
       Back := Shift(Here + '\old', Here) = 0;

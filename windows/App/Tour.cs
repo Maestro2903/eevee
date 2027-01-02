@@ -282,14 +282,14 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         await Task.Delay(2500);
         await Picture("2d saving", true);
         seen = await hands.See(null);
-        JsonArray middle = [seen.Width / 2, seen.Height / 2];
+        JsonArray middle = [Math.Floor(seen.Width * 0.24), Math.Floor(seen.Height * 0.379)];
         var enter = await hands.Act("key", new JsonObject { ["text"] = "Return" }, null);
         var menu = await hands.Act("right_click", new JsonObject { ["coordinate"] = middle.DeepClone() }, null);
         var twice = await hands.Act("double_click", new JsonObject { ["coordinate"] = middle.DeepClone() }, null);
         said.Add($"in the Save dialog: Return {enter.ToJsonString()}, right-click {menu.ToJsonString()}, double-click {twice.ToJsonString()}");
         hands.End();
         foreach (var p in Process.GetProcessesByName("notepad")) using (p) p.Kill();
-        if (!enter.Has("confirm") || !menu.Has("problem") || twice.Yes("done")) throw new InvalidOperationException("The Save dialog lets things through.");
+        if (!enter.Has("confirm") || !menu.Text("problem").Contains("menu") || !twice.Has("confirm")) throw new InvalidOperationException("The Save dialog lets things through.");
         if (!typed.Yes("done") || !ask.Has("confirm") || !all.Yes("done")) throw new InvalidOperationException("Notepad couldn't be used.");
     }
 

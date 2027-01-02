@@ -110,6 +110,8 @@ public class RulesTests
         const string chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
         Assert.False(HandRules.Belongs(chrome, "Chrome._crx_fmgjjmmmlfnkbppncabfkddbjimcfncm"));
         Assert.True(HandRules.Belongs(chrome, "Chrome") && HandRules.Belongs(@"C:\Games\One\launcher.exe", @"C:\Games\One\launcher.exe") && HandRules.Belongs(@"C:\Program Files\One\launcher.exe", @"{6D809377-6AF0-444B-8957-A3773F02200E}\One\launcher.exe"));
+        Assert.True(HandRules.Belongs(@"C:\Users\x\AppData\Local\Foo\app-1.2.3\Foo.exe", @"C:\Users\x\AppData\Local\Foo\Foo.exe") && HandRules.Belongs(@"C:\Users\x\scoop\apps\foo\1.2\foo.exe", @"C:\Users\x\scoop\apps\foo\current\foo.exe"));
+        Assert.False(HandRules.Belongs(@"C:\Other\launcher.exe", @"C:\launcher.exe") || HandRules.Belongs(@"C:\Windows\Temp\notepad.exe", @"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\sub\notepad.exe"));
         Assert.False(HandRules.Belongs(@"C:\Games\Two\launcher.exe", @"C:\Games\One\launcher.exe") || HandRules.Belongs(@"C:\Program Files\Two\launcher.exe", @"{6D809377-6AF0-444B-8957-A3773F02200E}\One\launcher.exe"));
         Assert.False(HandRules.Named(@"C:\Program Files\WindowsApps\Telegram_1_x64__a\Telegram.exe", "Telegram Desktop", "Slack"));
         Assert.True(HandRules.Console("ConsoleWindowClass") && !HandRules.Console("Notepad"));
@@ -121,6 +123,7 @@ public class RulesTests
         static Verdict In(string label, string role, string how = "left_click") => HandRules.Click(new(role, label, Box: true), "notepad++", how);
         foreach (var label in new[] { "Save", "Open", "OK", "Yes" }) Assert.IsType<Verdict.Ask>(In(label, "Button"));
         Assert.Equal((Go, Go, Go), (In("Cancel", "Button"), In("x.bat", "ListItem"), In("File name:", "Edit")));
+        foreach (var (label, role) in new[] { ("Open", ""), ("Open anyway", "Hyperlink"), ("Open", "MenuItem"), ("", "Pane") }) Assert.IsType<Verdict.Ask>(In(label, role));
         Assert.IsType<Verdict.No>(In("x.bat", "ListItem", "right_click"));
         Assert.IsType<Verdict.Ask>(In("x.bat", "ListItem", "double_click"));
         Assert.IsType<Verdict.Ask>(In("x.bat", "ListItem", "left_click_drag"));
@@ -133,6 +136,7 @@ public class RulesTests
     public void RunningCodeAsks()
     {
         foreach (var label in new[] { "Run", "Run Module", "Debug", "Execute query", "Install" }) Assert.IsType<Verdict.Ask>(HandRules.Click(new("MenuItem", label), "idle"));
+        Assert.IsType<Verdict.Ask>(HandRules.Click(new("Hyperlink", "Run"), "Code"));
         Assert.Equal(Go, HandRules.Click(new("ListItem", "Nachos: going for a run"), "WhatsApp"));
         Assert.Equal(Go, HandRules.Press("F5", With.None, new("Document"), "chrome"));
         Assert.IsType<Verdict.Ask>(HandRules.Press("F5", With.None, new("Edit"), "Code"));

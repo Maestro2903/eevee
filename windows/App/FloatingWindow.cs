@@ -27,6 +27,7 @@ internal sealed partial class FloatingWindow : Window
     private readonly ScrollViewer scroll;
     private readonly Dictionary<string, (Card Of, CardView View, Border Held)> drawn = [];
     private PointInt32? pressed;
+    private float stood;
     private (double X, double Y) spot;
     private bool on, near, moved, types, waits;
 
@@ -78,6 +79,7 @@ internal sealed partial class FloatingWindow : Window
         room.Children.Add(scroll);
         room.Children.Add(presence);
         Content = new Grid { Children = { room } };
+        cards.LayoutUpdated += (_, _) => { if (cards.ActualOffset.Y is var y && Math.Abs(y - stood) > 0.5) { stood = y; ApprovalView.Moved(); } };
         stack.SizeChanged += (_, _) => Fit();
         stack.PointerEntered += (_, _) => it.Hold(true);
         stack.PointerExited += (_, _) => it.Hold(false);

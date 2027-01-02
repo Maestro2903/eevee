@@ -155,7 +155,7 @@ class Hands:
             label = await self._second_look(str(reply.get("image", "")))
             reply = {"confirm": label, "was": reply.get("was")} if label else await self._do(name, what, sure=str(reply.get("was", "")))
         if reply.get("confirm"):
-            await self._allowed(str(reply["confirm"]), app)
+            await self._allowed(str(reply["confirm"]), app, str(what.get("text", "")) if name == "type" else "")
             reply = await self._do(name, what, sure=str(reply.get("was", "")))
         if reply.get("stopped"):
             raise Halt("The user stopped it.")
@@ -168,7 +168,8 @@ class Hands:
     async def _do(self, name: str, what: dict, sure: str | None = None) -> dict:
         return await self._hub.ask("hands_do", 40, action=name, input=what, sure=sure is not None, was=sure or "") or {"problem": "The app didn't answer."}
 
-    async def _allowed(self, label: str, app: str) -> None:
+    async def _allowed(self, label: str, app: str, next_up: str = "") -> None:
+        typed = f"{self._typed}\n{next_up}".strip()
         answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
 
         async def yes(_: dict) -> None:
@@ -179,7 +180,7 @@ class Hands:
             if not answer.done():
                 answer.set_result(False)
 
-        self._asking = card = await self._approvals.propose("press", {"label": label[:120], "app": app, "text": self._typed if len(self._typed) <= 6000 else f"… ({len(self._typed) - 6000:,} characters before this)\n{self._typed[-6000:]}"}, yes, refused=no, needs="shell")
+        self._asking = card = await self._approvals.propose("press", {"label": label[:120], "app": app, "text": typed if len(typed) <= 6000 else f"… ({len(typed) - 6000:,} characters before this)\n{typed[-6000:]}"}, yes, refused=no, needs="shell")
         try:
             async with asyncio.timeout(ANSWERED_WITHIN):
                 ok = await answer

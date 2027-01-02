@@ -273,7 +273,7 @@ internal sealed partial class ApprovalView : UserControl
     {
         var same = now.Waits && card.Waits && (now.Data.Inside("fields") ?? []).All(f => boxes.TryGetValue(f.Key, out var b) ? b.FocusState != FocusState.Unfocused || Same(b.Text, f.Value) : Same((card.Data.Inside("fields") ?? []).Text(f.Key), f.Value)) && now.Data.Text("note") == card.Data.Text("note");
         card = now;
-        if (!same) Draw();
+        if (!same) { Moved(); Draw(); }
     }
 
     private static bool Same(string a, JsonNode? b) => a.Replace("\r\n", "\n").Replace('\r', '\n') == (b?.ToString() ?? "");

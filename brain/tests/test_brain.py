@@ -1642,6 +1642,29 @@ async def test_using_an_app_asks_twice(monkeypatch):
         assert tools["configs"]["hold_key"] == {"enabled": False}
 
 
+async def test_a_card_shows_the_text_that_is_about_to_be_typed():
+    from eevee_brain import hands
+
+    shown = []
+
+    class Cards:
+        async def propose(self, verb, fields, yes, **_):
+            shown.append(fields)
+            await yes({})
+            return "card"
+
+    it = object.__new__(hands.Hands)
+    it._typed, it._asking, it._approvals = "before", None, Cards()
+    replies = [{"confirm": "Return, which may send or submit it", "was": "x"}, {"done": True}]
+
+    async def do(*_, **__):
+        return replies.pop(0)
+
+    it._do = do
+    assert await it._one("type", {"text": "hi\nI quit\n"}, "Chat") == ("Done.", False)
+    assert shown == [{"label": "Return, which may send or submit it", "app": "Chat", "text": "before\nhi\nI quit"}]
+
+
 async def test_no_and_stop_end_it(monkeypatch):
     from eevee_brain import hands
 
