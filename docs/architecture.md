@@ -11,7 +11,7 @@ They're split because each is good at different things. The app needs what only 
 | Mac app | `app/`, Swift | The screen, sound, permissions and the keychain. It hears "Eevee" and starts the brain |
 | Windows app | `windows/`, C# | The same for a PC, with the same brain. Part of it, `windows/Core`, holds everything that isn't Windows itself, so it's tested on any computer |
 | Brain | `brain/`, Python | The conversation, the tools, approvals, memory, routines and every AI |
-| Relay | `cloud/`, TypeScript | One Worker on your own Cloudflare account. It joins the phone and the Mac, and keeps what you chose to lock there |
+| Relay | `cloud/`, TypeScript | One Worker on your own Cloudflare account. It joins the phone and the Mac, and keeps your keys, sign-ins and chats, locked |
 | iPhone app | `phone/`, Swift | The same chat and cards. It also works while the Mac is off |
 | Android app | `android/`, Kotlin | The same as the iPhone app, made for Android |
 
@@ -23,6 +23,54 @@ They're split because each is good at different things. The app needs what only 
 The drawing is an Excalidraw file, [architecture.excalidraw](architecture.excalidraw). Open it on [excalidraw.com](https://excalidraw.com) to change it.
 
 In the diagrams on this page, blue is the phone, violet your Mac or PC, yellow your Cloudflare account, red what waits for your yes, and grey everybody else.
+
+All four apps together, from the first day on:
+
+```mermaid
+sequenceDiagram
+    actor You
+    box rgba(25, 113, 194, 0.18)
+    participant I as iPhone<br/>SwiftUI
+    participant A as Android<br/>Compose
+    end
+    box rgba(200, 140, 0, 0.20)
+    participant R as Relay on your<br/>Cloudflare
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant M as Mac<br/>SwiftUI and Python
+    participant W as Windows PC<br/>WinUI 3 and Python
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant AI as Your AI and<br/>voice service
+    end
+    Note over M,W: One of them is enough.<br/>Both run the same brain
+    M->>R: Every key and sign-in, locked
+    W->>R: The same, in a relay of its own
+    M->>I: You scan the Mac's code, once
+    W->>A: You scan the PC's code, once
+    Note over I,A: Any phone can join<br/>either computer
+    You->>M: "Eevee, what's on tomorrow?"
+    M->>AI: Your words
+    AI-->>M: The answer
+    M-->>You: Says it
+    You->>I: The same, away from home
+    I->>R: Your voice, sealed
+    R->>M: Passes it on, and can't read it
+    M->>AI: Your words
+    AI-->>M: The answer
+    M-->>R: The answer, sealed
+    R-->>I: Passes it on
+    I-->>You: Says it
+    Note over M,W: Asleep, or off
+    You->>A: "And on Friday?"
+    A->>R: My locked keys, please
+    R-->>A: The keys, locked
+    A->>AI: Your words, straight from the phone
+    AI-->>A: The answer
+    A-->>You: Says it
+    Note over M,W: Awake again
+    A->>W: What was said, sealed, through the relay
+```
 
 While the computer is off, the phone does without it. A new phone may do this from the moment it's added, and you can turn each part off for each phone. Research in the cloud is off until you turn it on, and is then for every paired phone:
 
@@ -37,8 +85,6 @@ sequenceDiagram
     end
     box rgba(130, 138, 146, 0.20)
     participant AI as Your AI and<br/>voice service
-    end
-    box rgba(130, 138, 146, 0.20)
     participant Out as Google, Browserbase<br/>and your services
     end
     Note over Phone: The Mac or PC<br/>can't be reached
@@ -76,7 +122,7 @@ sequenceDiagram
     participant AI as Your AI
     end
     box rgba(103, 65, 217, 0.18)
-    participant Tools as tools.py
+    participant Tools as tools.py on your<br/>Mac or PC
     end
     box rgba(194, 37, 92, 0.18)
     participant Gate as approvals.py
@@ -84,14 +130,14 @@ sequenceDiagram
     box rgba(130, 138, 146, 0.20)
     participant World as Files, apps<br/>and services
     end
-    You->>AI: What you want
+    You->>AI: What you want, from any of your devices
     AI->>Tools: Picks a tool
     alt It only looks, opens or plays something
         Tools->>World: Straight away
         World-->>Tools: What it found
     else It sends, deletes, invites, runs or uses something
         Tools->>Gate: Proposes it
-        Gate->>You: A card with exactly what will happen
+        Gate->>You: A card with exactly what will happen, on the computer and the phones
         alt You say yes
             You->>Gate: Yes
             Gate->>World: Does it
@@ -127,27 +173,22 @@ sequenceDiagram
 sequenceDiagram
     actor You
     box rgba(103, 65, 217, 0.18)
-    participant App as Eevee's app
-    end
-    box rgba(103, 65, 217, 0.18)
-    participant Brain as Eevee's brain
+    participant App as Mac or Windows app
+    participant Brain as Python brain
     end
     box rgba(130, 138, 146, 0.20)
     participant DG as Your voice<br/>service
+    participant AI as Your AI
     end
-    box rgba(130, 138, 146, 0.20)
-    participant Claude as Your AI
-    end
-
     You->>App: "Eevee, reply that I'll be late"
-    Note over App: Hears its name<br/>on this computer
+    Note over App: Hears its name on the<br/>computer itself: Apple's<br/>speech on a Mac,<br/>sherpa-onnx on a PC
     App->>Brain: Opens /voice and streams the sound
     Brain->>DG: Sound
     DG-->>Brain: Words, as you speak
     Brain-->>App: Captions
     Note over Brain: Decides you have<br/>finished, not paused
-    Brain->>Claude: Your words, memories and the tools
-    Claude-->>Brain: Call draft_email
+    Brain->>AI: Your words, memories and the tools
+    AI-->>Brain: Call draft_email
     Brain-->>App: A card with the draft
     Note over You,App: Nothing is sent yet
     You->>App: Press Send, or say "send it"
@@ -170,23 +211,22 @@ Two WebSockets run between them:
 ```mermaid
 sequenceDiagram
     box rgba(25, 113, 194, 0.18)
-    participant Phone as iPhone or<br/>Android phone
+    participant P as iPhone (Link.swift) or<br/>Android (Link.kt)
     end
     box rgba(200, 140, 0, 0.20)
-    participant Relay as Relay on<br/>Cloudflare
+    participant R as Relay on your<br/>Cloudflare
     end
     box rgba(103, 65, 217, 0.18)
-    participant Mac as Brain on your<br/>Mac or PC
+    participant C as link.py on your<br/>Mac or PC
     end
-
-    Mac->>Relay: Connects out, with the computer's key
-    Phone->>Relay: Connects out, with the phones' key
-    Relay-->>Phone: Your computer is here
-    Phone->>Mac: A new public key, and proof of the pairing secret
-    Mac->>Phone: A new public key, and proof too
-    Note over Phone,Mac: Both work out the same new keys. The relay can't.
-    Phone->>Mac: Sealed: words, sound, approvals
-    Mac->>Phone: Sealed: answers, sound, cards
+    C->>R: Connects out, with the computer's key
+    P->>R: Connects out, with the phones' key
+    R-->>P: Your computer is here
+    P->>C: A new public key, and proof of the pairing secret
+    C->>P: A new public key, and proof too
+    Note over P,C: Both work out the same new keys. The relay can't.
+    P->>C: Sealed: words, sound, approvals
+    C->>P: Sealed: answers, sound, cards
 ```
 
 Nothing on the Mac is open to the internet. The Mac and the phone both connect out to a relay, a Cloudflare Worker. One of its five Durable Objects, `Link` in `cloud/src/index.ts`, passes bytes from one to the other. It sleeps while nothing is sent, which keeps it inside the free plan.
@@ -211,39 +251,47 @@ These don't go through `/control`, because they aren't Eevee's to use. `link.py`
 ```mermaid
 sequenceDiagram
     box rgba(25, 113, 194, 0.18)
-    participant Player as The iPhone's<br/>own player
-    end
-    box rgba(25, 113, 194, 0.18)
-    participant Phone as Films.swift,<br/>MacFiles.swift
+    participant Player as The phone's<br/>player
+    participant Phone as MacFiles.swift<br/>or MacFiles.kt
     end
     box rgba(103, 65, 217, 0.18)
     participant Brain as films.py, reach.py,<br/>pace.py
+    participant Maker as Films.swift on a Mac,<br/>Films.cs on Windows
     end
-    box rgba(103, 65, 217, 0.18)
-    participant Maker as Films.swift, or<br/>Films.cs on a PC
+    alt iPhone
+        Player->>Phone: The next piece, in this quality
+        Phone->>Brain: Asks for it, encrypted, through the relay
+        Note over Brain: Checks the place
+        Brain->>Maker: Make this piece
+        Maker-->>Brain: 3.2 s of film, in one of up to six qualities
+        Brain-->>Phone: The most urgent first, no more than the line can take
+        Phone-->>Brain: A receipt for what came
+        Phone-->>Player: The piece, downloaded once for all who want it
+        Note over Player: Picks the next quality by<br/>how fast this one came
+    else Android
+        Player->>Phone: The next part of the file
+        Phone->>Brain: Asks for it, encrypted, through the relay
+        Brain-->>Phone: The film as it is
+        Phone-->>Player: Plays it in its own quality
     end
-    Player->>Phone: The next piece, in this quality
-    Phone->>Brain: Asks for it, encrypted, through the relay
-    Note over Brain: Checks the place
-    Brain->>Maker: Make this piece
-    Maker-->>Brain: 3.2 s of film, in one of up to six qualities
-    Brain-->>Phone: The most urgent first, no more than the line can take
-    Phone-->>Brain: A receipt for what came
-    Phone-->>Player: The piece, downloaded once for all who want it
-    Note over Player: Picks the next quality by<br/>how fast this one came
 ```
 
-It works as Plex and Jellyfin do. The brain starts the app's own program with `--films`. That reads the film and makes the pieces the phone asks for, with the Mac's video chip: HEVC, or H.264 where there is none, as in a virtual machine. It keeps three pieces ahead and stops when nobody asks for three minutes. HDR becomes SDR, and slow motion plays at up to 60 frames.
+**On the computer.** It works as Plex and Jellyfin do. The brain starts the app's own program with `--films`. That reads the film and makes the pieces an iPhone asks for, each in the quality it asks for. It keeps three pieces ahead and stops when nobody asks for three minutes.
 
-`pace.py` is a small version of Google's BBR. The phone says how much has arrived, which gives the speed and the delay of the line. No more is sent than the line holds, so when you swipe on, nothing old is in the way. What's on the screen goes first, then small pictures, then what comes next, then copies.
+- **On a Mac,** `Films.swift` uses the Mac's video chip: HEVC, or H.264 where there is none, as in a virtual machine. HDR becomes SDR, and slow motion plays at up to 60 frames.
+- **On a Windows PC,** `Films.cs` makes the same pieces with Windows' own encoder (Media Foundation), in H.264. `Fragments.cs` packs the pieces.
 
-Apple's player can only change quality by itself when it fetches the pieces over HTTP. So the phone has a small server for its own player. It listens on 127.0.0.1 only, and only answers addresses with a secret made at each start. Three things were learned by trying:
+`pace.py` is a small version of Google's BBR, for every phone and both computers. The phone says how much has arrived, which gives the speed and the delay of the line. No more is sent than the line holds, so when you swipe on, nothing old is in the way. What's on the screen goes first, then small pictures, then what comes next, then copies.
+
+**On an iPhone.** Apple's player can only change quality by itself when it fetches the pieces over HTTP. So the iPhone has a small server for its own player. It listens on 127.0.0.1 only, and only answers addresses with a secret made at each start. Three things were learned by trying:
 
 - The player starts at the lowest quality as soon as its picture is on screen, unless `preferredMaximumResolution` is set before it loads.
 - It never uses qualities whose sound has fewer channels than the others.
 - It fills its store with poor quality and stays there, so the store is kept short until the right quality is reached.
 
-The first quality is the best one whose first piece arrives in about a second, judged by the last speed measured on Wi-Fi or on mobile data. A Mac with an older Eevee still plays the old way. Android's player reads the file as it is, piece by piece (`MacSource.kt`), so a large film can stutter on a slow line there.
+The first quality is the best one whose first piece arrives in about a second, judged by the last speed measured on Wi-Fi or on mobile data. A computer with an older Eevee still plays the old way.
+
+**On an Android phone.** `MacSource.kt` gives Android's own player (Media3) the film as it is, half a megabyte at a time, and tries again when the line drops. It has one quality, the film's own, so a large film can stutter on a slow line.
 
 ### Sending files both ways
 
@@ -256,20 +304,19 @@ sequenceDiagram
     box rgba(103, 65, 217, 0.18)
     participant Brain as Brain on your<br/>Mac or PC
     end
-
     You->>Phone: "Send the ticket to my phone"
     Phone->>Brain: Your words
     Note over Brain: Finds the file, and<br/>checks that this phone<br/>was given Files
     Brain->>Phone: take_files: name, place and size
     loop Until it's all there
         Phone->>Brain: The next part, please
-        Brain-->>Phone: Up to the size of one message
+        Brain-->>Phone: Up to 1 MB, in small messages
     end
     Phone->>Brain: It's saved
     Brain-->>Phone: "It's on your phone"
 ```
 
-`pocket.py` offers the file and `Handover.swift` fetches it. The phone does the asking, so after a lost connection it goes on from the part it has. If the phone is away, the file's path waits in `for the iPhone.json` and is offered when the phone is back.
+`pocket.py` offers the file and the phone fetches it (`Handover.swift`, or `MacFiles.kt` on Android). The phone does the asking, so after a lost connection it goes on from the part it has. If the phone is away, the file's path waits in `for the iPhone.json` and is offered when the phone is back.
 
 The other way, the phone sends a file in pieces and `take()` in `reach.py` puts them together. The size on disk says how much has arrived. It only ever makes a new file, in `~/Eevee/From iPhone`, and never replaces one. This works without **Files** turned on, as a photo does, because it opens nothing on the Mac.
 
@@ -278,6 +325,52 @@ The other way, the phone sends a file in pieces and `take()` in `reach.py` puts 
 `use_iphone` asks the phone through `hub.ask_phone` and waits for its answer. On the iPhone, `PhoneApps.swift` opens another app by its address, such as `maps://`, or gets a call or message ready. `PhoneApps.kt` does it with Android's intents. Neither system lets an app press anything in another, so the user presses the last button. A shortcut can do anything it was built to, so it waits for a yes first. Contacts are looked up on the phone, and only names go back.
 
 ## Setting up
+
+```mermaid
+sequenceDiagram
+    actor You
+    box rgba(103, 65, 217, 0.18)
+    participant App as Setup.swift on a Mac,<br/>SetupPage.cs on Windows
+    end
+    box rgba(200, 140, 0, 0.20)
+    participant CF as Your Cloudflare
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant Co as Your AI and<br/>voice service
+    end
+    box rgba(25, 113, 194, 0.18)
+    participant P as iPhone or<br/>Android phone
+    end
+    Note over App: 1. Cloudflare
+    You->>App: Paste one token
+    App->>CF: Which account is this token for?
+    App->>CF: Is Eevee's relay there already?
+    opt Another computer's relay is there
+        App->>You: May I take it over?
+    end
+    App->>CF: Uploads the relay, with its two keys
+    CF-->>App: The relay answers
+    App->>CF: Two locked boxes for keys
+    Note over App: 2. AI
+    You->>App: Paste a key, or sign in
+    App->>Co: The smallest real request, for a key
+    Co-->>App: It works
+    App->>CF: The key, locked
+    Note over App: 3. Voice
+    alt A voice service
+        You->>App: Paste a key
+        App->>Co: The same test
+        App->>CF: The key, locked
+    else The computer's own voice
+        You->>App: Choose it. No key, no test
+    end
+    Note over App: 4. Accounts, all optional
+    You->>App: Show the code for my phone
+    App->>You: Touch ID on a Mac, Windows Hello on a PC
+    App-->>P: You scan the code
+    P->>App: Joins through the relay
+    App->>P: The locks it may have. It works by itself from now on
+```
 
 `Setup.swift` is the first run, in four steps: Cloudflare, AI, voice, accounts. Where it goes on is worked out from what works, not from a saved step. `KeysPage.swift` is **Settings > Models and keys**. `KeyRing.swift` holds what's shown there. `Keys.swift` knows each service: how its keys are written, where to get one, and the smallest real request that shows whether one works. Only asking whether a key exists isn't enough, because a key without credit exists too.
 
@@ -308,18 +401,16 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 ```mermaid
 sequenceDiagram
     box rgba(103, 65, 217, 0.18)
-    participant PC as Your Mac or PC
+    participant PC as Mac or<br/>Windows PC
     end
     box rgba(200, 140, 0, 0.20)
     participant Relay as Your Cloudflare
     end
     box rgba(25, 113, 194, 0.18)
-    participant Phone as Alone.swift<br/>or Alone.kt
+    participant Phone as iPhone (Alone.swift)<br/>or Android (Alone.kt)
     end
     box rgba(130, 138, 146, 0.20)
     participant AI as Your AI
-    end
-    box rgba(130, 138, 146, 0.20)
     participant Voice as Your voice service
     end
     PC->>Phone: The lock, sealed, each time it connects
@@ -351,13 +442,13 @@ With **Works without this Mac** on, `link.py` hands the phone the lock of its ke
 ```mermaid
 sequenceDiagram
     box rgba(103, 65, 217, 0.18)
-    participant PC as Your Mac or PC
+    participant PC as Mac (KeyVault.swift) or<br/>Windows PC (Vault.cs)
     end
     box rgba(200, 140, 0, 0.20)
-    participant Relay as Your Cloudflare
+    participant Relay as Your Cloudflare<br/>keys.ts
     end
     box rgba(25, 113, 194, 0.18)
-    participant Phone as Phone
+    participant Phone as iPhone (OwnKeys.swift) or<br/>Android (OwnKeys.kt)
     end
     Note over PC: Makes a lock<br/>for each box
     PC->>Relay: Two locked boxes, "ai" and "mac"
@@ -385,26 +476,26 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     box rgba(103, 65, 217, 0.18)
-    participant M as Mac or PC<br/>logins.py
+    participant M as Mac or Windows PC<br/>logins.py
     end
     box rgba(200, 140, 0, 0.20)
     participant R as Relay<br/>keys.ts
     end
     box rgba(25, 113, 194, 0.18)
-    participant P as Phone<br/>CloudLogins
+    participant P as iPhone or Android<br/>CloudLogins.swift, .kt
     end
     box rgba(130, 138, 146, 0.20)
     participant S as Spotify,<br/>Notion, others
     end
-    M->>P: the lock, over the sealed link, if this phone may
-    M->>R: one sealed row for each account
-    P->>R: this row says "being renewed by me", if it's still change 7
-    R-->>P: change 8
-    P->>S: the old refresh token
-    S-->>P: new tokens
-    P->>R: the row with the new tokens, if it's still change 8
-    M->>R: what's in the row now?
-    R-->>M: the new tokens
+    M->>P: The lock, over the sealed link, if this phone may
+    M->>R: One sealed row for each account
+    P->>R: This row says "being renewed by me", if it's still change 7
+    R-->>P: Change 8
+    P->>S: The old refresh token
+    S-->>P: New tokens
+    P->>R: The row with the new tokens, if it's still change 8
+    M->>R: What's in the row now?
+    R-->>M: The new tokens
 ```
 
 Many services give a new refresh token each time and refuse the old one. Two devices that both renewed would sign each other out. So the row is the one truth while a phone has **Accounts**:
@@ -427,20 +518,20 @@ The relay is updated with one Cloudflare token, which the Mac keeps in its keych
 ```mermaid
 sequenceDiagram
     box rgba(103, 65, 217, 0.18)
-    participant M as Mac or PC<br/>carried.py
+    participant M as Mac or Windows PC<br/>carried.py
     end
     box rgba(200, 140, 0, 0.20)
     participant R as Relay<br/>chats.ts
     end
     box rgba(25, 113, 194, 0.18)
-    participant P as Phone<br/>CloudChats
+    participant P as iPhone or Android<br/>CloudChats.swift, .kt
     end
-    M->>P: the lock, over the sealed link, if this phone may
-    M->>R: chat 7, sealed, "I had change 41"
-    R-->>M: change 42
-    P->>R: what's new after 41?
-    R-->>P: chat 7, sealed, change 42
-    P->>R: chat 7 with more in it, "I had change 42"
+    M->>P: The lock, over the sealed link, if this phone may
+    M->>R: Chat 7, sealed, "I had change 41"
+    R-->>M: Change 42
+    P->>R: What's new after 41?
+    R-->>P: Chat 7, sealed, change 42
+    P->>R: Chat 7 with more in it, "I had change 42"
 ```
 
 - **Off until a phone has `chats`.** A new phone has it at once, because Touch ID comes before its code. Until then nothing is sent. When a phone loses it, the relay shuts it out, the Mac fetches what's there, wipes the relay and starts again under a new lock, which the other phones get over the sealed link. Each step is written down first, so it's finished after a restart too.
@@ -456,13 +547,13 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     box rgba(103, 65, 217, 0.18)
-    participant PC as Your Mac or PC
+    participant PC as Mac or<br/>Windows PC
     end
     box rgba(25, 113, 194, 0.18)
-    participant Phone as Phone
+    participant Phone as iPhone or<br/>Android phone
     end
     box rgba(200, 140, 0, 0.20)
-    participant Relay as Your Cloudflare
+    participant Relay as Your Cloudflare<br/>google.ts
     end
     box rgba(130, 138, 146, 0.20)
     participant Google as Gmail and<br/>Google Calendar
@@ -522,27 +613,30 @@ Dictation into other apps uses the same engine and never reaches the brain, unle
 
 ```mermaid
 sequenceDiagram
-    actor U as You
+    actor You
     box rgba(103, 65, 217, 0.18)
-    participant E as Eevee's brain
+    participant E as Brain on your<br/>Mac or PC
     end
     box rgba(130, 138, 146, 0.20)
-    participant A as The agent
+    participant A as Codex, Antigravity,<br/>OpenCode or Copilot
     end
     box rgba(103, 65, 217, 0.18)
     participant P as One Git project
     end
-    U->>E: "Have Copilot fix the login bug"
-    E->>U: Card with the project and the task
-    U->>E: Yes
+    You->>E: "Have Copilot fix the login bug"
+    E->>You: Card with the project and the task
+    You->>E: Yes
+    Note over E,A: Put in a wall first: a sandbox on a Mac,<br/>an account of its own on Windows
     E->>A: Starts it, and gives it the task
-    A->>P: Changes files
-    A->>E: May I run "npm test"?
-    E->>U: Card with the command
-    U->>E: Allow or cancel
+    A->>P: Changes files. On Windows, in a copy
+    opt Antigravity, OpenCode or Copilot. Codex works within fixed limits
+        A->>E: May I run "npm test"?
+        E->>You: Card with the command
+        You->>E: Allow or cancel
+    end
     A->>E: What it did
     E->>P: Which files changed?
-    E->>U: "It's fixed. Two files changed."
+    E->>You: "It's fixed. Two files changed."
 ```
 
 - Antigravity, OpenCode and Copilot speak the [Agent Client Protocol](https://agentclientprotocol.com). Each question they ask comes to `judged`: changing a file in the project goes through, a private file or `.git` never does, and everything else waits on a card. They run in a macOS sandbox that lets them write only to the project, their own history and temporary folders. They can't touch `.git`, their own program or settings, or open another app, and they can't read keys, browsers, messages or other agents' sign-ins. OpenCode keeps the commands you told it to always allow in its history, which has to stay writable, so a command you allow could add to them.
@@ -557,11 +651,7 @@ On Windows there's no such wall to ask for, so `fence.py` makes an account for t
 sequenceDiagram
     box rgba(103, 65, 217, 0.18)
     participant P as Your project
-    end
-    box rgba(103, 65, 217, 0.18)
-    participant E as Eevee's brain
-    end
-    box rgba(103, 65, 217, 0.18)
+    participant E as Brain on your<br/>Windows PC
     participant C as The copy
     end
     box rgba(130, 138, 146, 0.20)
@@ -592,7 +682,39 @@ sequenceDiagram
 
 ## Updates
 
-Each app asks GitHub for the newest release twice a day, and replaces itself while you aren't using it. What it downloads has to match the checksum in the release, and the signature decides:
+```mermaid
+sequenceDiagram
+    box rgba(25, 113, 194, 0.18)
+    participant I as iPhone
+    participant A as Android<br/>Renew.kt
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant M as Mac<br/>Updates.swift
+    participant W as Windows<br/>Updates.cs
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant G as GitHub's<br/>newest release
+    end
+    loop Twice a day
+        M->>G: Anything newer?
+        W->>G: Anything newer?
+        A->>G: Anything newer?
+    end
+    G-->>M: Version and checksum
+    M->>G: The .zip
+    Note over M: Same certificate as this copy?<br/>Swaps itself and opens again
+    G-->>W: Version and checksum
+    W->>G: The signature
+    Note over W: Made by Eevee's own key,<br/>for this version<br/>and checksum?
+    W->>G: The installer
+    Note over W: Checksum right? Runs it.<br/>If it fails, the old<br/>copy comes back
+    G-->>A: Version and checksum
+    A->>G: The .apk, by itself only on Wi-Fi,<br/>or when you tap
+    Note over A: Android checks that<br/>the same key signed<br/>it, and puts it in
+    Note over I: Can't update itself.<br/>You install the new .ipa
+```
+
+Every app but the iPhone's asks GitHub for the newest release twice a day, and replaces itself while you aren't using it. What it downloads has to match the checksum in the release, and the signature decides:
 
 | | Who checks it | What's asked of you |
 | --- | --- | --- |
@@ -686,20 +808,22 @@ A phone with **Accounts** has the same routines while the Mac is off (`OwnRoutin
 ```mermaid
 sequenceDiagram
     box rgba(25, 113, 194, 0.18)
-    participant P as Phone
+    participant P as iPhone or<br/>Android phone
     end
     box rgba(200, 140, 0, 0.20)
-    participant R as Relay
+    participant R as Relay on your<br/>Cloudflare
     end
     box rgba(103, 65, 217, 0.18)
-    participant M as Mac or PC
+    participant M as Mac or<br/>Windows PC
     end
-    Note over P: 8:00, the computer is off.<br/>An iPhone says<br/>it's time
+    Note over M: Off at 8:00
+    Note over P: An iPhone says<br/>that it's time
     Note over P: You open Eevee
     P->>R: "I'm doing the 8:00 run", if nobody else is
     R-->>P: Saved
     Note over P: Looks things up and<br/>writes the result
     P->>R: The result, and "8:00 is done"
+    Note over M: On again
     M->>R: Anything new?
     R-->>M: The result
     Note over M: Doesn't run<br/>8:00 again
@@ -717,7 +841,41 @@ sequenceDiagram
 
 ## Music
 
-`tunes.py` decides where a song plays: on the computer, or on the phone that asked. On the Mac, Eevee first asks Spotify's web API, so the app stays in the background. If that fails it uses AppleScript. When Spotify's own service fails, `spotify.py` tries twice more, after 0.3 and 0.9 seconds, but never for adding to the queue, which could happen twice. If Spotify was connected before it could start songs on a phone, a card asks you to connect it again.
+```mermaid
+sequenceDiagram
+    actor You
+    box rgba(25, 113, 194, 0.18)
+    participant P as iPhone or<br/>Android phone
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Brain as tunes.py on your<br/>Mac or PC
+    participant App as Spotify's app there
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant Web as Spotify's web service
+    end
+    You->>Brain: "Play Midnight City"
+    alt On the computer
+        opt Spotify is connected
+            Brain->>Web: Play it on this computer
+            Note over App: Stays in the background
+        end
+        opt It isn't, or that didn't work
+            Brain->>App: Play it. AppleScript on a Mac, a Spotify link on a PC
+        end
+    else Asked on a phone that plays music itself
+        Brain->>Web: Play it on the phone
+        alt Spotify is awake there
+            Web-->>P: Plays
+        else It's asleep
+            Brain-->>P: Says so, and puts the song<br/>in the chat as a video
+        else A permission is missing
+            Brain-->>You: A card to connect Spotify again
+        end
+    end
+```
+
+`tunes.py` decides where a song plays: on the computer, or on the phone that asked. On the computer, Eevee first asks Spotify's web API, so the app stays in the background. If that fails it uses AppleScript on a Mac, and a Spotify link on a PC. When Spotify's own service fails, `spotify.py` tries twice more, after 0.3 and 0.9 seconds, but never for adding to the queue or skipping a song, which could happen twice. If Spotify was connected before it could start songs on a phone, a card asks you to connect it again.
 
 ## Messages
 
@@ -743,18 +901,18 @@ One agent leads each job. When the work splits into parts that don't depend on e
 ```mermaid
 sequenceDiagram
     box rgba(25, 113, 194, 0.18)
-    participant Phone as Phone, when the<br/>computer is off
+    participant Phone as iPhone or<br/>Android phone
     end
     box rgba(103, 65, 217, 0.18)
-    participant PC as Brain on your<br/>Mac or PC
+    participant PC as cloud.py on your<br/>Mac or PC
     end
     box rgba(200, 140, 0, 0.20)
-    participant Jobs as Jobs on<br/>your Cloudflare
+    participant Jobs as jobs.ts on<br/>your Cloudflare
     end
     box rgba(130, 138, 146, 0.20)
     participant AI as Your AI<br/>and the web
     end
-    alt From the phone
+    alt The computer is off
         Phone->>Jobs: A job
     else You ask for the cloud
         PC->>Jobs: A job
@@ -763,11 +921,15 @@ sequenceDiagram
         Jobs->>AI: A lead and its helpers think, search and read
         AI-->>Jobs: What they found
     end
+    opt The computer is still off
+        Phone->>Jobs: How is it going?
+        Jobs-->>Phone: The result, on a card
+    end
     PC->>Jobs: Anything finished?
     Jobs-->>PC: The result, and what it cost
+    Note over PC: Your files, and Usage
     PC->>Jobs: Got it
     Note over Jobs: Erases it
-    Note over PC: Your files, and Usage
 ```
 
 - **Saved step by step.** An alarm wakes it for each step, and what came of the last one is already in its database. A restart goes on from there.
@@ -809,15 +971,13 @@ cd brain && uv run python evals/persona.py --before origin/main
 sequenceDiagram
     actor You
     box rgba(103, 65, 217, 0.18)
-    participant Brain as thread.py
-    end
-    box rgba(103, 65, 217, 0.18)
-    participant Store as Database on<br/>your Mac or PC
+    participant Brain as thread.py on your<br/>Mac or PC
+    participant Store as Its database
     end
     box rgba(130, 138, 146, 0.20)
     participant AI as Your AI
     end
-    You->>Brain: What you say
+    You->>Brain: What you say, on any device
     Brain->>Store: What was said before?
     Store-->>Brain: Notes on the older part
     Store-->>Brain: The newest part, word for word

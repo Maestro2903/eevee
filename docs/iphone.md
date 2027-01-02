@@ -72,7 +72,7 @@ Turn on **Settings > Phone > Files** on the Mac. It asks for Touch ID or your pa
 
 - Go through your folders, iCloud Drive and external disks, or search the whole Mac.
 - A folder of photos opens as photos. Swipe for the next one, which is already on its way, and pinch to look closer. Along the bottom is a strip with all photos and films in the folder: slide it to skim, or tap one. The Mac sends them at the size of the phone's screen, and larger when you pinch.
-- Films (MP4, MOV) play while they come. The Mac makes them smaller to fit your connection, from 240p on a very weak one up to 1080p, and changes the quality while you watch. If the connection drops, it goes on where it stopped. Skip ahead as you like: only what you're about to watch is fetched.
+- Films (MP4, MOV) play while they come. Your Mac or PC makes them smaller to fit your connection, from 240p on a very weak one up to 1080p, and changes the quality while you watch. If the connection drops, it goes on where it stopped. Skip ahead as you like: only what you're about to watch is fetched.
 - Anything else, such as a PDF, a song or a spreadsheet, opens in Apple's Quick Look, and from there in any app that can use it. What Quick Look can't show goes straight to your other apps. The most is 500 MB. Eevee can also copy a file to the phone when you ask.
 
 It's for looking. Nothing on the phone can change, move or delete a file. Hidden folders, Library and the [places Eevee never reads](privacy.md) stay closed. An hour of film uses about 80 MB at the lowest quality, 400 MB at 480p and 1.9 GB at 1080p. On mobile data it never goes above that, and Low Data Mode keeps it under 480p.
