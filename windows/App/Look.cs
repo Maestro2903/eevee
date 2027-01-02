@@ -11,6 +11,14 @@ namespace Eevee;
 
 internal static class Look
 {
+    public static void Size(Window window, int wide, int high)
+    {
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        var zoom = Eyes.Zoom(area);
+        var (w, h) = (Math.Min((int)(wide * zoom), area.Width * 94 / 100), Math.Min((int)(high * zoom), area.Height * 94 / 100));
+        window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
+    }
+
     public static T Detached<T>(T e) where T : FrameworkElement
     {
         switch (e.Parent ?? VisualTreeHelper.GetParent(e)) { case Panel p: p.Children.Remove(e); break; case Border b: b.Child = null; break; case ContentControl c: c.Content = null; break; }

@@ -19,7 +19,7 @@ internal sealed partial class LiveWindow : Window
         Title = "Eevee’s browser at Browserbase";
         SystemBackdrop = new MicaBackdrop();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 860));
+        Look.Size(this, 1180, 860);
         done = Look.Press("Done", () => page.Finish(page.Turns), true);
         doing.VerticalAlignment = VerticalAlignment.Center;
         var bar = Look.Spread(12, (doing, true), (done, false), (Look.Press("Stop", stop), false));

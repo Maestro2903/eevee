@@ -86,7 +86,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         var all = Json.Read(await File.ReadAllTextAsync(Path.Combine(folder, "pages.json")))!;
         var web = App.Reach!.Browser();
         var wrong = new List<string>();
-        async Task<JsonObject> After(string html, JsonObject what) { await web.Lay(html + "<p>ready</p>"); return await web.Act((JsonObject)what.DeepClone(), true); }
+        async Task<JsonObject> After(string html, JsonObject what) { await web.Lay(html + "<p>ready</p>"); await web.Act(new JsonObject { ["do"] = "read" }, true); return await web.Act((JsonObject)what.DeepClone(), true); }
         static string Short(JsonObject o) { var s = o.ToJsonString(); return s[..Math.Min(260, s.Length)]; }
         foreach (var c in all.Objects("asks")) if (await After(c.Text("html"), c.Inside("what")!) is var r && !r.Has("confirm")) wrong.Add($"went through: {c.Text("html")} {Short(r)}");
         foreach (var c in all.Objects("goes")) if (await After(c.Text("html"), c.Inside("what")!) is var r && r.Inside("page")?.Text("title") != "ok") wrong.Add($"didn't go: {c.Text("html")} {Short(r)}");

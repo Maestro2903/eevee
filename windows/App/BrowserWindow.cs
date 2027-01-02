@@ -40,7 +40,7 @@ internal sealed partial class BrowserWindow : Window, IPage
         Title = "Eevee’s browser";
         SystemBackdrop = new MicaBackdrop();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 860));
+        Look.Size(this, 1180, 860);
         AutomationProperties.SetName(where, "Address");
         back = Look.Icon("\uE72B", "Back", () => core?.GoBack());
         forward = Look.Icon("\uE72A", "Forward", () => core?.GoForward());
