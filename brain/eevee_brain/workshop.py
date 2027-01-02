@@ -14,9 +14,10 @@ from .approvals import ActionError
 
 PASSED = (
     "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
-    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "USERNAME", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG",
 )
 NEEDED = "Coding agents need an account of their own on this PC first. Set it up in Settings, under Connectors."
+TOOLS = (".rustup", ".bun", ".deno", ".volta", ".pyenv", ".dotnet", "scoop/apps", "scoop/shims", "go/bin", "AppData/Local/Programs/Python", "AppData/Roaming/nvm", "AppData/Roaming/fnm", "AppData/Local/fnm")
 SHIM = re.compile(r'"%(?:~?dp0|dp0)%?\\([^"%]+\.(?:js|mjs|cjs|exe))"', re.IGNORECASE)
 LATE = 20
 
@@ -98,7 +99,7 @@ class Workshop:
         self._note({**kept, "places": [p for p in kept.get("places", []) if p in still]})
 
     def _tools(self, who: str, path: str) -> None:
-        for p in map(Path, dict.fromkeys(path.split(os.pathsep))):
+        for p in map(Path, dict.fromkeys([*path.split(os.pathsep), *(str(self._home / t) for t in TOOLS)])):
             if not str(p).strip() or not p.is_absolute() or not p.is_dir():
                 continue
             p = p.resolve()
@@ -179,8 +180,12 @@ def _again(do: Any, where: str, _: Exception) -> None:
 
 def environment(box: Path, path: str) -> dict[str, str]:
     low = {k.casefold(): v for k, v in os.environ.items()}
+    for name in ("Roaming", "Local"):
+        (box / name).mkdir(exist_ok=True)
+    (box / "gitconfig").write_text("[safe]\n\tdirectory = *\n")
     return {k: low[k.casefold()] for k in PASSED if k.casefold() in low} | {
-        "PATH": path, "TEMP": str(box), "TMP": str(box), "HOME": low.get("userprofile", ""), "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
+        "PATH": path, "TEMP": str(box), "TMP": str(box), "HOME": low.get("userprofile", ""), "APPDATA": str(box / "Roaming"), "LOCALAPPDATA": str(box / "Local"),
+        "GIT_CONFIG_GLOBAL": str(box / "gitconfig"), "npm_config_userconfig": str(box / "npmrc"), "NUGET_PACKAGES": str(box / "nuget"), "DOTNET_CLI_HOME": str(box / "dotnet"), "DOTNET_CLI_TELEMETRY_OPTOUT": "1"}
 
 
 async def gh_token() -> str:

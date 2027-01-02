@@ -47,7 +47,7 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 ## Good to know
 
 - **It asks before anything that matters.** Emails and commands wait on a card for your approval. The model has no tool that can approve them.
-- **Coding agents stay in one project.** They change files there and nowhere else on your Mac, and never commit. Codex runs commands without internet. The others show you a command that could change something, and run it when you press **Allow**. You can stop one at any time, and at the end Eevee lists the files that changed, except ones that Git ignores.
+- **Coding agents stay in one project.** They change files there and nowhere else on your Mac, and never commit. Codex runs commands without internet, except on a PC. The others show you a command that could change something, and run it when you press **Allow**. You can stop one at any time, and at the end Eevee lists the files that changed, except ones that Git ignores.
 - **It remembers.** Facts about you, past chats and the files you give it are searched on your Mac. A fact that changes is corrected, not kept twice, and **Settings > Memory** shows the chat each one came from.
 - **Long conversations.** By voice, a chat carries on through the day without starting over. Opening the app starts a new one, and the old ones are a click away. When it gets long, Eevee keeps notes of what you decided and what's still open.
 - **It gets names right.** It expects the people you message, the music you play and your folders. Correct one it misheard, by voice or by editing your message, and it's written right from then on.

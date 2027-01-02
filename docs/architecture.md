@@ -386,6 +386,13 @@ sequenceDiagram
 - `git status`, which finds out what changed, runs in a sandbox too: a project's Git settings can name programs to run.
 - Stopping one ends everything it started, also what it put in the background.
 
+On Windows there's no such wall to ask for, so `fence.py` makes an account for the agents, as Codex and Anthropic's sandbox-runtime do. Windows asks for an administrator once. The account isn't on the sign-in screen, can't be used over the network, and can't run anything by itself later. Its password is made up, and locked with DPAPI for the user.
+
+- **What it may open.** An account reads nothing of another one's folder unless it's let in. `workshop.py` lets it into the project, a temporary folder, the agent's own settings, and programs in the user's folder that are on the path. The last project is closed again before the next one is opened.
+- **What stays fixed.** `.git` and the agent's own configuration can't be changed. A rule can only be put on a file that exists, so a `.git` or a configuration file that's new afterwards is taken away.
+- **A second limit.** The account gets a token that leaves out the group of all signed-in users, because that group may write in many places outside the user's folder. What starts the agent can't be opened by it.
+- **Its own screen.** It has a window station of its own, so it can't see the user's windows or press keys in them. Everything it starts ends with it.
+
 ## The voice loop
 
 `brain/eevee_brain/voice.py`, built on Pipecat.
@@ -710,6 +717,7 @@ The brain, in `brain/eevee_brain`:
 | `routines.py` | What runs by itself, and when |
 | `touchup.py` | Changing or explaining the selected text |
 | `coders.py` | Codex, Antigravity, OpenCode and Copilot, each kept in one project |
+| `fence.py`, `workshop.py` | The same on Windows: an account of its own for them, and which folders are open to it |
 | `near.py` | Hearing and speaking through the app, without a voice service |
 | `watches.py` | "Tell me when…": plain checks, no AI |
 | `texts.py` | Messages on this Mac: read only, sent after a yes |
@@ -747,7 +755,9 @@ The Windows app, in `windows/`. C# and WinUI 3, with the brain from `brain/` pac
 | `Core/Tidy.cs`, `App/Dictating.cs`, `Selected.cs`, `Typing.cs`, `Clip.cs`, `Bubble.cs` | Dictation, the selected text, and giving the clipboard back |
 | `Core/Updates.cs`, `Installer.iss` | Updates signed with Eevee's own key, and the installer |
 | `Core/Words.cs`, `Said.cs`, `Asking.cs` | Text with its marks, chats and models, and what a card asks |
-| `App/App.cs`, `MainWindow.cs`, `Sidebar.cs`, `SearchPanel.cs`, `HomeView.cs`, `MiniPlayer.cs` | The window, the sidebar, searching, the home page and the small player |
+| `App/App.cs`, `MainWindow.cs`, `Sidebar.cs`, `SearchPanel.cs`, `HomeView.cs`, `FilesPage.cs`, `MiniPlayer.cs` | The window, the sidebar, searching everything, the home page, files and the small player |
+| `Core/Fragments.cs`, `App/Films.cs`, `Mf.cs` | Films for the iPhone in several qualities, with Windows' own encoder, in a process of its own (`--films`) |
+| `Core/More.cs`, `App/Lid.cs` | What the character feels, other computers, finding files, and staying awake with the lid closed |
 | `App/ChatPage.cs`, `Composer.cs`, `CardView.cs`, `SettingsPage.cs`, `…Part.cs`, `…Page.cs` | The chat, its message bar, the cards and the other pages |
 | `App/FloatingWindow.cs`, `Clear.cs`, `Tray.cs`, `Flower.cs` | Eevee over other apps in a window that can't be seen, the icon by the clock and the shortcuts, and the character |
 | `Core/Gate.cs` | The only way out for Eevee's own browser. It refuses this PC and the home network |

@@ -39,10 +39,8 @@ public sealed record Tier(string Id, int Side, int Rate, double Fps)
     }
 }
 
-public sealed record Reel(bool Sound, int Scale, int Wide, int High, int Turn, byte[] Sps, byte[] Pps, byte[] Kind, int Rate)
+public sealed record Reel(bool Sound, int Scale, int Wide, int High, byte[] Sps, byte[] Pps, byte[] Kind, int Rate)
 {
-    public const int Seconds10 = 32;
-
     private static byte[] Box(string name, params byte[][] inside)
     {
         var all = new byte[8 + inside.Sum(i => i.Length)];
@@ -58,11 +56,7 @@ public sealed record Reel(bool Sound, int Scale, int Wide, int High, int Turn, b
     private static byte[] N2(params int[] all) { var b = new byte[all.Length * 2]; for (var i = 0; i < all.Length; i++) BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(i * 2), (ushort)all[i]); return b; }
     private static byte[] N8(long one) { var b = new byte[8]; BinaryPrimitives.WriteInt64BigEndian(b, one); return b; }
 
-    private byte[] Matrix()
-    {
-        const int One = 0x10000;
-        return Turn switch { 90 => N4(0, One, 0, -One, 0, 0, (long)High << 16, 0, 0x40000000), 180 => N4(-One, 0, 0, 0, -One, 0, (long)Wide << 16, (long)High << 16, 0x40000000), 270 => N4(0, -One, 0, One, 0, 0, 0, (long)Wide << 16, 0x40000000), _ => N4(One, 0, 0, 0, One, 0, 0, 0, 0x40000000) };
-    }
+    private static byte[] Matrix() => N4(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
 
     private byte[] Entry()
     {
@@ -78,8 +72,7 @@ public sealed record Reel(bool Sound, int Scale, int Wide, int High, int Turn, b
 
     public byte[] Start()
     {
-        var plain = new Reel(false, 1, 0, 0, 0, [], [], [], 0);
-        var head = Full("mvhd", 0, 0, N4(0, 0, 1000, 0, 0x10000), N2(0x100, 0), N4(0, 0), plain.Matrix(), new byte[24], N4(2));
+        var head = Full("mvhd", 0, 0, N4(0, 0, 1000, 0, 0x10000), N2(0x100, 0), N4(0, 0), Matrix(), new byte[24], N4(2));
         var track = Full("tkhd", 0, 7, N4(0, 0, 1, 0, 0), new byte[8], N2(0, 0, Sound ? 0x100 : 0, 0), Matrix(), N4((long)Wide << 16, (long)High << 16));
         var table = Box("stbl", Full("stsd", 0, 0, N4(1), Entry()), Full("stts", 0, 0, N4(0)), Full("stsc", 0, 0, N4(0)), Full("stsz", 0, 0, N4(0, 0)), Full("stco", 0, 0, N4(0)));
         var media = Box("mdia", Full("mdhd", 0, 0, N4(0, 0, Scale, 0), N2(0x55C4, 0)), Full("hdlr", 0, 0, N4(0), Encoding.ASCII.GetBytes(Sound ? "soun" : "vide"), new byte[12], Encoding.ASCII.GetBytes("Eevee\0")),

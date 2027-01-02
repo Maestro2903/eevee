@@ -4,7 +4,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 Set-Location (Split-Path $PSScriptRoot)
 if (Test-Path $To) { throw "$To is already there. Move it away first." }
 $app = Join-Path $To "Eevee"
-dotnet publish windows/App/Eevee.csproj -c Release -r "win-$Kind" "-p:Platform=$Kind" -p:DebugType=none -o $app
+dotnet publish windows/App/Eevee.csproj -c Release -r "win-$($Kind.ToLower())" "-p:Platform=$Kind" -p:DebugType=none -o $app
 
 $wanted = (Get-Content brain/.python-version).Trim()
 $system = if ($Kind -eq "ARM64") { "aarch64" } else { "x86_64" }

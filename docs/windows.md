@@ -4,12 +4,12 @@ The same Eevee, made for Windows 11. It needs no Mac: the PC runs Eevee by itsel
 
 ## What you need
 
-- Windows 11, version 22H2 or later, on an ordinary (x64) PC
+- Windows 11, version 22H2 or later
 - A key or sign-in for the AI it thinks with. [Getting started](getting-started.md) says which, and what they cost
 
 ## Setting it up
 
-1. Download `Eevee-…-Windows-x64.exe` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it.
+1. Download `Eevee-…-Windows-x64.exe` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. For a PC with a Snapdragon or another ARM chip, take `Windows-ARM64`.
 2. Windows says it protected your PC, because Eevee isn't signed by a company it knows. Choose **More info**, then **Run anyway**.
 3. Choose the AI Eevee thinks with. Sign in, or paste a key. Eevee opens the page where you get one, and checks that it works.
 4. Say "Eevee", or press <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd>.
@@ -24,8 +24,9 @@ It installs for you alone and never asks for an administrator. It hears and spea
 | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>W</kbd> | Write what you say into any app. Hold it while you speak, or press it once to start and once to stop |
 | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd> | Shorten, fix, translate or explain the selected text |
 | <kbd>Esc</kbd> | Stop Eevee when it's using an app, or dictation |
+| <kbd>Ctrl</kbd><kbd>K</kbd> | In the window: find a page, a file or a chat, or ask Eevee |
 
-Each can be changed or turned off under **Settings > Voice**. If another app already uses one, or it types a letter on your keyboard, Eevee takes the next free one.
+The first three can be changed or turned off under **Settings > Shortcuts**, which lists the rest. If another app already uses one, or it types a letter on your keyboard, Eevee takes the next free one.
 
 ## Your phone
 
@@ -38,10 +39,20 @@ Turning on Files, Terminal, Accounts or Keys for a phone asks for Windows Hello.
 - Eevee floats over your apps, where you drag it, and has an icon by the clock. There's no notch.
 - The terminal and commands use PowerShell.
 - Reading texts in Messages isn't there, because Windows has no such app.
-- Coding agents (Codex, Antigravity, OpenCode and Copilot) don't work on Windows yet.
+- Coding agents work in a Windows account of their own. See below.
 - Dictation is in English.
 - Eevee doesn't use apps that run as an administrator. Windows keeps it out.
-- With the lid closed, Windows decides if the PC stays awake.
+- Staying awake with the lid closed changes what Windows does when you close it, for as long as the switch is on and Eevee runs. Eevee puts your own setting back.
+
+## Coding agents
+
+Codex, Antigravity, OpenCode and Copilot change files and run commands by themselves, so Eevee keeps them away from the rest of your PC. They run in a Windows account of their own, which can't read your files. Eevee opens the one project you chose for it, and closes it again when you give it another.
+
+Set that account up once under **Settings > Connectors > Coding agents**. Windows asks for an administrator. **Remove** there takes the account away again, so do that before you uninstall Eevee.
+
+Each agent uses its own sign-in, made in PowerShell. Copilot uses the one of GitHub's `gh`: run `gh auth login`.
+
+Git's own folder in a project can't be changed by an agent, so it can't commit. All four can use the internet.
 
 ## Updating
 

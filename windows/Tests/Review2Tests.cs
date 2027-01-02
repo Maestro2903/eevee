@@ -20,6 +20,16 @@ public class Review2Tests
     }
 
     [Fact]
+    public void AFileInADialogIsAskedAboutEvenByItsName()
+    {
+        var name = new Control("Edit", "Name report.txt", Box: true);
+        Assert.IsType<Verdict.Ask>(HandRules.Click(name, "notepad", "double_click"));
+        Assert.IsType<Verdict.Ask>(HandRules.Click(name, "notepad", "left_click_drag"));
+        Assert.IsType<Verdict.Go>(HandRules.Click(name, "notepad"));
+        Assert.IsType<Verdict.No>(HandRules.Click(name, "notepad", "right_click"));
+    }
+
+    [Fact]
     public async Task WhatWasAskedBeforeARestartDoesNotStayBusy()
     {
         var (it, brain, _, _, later) = Made();

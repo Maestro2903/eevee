@@ -14,6 +14,7 @@ SEEN = 0x120080
 WRITES = 0xD0156
 DOWN = 0x3
 LATER = 0xB
+NAMES = 0x2000F
 GIT = 40_000
 SKIPPED = {"node_modules", ".venv", "venv", "target", "dist", "build", "bin", "obj", ".next", "__pycache__"}
 OPEN = ("S-1-1-0", "S-1-5-32-545", "S-1-5-12")
@@ -253,6 +254,38 @@ def _stage(sid: str):
     return (place, desk), f"{called}\\default"
 
 
+def _names(sid: str) -> None:
+    import ctypes
+    from ctypes import wintypes as t
+
+    import win32security as w
+
+    class Text(ctypes.Structure):
+        _fields_ = [("long", t.USHORT), ("most", t.USHORT), ("text", t.LPWSTR)]
+
+    class About(ctypes.Structure):
+        _fields_ = [("size", t.ULONG), ("root", t.HANDLE), ("name", ctypes.POINTER(Text)), ("how", t.ULONG), ("security", t.LPVOID), ("quality", t.LPVOID)]
+
+    session = t.DWORD()
+    ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
+    for name in (f"\\Sessions\\{session.value}\\BaseNamedObjects", f"\\Sessions\\BNOLINKS\\{session.value}"):
+        text, held = Text(len(name) * 2, len(name) * 2 + 2, name), t.HANDLE()
+        about = About(ctypes.sizeof(About), None, ctypes.pointer(text), 0x40, None, None)
+        if ctypes.windll.ntdll.NtOpenDirectoryObject(ctypes.byref(held), 0x60000, ctypes.byref(about)) < 0:
+            continue
+        try:
+            given = w.GetKernelObjectSecurity(held.value, w.DACL_SECURITY_INFORMATION)
+            acl = given.GetSecurityDescriptorDacl()
+            if acl is not None and not _has(acl, _sid(sid), 0, NAMES, 0):
+                acl.AddAccessAllowedAce(w.ACL_REVISION, NAMES, _sid(sid))
+                given.SetSecurityDescriptorDacl(1, acl, 0)
+                w.SetKernelObjectSecurity(held.value, w.DACL_SECURITY_INFORMATION, given)
+        except Exception:
+            continue
+        finally:
+            ctypes.windll.kernel32.CloseHandle(held)
+
+
 def _job():
     import win32job
 
@@ -314,6 +347,7 @@ def outside(kept: Path, program: list[str]) -> int:
     if sid is None or not kept.is_file():
         raise Shut("Coding agents aren't set up on this PC.")
     word = win32crypt.CryptUnprotectData(kept.read_bytes(), None, None, None, 0)[1].decode()
+    _names(sid)
     stage, desk = _stage(sid)
     job = _job()
     line = subprocess.list2cmdline([sys.executable, "-I", str(Path(__file__).resolve()), "in"])

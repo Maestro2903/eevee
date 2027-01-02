@@ -56,7 +56,7 @@ HIDDEN = (
     "Library/Messages", "Library/Mail", "Library/Cookies", "Library/Safari", "Library/Containers", "Library/Group Containers",
     *(f"Library/Application Support/{n}" for n in ("Eevee", "Evie", "Eevee Release", "Google/Chrome", "Firefox", "Arc", "BraveSoftware", "Microsoft Edge", "1Password", "Bitwarden", "com.apple.TCC", "gcloud")),
 )
-PC_OWN = {"codex": (".codex",), "copilot": (".copilot", "AppData/Local/copilot")}
+PC_OWN = {"codex": (".codex",)}
 PC_FIXED = {"codex": tuple(f".codex/{n}" for n in ("config.toml", "AGENTS.md", "AGENTS.override.md", "hooks", "hooks.json", "rules", "skills", "plugins", "prompts", "bin", "packages", "managed_config.toml"))}
 STORES = {"npm_config_cache": "npm", "UV_CACHE_DIR": "uv", "PIP_CACHE_DIR": "pip", "YARN_CACHE_FOLDER": "yarn", "GOCACHE": "go", "PRE_COMMIT_HOME": "pre-commit", "BUN_INSTALL_CACHE_DIR": "bun",
           "GOPATH": "go-path", "CARGO_HOME": "cargo", "COPILOT_CACHE_HOME": "copilot"}

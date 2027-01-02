@@ -8,6 +8,10 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - **A native app for Windows 11,** with the same chat, cards, approvals, mail, music, routines, memory and phones as on the Mac. No Mac is needed. [On your Windows PC](docs/windows.md) says how to install it, and what's different.
 - **It talks without any voice key,** with Windows' own voices, and hears its name on the PC itself.
 - **It works in other apps:** dictation into any of them, changing the selected text, pointing at things, and using an app for you.
+- **Search everything** with Ctrl K: pages, files, chats, or ask.
+- **Coding agents** work there too: Codex, Antigravity, OpenCode and Copilot, in a Windows account of their own that can't read your files.
+- **Films play on your iPhone** in the quality the line can carry.
+- **For ARM PCs too.**
 - **It updates itself,** and only takes versions that Eevee's own key has signed.
 
 **Fixed**

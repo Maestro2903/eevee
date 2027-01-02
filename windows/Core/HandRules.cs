@@ -99,7 +99,7 @@ public static partial class HandRules
     public static Verdict Click(Control t, string process = "", string how = "left_click")
     {
         if (how == "right_click") return t.Box ? new Verdict.No("That menu could start a file. Use the window's own buttons.") : t.Secret ? new Verdict.No("That's a password field. Eevee never uses one.") : new Verdict.Go();
-        if (t.Box && !t.Secret && !t.Writes && (how != "left_click" || t.Role is not ("ListItem" or "TreeItem" or "TabItem") && !Leaves().IsMatch(t.Label.Trim()))) return new Verdict.Ask(t.Label.Trim().Length == 0 ? "a button without a name" : $"“{Short(t.Label.Trim())}”");
+        if (t.Box && !t.Secret && (how != "left_click" || !t.Writes && t.Role is not ("ListItem" or "TreeItem" or "TabItem") && !Leaves().IsMatch(t.Label.Trim()))) return new Verdict.Ask(t.Label.Trim().Length == 0 ? "a button without a name" : $"“{Short(t.Label.Trim())}”");
         if (t.Secret) return new Verdict.No("That's a password field. Eevee never uses one.");
         if (t.Writes || t.Searches) return new Verdict.Go();
         var label = t.Label.Trim();

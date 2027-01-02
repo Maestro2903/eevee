@@ -125,7 +125,7 @@ internal sealed class Cutter
     {
         using var reader = Opened(Path, Film);
         var (wide, high, turn, nominal, _) = Seen(reader) ?? throw new Trouble("There’s no picture.");
-        var (w, h) = Tier.Fits(wide, high);
+        var (w, h) = turn is 90 or 270 ? Tier.Fits(high, wide) : Tier.Fits(wide, high);
         var fps = Tier.Pace(nominal, Tier.Fps);
         var scale = (int)Math.Round(fps * 1000);
         double At(long i) => i * 1000.0 / scale;
@@ -155,7 +155,7 @@ internal sealed class Cutter
                 byte[] flow;
                 using (got) flow = got.Bytes();
                 var (data, sps, pps, key) = Reel.Framed(flow);
-                if (reel is null && sps is not null && pps is not null) { reel = new Reel(false, scale, w, h, turn, sps, pps, [], Tier.Rate); Put(-1, reel.Start()); }
+                if (reel is null && sps is not null && pps is not null) { reel = new Reel(false, scale, w, h, sps, pps, [], Tier.Rate); Put(-1, reel.Start()); }
                 if (gives >= First(piece + 1)) Cut();
                 held.Add((data, 1000, key));
                 gives++;
@@ -268,11 +268,11 @@ internal sealed class Cutter
         using (var takes = Mf.Kind(Mf.Audio, Mf.Pcm).Put(Mf.Depth, 16).Put(Mf.Hertz, Hz).Put(Mf.Channels, 2).Put(Mf.Align, 4).Put(Mf.PerSecond, Hz * 4)) codes.Takes(takes);
         using (var gives = Mf.Kind(Mf.Audio, Mf.Aac).Put(Mf.Depth, 16).Put(Mf.Hertz, Hz).Put(Mf.Channels, 2).Put(Mf.PerSecond, Tier.Rate / 8)) codes.Gives(gives);
         var (own, most) = codes.Needs();
-        var reel = new Reel(true, Hz, 0, 0, 0, [], [], [0x11, 0x90], Tier.Rate);
+        var reel = new Reel(true, Hz, 0, 0, [], [], [0x11, 0x90], Tier.Rate);
         Put(-1, reel.Start());
         codes.Tell(0x10000000);
         codes.Tell(0x10000003);
-        var (piece, sent) = (begins, 0L);
+        var (piece, sent, primed) = (begins, 0L, false);
         List<(byte[] Data, int Long, bool Key)> held = [];
         void Cut() { if (held.Count > 0) Put(piece, Reel.Piece(piece + 1, (long)(piece + 1) * PerPiece * Frame, held)); held = []; piece++; }
         void Take()
@@ -282,6 +282,7 @@ internal sealed class Cutter
                 byte[] data;
                 using (got) data = got.Bytes();
                 if (data.Length == 0) continue;
+                if (!primed) { primed = true; continue; }
                 held.Add((data, Frame, true));
                 if (held.Count == PerPiece) Cut();
             }
@@ -347,8 +348,7 @@ internal sealed class Cutter
             about["hevc"] = false;
             about["films"] = List(Tier.Offered(s.Wide, s.High, rate, s.Fps).Select(t =>
             {
-                var (w, h) = t.Fits(s.Wide, s.High);
-                if (s.Turn is 90 or 270) (w, h) = (h, w);
+                var (w, h) = s.Turn is 90 or 270 ? t.Fits(s.High, s.Wide) : t.Fits(s.Wide, s.High);
                 return new JsonObject { ["id"] = t.Id, ["rate"] = t.Rate, ["width"] = w, ["height"] = h, ["fps"] = Tier.Pace(s.Fps, t.Fps) };
             }));
         }

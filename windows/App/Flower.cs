@@ -68,6 +68,8 @@ internal sealed partial class Flower : Grid
         Draw(1);
     }
 
+    private static readonly (double X, double Y, double R)[] Puffs = [(-0.44, -0.24, 0.44), (-0.15, -0.28, 0.44), (0.15, -0.28, 0.44), (0.44, -0.24, 0.44), (-0.40, 0.10, 0.37), (0.44, 0.06, 0.36), (0.04, 0.26, 0.50)];
+
     private static PathGeometry Outline(double side, Shape shape)
     {
         var edge = new PolyLineSegment();
@@ -78,7 +80,7 @@ internal sealed partial class Flower : Grid
             var far = shape switch
             {
                 Shape.Diamond => 0.86 / Math.Pow(Math.Pow(Math.Abs(s), 1.35) + Math.Pow(Math.Abs(c), 1.35), 1 / 1.35),
-                Shape.Cloud => 0.80 + 0.075 * Math.Cos(5 * a) + (c < -0.55 ? 0.10 * (c + 0.55) : 0),
+                Shape.Cloud => Puffs.Max(p => { var (along, off) = (p.X * s + p.Y * c, p.X * p.X + p.Y * p.Y); var inside = along * along - off + p.R * p.R; return inside < 0 ? 0 : along + Math.Sqrt(inside); }),
                 _ => 0.86,
             };
             return new Point(side / 2 + side / 2 * far * s, side / 2 - side / 2 * far * c);

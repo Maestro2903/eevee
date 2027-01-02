@@ -99,7 +99,7 @@ public class MoreTests
         var (data, sps, pps, key) = Reel.Framed(flow);
         Assert.True(key && sps!.SequenceEqual(new byte[] { 0x67, 0x64, 0, 0x1F, 9 }) && pps!.SequenceEqual(new byte[] { 0x68, 1, 2 }));
         Assert.Equal([0, 0, 0, 4, 0x65, 5, 6, 7], data);
-        var start = new Reel(false, 30_000, 640, 360, 90, sps!, pps!, [], 350_000).Start();
+        var start = new Reel(false, 30_000, 640, 360, sps!, pps!, [], 350_000).Start();
         Assert.Equal(["ftyp", "moov"], Boxes(start, 0, start.Length).Select(b => b.Name));
         var piece = Reel.Piece(3, 288_000, [(data, 1000, true), (data, 1000, false)]);
         var all = Boxes(piece, 0, piece.Length);

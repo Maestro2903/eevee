@@ -56,8 +56,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [pages, parts, setup]
-    runs-on: windows-latest
+        half: [pages, parts, setup, setup-arm]
+    runs-on: ${{ matrix.half == 'setup-arm' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 25
     env:
       PYTHONUTF8: 1
@@ -72,9 +72,11 @@ jobs:
           version: "0.14.0"
       - run: uv sync --managed-python
         working-directory: brain
-      - run: ./scripts/windows.ps1 -To out -Bare:$('${{ matrix.half }}' -ne 'setup')
+      - run: if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
+        if: startsWith(matrix.half, 'setup')
+      - run: ./scripts/windows.ps1 -To out -Kind ${{ matrix.half == 'setup-arm' && 'ARM64' || 'x64' }} -Bare:$('${{ matrix.half }}' -notlike 'setup*')
       - name: Look at every page
-        if: matrix.half != 'setup'
+        if: (!startsWith(matrix.half, 'setup'))
         run: |
           $look = "$env:RUNNER_TEMP\look"
           try { Set-DisplayResolution -Width 1600 -Height 900 -Force } catch { "the screen stays as it is: $_" }
@@ -107,7 +109,7 @@ jobs:
           path: ${{ runner.temp }}/look
           retention-days: 3
       - name: Install it, open it and take it away
-        if: matrix.half == 'setup'
+        if: startsWith(matrix.half, 'setup')
         run: |
           New-Item "$env:RUNNER_TEMP\look" -ItemType Directory -Force | Out-Null
           $setup = (Get-ChildItem out\*.exe)[0].FullName
@@ -151,9 +153,9 @@ jobs:
           if ((Test-Path $shortcut) -or (Test-Path "$there\Eevee.exe") -or (Test-Path "$there\brain")) { Get-ChildItem $there -Recurse | Select-Object -First 20 FullName; throw "something was left behind" }
           "installed, opened and removed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && matrix.half == 'setup'
+        if: always() && startsWith(matrix.half, 'setup')
         with:
-          name: try
+          name: ${{ matrix.half == 'setup-arm' && 'try-arm' || 'try' }}
           path: out/*.exe
           retention-days: 7
           compression-level: 0
