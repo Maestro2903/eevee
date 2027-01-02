@@ -69,8 +69,13 @@ class AlikeTest {
         for (bad in listOf("[a [b](//evil.example/x)", "![a](//evil.example/x)", "[a](//evil.example/(x) y")) org.junit.Assert.assertFalse(bad, "evil" in Show.unlinked(bad))
         for (bad in listOf("[a]: https://evil.example/x", "[a]: <//evil.example/x> \"t\"", "  [a]:\n https://evil.example/x")) org.junit.Assert.assertFalse(bad, "evil" in Show.unlinked(bad))
         org.junit.Assert.assertTrue(Addresses.strays("Look at a1.a2.a3.a4.a5.a6.a7.a8.a9.b1.b2.b3.pdf.evil.example please", "Look"))
-        val before = System.nanoTime()
-        Addresses.strays("a.".repeat(20_000), ""); Addresses.strays("a1.".repeat(20_000) + "/", "")
-        org.junit.Assert.assertTrue((System.nanoTime() - before) / 1e9 < 3)
+        val clock = java.lang.management.ManagementFactory.getThreadMXBean()
+        fun took(n: Int) = (1..3).minOf {
+            val before = clock.currentThreadCpuTime
+            Addresses.strays("a.".repeat(n), ""); Addresses.strays("a1.".repeat(n) + "/", "")
+            clock.currentThreadCpuTime - before
+        }
+        val (short, long) = took(10_000) to took(40_000)
+        org.junit.Assert.assertTrue("four times the text took ${long / short.toDouble()} times as long", long < short * 9)
     }
 }
