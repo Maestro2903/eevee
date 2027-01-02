@@ -42,7 +42,11 @@ jobs:
 
   brain:
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ["tests/test_brain.py tests/test_compared.py", "--ignore=tests/test_brain.py --ignore=tests/test_compared.py"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +57,9 @@ jobs:
       - run: for f in scripts/*.sh; do zsh -n "$f" || exit 1; done
       - run: uvx ruff@0.17.8 check
         working-directory: brain
-      - run: uv run --managed-python pytest -n 3
+      - run: uv run --managed-python pytest -n 3 $TESTS
+        env:
+          TESTS: ${{ matrix.tests }}
         working-directory: brain
 
   phone:
