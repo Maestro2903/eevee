@@ -13,7 +13,7 @@ internal static class Parts
     {
         var sheet = new Grid { Children = { head }, MinHeight = 60, Padding = new Thickness(0, 8, 0, 8) };
         head.VerticalAlignment = VerticalAlignment.Center;
-        return new Expander { Header = sheet, Content = inside, IsExpanded = open, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        return new Expander { Header = sheet, Content = inside, IsExpanded = open, CornerRadius = new CornerRadius(16), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     }
 
     public static Border Row(string title, string about, FrameworkElement control) => Row(title, about.Length == 0 ? null : Look.Text(about, "Small"), control);

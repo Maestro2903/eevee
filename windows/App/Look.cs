@@ -212,7 +212,6 @@ internal static class Look
           <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="15,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
           <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="18,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
           <Style x:Key="Round" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="CornerRadius" Value="18"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="0"/></Style>
-          <Style TargetType="Expander" BasedOn="{StaticResource DefaultExpanderStyle}"><Setter Property="CornerRadius" Value="16"/></Style>
           <Style x:Key="Body" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="Foreground" Value="{ThemeResource InkBrush}"/><Setter Property="FontSize" Value="14"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
           <Style x:Key="Plain" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="FontSize" Value="14"/></Style>
           <Style x:Key="Quiet" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="Foreground" Value="{ThemeResource QuietBrush}"/></Style>
@@ -258,7 +257,22 @@ internal static class Look
     {
         foreach (var (name, hex) in new (string, uint)[] { ("SystemAccentColor", 0xFF6E4FC6), ("SystemAccentColorLight1", 0xFF9C80DC), ("SystemAccentColorLight2", 0xFFCDB4F2), ("SystemAccentColorLight3", 0xFFE0D1F8), ("SystemAccentColorDark1", 0xFF6E4FC6), ("SystemAccentColorDark2", 0xFF5B3FAE), ("SystemAccentColorDark3", 0xFF482F90) }) into[name] = Of(hex);
         into.MergedDictionaries.Add(new XamlControlsResources());
-        into.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(Xaml.Replace(" xmlns:s=\"using:Microsoft.UI.Xaml.Shapes\"", "")));
+        var all = Xaml.Replace(" xmlns:s=\"using:Microsoft.UI.Xaml.Shapes\"", "");
+        try { into.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(all)); }
+        catch (XamlParseException e) { throw new InvalidOperationException(string.Join("\n", Faults(all).Prepend(e.Message))); }
+    }
+
+    private static IEnumerable<string> Faults(string all)
+    {
+        var lines = all.Split('\n').ToList();
+        for (var i = 0; i < 40; i++)
+        {
+            var (at, why) = (-1, "");
+            try { XamlReader.Load(string.Join('\n', lines)); } catch (XamlParseException e) { why = e.Message; var n = System.Text.RegularExpressions.Regex.Match(why, @"Line: (\d+)"); at = n.Success ? int.Parse(n.Groups[1].Value) - 1 : -1; }
+            if (at < 0 || at >= lines.Count) { if (why.Length > 0) yield return why; yield break; }
+            yield return $"{why.Trim()} in {lines[at].Trim()}";
+            lines[at] = "";
+        }
     }
 
     public static Windows.UI.Color Of(uint argb) => Windows.UI.Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);

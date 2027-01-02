@@ -58,7 +58,7 @@ internal sealed partial class CardView : UserControl
         var (works, steps, turn) = (d.Text("status") == "working", d.Texts("steps"), d.Text("turn"));
         var head = Look.Spread(12, (works ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(d.Text("status") == "done" ? "checkmark" : "error_circle"), false), (Look.Stack(1, Look.Text(d.Text("goal"), "Strong", 2), Look.Text(works ? turn.Length > 0 ? turn : d.Text("step") : d.Text("status") == "done" ? "Done" : "Stopped", "Quiet", 2)), true));
         var acts = Look.Side(8, Look.Press("Show browser", () => App.Reach?.ShowBrowser()), works ? Look.Press("Stop", () => it.Signal("browse_stop")) : null);
-        var more = steps.Count > 1 ? new Expander { Header = Look.Text($"{steps.Count} steps"), Content = Look.Chosen(string.Join("\n", steps.Select((s, i) => $"{i + 1}. {s}"))), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null;
+        var more = steps.Count > 1 ? new Expander { CornerRadius = new CornerRadius(12), Header = Look.Text($"{steps.Count} steps"), Content = Look.Chosen(string.Join("\n", steps.Select((s, i) => $"{i + 1}. {s}"))), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null;
         return Look.Stack(12, head, more, acts);
     }
 
@@ -151,7 +151,7 @@ internal sealed partial class CardView : UserControl
         var body = d.Text("body");
         return Look.Stack(12, head, working && helpers.Children.Count > 0 ? Look.Boxed("Well", helpers) : null, !working && d.Text("summary").Length > 0 ? new WordsView(d.Text("summary")) : null,
             d.Texts("documents").Count > 0 ? Rows(d.Texts("documents").Select(p => Row("document", System.IO.Path.GetFileName(p), "", () => App.Show(p)))) : null,
-            !working && body.Length > 0 ? new Expander { Header = "Details", Content = new WordsView(body), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null);
+            !working && body.Length > 0 ? new Expander { CornerRadius = new CornerRadius(12), Header = "Details", Content = new WordsView(body), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null);
     }
 
     private UIElement Block(JsonObject b)
