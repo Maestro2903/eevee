@@ -1,6 +1,6 @@
 # Architecture
 
-Eevee is two processes on one Mac: a SwiftUI app that owns the screen, sound and permissions, and a Python brain the app starts and stops. An iPhone app and an Android app are a second way in to the same brain.
+Eevee is two processes on one computer: an app that owns the screen, sound and permissions, and a Python brain the app starts and stops. On the Mac the app is SwiftUI, and on a PC it's WinUI 3. What's said here about the Mac holds for the PC too, unless it says otherwise. An iPhone app and an Android app are a second way in to the same brain.
 
 They're split because each is good at different things. The app needs macOS: on-device speech, echo cancellation, Liquid Glass, the keychain. The brain needs the voice and agent libraries, which live in Python.
 
@@ -9,6 +9,7 @@ They're split because each is good at different things. The app needs macOS: on-
 | Part | Where | What it does |
 | --- | --- | --- |
 | Mac app | `app/`, Swift | The screen, sound, permissions and the keychain. It hears "Eevee" and starts the brain |
+| Windows app | `windows/`, C# | The same for a PC, with the same brain. Part of it, `windows/Core`, holds everything that isn't Windows itself, so it's tested on any computer |
 | Brain | `brain/`, Python | The conversation, the tools, approvals, memory, routines and every AI |
 | Relay | `cloud/`, TypeScript | One Worker on your own Cloudflare account. It joins the phone and the Mac, and keeps what you chose to lock there |
 | iPhone app | `phone/`, Swift | The same chat and cards. It does without the Mac, if you let it |
@@ -729,6 +730,29 @@ The brain, in `brain/eevee_brain`:
 | `spotify.py`, `music.py`, `tunes.py` | Searching Spotify, controlling its Mac app, and whether music plays on the Mac or the iPhone |
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
+
+The Windows app, in `windows/`. C# and WinUI 3, with the brain from `brain/` packed beside it. `here.py` and `windows.py` are where the brain does things the Windows way, `winmusic.py` is its music:
+
+| File | What's there |
+| --- | --- |
+| `Core/Assistant.cs`, `Voice.cs`, `Lists.cs`, `Tools.cs`, `Planner.cs`, `Extras.cs` | The app's state, and every message from the brain: chats, talking, mail and music, connected services, the calendar, reading aloud and backups |
+| `Core/Brain.cs`, `Kept.cs`, `Json.cs` | Starting the brain and the two sockets to it, and the settings |
+| `Core/KeyRing.cs`, `KeyCheck.cs`, `Service.cs`, `Vault.cs`, `Signing.cs` | Keys and trying them, the locked boxes on Cloudflare, and the sign-ins of OpenRouter, ChatGPT and Google |
+| `Core/Phones.cs`, `Relay.cs` | Phones and their rights, and the relay on the user's Cloudflare |
+| `Core/Calling.cs`, `Ears.cs`, `Playback.cs` | Hearing its name, sound, and the voice without clicks |
+| `Core/Rules.cs`, `Script.cs`, `Browsing.cs`, `CloudBrowser.cs` | What may be pressed on a web page without asking, the steps of browsing, and Browserbase. The first two are made from `BrowserRules.swift`, and a test compares them |
+| `Core/HandRules.cs`, `App/Hands.cs`, `App/Eyes.cs` | Using one approved app: the rules, clicking and typing, and pictures of it |
+| `Core/SealedPage.cs`, `App/Sealed.cs` | Interactive cards, with no way to any network, and videos |
+| `Core/Sketch.cs`, `App/Board.cs` | Marks on the screen, lessons, and circling something |
+| `Core/Tidy.cs`, `App/Dictating.cs`, `Selected.cs`, `Typing.cs`, `Clip.cs`, `Bubble.cs` | Dictation, the selected text, and giving the clipboard back |
+| `Core/Updates.cs`, `Installer.iss` | Updates signed with Eevee's own key, and the installer |
+| `Core/Words.cs`, `Said.cs`, `Asking.cs` | Text with its marks, chats and models, and what a card asks |
+| `App/App.cs`, `MainWindow.cs`, `ChatPage.cs`, `Composer.cs`, `CardView.cs`, `SettingsPage.cs`, `…Part.cs`, `…Page.cs` | The window and its pages |
+| `App/FloatingWindow.cs`, `TalkBar.cs`, `Tray.cs`, `Flower.cs` | Eevee over other apps, the icon by the clock and the shortcuts, and the character |
+| `App/Sound.cs`, `Ear.cs`, `Near.cs`, `Calm.cs` | Microphone and speaker, recognising speech on the PC, and staying quiet when the PC is locked or another app listens |
+| `App/Look.cs`, `WordsView.cs` | Type, colours and buttons |
+| `App/Tour.cs` | Clicks through the app on GitHub's Windows and takes pictures |
+| `Tests/` | The tests of `Core/` |
 
 The Android app, in `android/app/src/main/java/com/eevee/android`. Kotlin, Jetpack Compose and Material 3 Expressive, with nothing shared with the iPhone's code:
 

@@ -4,7 +4,7 @@
 
 # Eevee
 
-**The open source voice agent for your Mac and phone.**<br/>Say its name, ask, and it does the thing.
+**The open source voice agent for your Mac, PC and phone.**<br/>Say its name, ask, and it does the thing.
 
 [![CI](https://github.com/Maestro2903/eevee/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Maestro2903/eevee/actions/workflows/ci.yml) [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0f0f11?logo=apple&logoColor=white)](#install) [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](app/Package.swift) [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](brain/pyproject.toml) [![License: MIT](https://img.shields.io/badge/license-MIT-cfb2f0)](LICENSE)
 
@@ -16,17 +16,17 @@
 
 Eevee floats over whatever you're doing, answers out loud, and opens what it finds: folders, files, emails, songs, search results. It points at things on your screen, works through websites, runs routines and writes your messages. You can interrupt it mid-sentence.
 
-- **Yours to run.** Your Mac, your keys, your accounts. No Eevee account and no server of ours. By itself it only asks GitHub for a new version.
+- **Yours to run.** Your computer, your keys, your accounts. No Eevee account and no server of ours. By itself it only asks GitHub for a new version.
 - **Any AI.** Claude, OpenAI, Gemini, OpenRouter, NVIDIA, Groq, OpenCode, a ChatGPT plan, or Ollama on your own Mac. Use several, and switch in the middle of a chat.
 - **It asks first.** Nothing is sent, bought, deleted or run without your yes. That's checked in code, and the AI has no tool that can approve.
-- **Native.** SwiftUI on the Mac and iPhone, Jetpack Compose on Android. No Electron.
+- **Native.** SwiftUI on the Mac and iPhone, WinUI 3 on Windows, Jetpack Compose on Android. No Electron.
 
 > [!NOTE]
 > This is an early build. Expect rough edges.
 
 ## Install
 
-You need an Apple silicon Mac with macOS 26 or later.
+On a Mac you need Apple silicon and macOS 26 or later. On a PC, see [Windows](#windows).
 
 1. **[Download Eevee](https://github.com/Maestro2903/eevee/releases/latest)**, open the `.dmg` and drag it to Applications.
 2. **Open it.** macOS says it can't check the app, because this build isn't notarised by Apple yet. Choose **Done**, then **System Settings > Privacy & Security > Open Anyway**.
@@ -49,6 +49,10 @@ You need an Apple silicon Mac with macOS 26 or later.
 <img src="docs/setup.webp" width="100%" alt="Setting Eevee up: something to think with and something to speak with, both working, and where to paste a Cloudflare token for the iPhone" />
 
 </details>
+
+### Windows
+
+For Windows 11, version 22H2 or later. Download `Eevee-…-Windows-x64.exe` from [the latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. Windows warns that it doesn't know the app: choose **More info**, then **Run anyway**. It needs one key, for the AI, because it can hear and speak by itself. [On your Windows PC](docs/windows.md) says what's different from the Mac.
 
 ### Build it from source
 
@@ -175,6 +179,7 @@ An agent that reads your mail can be tricked by your mail. So Eevee doesn't rely
 - [What it can do](docs/what-it-can-do.md): the long list, with pictures
 - [On your iPhone](docs/iphone.md): the relay, the app, and working without the Mac
 - [On your Android phone](docs/android.md): setting it up, and working without the Mac
+- [On your Windows PC](docs/windows.md): installing it, its keys, and what's different from the Mac
 - [Architecture](docs/architecture.md): the parts, and why they're split that way
 - [Adding a tool](docs/adding-a-tool.md): teach Eevee something new
 - [Design](docs/design.md): the look, and which element to use for what

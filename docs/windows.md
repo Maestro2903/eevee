@@ -1,0 +1,70 @@
+# On your Windows PC
+
+The same Eevee, made for Windows 11. It needs no Mac: the PC runs Eevee by itself, and your phone can join it just as it joins a Mac.
+
+## What you need
+
+- Windows 11, version 22H2 or later, on an ordinary (x64) PC
+- A key or sign-in for the AI it thinks with. [Getting started](getting-started.md) says which, and what they cost
+
+## Setting it up
+
+1. Download `Eevee-…-Windows-x64.exe` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it.
+2. Windows says it protected your PC, because Eevee isn't signed by a company it knows. Choose **More info**, then **Run anyway**.
+3. Choose the AI Eevee thinks with. Sign in, or paste a key. Eevee opens the page where you get one, and checks that it works.
+4. Say "Eevee", or press <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd>.
+
+It installs for you alone and never asks for an administrator. It hears and speaks without a key, with Windows' own voices. For a better voice, add Deepgram or ElevenLabs under **Settings > Voice**.
+
+## Keys to press
+
+| Press | What happens |
+| --- | --- |
+| <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd> | Talk to Eevee, or stop |
+| <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>W</kbd> | Write what you say into any app. Hold it while you speak, or press it once to start and once to stop |
+| <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd> | Shorten, fix, translate or explain the selected text |
+| <kbd>Esc</kbd> | Stop Eevee when it's using an app, or dictation |
+
+Each can be changed or turned off under **Settings > Voice**. If another app already uses one, or it types a letter on your keyboard, Eevee takes the next free one.
+
+## Your phone
+
+Under **Settings > Phone**, paste one Cloudflare token and scan the code. [On your iPhone](iphone.md) and [On your Android phone](android.md) have the rest. What they say about the Mac holds for the PC. A PC and a Mac can be on the same Cloudflare account, each with a relay of its own, and a phone talks to one of them.
+
+Turning on Files, Terminal, Accounts or Keys for a phone asks for Windows Hello.
+
+## What's different from the Mac
+
+- Eevee floats at the top of the screen and has an icon by the clock. There's no notch.
+- The terminal and commands use PowerShell.
+- Reading texts in Messages isn't there, because Windows has no such app.
+- Coding agents (Codex, Antigravity, OpenCode and Copilot) don't work on Windows yet.
+- Dictation is in English.
+- Eevee doesn't use apps that run as an administrator. Windows keeps it out.
+- With the lid closed, Windows decides if the PC stays awake.
+
+## Updating
+
+Eevee looks for a new version twice a day and installs it while you aren't using it. It only installs one that Eevee's own key has signed. **Settings > General** has a switch for it.
+
+## Taking it away
+
+**Windows Settings > Apps > Installed apps > Eevee > Uninstall**. It asks if your chats, memories and keys on this PC should go too. Files in your `Eevee` folder stay.
+
+## Building it yourself
+
+You need [.NET 10](https://dotnet.microsoft.com/download), [uv](https://docs.astral.sh/uv/), Visual Studio's C++ tools and [Inno Setup](https://jrsoftware.org/isinfo.php):
+
+```powershell
+git clone https://github.com/Maestro2903/eevee.git
+cd eevee
+./scripts/windows.ps1
+```
+
+The installer lands in `dist-windows`.
+
+## If something doesn't work
+
+- **It doesn't hear you.** Turn on **Windows Settings > Privacy & security > Microphone > Let desktop apps access your microphone**.
+- **A page or an interactive card says WebView2 is missing.** Windows 11 comes with it. If it was removed, get the [Evergreen runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft.
+- **Nothing opens.** Look for Eevee's icon by the clock. The logs are in `%LOCALAPPDATA%\Eevee\Logs`.

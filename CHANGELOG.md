@@ -4,6 +4,12 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 
 ## 0.33.0
 
+**Eevee for Windows**
+- **A native app for Windows 11,** with the same chat, cards, approvals, mail, music, routines, memory and phones as on the Mac. No Mac is needed. [On your Windows PC](docs/windows.md) says how to install it, and what's different.
+- **It talks without any voice key,** with Windows' own voices, and hears its name on the PC itself.
+- **It works in other apps:** dictation into any of them, changing the selected text, pointing at things, and using an app for you.
+- **It updates itself,** and only takes versions that Eevee's own key has signed.
+
 **Fixed**
 - Text made of thousands of brackets can't hold up the Mac app or a phone for seconds any more.
 - Giving a coding agent a project is quicker on a Mac with Xcode, and Eevee finds Git again when Xcode was moved.
