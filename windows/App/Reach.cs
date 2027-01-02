@@ -9,6 +9,9 @@ internal sealed class Reach
     private readonly string folder;
     private readonly Hands hands;
     private BrowserWindow? browser;
+    private CloudBrowser? cloud;
+    private Browsing? acts;
+    private LiveWindow? live;
 
     public Reach(Assistant it, Prefs prefs, string folder)
     {
@@ -32,7 +35,7 @@ internal sealed class Reach
             catch (OperationCanceledException) { return new JsonObject { ["stopped"] = true }; }
         });
         it.Answer("hands_do", e => hands.Act(e.Text("action"), e.Inside("input") ?? [], e.Yes("sure") ? e.Text("was") : null));
-        it.Answer("browse", e => Browser().Act(e));
+        it.Answer("browse", Browses);
         it.Others += e =>
         {
             switch (e.Text("type"))
@@ -43,7 +46,7 @@ internal sealed class Reach
                 case "draw_mode": board?.Ink(); break;
             }
         };
-        it.Changed += p => { if (p.HasFlag(Part.Setup) && it.Setup != Setup.Ready) { if (hands.Uses) { hands.End(); it.Uses(""); } browser?.Leave(); } };
+        it.Changed += p => { if (p.HasFlag(Part.Setup) && it.Setup != Setup.Ready) { if (hands.Uses) { hands.End(); it.Uses(""); } browser?.Leave(); if (cloud is { } c) { Dropped(); _ = c.End(); } } };
     }
 
     private Shot? shot;
@@ -51,10 +54,52 @@ internal sealed class Reach
     public Board? Board { get => board; set => board = value; }
     private static double Zoom(Shot s) => Eyes.Zoom(s.Screen);
     private static IReadOnlyList<Mark> Marks(JsonObject e, Shot s) { var zoom = Zoom(s); return Mark.Of(e, (x, y) => s.Place(x, y) is { } p ? (p.X / zoom, p.Y / zoom) : null); }
+    private async Task<JsonObject> Browses(JsonObject e)
+    {
+        var what = e.Text("do");
+        if (what == "begin" && it.Browses is { Cloud: true } place)
+        {
+            if (cloud is null)
+            {
+                CloudBrowser hired;
+                try { hired = await place.Hire(); } catch (SignInProblem p) { return Browsing.No(p.Message); }
+                (cloud, acts) = (hired, new Browsing(hired));
+                hired.Ended += () => it.OnMain(() => { if (cloud == hired) { Dropped(); it.Signal("browse_stop"); } });
+                hired.Changed += () => it.OnMain(() => { if (cloud == hired && hired.Turn.Length > 0) ShowBrowser(); });
+            }
+            var began = await acts!.Act(e);
+            if (began.Has("problem")) Dropped();
+            return began;
+        }
+        if (acts is null) return await Browser().Act(e);
+        if (what != "end") return await acts.Act(e);
+        var old = cloud;
+        Dropped();
+        if (old is not null) await old.End();
+        return new JsonObject { ["ok"] = true };
+    }
+
+    private void Dropped()
+    {
+        (cloud, acts) = (null, null);
+        var old = live;
+        live = null;
+        old?.Close();
+    }
+
     public void StopHands() => hands.Stop();
     public BrowserWindow Browser() => browser ??= Made();
     private BrowserWindow Made() { var b = new BrowserWindow(Path.Combine(folder, "Browser"), () => it.Signal("browse_stop")); b.Root.RequestedTheme = MainWindow.Wanted(prefs); return b; }
-    public void ShowBrowser() => Browser().Front(true);
+    public void ShowBrowser()
+    {
+        if (cloud is null) { Browser().Front(true); return; }
+        if (live is null)
+        {
+            var mine = live = new LiveWindow(cloud, () => it.Signal("browse_stop"), MainWindow.Wanted(prefs));
+            mine.Closed += (_, _) => { if (live == mine) live = null; };
+        }
+        live.Activate();
+    }
     public void Theme(Microsoft.UI.Xaml.ElementTheme which) { if (browser is { } b) b.Root.RequestedTheme = which; }
-    public void Quit() { hands.End(); board?.Quit(); browser?.Quit(); browser = null; }
+    public void Quit() { hands.End(); board?.Quit(); if (cloud is { } c) { Dropped(); _ = c.End(); } browser?.Quit(); browser = null; }
 }

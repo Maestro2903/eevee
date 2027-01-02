@@ -57,7 +57,7 @@ public sealed partial class Assistant
         vault.Moved += () => main(() => { ReadAgain(); if (line is not null) Ended(); _ = Launch(true); });
     }
 
-    private void ReadAgain() { Ring.Again(); Google = GoogleAccess.Of(safe?.Read("google") ?? ""); }
+    private void ReadAgain() { Ring.Again(); Browses?.Again(); Google = GoogleAccess.Of(safe?.Read("google") ?? ""); }
 
     private async Task<bool> OpenVault(int mine)
     {
@@ -146,6 +146,7 @@ public sealed partial class Assistant
                 if (e.Has("saved")) { safe?.Write("phones", e.Text("saved") is "[]" ? "" : e.Text("saved")); PhoneCode = ""; }
                 var before = Phones;
                 Phones = Phones.Of(e);
+                if (Phones.Items.Any(p => p.Logins) && !before.Items.Any(p => p.Logins)) SendSpot();
                 if (Phones.Items.FirstOrDefault(p => p.Open && !before.Items.Any(b => b.Id == p.Id && b.Open)) is { } opened) Mention($"{opened.Name} opened a terminal on this PC.");
                 break;
             case "phone_code": PhoneCode = e.Text("code"); break;
@@ -176,7 +177,7 @@ public sealed partial class Assistant
         Say(Part.Phones);
     }
 
-    public IReadOnlyList<string> Lent => [.. (string[])(HasSpotify ? ["Spotify"] : []), .. plugs.Where(p => p.On && p.Url.StartsWith("https://", StringComparison.Ordinal)).Select(p => p.Name)];
+    public IReadOnlyList<string> Lent => [.. (string[])(HasSpotify ? ["Spotify"] : []), .. (string[])(Browses?.HasKey == true ? ["Browserbase"] : []), .. plugs.Where(p => p.On && p.Url.StartsWith("https://", StringComparison.Ordinal)).Select(p => p.Name)];
     public bool RelayIsOld { get; private set; }
     public void TakeOver(CloudAccount? on) => _ = SetUp(on, true);
 

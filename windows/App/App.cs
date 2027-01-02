@@ -86,6 +86,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         it.Use(safe, t => new RelaySetup(t, Path.Combine(Folder, "cloud.json"), () => File.Exists(RelayCode) ? File.ReadAllBytes(RelayCode) : null), Hello.Asks);
         it.Use(Web, Apps.Quit);
         if (vault is not null) it.Use(vault);
+        it.Use(new BrowsePlace(vault is null ? safe : vault, prefs));
         it.Rings += Ring;
         it.Tells += (title, text) => tray?.Tell(title, text);
         it.Plays += Play;

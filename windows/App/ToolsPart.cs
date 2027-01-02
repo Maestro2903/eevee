@@ -39,7 +39,7 @@ internal sealed partial class ToolsPart : UserControl
     {
         this.it = it;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = Look.Stack(4, list, popular, Parts.Head("Your home"), Home(), Parts.Head("Custom connector"), Custom());
+        Content = Look.Stack(4, new BrowsePart(it), list, popular, Parts.Head("Your home"), Home(), Parts.Head("Custom connector"), Custom());
         Loaded += (_, _) => { it.Changed += Draw; drawn = null; Draw(Part.Tools); };
         Unloaded += (_, _) => it.Changed -= Draw;
     }

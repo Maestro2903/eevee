@@ -10,7 +10,7 @@ using Windows.Storage.Streams;
 
 namespace Eevee;
 
-internal sealed partial class BrowserWindow : Window
+internal sealed partial class BrowserWindow : Window, IPage
 {
     private readonly string folder;
     private readonly Action stopped;
@@ -24,7 +24,7 @@ internal sealed partial class BrowserWindow : Window
     private readonly HashSet<string> secured = [];
     private CoreWebView2? core;
     private TaskCompletionSource<bool>? waiting;
-    private string failed = "", said = "", asked = "", laid = "";
+    private string failed = "", said = "", laid = "";
     private int? world;
     private int begun, turns;
     private bool loading, opened, quits;
@@ -209,30 +209,6 @@ internal sealed partial class BrowserWindow : Window
         return null;
     }
 
-    private async Task Settled(bool quick)
-    {
-        await Task.Delay(quick ? 40 : 250);
-        for (var i = 0; i < 115 && loading; i++) await Task.Delay(120);
-        double last = -1;
-        for (var i = 0; i < 8; i++)
-        {
-            var now = (await Js("return document.body ? document.body.innerText.length : 0") as JsonValue)?.TryGetValue<double>(out var n) == true ? n : 0;
-            if (now == last && now > 0) break;
-            last = now;
-            await Task.Delay(quick ? 40 : 250);
-        }
-    }
-
-    private static JsonObject No(string why) => new() { ["problem"] = why };
-
-    private async Task<JsonObject> Page(int at)
-    {
-        if (failed.Length > 0) return No(failed);
-        if (await Js(Script.Read, new JsonObject { ["from"] = at }) is not JsonObject seen) return No("The page didn’t load.");
-        if (said.Length > 0) seen["said"] = said;
-        return new JsonObject { ["ok"] = true, ["page"] = seen };
-    }
-
     public async Task Lay(string html)
     {
         laid = html;
@@ -248,60 +224,41 @@ internal sealed partial class BrowserWindow : Window
         try { return Json.Read(await core.CallDevToolsProtocolMethodAsync("Page.captureScreenshot", new JsonObject { ["format"] = "jpeg", ["quality"] = quality }.ToJsonString()))?.Text("data") ?? ""; } catch (System.Runtime.InteropServices.COMException) { return ""; }
     }
 
-    public async Task<JsonObject> Act(JsonObject e, bool quick = false)
+    public Task<JsonObject> Act(JsonObject e, bool quick = false) => (acts ??= new Browsing(this)).Act(e, quick);
+    private Browsing? acts;
+    string IPage.Failed { get => failed; set => failed = value; }
+    string IPage.Said { get => said; set => said = value; }
+    bool IPage.Opened => opened;
+    bool IPage.Loading => loading;
+    string IPage.Live => "";
+    int IPage.Turns => turns;
+    void IPage.Finish(int turn) { if (Turn.Length > 0 && turn == turns) Finish(); }
+    async Task IPage.Begin(string goal) { begun++; Goal = goal; Front(false); await Made(); Draw(); }
+    Task IPage.End() { Leave(); return Task.CompletedTask; }
+    async Task IPage.Back() { var web = await Made(); if (web.CanGoBack) { loading = true; web.GoBack(); } }
+    async Task<JsonNode?> IPage.Js(string body, JsonObject? given) { await Made(); return await Js(body, given); }
+
+    async Task IPage.Go(string url)
     {
-        var (n, sure) = (e.Whole("n") ?? -1, e.Has("was") ? e.Text("was") : null);
-        switch (e.Text("do"))
-        {
-            case "glimpse": return new JsonObject { ["image"] = Turn.Length == 0 && Working ? await Seen(45) : "" };
-            case "live": return new JsonObject { ["url"] = "", ["turn"] = turns };
-            case "done": if (Turn.Length > 0 && e.Whole("turn") == turns) Finish(); return new JsonObject { ["ok"] = true };
-            case "begin": begun++; Goal = e.Text("goal") is { Length: > 0 } g ? g : "Working"; Front(false); await Made(); Draw(); return new JsonObject { ["ok"] = true };
-            case "end": Leave(); return new JsonObject { ["ok"] = true };
-        }
-        (failed, said) = ("", "");
         var web = await Made();
-        switch (e.Text("do"))
-        {
-            case "go":
-                if (!Rules.Openable(e.Text("url"))) return No("That address can’t be opened here.");
-                secured.Clear();
-                laid = "";
-                loading = true;
-                web.Navigate(new Uri(e.Text("url")).AbsoluteUri);
-                break;
-            case "back": if (web.CanGoBack) { loading = true; web.GoBack(); } break;
-            case "click" or "fill":
-                var (filling, enter) = (e.Text("do") == "fill", e.Yes("enter"));
-                var thing = Thing.Of(await Js(Script.About, new JsonObject { ["n"] = n }) as JsonObject);
-                if (!opened) return new JsonObject { ["stopped"] = true };
-                switch (filling ? Rules.Fill(thing, enter) : Rules.Click(thing))
-                {
-                    case Verdict.No no: return No(no.Why);
-                    case Verdict.Ask ask when sure != ask.Label || asked != thing.Raw: asked = thing.Raw; return new JsonObject { ["confirm"] = ask.Label };
-                }
-                asked = "";
-                if (await Js(filling ? Script.Fill : Script.Click, filling ? new JsonObject { ["n"] = n, ["raw"] = thing.Raw, ["text"] = e.Text("text"), ["enter"] = enter } : new JsonObject { ["n"] = n, ["raw"] = thing.Raw }) is JsonValue v && v.ToString() is { } how && how != "ok") return No(how);
-                break;
-            case "choose": if (await Js(Script.Choose, new JsonObject { ["n"] = n, ["text"] = e.Text("text") }) is JsonValue c && c.ToString() is { } why && why != "ok") return No(why); break;
-            case "read": break;
-            case "look": return await Seen(60) is { Length: > 0 } image ? new JsonObject { ["ok"] = true, ["image"] = image } : No("The page couldn’t be drawn.");
-            case "hand_over":
-                Turn = e.Text("why") is { Length: > 0 } t ? t : "Your turn";
-                turns++;
-                Settle(false);
-                waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                Front(true);
-                var went = await waiting.Task;
-                Turn = "";
-                Draw();
-                if (!went) return new JsonObject { ["stopped"] = true };
-                break;
-            default: return No("Eevee’s browser can’t do that.");
-        }
-        if (!opened) return new JsonObject { ["stopped"] = true };
-        await Settled(quick);
-        return await Page(e.Whole("from") ?? 0);
+        secured.Clear();
+        (laid, loading) = ("", true);
+        web.Navigate(url);
+    }
+
+    async Task<string> IPage.Seen(int quality) => quality < 60 && (Turn.Length > 0 || !Working) ? "" : await Seen(quality);
+
+    async Task<bool> IPage.HandOver(string why)
+    {
+        Turn = why;
+        turns++;
+        Settle(false);
+        waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Front(true);
+        var went = await waiting.Task;
+        Turn = "";
+        Draw();
+        return went;
     }
 
     public async Task Forget() { if (core is not null) await core.Profile.ClearBrowsingDataAsync(); }

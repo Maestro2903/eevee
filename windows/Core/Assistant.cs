@@ -99,6 +99,10 @@ public sealed partial class Assistant
 
     public void Answer(string kind, Func<JsonObject, Task<JsonObject>> with) => answers[kind] = with;
     private void Say(Part what) => Changed?.Invoke(what);
+    public void OnMain(Action what) => main(what);
+    public BrowsePlace? Browses { get; private set; }
+    public void Use(BrowsePlace place) { Browses = place; place.Changed += () => { SendSpot(); Say(Part.Tools); }; }
+    private async void SendSpot() { if (Browses is { } b && Setup == Setup.Ready) brain.Send("browses", await b.Lent(Phones.Items.Any(p => p.Logins))); }
     public Func<bool> Composing { get; set; } = () => false;
     public bool Idle => line is null && !writing && !Dictating && Reading is null && Using.Length == 0 && Phase == Phase.Asleep && !Composing() && Writes is null && Ringers.Count == 0 && Relay is not RelayState.Setting
         && !Phones.Items.Any(p => p.On) && !Routines.Any(r => r.Running) && Backup is not BackupState.Busy && !cards.Values.Any(c => c.Waits || c.Kind is "task" or "web" && c.Data.Text("status") == "working");
@@ -132,6 +136,7 @@ public sealed partial class Assistant
             Afresh();
             KeepRelayNew(mine);
             KeepPlan(mine);
+            SendSpot();
             if (vault is not null) _ = vault.AsWished();
             brain.Send("check_keys");
             brain.Send("skills");
