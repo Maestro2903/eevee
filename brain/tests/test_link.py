@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from eevee_brain.thread import Memory
 from eevee_brain.voice import ON_THE_MAC
 from standins import relay, serve, speak
-from test_brain import HELLO, Rig
+from test_brain import HELLO, SLOWER, Rig
 
 from eevee_brain import cloud
 from eevee_brain.approvals import ActionError
@@ -97,13 +97,13 @@ class Pocket:
         await self.socket.send(self.seal.seal(bytes([SHELL]) + text.encode()))
 
     async def shows(self, text, secs=12):
-        end = time.monotonic() + secs
+        end = time.monotonic() + secs * SLOWER
         while text.encode() not in self.screen:
             assert time.monotonic() < end, f"{text!r} never showed in {bytes(self.screen[-600:])!r}"
             await asyncio.sleep(0.02)
 
     async def until(self, check, secs=12):
-        end = time.monotonic() + secs
+        end = time.monotonic() + secs * SLOWER
         while time.monotonic() < end:
             for w in self.words:
                 if check(w.get("event", {}) if "event" in w else w):

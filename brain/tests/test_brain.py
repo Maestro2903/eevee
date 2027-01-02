@@ -22,6 +22,7 @@ from anthropic import AsyncAnthropic
 from eevee_brain import computer, github, music, redact, spotify
 from eevee_brain.agent import Agent
 from eevee_brain.approvals import ActionError, Approvals
+from eevee_brain.here import WINDOWS
 from eevee_brain.config import Config
 from eevee_brain.knowledge import Knowledge, is_secret
 from eevee_brain.learning import learn
@@ -34,6 +35,7 @@ from eevee_brain.voice import Memory, SteadyOutput, explain_error, only_name
 MODELS = Path.home() / "Library/Application Support/Eevee/models"
 MODELS.mkdir(parents=True, exist_ok=True)
 HELLO = "Eevee, are you there?"
+SLOWER = 3 if WINDOWS else 1
 
 RESUME = """# Asha Rao
 Work experience
@@ -121,12 +123,13 @@ class Rig:
         await self.play(pcm + bytes(int(32000 * tail)))
 
     async def play(self, pcm):
+        began = time.monotonic()
         for i in range(0, len(pcm), 640):
             await self.voice.send(pcm[i : i + 640])
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(max(0, began + (i / 640 + 1) * 0.02 - time.monotonic()))
 
     async def until(self, check, secs=12):
-        end = time.monotonic() + secs
+        end = time.monotonic() + secs * SLOWER
         while time.monotonic() < end:
             for e in self.events:
                 if check(e):

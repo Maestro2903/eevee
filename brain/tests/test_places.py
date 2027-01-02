@@ -6,7 +6,7 @@ from pathlib import Path
 from anthropic import AsyncAnthropic
 from standins import relay, serve
 from test_again import write
-from test_brain import HELLO, Rig
+from test_brain import HELLO, SLOWER, Rig
 from test_link import KEY, MAC, Pocket, paired, ready
 from test_minds import LOOK, thinking
 from test_thread import k  # noqa: F401
@@ -19,7 +19,7 @@ from eevee_brain.knowledge import MOST_LISTED, Knowledge
 
 
 async def true(check, secs=15):
-    end = time.monotonic() + secs
+    end = time.monotonic() + secs * SLOWER
     while not check():
         assert time.monotonic() < end, "it never happened"
         await asyncio.sleep(0.02)

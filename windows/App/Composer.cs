@@ -134,7 +134,7 @@ internal sealed partial class Composer : UserControl
                 using var file = File.Create(path);
                 await to.AsStreamForRead().CopyToAsync(file);
             }
-            it.Give([path]);
+            it.Give(new List<string> { path });
         }
         catch (Exception why) when (why is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { it.Report("That picture couldn’t be kept."); }
     }

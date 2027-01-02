@@ -117,7 +117,7 @@ def next_after(when: dict, now: float) -> float | None:
     if when["kind"] == "once":
         at = datetime.strptime(when["date"], "%Y-%m-%d").replace(hour=hour, minute=minute).timestamp()
         return at if at > now else None
-    today = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = datetime.fromtimestamp(min(max(now, 100_000), 4e9)).replace(hour=0, minute=0, second=0, microsecond=0)
     for ahead in range(63 if when["kind"] == "month" else 9):
         day = today + timedelta(days=ahead)
         if when["kind"] == "month" and day.day != min(when["day"], calendar.monthrange(day.year, day.month)[1]):

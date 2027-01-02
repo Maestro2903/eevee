@@ -94,7 +94,7 @@ internal sealed partial class CardView : UserControl
         {
             case "text": return new WordsView(b.Text("text"));
             case "code": return WordsView.Code(b.Text("text"));
-            case "table": return WordsView.Table(b.Texts("columns"), [.. b.Has("rows") && b["rows"] is JsonArray rows ? rows.OfType<JsonArray>().Select(r => (IReadOnlyList<string>)[.. r.Select(c => c?.ToString() ?? "")]) : []]);
+            case "table": return WordsView.Table(b.Texts("columns"), (b.Has("rows") ? b["rows"] as JsonArray ?? [] : []).OfType<JsonArray>().Select(r => (IReadOnlyList<string>)r.Select(c => c?.ToString() ?? "").ToList()).ToList());
             case "facts": return Flow(items.Select(f => Look.Boxed("Well", Look.Stack(2, Look.Text(f.Text("name"), "Small"), Look.Text(f.Text("value"), "Head"), f.Text("note").Length > 0 ? Look.Text(f.Text("note"), "Small") : null))));
             case "steps": return Look.Stack(12, [.. items.Select((s, i) => Look.Spread(12, (Top(Look.Text($"{i + 1}.", "Quiet")), false), (Look.Stack(2, Look.Text(s.Text("title"), "Strong"), s.Text("text").Length > 0 ? Look.Chosen(s.Text("text")) : null), true)))]);
             case "places": return Rows(items.Select(p => Row("\uE707", p.Text("title"), p.Text("address"), () => App.Web("https://www.bing.com/maps?q=" + Uri.EscapeDataString($"{p.Text("title")} {p.Text("address")}")))));

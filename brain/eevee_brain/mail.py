@@ -92,7 +92,7 @@ def summary(uid: str, flags: bytes, message: EmailMessage) -> dict:
     name, address = (getaddresses([str(message["from"] or "")]) or [("", "")])[0]
     try:
         date = parsedate_to_datetime(str(message["date"])).astimezone().isoformat()
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError, OSError):
         date = ""
     return {
         "id": uid,
