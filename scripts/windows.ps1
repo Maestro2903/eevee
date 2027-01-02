@@ -59,6 +59,9 @@ Copy-Item (Join-Path $shared "msvcp140*.dll") $python -Force
 
 $left = Get-ChildItem $app -Recurse -File | Where-Object { $_.Extension -in ".pdb", ".lib" }
 $left | Remove-Item -Force
+$keys = "sk-ant-[A-Za-z0-9_-]{30,}", "sk-(proj|or|svcacct)-[A-Za-z0-9_-]{24,}", "gh[pousr]_[A-Za-z0-9]{36}", "GOCSPX-(?!made-up)[A-Za-z0-9_-]{20,}", "[0-9]{6,}-[a-z0-9]{32}\.apps\.googleusercontent\.com", "bb_(live|test)_[A-Za-z0-9_-]{16,}", "eevee[a-z0-9-]*\.(?!example\.)[a-z0-9-]+\.workers\.dev"
+$odd = Get-ChildItem $app -Recurse -File | Where-Object { $raw = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($_.FullName)); $plain = $raw.Replace("`0", ""); $keys | Where-Object { $raw -cmatch $_ -or $plain -cmatch $_ } }
+if ($odd) { $odd.FullName; throw "Somebody's key or address is in this build, so it wasn't kept." }
 $version = (Get-Item (Join-Path $app "Eevee.exe")).VersionInfo.ProductVersion.Split("+")[0]
 if ($Bare) { "Eevee is in $app"; exit 0 }
 $inno = @((Get-Command iscc -ErrorAction SilentlyContinue).Source, "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1

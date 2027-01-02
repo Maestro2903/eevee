@@ -45,6 +45,8 @@ grep -rlI --null "$old" "$brain" | xargs -0 sed -i '' "s#$old#/install#g"
 install_name_tool -id @rpath/libpython3.13.dylib "$brain/python/lib/libpython3.13.dylib" 2>/dev/null
 codesign --force --sign - "$brain/python/lib/libpython3.13.dylib" 2>/dev/null
 "$brain/python/bin/python3" -W ignore -m compileall -q -f -j 4 --invalidation-mode unchecked-hash -s "$brain" -p brain "$brain" > "$work/compile.log" 2>&1 || echo "Some files weren't compiled, which is usual for templates: $(grep -c . "$work/compile.log") lines."
+keys='sk-ant-[A-Za-z0-9_-]{30,}|sk-(proj|or|svcacct)-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{36}|[0-9]{6,}-[a-z0-9]{32}\.apps\.googleusercontent\.com|bb_(live|test)_[A-Za-z0-9_-]{16,}'
+if LC_ALL=C grep -rqaE "$keys" "$app"; then echo "Somebody's key is in this build:"; LC_ALL=C grep -rlaE "$keys" "$app" | head; exit 1; fi
 if grep -rqa "$HOME" "$app"; then echo "This build still mentions $HOME:"; grep -rla "$HOME" "$app" | head; exit 1; fi
 
 find "$brain" -type f \( -name '*.so' -o -name '*.dylib' -o -path '*/bin/python3*' \) -print0 | xargs -0 -n 40 codesign --force --sign - 2>/dev/null

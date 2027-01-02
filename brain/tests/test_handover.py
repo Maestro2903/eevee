@@ -312,3 +312,22 @@ def test_the_agents_work_is_saved_when_putting_it_in_fails(desk):
     (work / "a.txt").write_text("done")
     back = handover.rescue(work, out, aside)
     assert back.aside == aside and (aside / "a.txt").read_text() == "done" and not (aside / "src").exists() and not (aside / ".git").exists()
+
+
+def test_a_folder_called_auth_doesnt_cost_the_history(desk):
+    project, work, *_ = desk
+    (project / "src/auth").mkdir()
+    (project / "src/auth/login.ts").write_text("x")
+    commit(project, "sign-in")
+    git(project, "checkout", "-q", "-b", "my-work")
+    handover.copy_out(project, work)
+    assert "sign-in" in git(work, "log", "--oneline") and git(work, "branch", "--show-current").strip() == "my-work"
+
+
+def test_a_worktree_of_a_shallow_clone_keeps_its_history(desk, tmp_path):
+    project, work, *_ = desk
+    commit(project, "second")
+    subprocess.run(["git", "clone", "-q", "--depth", "1", project.as_uri(), str(tmp_path / "thin")], check=True)
+    git(tmp_path / "thin", "worktree", "add", "-q", "-b", "side", str(tmp_path / "side"))
+    handover.copy_out(tmp_path / "side", work)
+    assert git(work, "log", "--oneline").count("\n") == 1

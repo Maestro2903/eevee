@@ -20,4 +20,11 @@ import Testing
             #expect(((await it.act(["do": "go", "url": "https://example.net/"]))["page"] as? [String: Any])?["url"] as? String == "https://example.net/")
         }
     }
+
+    @Test func backSkipsTheEmptyPage() async {
+        let it = Browser()
+        _ = await it.act(["do": "go", "url": "https://example.com/"])
+        _ = await it.act(["do": "go", "url": "https://httpbin.org/redirect-to?url=http%3A%2F%2Fexample.org%2F"])
+        #expect(((await it.act(["do": "back"]))["page"] as? [String: Any])?["url"] as? String == "https://example.com/")
+    }
 }

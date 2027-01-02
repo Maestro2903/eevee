@@ -105,8 +105,9 @@ final class Browser: NSObject {
         if let list = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "home", encodedContentRuleList: Self.rules) { web.configuration.userContentController.add(list); if web === self.web { guarded = true } }
     }
 
-    func back() { web?.goBack() }
-    func forward() { web?.goForward() }
+    func back() { step(web?.backForwardList.backList.reversed()) }
+    func forward() { step(web?.backForwardList.forwardList) }
+    private func step(_ all: [WKBackForwardListItem]?) { if let one = all?.first(where: { $0.url.absoluteString != "about:blank" }) { web?.go(to: one) } }
     func reload() { if loading { web?.stopLoading() } else { web?.reload() } }
     func lay(_ html: String) { made().loadHTMLString(html, baseURL: URL(string: "https://example.com/")) }
     func done() { turn = ""; waiting?.resume(returning: true); waiting = nil }
@@ -146,7 +147,7 @@ final class Browser: NSObject {
         case "go":
             guard let url = (e["url"] as? String).flatMap(URL.init(string:)), Self.openable(url) else { return ["problem": "That address can’t be opened here."] }
             if let cloud { await cloud.go(url) } else { await head(for: url) { open && !self.opened && !UserDefaults.demo } }
-        case "back": if let cloud { await cloud.back() } else { made().goBack() }
+        case "back": if let cloud { await cloud.back() } else { back() }
         case "click", "fill":
             let filling = e["do"] as? String == "fill", enter = e["enter"] as? Bool == true, thing = await thing(n)
             guard !open || opened || UserDefaults.demo else { return ["stopped": true] }

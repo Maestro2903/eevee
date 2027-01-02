@@ -163,27 +163,33 @@ def _said(project: Path, key: str) -> str:
     return said if re.fullmatch(r"[a-z0-9]{1,12}", said) else ""
 
 
+def _in_git(project: Path, name: str) -> Path:
+    return project / git(project, "rev-parse", "--git-path", name).decode("utf-8", "surrogateescape").strip()
+
+
 def _history(project: Path, work: Path, over: Callable[[], bool]) -> None:
     shape = "".join(f"\t{k} = {v}\n" for k in ("autocrlf", "eol", "symlinks", "ignorecase") if (v := _said(project, f"core.{k}")))
     kind = "sha256" if _said(project, "extensions.objectformat") == "sha256" else "sha1"
     git(work.parent, "init", "-q", f"--object-format={kind}", str(work), quiet=False)
     with (work / ".git/config").open("a") as f:
         f.write(f"[core]\n{shape}" if shape else "")
-    with contextlib.suppress(OSError):
-        if _regular(at := project / ".git/info/exclude"):
+    with contextlib.suppress(OSError, ActionError):
+        if _regular(at := _in_git(project, "info/exclude")):
             (work / ".git/info").mkdir(exist_ok=True)
             shutil.copyfile(at, work / ".git/info/exclude")
     try:
         newest = git(project, "rev-parse", "--verify", "-q", "HEAD^{commit}").decode().strip()
         size = git(project, "rev-list", "--objects", "--disk-usage", "HEAD").strip()
-        if over() or int(size or 0) > HISTORY or any(hidden(line.partition(b" ")[2].decode("utf-8", "surrogateescape")) for line in git(project, "rev-list", "--objects", "HEAD").splitlines()):
+        if over() or int(size or 0) > HISTORY or any(hidden(line.partition(b" ")[2].decode("utf-8", "surrogateescape")) for line in git(project, "rev-list", "--objects", "--filter=object:type=blob", "HEAD").splitlines()):
             return
         pack = git(project, "pack-objects", "--revs", "--stdout", "-q", feed=b"HEAD\n")
         if over():
             return
         git(work, "index-pack", "--stdin", feed=pack, quiet=False)
-        if _regular(at := project / ".git/shallow"):
+        if _regular(at := _in_git(project, "shallow")):
             shutil.copyfile(at, work / ".git/shallow")
+        if branch := git(project, "branch", "--show-current").decode("utf-8", "surrogateescape").strip():
+            git(work, "symbolic-ref", "HEAD", f"refs/heads/{branch}", quiet=False)
         git(work, "update-ref", "HEAD", newest, quiet=False)
         git(work, "read-tree", "HEAD", quiet=False)
     except (ActionError, OSError, ValueError, subprocess.SubprocessError):
@@ -244,8 +250,8 @@ def _ignored(project: Path, work: Path, every: list[str], new: list[str], room: 
                 with contextlib.suppress(OSError):
                     shutil.copyfile(work / name, rules / name, follow_symlinks=False)
         (rules / ".git/info").mkdir(parents=True, exist_ok=True)
-        if _regular(project / ".git/info/exclude"):
-            shutil.copyfile(project / ".git/info/exclude", rules / ".git/info/exclude")
+        if _regular(at := _in_git(project, "info/exclude")):
+            shutil.copyfile(at, rules / ".git/info/exclude")
         fed = b"\0".join(n.encode("utf-8", "surrogateescape") for n in new) + b"\0"
         return set(_names(git(rules, "check-ignore", "--no-index", "-z", "--stdin", feed=fed, quiet=False)))
 
@@ -271,9 +277,9 @@ def _piles(new: list[str], kept: dict[str, str]) -> dict[str, list[str]]:
     return {k: v for k, v in piles.items() if len(v) > PILE}
 
 
-def _loose(name: str, kept: dict[str, str]) -> bool:
+def _loose(name: str, folders: set[str]) -> bool:
     above, _, last = name.rpartition("/")
-    return Path(last).suffix.lower() not in (".log", ".pyc", ".tmp") and last not in (".DS_Store", "Thumbs.db") and (not above or any(k.startswith(f"{above}/") for k in kept))
+    return Path(last).suffix.lower() not in (".log", ".pyc", ".tmp") and last not in (".DS_Store", "Thumbs.db") and above in folders
 
 
 def rescue(work: Path, out: Out, aside: Path) -> Back:
@@ -307,7 +313,8 @@ def bring_back(project: Path, work: Path, out: Out, aside: Path, room: Path, rec
     known = {n: n if n in kept else low[n.lower()] for n in every if n in kept or n.lower() in low}
     new = [n for n in every if n not in known]
     ignored = _ignored(project, work, every, [n for n in new if fine(n)], room)
-    for name in [n for n in new if n in ignored and _loose(n, kept)][:FEW]:
+    folders = {k.rpartition("/")[0] for k in kept} | {""}
+    for name in [n for n in new if n in ignored and _loose(n, folders)][:FEW]:
         _keep(work, name, aside, back, "Git ignores it")
     new = [n for n in new if n not in ignored]
     for root, names in _piles(new, kept).items():
