@@ -40,5 +40,12 @@ public static class Asking
         _ => [new("what", "", false, true), new("command", "Command", true, true, true)],
     };
 
+    public static string? Longer(string text, int most, int wide)
+    {
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var rows = lines.Sum(l => Math.Max(1, (l.Sum(c => c >= 0x1100 ? 2 : 1) + wide - 1) / wide));
+        return rows > most ? $"This is longer than what shows ({(lines.Length == 1 ? $"{text.Length} characters" : $"{lines.Length} lines")}). Scroll to read all of it." : null;
+    }
+
     private static string Or(string text, string other) => text.Length > 0 ? text : other;
 }

@@ -1,0 +1,71 @@
+using Xunit;
+
+namespace Eevee.Tests;
+
+public class SoundTests
+{
+    private static readonly string[] Called = ["Evi", "Hey Evi", "Hey Evie, what's the weather today?", "Evie, play some music", "Okay, open my files", "EV", "Hay V", "Hay, what's the weather today?", "EV, play some music.", "Okay, V, open my files", "EV", "Hey V", "Av, what's the weather today", "EV, play some music", "Okay, open my files", "Evi", "Hey, Evie", "Hey, Evie, what's the weather today?", "Evie play some music.", "Okay, Evie, open my files", "EV", "Hey Evi", "Hey Evi, what's the weather today?", "EV play some music", "Okay EV, open my files", "EV", "Hay V", "Hey V, what's the weather today?", "EV play some music.", "OKV, open my files", "Here we", "Hey Ellie", "Hey Ellie was the weather today", "Yeah, we play some music", "Okay, EME Oh my file", "EV", "Hey Evi", "Hey we watch the weather today", "Evice some music", "OK open my files", "EV", "Hay V", "Haevie what's the weather today", "Evice some music", "Okay, he open my files"];
+    private static readonly string[] Other = ["It was a heavy evening and everybody was leaving", "even if we achieve it, believe me, TV is easy", "He gave me IV leaves every morning in the city", "I believe the movie was easy to see, and she was very happy", "We reviewed the receipts, the series and the degree", "Maybe we can meet at three, near the sea, before he lea", "Evening News, the committee agreed to receive the envoy", "Every evening Evelyn and Steve eat at home in", "It was a heavy evening and everybody was leaving", "even if we achieve it. Believe me, TV is easy", "He gave me IV leaves every morning in the city", "even if we achieve it, believe me, TV is easy", "I believe the movie was easy to see, and she was very ha", "We reviewed the receipts, the series and the degree", "Maybe we can meet at three near the sea, before he", "Evening news. The committee agreed to receive the envoy", "Every evening Evelyn and Steve eat at home in the valley", "It was a heavy evening and everybody was leaving", "even if we achieve it, believe me, TV is easy", "He gave me ivy leaves every morning in the city", "I believe the movie was easy to see, and she was very happy", "We reviewed the receipts, the series and the de", "He gave me IV leaves every morning in the city", "Maybe we can meet at three, near the sea, before he leaves", "Evening news, the committee agreed to receive the envoy", "Every evening Evelyn and Steve eat at home in the", "I believe the movie was easy to see, and she was very happy", "We reviewed the receipts, the series and the", "Maybe we can meet at three, near the sea, before he leaves", "Evening news, the committee agreed to receive the envoy", "Every evening Evelyn and Steve eat at home in the", "It was a heavy evening and everybody was leaving"];
+
+    [Theory]
+    [InlineData("Eevee", Call.Yes)]
+    [InlineData("Hey Eevee, what's up", Call.Yes)]
+    [InlineData("eevee play music", Call.Yes)]
+    [InlineData("EEVEE.", Call.Yes)]
+    [InlineData("ee vee", Call.Yes)]
+    [InlineData("Evie, remind me to call", Call.Yes)]
+    [InlineData("so evie what's up", Call.Yes)]
+    [InlineData("Hey Ivy", Call.Maybe)]
+    [InlineData("okay TV, play music", Call.Maybe)]
+    [InlineData("Hi, Eve", Call.Maybe)]
+    [InlineData("Hay V", Call.Maybe)]
+    [InlineData("TV and dinner", Call.No)]
+    [InlineData("a heavy box", Call.No)]
+    [InlineData("every evening", Call.No)]
+    [InlineData("Stevie sings", Call.No)]
+    [InlineData("turn off the TV", Call.No)]
+    [InlineData("hey there", Call.No)]
+    [InlineData("New Year's eve", Call.No)]
+    [InlineData("", Call.No)]
+    public void TheNameCountsWhereItIsSaidToEevee(string text, Call call) => Assert.Equal(call, Calling.Hears(text));
+
+    [Fact]
+    public void WhatTheTranscriberReallyWroteIsUnderstood()
+    {
+        var heard = Called.Count(t => Calling.Hears(t) != Call.No);
+        Assert.True(heard >= 31, $"{heard} of {Called.Length}: {string.Join(" | ", Called.Where(t => Calling.Hears(t) == Call.No))}");
+        Assert.DoesNotContain(Other, t => Calling.Hears(t) != Call.No);
+    }
+
+    private static byte[] Tone(int count) { var all = new byte[count * 2]; for (var i = 0; i < count; i++) BitConverter.TryWriteBytes(all.AsSpan(i * 2), (short)(20000 * Math.Sin(i * 2 * Math.PI * 220 / Playback.Rate))); return all; }
+
+    private static float Jump(List<float> wave) { var most = 0f; for (var i = 1; i < wave.Count; i++) most = Math.Max(most, Math.Abs(wave[i] - wave[i - 1])); return most; }
+
+    private static void Play(Playback p, List<float> into, int times) { var part = new float[480]; for (var i = 0; i < times; i++) { p.Render(part); into.AddRange(part); } }
+
+    [Fact]
+    public void TheVoiceNeverJumps()
+    {
+        var (p, wave) = (new Playback(0.06), new List<float>());
+        p.Add(Tone(4801).AsSpan(0, 9001));
+        p.Add(Tone(4801).AsSpan(9001));
+        Play(p, wave, 14);
+        Assert.True(wave.Count(v => v != 0) > 4500 && p.Still && p.SpeaksFor == 0);
+        p.Add(Tone(24000));
+        Play(p, wave, 10);
+        Assert.True(!p.Still && p.Gaps == 1 && p.Cushion > 0.11);
+        p.Hush();
+        Play(p, wave, 2);
+        Assert.True(p.Still && p.SpeaksFor == 0);
+        p.Add(Tone(24000));
+        Play(p, wave, 12);
+        p.Hold(true);
+        Play(p, wave, 2);
+        var before = p.SpeaksFor;
+        Play(p, wave, 5);
+        Assert.Equal(before, p.SpeaksFor);
+        p.Hold(false);
+        Play(p, wave, 60);
+        Assert.True(p.SpeaksFor == 0 && Jump(wave) < 0.05, $"{Jump(wave)}");
+    }
+}

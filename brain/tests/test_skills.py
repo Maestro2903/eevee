@@ -1,15 +1,19 @@
 import json
+import shutil
+from pathlib import Path
 
 import httpx
 import pytest
 
+from eevee_brain import windows
 from eevee_brain.approvals import ActionError
 from eevee_brain.skills import Skills, fetch, parse, raw, taught, written
 from test_brain import HELLO, Rig
 
 
 @pytest.fixture
-def skills(tmp_path):
+def skills(tmp_path, monkeypatch):
+    monkeypatch.setattr(windows, "recycle", lambda at: shutil.move(at, Path.home() / ".Trash" / at.name))
     (tmp_path / "data").mkdir()
     return Skills(tmp_path / "Eevee", tmp_path / "data")
 

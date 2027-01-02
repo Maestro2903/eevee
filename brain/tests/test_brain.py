@@ -54,6 +54,9 @@ class Rig:
 
     async def __aenter__(self):
         self.fake = create(self.script)
+        if WINDOWS:
+            for text in self.script:
+                await asyncio.to_thread(speak, text, 16000)
         s1, p1, t1 = await serve(self.fake)
         self.config = Config(
             spotify_client_id="test",

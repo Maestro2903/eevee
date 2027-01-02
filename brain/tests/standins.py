@@ -32,7 +32,6 @@ def refused_by_older(body: dict) -> str:
     return ""
 
 
-@functools.lru_cache
 def saying(text: str, path: Path, rate: int) -> list[str]:
     if not WINDOWS:
         return ["say", "-v", "Samantha", "-o", str(path), f"--data-format=LEI16@{rate}", text]
@@ -40,6 +39,7 @@ def saying(text: str, path: Path, rate: int) -> list[str]:
     return windows.powershell(f"Add-Type -AssemblyName System.Speech;$s=New-Object Speech.Synthesis.SpeechSynthesizer;$s.SetOutputToWaveFile('{path}',(New-Object Speech.AudioFormat.SpeechAudioFormatInfo({rate},'Sixteen','Mono')));$s.Speak('{plain}');$s.Dispose()")
 
 
+@functools.lru_cache
 def speak(text: str, rate: int) -> bytes:
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "a.wav"

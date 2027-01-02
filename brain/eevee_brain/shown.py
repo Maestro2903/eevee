@@ -3,6 +3,8 @@ import re
 from pathlib import Path
 from typing import Any, Literal, TypedDict
 
+from .here import is_path
+
 KINDS = ("text", "pictures", "video", "chart", "table", "facts", "steps", "places", "choices", "code", "links")
 PICTURES = {".jpg", ".jpeg", ".png", ".gif", ".heic", ".webp", ".tiff", ".bmp"}
 VIDEOS = {".mp4", ".mov", ".m4v"}
@@ -154,7 +156,7 @@ def _media(kind: str, item: dict, found: Found, locate) -> dict:
     use = _text(item.get("use"), 1000)
     if thing := found.get(kind, use):
         return {**thing, **({"title": t} if (t := _text(item.get("title"), 160)) else {})}
-    if use.startswith(("/", "~")):
+    if is_path(use):
         path: Path = locate(use)
         if path.suffix.lower() not in (PICTURES if kind == "picture" else VIDEOS):
             raise Wrong(f"{path.name} isn't a {kind} Eevee can show")

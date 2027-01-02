@@ -16,7 +16,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     private Assistant? it;
     private DispatcherQueue? main;
 
-    public App(string[] args) { this.args = args; UnhandledException += (_, e) => Note(e.Exception); }
+    public App(string[] args) { this.args = args; UnhandledException += (_, e) => { Note(e.Exception); e.Handled = window is not null; }; }
 
     public IXamlType GetXamlType(Type type) => types.GetXamlType(type);
     public IXamlType GetXamlType(string name) => types.GetXamlType(name);
@@ -70,6 +70,12 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         timer.Start();
     }
 
+    public static async void Try(Func<Task> what)
+    {
+        try { await what(); }
+        catch (Exception e) { Note(e); ((App)Current).it?.Report("That didn’t work. Try it again."); }
+    }
+
     public void Front() => main?.TryEnqueue(() => window?.Front());
     public static nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current).window);
 
@@ -86,6 +92,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { }
     }
 
+    private static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
     private static readonly HashSet<string> Opened = [".pdf", ".txt", ".md", ".rtf", ".csv", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".tif", ".tiff", ".mp3", ".m4a", ".wav", ".flac", ".mp4", ".mov", ".m4v", ".mkv"];
 
     public static void Show(string path)
@@ -94,10 +101,10 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) return;
         try
         {
-            if (Directory.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
+            if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(Explorer) { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
             else if (!File.Exists(path)) ((App)Current).it?.Report("That file isn’t there any more.");
             else if (Opened.Contains(Path.GetExtension(path).ToLowerInvariant())) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
-            else Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+            else Process.Start(new ProcessStartInfo(Explorer, $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception) { ((App)Current).it?.Report("No app on this PC opens that file."); }
     }

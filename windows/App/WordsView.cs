@@ -84,6 +84,7 @@ internal sealed partial class WordsView : StackPanel
         var copy = Look.Icon("\uE8C8", "Copy", () => App.Copy(text));
         copy.HorizontalAlignment = HorizontalAlignment.Right;
         copy.VerticalAlignment = VerticalAlignment.Top;
+        copy.Margin = new Thickness(0, -7, -7, -7);
         var all = new Grid { Children = { new ScrollViewer { Content = said, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 36, 0) }, copy } };
         var box = Look.Boxed("Well", all);
         Look.Hovering(box, copy);

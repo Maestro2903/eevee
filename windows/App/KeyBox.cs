@@ -59,7 +59,7 @@ internal sealed partial class KeyBox : UserControl
         remove.Visibility = now is KeyState.Works ? Visibility.Visible : Visibility.Collapsed;
         bill.Visibility = now is KeyState.Problem { Billing: true } ? Visibility.Visible : Visibility.Collapsed;
         said.Style = Look.Style(now is KeyState.Problem ? "Wrong" : "Quiet");
-        said.Text = now switch { KeyState.Checking => $"Trying it with {service.Name}", KeyState.Problem p => p.Why, KeyState.Works w => w.Hint.Length > 0 ? $"Connected, {w.Hint}" : "Connected", _ => ring.Moved is { } moved && !ring.Works(service) ? moved : "" };
+        said.Text = now switch { KeyState.Checking => $"Trying it with {service.Name}", KeyState.Problem p => p.Why, KeyState.Works w => w.Hint.Length > 0 ? $"Connected, {w.Hint}" : "Connected", _ => ring.Moved is { } moved && moved.From == service ? moved.Words : "" };
         said.Visibility = said.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         state.Visibility = said.Visibility;
         acts.Visibility = remove.Visibility == Visibility.Visible || bill.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;

@@ -94,11 +94,13 @@ public sealed class Assistant
         try
         {
             var config = Ring.ForBrain();
+            var voice = Ring.Speech.Id + Ring.Works(Ring.Speech);
             config["learn"] = Learns;
             config["effort"] = prefs.Text("effort", "low");
             config["mac_name"] = Environment.MachineName;
             await brain.Start(config);
             if (mine != launches) return;
+            speaksWith = voice;
             Setup = Setup.Ready;
             brain.Send("check_keys");
             brain.Send("skills");
@@ -126,7 +128,7 @@ public sealed class Assistant
     private async Task KeysChanged()
     {
         if (!Ring.CanWrite) { await Launch(); return; }
-        if (Setup == Setup.Ready && speaksWith == Ring.Speech.Id + Ring.Works(Ring.Speech))
+        if (Setup == Setup.Ready && !launching && speaksWith == Ring.Speech.Id + Ring.Works(Ring.Speech))
         {
             var all = Ring.ForBrain();
             var some = new JsonObject();
@@ -135,7 +137,6 @@ public sealed class Assistant
             brain.Send("check_keys");
             return;
         }
-        speaksWith = Ring.Speech.Id + Ring.Works(Ring.Speech);
         if (Setup != Setup.NeedsKeys || !launching && Ring.CanWrite) await Launch(Setup == Setup.Ready);
     }
 
@@ -153,12 +154,13 @@ public sealed class Assistant
     private int Add(What what) { moments.Add(new Moment(++count, what)); return count; }
     private int Last(int? id) => id is int i ? moments.FindLastIndex(m => m.Id == i) : -1;
 
-    public void Type(string given, bool tapped = false)
+    public bool Type(string given, bool tapped = false)
     {
         var text = given.Trim();
         var with = Giving;
         if (text.Length == 0 && with.Count > 0) text = with.All(IsPicture) ? "Look at this." : "Look at this file.";
-        if (text.Length == 0 || Setup != Setup.Ready) return;
+        if (text.Length == 0 || Setup != Setup.Ready) return false;
+        if (launching) { Report("Eevee is starting again. Send it in a moment."); return false; }
         moments.RemoveAll(m => m.What is What.Failed);
         if (Place is Place.Past p) CarryOn(p.Id);
         Place = new Place.Chat();
@@ -174,11 +176,12 @@ public sealed class Assistant
         brain.Send("text", message);
         Write();
         Say(Part.Chat | Part.Place | Part.Given);
+        return true;
     }
 
     public void AskAgain()
     {
-        if (moments.LastOrDefault(m => m.What is What.Mine)?.What is not What.Mine last) return;
+        if (launching || moments.LastOrDefault(m => m.What is What.Mine)?.What is not What.Mine last) return;
         moments.RemoveAll(m => m.What is What.Failed);
         brain.Send("text", new JsonObject { ["text"] = last.Text, ["again"] = true });
         Write();
@@ -208,7 +211,7 @@ public sealed class Assistant
 
     public void TakeOff(string path) { Giving = [.. Giving.Where(p => p != path)]; Say(Part.Given); }
 
-    public void NewChat() { brain.Send("new_talk"); Clear(); Page++; Go(new Place.Chat()); Say(Part.Chat); }
+    public void NewChat() { brain.Send("new_talk"); Clear(); Page++; Go(new Place.Chat()); Say(Part.Chat | Part.Given); }
 
     private void Clear()
     {
@@ -228,8 +231,8 @@ public sealed class Assistant
         (CurrentTalk, Page) = (id, Page + 1);
     }
 
-    public void Delete(Talk t) { Talks = [.. Talks.Where(x => x.Id != t.Id)]; brain.Send("delete_talk", new JsonObject { ["id"] = t.Id }); if (Place is Place.Past p && p.Id == t.Id) Go(new Place.Chat()); if (CurrentTalk == t.Id) { Clear(); Page++; Say(Part.Chat); } Say(Part.Talks); }
-    public void DeleteAll() { Talks = []; brain.Send("delete_talks"); Clear(); Page++; Go(new Place.Chat()); Say(Part.Talks | Part.Chat); }
+    public void Delete(Talk t) { Talks = [.. Talks.Where(x => x.Id != t.Id)]; brain.Send("delete_talk", new JsonObject { ["id"] = t.Id }); if (Place is Place.Past p && p.Id == t.Id) Go(new Place.Chat()); if (CurrentTalk == t.Id) { Clear(); Page++; Say(Part.Chat | Part.Given); } Say(Part.Talks); }
+    public void DeleteAll() { Talks = []; brain.Send("delete_talks"); Clear(); Page++; Go(new Place.Chat()); Say(Part.Talks | Part.Chat | Part.Given); }
     public void Rename(Talk t, string title) { if (title.Trim() is not { Length: > 0 } name) return; Talks = [.. Talks.Select(x => x.Id == t.Id ? x with { Title = name } : x)]; brain.Send("rename_talk", new JsonObject { ["id"] = t.Id, ["title"] = name }); Say(Part.Talks); }
     public void Pin(Talk t) { Talks = [.. Talks.Select(x => x.Id == t.Id ? x with { Pinned = !t.Pinned } : x)]; brain.Send("pin_talk", new JsonObject { ["id"] = t.Id, ["on"] = !t.Pinned }); Say(Part.Talks); }
     public void Older() { if (MoreTalks && asksOlder is null && Talks.Count > 0) { asksOlder = Talks[^1].Id; brain.Send("talks_more", new JsonObject { ["before"] = asksOlder }); } }
@@ -252,7 +255,7 @@ public sealed class Assistant
     public void Weigh(string effort) { prefs.Set("effort", effort); brain.Send("choose_effort", new JsonObject { ["effort"] = effort }); }
 
     public string Name { get => prefs.Text("name"); set { prefs.Set("name", value.Trim()); SendSpeech(); } }
-    public string CallsYou { get => prefs.Text("callsYou", "boss"); set { prefs.Set("callsYou", value.Trim()); SendSpeech(); } }
+    public string CallsYou { get => prefs.Text("callsYou", "boss"); set { prefs.Hold("callsYou", value.Trim()); SendSpeech(); } }
     public bool AnswersAloud { get => prefs.Yes("answersAloud", true); set { prefs.Set("answersAloud", value); SendSpeech(); } }
     public bool Learns { get => prefs.Yes("learns", true); set { prefs.Set("learns", value); brain.Send("learn", new JsonObject { ["on"] = value }); } }
     public string Voice { get => prefs.Text("voice." + Ring.Speech.Id, Ring.Speech == Service.ElevenLabs ? "EXAVITQu4vr4xnSDxMaL" : "aura-2-thalia-en"); set { prefs.Set("voice." + Ring.Speech.Id, value); SendSpeech(); } }
@@ -389,7 +392,7 @@ public sealed class Assistant
             case "talk_now":
                 var id = e.Whole("id");
                 if (id == CurrentTalk && moments.Count > 0 && e.Yes("same")) break;
-                if (id is not int there) { if (CurrentTalk is not null) { Clear(); Page++; Say(Part.Chat); } break; }
+                if (id is not int there) { if (CurrentTalk is not null) { Clear(); Page++; Say(Part.Chat | Part.Given); } break; }
                 joining = (there, e.Whole("turns") ?? 0, count);
                 brain.Send("talk", new JsonObject { ["id"] = there });
                 break;

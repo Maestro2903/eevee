@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import time
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -17,6 +18,8 @@ def test_it_speaks_of_a_pc():
     said = here.words("Anything else that changes the Mac: do_on_mac. It can't use System Settings or Terminal. macOS, Finder and Touch ID on your MacBook.", windows=True)
     assert said == "Anything else that changes the PC: do_on_mac. It can't use Windows Settings or PowerShell. Windows, File Explorer and Windows Hello on your laptop."
     assert here.words("the Mac", windows=False) == "the Mac"
+    tools = here.words((Path(here.__file__).parent / "tools.py").read_text("utf-8"), windows=True)
+    assert "~/.Trash" not in tools and "osascript" not in tools and "SendToRecycleBin" in tools
     assert here.when("%-d %B, %-I:%M %p", time.mktime((2026, 3, 4, 9, 5, 0, 0, 0, -1))) == "4 March, 9:05 AM"
 
 
@@ -55,14 +58,39 @@ def test_what_windows_keeps_private():
 @only_windows
 async def test_commands_run_in_powershell_and_end_with_everything_they_started():
     assert await computer.run_command("Write-Output \"naïve ₹ $(40+2)\"") == "naïve ₹ 42"
-    with pytest.raises(ActionError, match="ended with an error"):
-        await computer.run_command("Get-Item C:\\nowhere-at-all")
+    with pytest.raises(ActionError, match="(?s)ended with an error.*nowhere-at-all") as wrong:
+        await computer.run_command("Get-Item C:\\nowhere-at-all -ErrorAction Stop")
+    assert "CLIXML" not in str(wrong.value)
     mark = f"eevee-{os.getpid()}"
     with pytest.raises(ActionError, match="still running"):
         await computer.run_command(f"$host.UI.RawUI | Out-Null; cmd /c \"title {mark} & ping -n 60 127.0.0.1 > nul\"", timeout=6)
     await asyncio.sleep(1)
     left = await computer.run_command("(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Measure-Object).Count")
     assert left == "0"
+
+
+@only_windows
+async def test_what_a_command_opened_stays_open_after_it():
+    pid = int(await computer.run_command("(Start-Process ping.exe -ArgumentList '-n 30 127.0.0.1' -WindowStyle Hidden -PassThru).Id"))
+    await asyncio.sleep(1)
+    assert await computer.run_command(f"(Get-Process -Id {pid}).ProcessName") == "PING"
+    await computer.run_command(f"Stop-Process -Id {pid}")
+
+
+@only_windows
+def test_what_is_thrown_away_goes_to_the_recycle_bin(tmp_path):
+    (tmp_path / "skill").mkdir()
+    (tmp_path / "skill" / "SKILL.md").write_text("x")
+    windows.recycle(tmp_path / "skill")
+    assert not (tmp_path / "skill").exists()
+    with pytest.raises(OSError):
+        windows.recycle(tmp_path / "never-there")
+
+
+def test_a_full_path_is_known_on_both_systems(monkeypatch):
+    assert here.is_path("/Users/me/a.png") and here.is_path("~/a.png") and not here.is_path("picture 2")
+    monkeypatch.setattr(here, "WINDOWS", True)
+    assert here.is_path("C:\\Users\\me\\a.png") and here.is_path("d:/a.png") and not here.is_path("picture: 2") and not here.is_path("C:a.png")
 
 
 @only_windows

@@ -23,13 +23,14 @@ public sealed class KeyRing
 
     public event Action? Changed;
     public event Action? Chose;
-    public string? Moved { get; private set; }
+    public (Service From, string Words)? Moved { get; private set; }
 
     public KeyRing(ISafe safe, Prefs prefs, HttpMessageHandler? through = null)
     {
         (this.safe, this.prefs, check) = (safe, prefs, new KeyCheck(through));
         http = new HttpClient(through ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
         foreach (var s in Service.All) state[s] = s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
+        if (!Works(Mind) && Service.Minds.FirstOrDefault(Works) is { } other) Mind = other;
     }
 
     public Service Mind { get => Service.Of(prefs.Text("mind")) is { Thinks: true } s ? s : Service.Claude; private set => prefs.Set("mind", value.Id); }
@@ -50,6 +51,7 @@ public sealed class KeyRing
 
     public void Use(Service s)
     {
+        if (!Works(s)) return;
         if (s.Thinks && s != Mind) Mind = s; else if (s.Speaks && s != Speech) Speech = s; else return;
         Changed?.Invoke();
         Chose?.Invoke();
@@ -60,7 +62,7 @@ public sealed class KeyRing
         var key = given.Trim();
         var whose = meant == Service.OpenCode && Service.Whose(key) == Service.OpenAI ? meant : Service.Whose(key) ?? meant;
         if (Service.Mistake(key, whose) is { } wrong) { Be(meant, new KeyState.Problem(wrong, false)); return; }
-        Moved = whose == meant ? null : $"That was your {whose.Name} key, so it went there.";
+        Moved = whose == meant ? null : (meant, $"That was your {whose.Name} key, so it went there.");
         if (whose != meant) Keep(meant);
         waiting[whose] = key;
         await Again(whose);

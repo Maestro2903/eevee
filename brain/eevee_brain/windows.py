@@ -17,7 +17,7 @@ _OPENS = ("http://", "https://", "spotify:")
 
 
 def powershell(command: str) -> list[str]:
-    return [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
+    return [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-OutputFormat", "Text", "-EncodedCommand",
             base64.b64encode((_BEFORE + command).encode("utf-16-le")).decode()]
 
 
@@ -33,18 +33,36 @@ class Job:
         import win32job
 
         self._job = win32job.CreateJobObject(None, "")
-        limits = win32job.QueryInformationJobObject(self._job, win32job.JobObjectExtendedLimitInformation)
-        limits["BasicLimitInformation"]["LimitFlags"] = win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        win32job.SetInformationJobObject(self._job, win32job.JobObjectExtendedLimitInformation, limits)
+        self._limit(win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
         with contextlib.suppress(Exception):
             held = win32api.OpenProcess(win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, pid)
             win32job.AssignProcessToJobObject(self._job, held)
+
+    def _limit(self, flags: int) -> None:
+        import win32job
+
+        limits = win32job.QueryInformationJobObject(self._job, win32job.JobObjectExtendedLimitInformation)
+        limits["BasicLimitInformation"]["LimitFlags"] = flags
+        win32job.SetInformationJobObject(self._job, win32job.JobObjectExtendedLimitInformation, limits)
+
+    def let_go(self) -> None:
+        with contextlib.suppress(Exception):
+            self._limit(0)
 
     def end(self) -> None:
         import win32job
 
         with contextlib.suppress(Exception):
             win32job.TerminateJobObject(self._job, 1)
+
+
+def recycle(path: Path) -> None:
+    from win32com.shell import shell, shellcon
+
+    how = shellcon.FOF_ALLOWUNDO | shellcon.FOF_NOCONFIRMATION | shellcon.FOF_SILENT | shellcon.FOF_NOERRORUI
+    failed, stopped = shell.SHFileOperation((0, shellcon.FO_DELETE, str(path), None, how, None, None))
+    if failed or stopped or path.exists():
+        raise OSError(failed, "The Recycle Bin didn't take it.")
 
 
 def _index(question: str, most: int) -> list[str]:

@@ -74,8 +74,10 @@ public sealed class Brain(string python, string folder, string log, Action<Actio
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(log)!);
-            if (File.Exists(log)) File.Move(log, Path.ChangeExtension(log, ".previous.log"), true);
-            using var to = new StreamWriter(new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
+            var into = log;
+            try { if (File.Exists(log)) File.Move(log, Path.ChangeExtension(log, ".previous.log"), true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { into = Path.ChangeExtension(log, $".{p.Id}.log"); }
+            using var to = new StreamWriter(new FileStream(into, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true };
             while (p.StandardError.ReadLine() is { } line) to.WriteLine(line);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { while (p.StandardError.ReadLine() is not null) { } }

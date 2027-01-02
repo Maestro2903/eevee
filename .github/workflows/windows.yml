@@ -15,6 +15,10 @@ jobs:
   brain:
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ["tests/test_brain.py tests/test_compared.py", "--ignore=tests/test_brain.py --ignore=tests/test_compared.py"]
     env:
       PYTHONUTF8: 1
       TEMP: D:\temp
@@ -26,7 +30,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
-      - run: mkdir D:\temp -Force | Out-Null; uv run --managed-python pytest -n 4 -q --tb=short --timeout=90
+      - run: mkdir D:\temp -Force | Out-Null; uv run --managed-python pytest -n 4 -q --tb=short --timeout=90 ${{ matrix.tests }}
         working-directory: brain
 
   app:
@@ -46,14 +50,14 @@ jobs:
       - run: uv sync --managed-python
         working-directory: brain
       - run: dotnet test windows/Tests/Eevee.Tests.csproj -v q
-      - run: dotnet publish windows/App/Eevee.csproj -c Release -r win-x64 -p:Platform=x64 -o out; Get-ChildItem out -Filter *.pri; (Get-ChildItem out -Recurse | Measure-Object Length -Sum).Sum / 1MB
+      - run: ./scripts/windows.ps1 -To out
       - name: Look at every page
         run: |
           $look = "$env:RUNNER_TEMP\look"
           $fake = Start-Process brain\.venv\Scripts\python.exe -ArgumentList 'tests/standins.py' -WorkingDirectory brain -PassThru -WindowStyle Hidden
           Start-Sleep 4
           foreach ($more in @('--new'), @('--brain', "$pwd\brain")) {
-            $app = Start-Process out\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look) + $more) -PassThru
+            $app = Start-Process out\Eevee\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look) + $more) -PassThru
             if (-not $app.WaitForExit(150000)) {
               Add-Type -AssemblyName System.Windows.Forms, System.Drawing
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -73,3 +77,9 @@ jobs:
           name: look
           path: ${{ runner.temp }}/look
           retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: try
+          path: out/*.zip
+          retention-days: 7
+          compression-level: 0

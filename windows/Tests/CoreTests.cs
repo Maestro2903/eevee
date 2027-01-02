@@ -94,7 +94,8 @@ public class CoreTests
         await ring.Take("  " + Claude + "\r\n", Service.OpenAI);
         Assert.True(ring.Works(Service.Claude) && !ring.Works(Service.OpenAI));
         Assert.Equal(Claude, safe.Read("claude"));
-        Assert.Contains("Claude", ring.Moved);
+        Assert.Contains("Claude", ring.Moved!.Value.Words);
+        Assert.NotEqual(Service.Claude, ring.Moved!.Value.From);
         Assert.Contains("x-api-key=" + Claude, Assert.Single(net.Asked));
         Assert.DoesNotContain("x-api-key", ring.ForBrain().ToJsonString());
         ring.Forget(Service.Claude);

@@ -30,9 +30,17 @@ internal sealed partial class MainWindow : Window
         Title = "Eevee";
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         search = new AutoSuggestBox { PlaceholderText = "Search chats", QueryIcon = new SymbolIcon(Symbol.Find), Width = 360, UpdateTextOnSelect = false };
         search.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) it.Find(search.Text); };
-        search.SuggestionChosen += (_, e) => { if (e.SelectedItem is FrameworkElement { Tag: Talk t }) { search.Text = ""; it.Open(t); } };
+        search.QuerySubmitted += (_, e) =>
+        {
+            var t = e.ChosenSuggestion is FrameworkElement { Tag: Talk picked } ? picked : e.ChosenSuggestion is null && it.Query.Length > 0 && it.Found.Count > 0 ? it.Found[0].Talk : null;
+            if (t is null) return;
+            search.Text = "";
+            it.Find("");
+            it.Open(t);
+        };
         bar = new TitleBar { Title = "Eevee", IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"))) }, IsPaneToggleButtonVisible = true, Content = search };
         nav = new NavigationView { IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed, IsPaneToggleButtonVisible = false, IsSettingsVisible = true, OpenPaneLength = 272, CompactModeThresholdWidth = 0, ExpandedModeThresholdWidth = 860, IsPaneOpen = prefs.Yes("sidebar", true), IsTitleBarAutoPaddingEnabled = false };
         bar.PaneToggleRequested += (_, _) => { nav.IsPaneOpen = !nav.IsPaneOpen; prefs.Set("sidebar", nav.IsPaneOpen); };
@@ -176,7 +184,7 @@ internal sealed partial class MainWindow : Window
         var item = new NavigationViewItem { Content = t.Title, Icon = Look.Glyph(t.Pinned ? "\uE718" : "\uE8BD"), Tag = t };
         ToolTipService.SetToolTip(item, $"{t.Title}\n{t.Started.LocalDateTime:f}");
         MenuFlyoutItem Do(string name, string glyph, Action act) { var i = new MenuFlyoutItem { Text = name, Icon = Look.Glyph(glyph) }; i.Click += (_, _) => act(); return i; }
-        item.ContextFlyout = new MenuFlyout { Items = { Do(t.Pinned ? "Unpin" : "Pin", t.Pinned ? "\uE77A" : "\uE718", () => it.Pin(t)), Do("Rename", "\uE8AC", () => _ = Rename(t)), new MenuFlyoutSeparator(), Do("Delete", "\uE74D", () => _ = Delete(t)) } };
+        item.ContextFlyout = new MenuFlyout { Items = { Do(t.Pinned ? "Unpin" : "Pin", t.Pinned ? "\uE77A" : "\uE718", () => it.Pin(t)), Do("Rename", "\uE8AC", () => App.Try(() => Rename(t))), new MenuFlyoutSeparator(), Do("Delete", "\uE74D", () => App.Try(() => Delete(t))) } };
         return item;
     }
 

@@ -97,8 +97,8 @@ internal sealed partial class SettingsPage : UserControl
         if (what.HasFlag(Part.Model))
         {
             filling = true;
-            Fill(mind, Service.Minds, it.Ring.Mind);
-            Fill(speech, Service.Speakers, it.Ring.Speech);
+            Fill(mind, [.. Service.Minds.Where(s => it.Ring.Works(s) || s == it.Ring.Mind)], it.Ring.Mind);
+            Fill(speech, [.. Service.Speakers.Where(s => it.Ring.Works(s) || s == it.Ring.Speech)], it.Ring.Speech);
             foreach (var (s, text) in states) text.Text = it.Ring.Works(s) ? "Connected" : "";
             main.Text = it.Ring.Pick(it.Ring.Mind) is { Length: > 0 } m ? Model.Short(m) : $"Automatic, with {it.Ring.Mind.Name}";
             work.Text = it.Ring.Work is { } w ? $"{Model.Short(w.Model)}, with {w.Service.Name}" : "Automatic";
@@ -110,7 +110,7 @@ internal sealed partial class SettingsPage : UserControl
             facts.Children.Clear();
             if (it.Facts.Count == 0) { var none = Look.Text("Nothing remembered yet.", "Quiet"); none.Margin = new Thickness(0, 10, 0, 10); facts.Children.Add(none); }
             foreach (var f in it.Facts) { var row = Look.Spread(8, (Look.Chosen(f.Text), true), (Look.Icon("\uE74D", "Forget this", () => it.Forget(f)), false)); row.Padding = new Thickness(0, 4, 0, 4); facts.Children.Add(row); }
-            if (it.Facts.Count > 0) { var every = Look.Press("Forget everything", async () => { if (await window.Sure("Forget everything?", "Eevee loses all it has learned about you. You can’t undo this.", "Forget")) it.ForgetEverything(); }); every.Margin = new Thickness(0, 8, 0, 8); facts.Children.Add(every); }
+            if (it.Facts.Count > 0) { var every = Look.Press("Forget everything", () => App.Try(async () => { if (await window.Sure("Forget everything?", "Eevee loses all it has learned about you. You can’t undo this.", "Forget")) it.ForgetEverything(); })); every.Margin = new Thickness(0, 8, 0, 8); facts.Children.Add(every); }
         }
         if (what.HasFlag(Part.Spending)) Spend();
     }
@@ -118,7 +118,7 @@ internal sealed partial class SettingsPage : UserControl
     private static void Fill(ComboBox box, IReadOnlyList<Service> all, Service now)
     {
         var want = all.ToList();
-        if (box.Items.Count != want.Count) { box.Items.Clear(); foreach (var s in want) box.Items.Add(new ComboBoxItem { Content = s.Name, Tag = s }); }
+        if (!want.SequenceEqual(box.Items.OfType<ComboBoxItem>().Select(i => (Service)i.Tag))) { box.Items.Clear(); foreach (var s in want) box.Items.Add(new ComboBoxItem { Content = s.Name, Tag = s }); }
         box.SelectedIndex = want.IndexOf(now);
     }
 

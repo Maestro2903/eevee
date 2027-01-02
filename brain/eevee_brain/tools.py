@@ -119,7 +119,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             if path := await knowledge.run(knowledge.file_named, name):
                 found.append(str(path))
                 continue
-            if "/" not in name:
+            if "/" not in name and "\\" not in name:
                 there = ", ".join(f["name"] for f in await knowledge.run(knowledge.list_files))
                 raise ActionError(f"There is no file called {name} among the user's files. Look for it with find_on_mac and give its full path. Their files: {there or 'none'}.")
             if no_files():
@@ -158,7 +158,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         async def send(fields: dict) -> str:
             chosen = []
             for p in fields["attached"].splitlines():
-                if not p.startswith("/"):
+                if not Path(p).is_absolute():
                     raise ActionError("One of the files can't be found, so nothing was sent. Take it off and add it again.")
                 chosen.append(await asyncio.to_thread(computer.locate, p))
             return await kit.mail.send(fields["to"], fields["subject"], fields["body"], answering, chosen, cc=fields["cc"], bcc=fields["bcc"])

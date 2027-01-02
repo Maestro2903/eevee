@@ -33,7 +33,7 @@ internal sealed partial class Composer : UserControl
         box.PreviewKeyDown += Key;
         box.TextChanged += (_, _) => Buttons();
         box.Paste += Paste;
-        var add = Look.Icon("\uE710", "Add a picture or file", () => _ = Pick(), 16);
+        var add = Look.Icon("\uE710", "Add a picture or file", () => App.Try(Pick), 16);
         picker = new ModelPicker(it);
         model = new DropDownButton { Background = new SolidColorBrush(Look.Of(0)), BorderThickness = new Thickness(0), Padding = new Thickness(8, 5, 8, 5), Flyout = picker };
         ToolTipService.SetToolTip(model, "Change the model");
@@ -99,8 +99,7 @@ internal sealed partial class Composer : UserControl
     {
         if (!send.IsEnabled || it.Setup != Setup.Ready) return;
         var text = box.Text.Replace("\r\n", "\n").Replace('\r', '\n');
-        box.Text = "";
-        it.Type(text);
+        if (it.Type(text)) box.Text = "";
         Focus();
     }
 
@@ -112,12 +111,18 @@ internal sealed partial class Composer : UserControl
         Focus();
     }
 
-    private async void Paste(object _, TextControlPasteEventArgs e)
+    private void Paste(object _, TextControlPasteEventArgs e)
     {
-        var all = Clipboard.GetContent();
-        if (all.Contains(StandardDataFormats.StorageItems)) { e.Handled = true; it.Give((await all.GetStorageItemsAsync()).Select(i => i.Path)); return; }
+        DataPackageView all;
+        try { all = Clipboard.GetContent(); } catch (System.Runtime.InteropServices.COMException) { return; }
+        if (all.Contains(StandardDataFormats.StorageItems)) { e.Handled = true; App.Try(async () => it.Give((await all.GetStorageItemsAsync()).Select(i => i.Path))); return; }
         if (all.Contains(StandardDataFormats.Text) || !all.Contains(StandardDataFormats.Bitmap)) return;
         e.Handled = true;
+        App.Try(() => Keep(all));
+    }
+
+    private async Task Keep(DataPackageView all)
+    {
         try
         {
             using var stream = await (await all.GetBitmapAsync()).OpenReadAsync();

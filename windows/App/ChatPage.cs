@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -25,7 +26,7 @@ internal sealed partial class ChatPage : Grid
     private readonly HyperlinkButton earlier = new() { Content = "Earlier messages", HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Dictionary<int, (Moment Of, FrameworkElement View)> drawn = [];
     private (int Page, int? Past) page = (-1, null);
-    private bool following = true;
+    private bool following = true, worked;
     private (double At, double Most) last;
     private int more;
 
@@ -52,7 +53,7 @@ internal sealed partial class ChatPage : Grid
         earlier.Click += (_, _) => { more += Part_; following = false; Draw(Part.Chat); };
         AllowDrop = true;
         DragOver += (_, e) => { if (e.DataView.Contains(StandardDataFormats.StorageItems)) { e.AcceptedOperation = DataPackageOperation.Copy; e.DragUIOverride.Caption = "Give to Eevee"; } };
-        Drop += async (_, e) => { var hold = e.GetDeferral(); try { it.Give((await e.DataView.GetStorageItemsAsync()).Select(i => i.Path)); } finally { hold.Complete(); } };
+        Drop += (_, e) => App.Try(async () => { var hold = e.GetDeferral(); try { it.Give((await e.DataView.GetStorageItemsAsync()).Select(i => i.Path)); } finally { hold.Complete(); } });
         it.Changed += Draw;
         Draw(Part.All);
     }
@@ -80,10 +81,19 @@ internal sealed partial class ChatPage : Grid
         scroll.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
         if (home) greeting.Text = it.Name.Length == 0 ? Greeting() : $"{Greeting()}, {it.Name}";
         large.Phase = it.Phase;
+        Tell();
         if ((what & (Part.Chat | Part.Cards | Part.Place | Part.Setup)) != 0) Fill(all);
         var works = now && it.Writing && it.Phase is Phase.Thinking or Phase.Working;
         if (works) { (small.Phase, doing.Text) = (it.Phase, it.Phase == Phase.Working ? "Working" : "Thinking"); if (!list.Children.Contains(busy)) list.Children.Add(busy); }
         else list.Children.Remove(busy);
+    }
+
+    private void Tell()
+    {
+        var works = it.Phase is not (Phase.Asleep or Phase.Listening);
+        if (worked && !works && it.Moments.LastOrDefault(m => m.What is What.Eevee)?.What is What.Eevee said && it.Moments[^1].What is not What.Mine)
+            FrameworkElementAutomationPeer.CreatePeerForElement(composer)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, said.Text, "answer");
+        worked = works;
     }
 
     private static string Greeting() => DateTime.Now.Hour switch { < 5 => "Still up", < 12 => "Good morning", < 17 => "Good afternoon", _ => "Good evening" };
@@ -192,7 +202,6 @@ internal sealed partial class Said : Grid
         Children.Add(copy);
         Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Look.Of(0));
         AutomationProperties.SetName(this, "Eevee");
-        AutomationProperties.SetLiveSetting(this, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         Look.Hovering(this, copy);
     }
 

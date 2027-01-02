@@ -401,6 +401,8 @@ async def run_command(command: str, timeout: float = 120, argv: list[str] | None
         if isinstance(e, _TooMuch):
             raise ActionError("It printed far too much, so Eevee stopped it.") from None
         raise ActionError(f"It was still running after {timeout:.0f} seconds, so Eevee stopped it.") from None
+    if job:
+        job.let_go()
     text = (first + (b"\n...\n" if size > 2 * KEPT else b"") + last).decode(errors="replace").strip()
     text = text if len(text) <= 8000 else text[:4000] + "\n…\n" + text[-4000:]
     if proc.returncode:

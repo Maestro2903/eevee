@@ -1,14 +1,16 @@
 import json
 import re
 import shutil
+import tempfile
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
 
-from . import store
+from . import store, windows
 from .approvals import ActionError
+from .here import WINDOWS
 
 MOST = 60
 LONGEST = 40_000
@@ -122,6 +124,8 @@ class Skills:
         return next((s for s in self.all() if s["name"].lower() == " ".join(name.split())[:60].lower()), None)
 
     def _to_trash(self, id_: str, copy: bool = False) -> None:
+        if WINDOWS:
+            return self._to_bin(id_, copy)
         trash, n = Path.home() / ".Trash", 1
         to = trash / id_
         while to.exists():
@@ -131,6 +135,15 @@ class Skills:
             (shutil.copytree if copy else shutil.move)(str(self.folder / id_), str(to))
         except (OSError, shutil.Error) as e:
             raise ActionError("It couldn't be moved to the Trash.") from e
+
+    def _to_bin(self, id_: str, copy: bool) -> None:
+        try:
+            with tempfile.TemporaryDirectory(dir=self.folder.parent, prefix=".") as aside:
+                if copy:
+                    shutil.copytree(self.folder / id_, Path(aside) / id_)
+                windows.recycle(Path(aside) / id_ if copy else self.folder / id_)
+        except (OSError, shutil.Error) as e:
+            raise ActionError("It couldn't be moved to the Recycle Bin.") from e
 
     def bring(self, path: Path) -> dict:
         source = path if path.is_dir() else path.parent if path.name == "SKILL.md" else None

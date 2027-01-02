@@ -27,7 +27,8 @@ public sealed class Prefs
         try { all = file is not null && File.Exists(file) ? Json.Read(File.ReadAllText(file)) ?? [] : []; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = []; }
     }
 
-    public string Text(string name, string usual = "") => all.Text(name) is { Length: > 0 } t ? t : usual;
+    public string Text(string name, string usual = "") => all.Has(name) ? all.Text(name) : usual;
+    public void Hold(string name, string value) => Put(name, JsonValue.Create(value));
     public bool Yes(string name, bool usual = false) => all.Has(name) ? all.Yes(name) : usual;
     public double Number(string name, double usual) => all.Number(name) ?? usual;
     public void Set(string name, string? value) => Put(name, string.IsNullOrEmpty(value) ? null : JsonValue.Create(value));

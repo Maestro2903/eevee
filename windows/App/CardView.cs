@@ -212,6 +212,7 @@ internal sealed partial class ApprovalView : UserControl
     {
         telling.Stop();
         boxes.Clear();
+        var longs = new List<(Func<string> Text, int Most)>();
         var (d, open, verb) = (card.Data, card.Waits, card.Data.Text("verb"));
         var (fields, status, note) = (d.Inside("fields") ?? [], d.Text("status"), d.Text("note").Trim());
         FrameworkElement mark = status == "acting" ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(status == "done" ? "\uE73E" : open ? verb switch { "send" or "message" or "unsend" => "\uE724", "event" or "change_event" or "delete_event" => "\uE787", "run" => "\uE756", _ => "\uE8D7" } : "\uE783", 18);
@@ -223,7 +224,7 @@ internal sealed partial class ApprovalView : UserControl
             if (!f.Edits || !open)
             {
                 if (!f.Long) all.Children.Add(Look.Chosen(f.Name.Length > 0 ? $"{f.Name}: {text}" : text, f.Name.Length > 0 ? "Quiet" : "Strong"));
-                else { var said = Look.Chosen(text); if (f.Mono) said.FontFamily = new FontFamily("Cascadia Mono, Consolas"); all.Children.Add(f.Id == "what" ? said : Look.Boxed("Well", new ScrollViewer { Content = said, MaxHeight = 240 })); }
+                else { var said = Look.Chosen(text); if (f.Mono) said.FontFamily = new FontFamily("Cascadia Mono, Consolas"); all.Children.Add(f.Id == "what" ? said : Look.Boxed("Well", new ScrollViewer { Content = said, MaxHeight = 240 })); if (f.Id != "what") longs.Add((() => text, 12)); }
                 continue;
             }
             var box = new TextBox { Header = f.Mono || f.Long && verb == "message" ? null : f.Name, Text = text.Replace("\n", "\r"), AcceptsReturn = f.Long, TextWrapping = f.Long ? TextWrapping.Wrap : TextWrapping.NoWrap, MaxHeight = f.Long ? 320 : double.PositiveInfinity, IsSpellCheckEnabled = !f.Mono };
@@ -231,10 +232,20 @@ internal sealed partial class ApprovalView : UserControl
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, f.Name);
             box.TextChanged += (_, _) => { telling.Stop(); telling.Start(); };
             boxes[f.Id] = box;
+            if (f.Long) longs.Add((() => box.Text, 15));
             all.Children.Add(box);
         }
         if (verb == "control" && open) all.Children.Add(Look.Text("It asks again before anything is sent, bought or deleted.", "Small"));
         if (note.Length > 0) all.Children.Add(open || status == "failed" ? Look.Chosen(note, "Wrong") : verb is "send" or "message" or "unsend" or "event" or "change_event" or "delete_event" ? Look.Text(note, "Quiet") : WordsView.Code(note));
+        if (open && longs.Count > 0)
+        {
+            var tells = Look.Text("", "Small");
+            void Measure() { var wide = Math.Max(20, (int)((ActualWidth - 64) / 7.9)); tells.Text = longs.Select(l => Asking.Longer(l.Text(), l.Most, wide)).FirstOrDefault(w => w is not null) ?? ""; tells.Visibility = tells.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+            all.SizeChanged += (_, _) => Measure();
+            foreach (var b in boxes.Values) b.TextChanged += (_, _) => Measure();
+            Measure();
+            all.Children.Add(tells);
+        }
         if (open)
         {
             var yes = Look.Press(Asking.Action(verb), () => { telling.Stop(); it.Approve(card.Id, Fields()); }, true);
