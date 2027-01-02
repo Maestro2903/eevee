@@ -29,6 +29,7 @@ internal sealed partial class MainWindow : Window
     private MailPage? mail;
     private MusicPage? music;
     private RoutinesPage? routines;
+    private FilesPage? files;
     private Setup shown = (Setup)(-1);
     private bool narrow;
 
@@ -41,7 +42,7 @@ internal sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.TitleBar.ButtonBackgroundColor = AppWindow.TitleBar.ButtonInactiveBackgroundColor = Look.Of(0);
         chat = new ChatPage(it);
-        search = new SearchPanel(it);
+        search = new SearchPanel(it, this);
         fold = Look.Icon("panel_left", "Hide or show the sidebar (Ctrl B)", Fold);
         fresh = Look.Icon("compose", "New chat (Ctrl N)", Fresh);
         side = new Sidebar(it, this, Fold);
@@ -82,6 +83,7 @@ internal sealed partial class MainWindow : Window
     public SettingsPage? Settings => settings;
 
     public void Fresh() { it.NewChat(); if (narrow) split.IsPaneOpen = false; chat.Focus(); }
+    public void Finds(string words) => search.Look_(words);
     public void Search() { if (it.Setup != Setup.Ready) return; if (narrow) split.IsPaneOpen = false; search.Open(); }
     public void CloseSearch() => search.Close();
     public void Parts(string part) { it.Go(new Place.Settings()); if (part != "settings") settings?.Show(part); }
@@ -166,12 +168,21 @@ internal sealed partial class MainWindow : Window
         On(VirtualKey.K, VirtualKeyModifiers.Control, Search);
         On((VirtualKey)188, VirtualKeyModifiers.Control, () => it.Go(new Place.Settings()));
         On(VirtualKey.B, VirtualKeyModifiers.Control, Fold);
+        On(VirtualKey.T, VirtualKeyModifiers.Control, it.Toggle);
+        On((VirtualKey)190, VirtualKeyModifiers.Control, it.Interrupt);
+        foreach (var (key, by) in new[] { ((VirtualKey)187, 1), (VirtualKey.Add, 1), ((VirtualKey)189, -1), (VirtualKey.Subtract, -1) }) On(key, VirtualKeyModifiers.Control, () => Reading.Be(Reading.Step + by, prefs));
+        On(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Reading.Be(1, prefs));
+        foreach (var (key, act) in new (VirtualKey, Action)[] { (VirtualKey.Number1, Fresh), (VirtualKey.Number2, () => it.Go(new Place.Mail())), (VirtualKey.Number3, () => it.Go(new Place.Music())), (VirtualKey.Number4, () => it.Go(new Place.Files())), (VirtualKey.Number5, () => it.Go(new Place.Routines())) })
+            On(key, VirtualKeyModifiers.Control, () => { if (it.Setup == Setup.Ready) act(); });
+        all.AllowDrop = true;
+        all.DragOver += (_, e) => { if (it.Setup == Setup.Ready && e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) { e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy; e.DragUIOverride.Caption = "Give to Eevee"; } };
+        all.Drop += (_, e) => App.Try(async () => { var hold = e.GetDeferral(); try { var paths = (await e.DataView.GetStorageItemsAsync()).Select(i => i.Path).ToList(); if (it.Place is not (Place.Chat or Place.Past)) it.Go(new Place.Chat()); it.Give(paths); } finally { hold.Complete(); } });
     }
 
     private void Draw(Part what)
     {
         if (what.HasFlag(Part.Setup) || shown != it.Setup) Stage();
-        if (what.HasFlag(Part.Place)) { page.Content = it.Place switch { Place.Settings => settings ??= new SettingsPage(it, this, prefs), Place.Mail => mail ??= new MailPage(it), Place.Music => music ??= new MusicPage(it), Place.Routines => routines ??= new RoutinesPage(it), _ => (UIElement)chat }; if (narrow) split.IsPaneOpen = false; }
+        if (what.HasFlag(Part.Place)) { page.Content = it.Place switch { Place.Settings => settings ??= new SettingsPage(it, this, prefs), Place.Mail => mail ??= new MailPage(it), Place.Music => music ??= new MusicPage(it), Place.Routines => routines ??= new RoutinesPage(it), Place.Files => files ??= new FilesPage(it), _ => (UIElement)chat }; if (narrow) split.IsPaneOpen = false; }
         if ((what & (Part.Talks | Part.Place | Part.Chat)) != 0) Head();
         if (what.HasFlag(Part.Notice))
         {

@@ -5,8 +5,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
 
 namespace Eevee;
 
@@ -47,9 +45,7 @@ internal sealed partial class ChatPage : Grid
         scroll.ViewChanged += (_, _) => Moved();
         list.SizeChanged += (_, _) => { if (following) ToEnd(); };
         earlier.Click += (_, _) => { more += Part_; following = false; Draw(Part.Chat); };
-        AllowDrop = true;
-        DragOver += (_, e) => { if (e.DataView.Contains(StandardDataFormats.StorageItems)) { e.AcceptedOperation = DataPackageOperation.Copy; e.DragUIOverride.Caption = "Give to Eevee"; } };
-        Drop += (_, e) => App.Try(async () => { var hold = e.GetDeferral(); try { it.Give((await e.DataView.GetStorageItemsAsync()).Select(i => i.Path)); } finally { hold.Complete(); } });
+        Reading.Changed += () => { Empty(); Draw(Part.Chat); };
         it.Changed += Draw;
         Draw(Part.All);
     }
@@ -157,7 +153,7 @@ internal sealed partial class Asked : Grid
 
     public Asked(Assistant it, string said)
     {
-        text = new TextBlock { Text = said, Style = Look.Style("Body"), FontSize = 15, LineHeight = 22, IsTextSelectionEnabled = true };
+        text = new TextBlock { Text = said, Style = Look.Style("Body"), FontSize = 15 * Reading.Scale, LineHeight = 22 * Reading.Scale, IsTextSelectionEnabled = true };
         var acts = Look.Side(0, Look.Icon("copy", "Copy", () => App.Copy(text.Text)), Look.Icon("edit", "Edit and send again", () => it.Correct(text.Text)));
         acts.VerticalAlignment = VerticalAlignment.Center;
         ColumnDefinitions.Add(new ColumnDefinition());

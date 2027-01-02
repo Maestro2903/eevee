@@ -25,7 +25,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         var app = (App)Current;
         if (app.left) return;
         app.left = true;
-        foreach (var end in new Action[] { () => app.it?.Stop(), () => app.tray?.Dispose(), () => app.dictating?.Quit(), () => app.selected?.Close(), () => app.reach?.Quit(), () => app.floats?.Quit(), () => app.window?.Close() })
+        foreach (var end in new Action[] { () => app.it?.Stop(), () => app.tray?.Dispose(), () => { if (!Demo && app.prefs is { } p) Lid.Keep(p, false); }, () => app.dictating?.Quit(), () => app.selected?.Close(), () => app.reach?.Quit(), () => app.floats?.Quit(), () => app.window?.Close() })
             try { end(); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { Note(e); }
         app.Exit();
     }
@@ -88,6 +88,9 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         var vault = Demo ? null : new Vault(safe, prefs, () => Relay.Read(Path.Combine(Folder, "cloud.json")));
         if (vault is not null) safe = vault;
         if (Demo && !args.Contains("--new")) { foreach (var s in new[] { "claude", "deepgram", "mail" }) safe.Write(s, "good"); safe.Write("spotify", "refresh-0"); prefs.Set("mailAddress", "you@gmail.com"); }
+        Body.Be((Shape)(int)Math.Clamp(prefs.Number("shape", 3), 0, 3), (int)prefs.Number("color", 1));
+        Reading.Be((int)prefs.Number("textSize", 1), null);
+        Lid.Keep(prefs, false);
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
         it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
         if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), Ear);
@@ -114,6 +117,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         Rules.Spelled = Spelling.Knows;
         it.Locked = Locked;
         it.Quiet = Calm.Now;
+        it.OthersListen = Calm.OthersListen;
         reach = new Reach(it, prefs, Folder);
         floats = new FloatingWindow(it, prefs, Front);
         Eyes.Mine.Add(WinRT.Interop.WindowNative.GetWindowHandle(floats));
@@ -123,7 +127,11 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         near = new Near(it, Ear);
         tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
         tray.Slept += sleeps => { it.Signal(sleeps ? "mac_sleeps" : "mac_wakes"); if (!sleeps) _ = it.Listen(); };
-        it.Changed += p => { if ((p & (Part.Phones | Part.Setup)) != 0) Awake.Keep(prefs.Yes("awake") && it.Setup == Setup.Ready && it.Phones.Items.Count > 0); };
+        it.Changed += p => { if ((p & (Part.Phones | Part.Setup)) != 0) KeepAwake(); };
+        minds = main.CreateTimer();
+        minds.Interval = TimeSpan.FromSeconds(8);
+        minds.Tick += (_, _) => { it.LookAtMic(); if (prefs.Yes("lidAwake")) KeepAwake(); };
+        minds.Start();
         updates = new Updates(typeof(App).Assembly.GetName().Version!.ToString(3), System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "ARM64" : "x64", Path.Combine(Folder, "Update"), prefs, Newer);
         if (!Demo)
         {
@@ -157,7 +165,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         if (Demo && Given("--brain") is { } repo)
             return new Pretending(new Brain(Path.Combine(repo, ".venv", "Scripts", "python.exe"), repo, log, Main, "tests/demo_brain.py", new Dictionary<string, string> { ["EEVEE_DEMO"] = "1" }), Folder);
         var at = Path.Combine(AppContext.BaseDirectory, "brain");
-        return new Brain(Path.Combine(at, "python", "python.exe"), at, log, Main);
+        return new Brain(Path.Combine(at, "python", "python.exe"), at, log, Main, more: new Dictionary<string, string> { ["EEVEE_FILMS"] = Environment.ProcessPath ?? "" });
     }
 
     private void After(TimeSpan wait, Action act)
@@ -167,6 +175,15 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         timer.IsRepeating = false;
         timer.Tick += (_, _) => act();
         timer.Start();
+    }
+
+    private DispatcherQueueTimer? minds;
+    public static void KeepAwake()
+    {
+        if (Current is not App { it: { } it, prefs: { } prefs }) return;
+        var lid = prefs.Yes("lidAwake") && !Lid.Tired;
+        Awake.Keep(lid || prefs.Yes("awake") && it.Setup == Setup.Ready && it.Phones.Items.Count > 0);
+        if (!Demo) Lid.Keep(prefs, lid);
     }
 
     private Updates? updates;
@@ -258,6 +275,12 @@ internal sealed partial class App : Application, IXamlMetadataProvider
 
     private static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
     private static readonly HashSet<string> Opened = [".pdf", ".txt", ".md", ".rtf", ".csv", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".tif", ".tiff", ".mp3", ".m4a", ".wav", ".flac", ".mp4", ".mov", ".m4v", ".mkv"];
+
+    public static void Reveal(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path.Contains('"') || !Path.Exists(path)) return;
+        try { Process.Start(new ProcessStartInfo(Explorer, $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { }
+    }
 
     public static void Show(string path)
     {

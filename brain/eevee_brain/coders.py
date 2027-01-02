@@ -6,6 +6,7 @@ import re
 import shlex
 import shutil
 import signal
+import subprocess
 import tempfile
 import time
 import uuid
@@ -21,10 +22,11 @@ from .here import WINDOWS
 from .hub import Hub, Place, its_talk, within
 from .plugs import path, spelled
 from .redact import redact
+from .workshop import NEEDED, Alone, Workshop, calm_git, environment, gh_token, straight
 
 AGENTS = {"codex": "Codex", "agy": "Antigravity", "opencode": "OpenCode", "copilot": "Copilot"}
 GET = {"codex": "https://developers.openai.com/codex/cli", "agy": "https://antigravity.google", "opencode": "https://opencode.ai", "copilot": "https://github.com/features/copilot/cli"}
-LOGIN = {"codex": "codex login", "agy": "agy login", "opencode": "opencode auth login", "copilot": "copilot login"}
+LOGIN = {"codex": "codex login", "agy": "agy login", "opencode": "opencode auth login", "copilot": "gh auth login" if WINDOWS else "copilot login"}
 LONGEST = 3600.0
 STARTING = 90.0
 ANSWERING = 900.0
@@ -54,10 +56,13 @@ HIDDEN = (
     "Library/Messages", "Library/Mail", "Library/Cookies", "Library/Safari", "Library/Containers", "Library/Group Containers",
     *(f"Library/Application Support/{n}" for n in ("Eevee", "Evie", "Eevee Release", "Google/Chrome", "Firefox", "Arc", "BraveSoftware", "Microsoft Edge", "1Password", "Bitwarden", "com.apple.TCC", "gcloud")),
 )
+PC_OWN = {"codex": (".codex",), "copilot": (".copilot", "AppData/Local/copilot")}
+PC_FIXED = {"codex": tuple(f".codex/{n}" for n in ("config.toml", "AGENTS.md", "AGENTS.override.md", "hooks", "hooks.json", "rules", "skills", "plugins", "prompts", "bin", "packages", "managed_config.toml"))}
 STORES = {"npm_config_cache": "npm", "UV_CACHE_DIR": "uv", "PIP_CACHE_DIR": "pip", "YARN_CACHE_FOLDER": "yarn", "GOCACHE": "go", "PRE_COMMIT_HOME": "pre-commit", "BUN_INSTALL_CACHE_DIR": "bun",
           "GOPATH": "go-path", "CARGO_HOME": "cargo", "COPILOT_CACHE_HOME": "copilot"}
 TEMP = not WINDOWS and os.confstr(65537) or "/private/tmp/eevee-none"
 ALOUD = 30.0
+_OWN_GROUP: dict[str, Any] = {"creationflags": 0x08000000} if WINDOWS else {"start_new_session": True}
 SIGNED = {"codex": ".codex", "copilot": ".config/gh"}
 CALM = {"agy": "default", "copilot": "https://agentclientprotocol.com/protocol/session-modes#agent"}
 ASKS = [{"action": a, "resource": "*", "effect": e} for a, e in (("shell", "ask"), ("webfetch", "ask"), ("external_directory", "ask"), ("opencode_api", "deny"))] + [
@@ -362,6 +367,7 @@ class Coders:
         self._one: dict[str, asyncio.Lock] = {}
         self._spoke: dict[str, float] = {}
         self._real: str | None = None
+        self._shop = Workshop(data, HOME, HIDDEN)
 
     def _jobs(self) -> dict[str, dict]:
         try:
@@ -384,11 +390,20 @@ class Coders:
 
     @staticmethod
     def here() -> list[dict]:
-        return [{"id": a, "name": name, "here": not WINDOWS and bool(shutil.which(a, path=path())), "get": GET[a]} for a, name in AGENTS.items()]
+        return [{"id": a, "name": name, "here": bool(shutil.which(a, path=path())), "get": GET[a]} for a, name in AGENTS.items()]
+
+    @property
+    def ready(self) -> bool:
+        return not WINDOWS or self._shop.ready
+
+    async def set_up(self, on: bool) -> None:
+        if self._going:
+            raise ActionError("Wait until the coding agents are done.")
+        await (self._shop.set_up if on else self._shop.remove)()
 
     def which(self, agent: str) -> str:
-        if WINDOWS:
-            raise ActionError("Coding agents don't work on Windows yet.")
+        if not self.ready:
+            raise ActionError(NEEDED)
         if agent in AGENTS:
             self.program(agent)
             return agent
@@ -427,10 +442,16 @@ class Coders:
         return self._real or "/usr/bin/git"
 
     async def _changes(self, folder: Path) -> dict[str, Any] | None:
-        git = await self._git()
+        if WINDOWS:
+            try:
+                git = [*await asyncio.to_thread(calm_git, folder), "-C", str(folder), "status", "--ignore-submodules=dirty"]
+            except (OSError, subprocess.SubprocessError):
+                return None
+        else:
+            git = [*quiet_wall(), await self._git(), "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.required=false", "-C", str(folder), "status"]
         run = await asyncio.create_subprocess_exec(
-            *quiet_wall(), git, "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.required=false", "-C", str(folder), "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+            *git, "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **_OWN_GROUP)
         out = None
         try:
             async with asyncio.timeout(20):
@@ -439,7 +460,7 @@ class Coders:
             pass
         finally:
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(run.pid, signal.SIGKILL)
+                run.kill() if WINDOWS else os.killpg(run.pid, signal.SIGKILL)
         if out is None or run.returncode:
             return None
         return await asyncio.to_thread(lambda: {name: _mark(folder / name) for part in os.fsdecode(out).split("\0") if (name := part[3:])})
@@ -460,7 +481,7 @@ class Coders:
         shown = spelled({"task": task, "project": str(where)})
         if shown is None:
             raise ActionError("That's too long to show the user first. Make the task shorter.")
-        shown += "\n\n" + ("It changes files and runs commands there by itself, without internet." if agent == "codex" else "It changes files there by itself. It asks you before commands that could change something, unless you once told it to always allow them.") + (
+        shown += "\n\n" + ("It changes files and runs commands there by itself, without internet." if agent == "codex" and not WINDOWS else "It changes files and runs commands there by itself, and can use the internet. It can't read your other files." if agent == "codex" else "It changes files there by itself. It asks you before commands that could change something, unless you once told it to always allow them.") + (
             f"\n{loose} file{'s have' if loose != 1 else ' has'} changes that aren't committed yet." if loose else "")
 
         async def go(_: dict) -> str:
@@ -490,6 +511,8 @@ class Coders:
     def _command(self, job: dict, box: Path) -> tuple[list[str], dict[str, str]]:
         agent, folder = job["agent"], Path(job["folder"])
         program = self.program(agent)
+        if WINDOWS:
+            return self._command_here(agent, program, folder, box, job)
         env = {k: v for k, v in os.environ.items() if k in ("HOME", "USER", "LOGNAME", "LANG", "SHELL")} | {"PATH": path(), "TMPDIR": f"{box}/", "NO_COLOR": "1"} | {k: str(box / v) for k, v in STORES.items()} | {"GOFLAGS": "-modcacherw"}
         if agent == "codex":
             again = ["resume", job["session"]] if job.get("session") else []
@@ -498,6 +521,24 @@ class Coders:
             env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"snapshots": False, "permissions": ASKS, "agents": {a: {"permissions": ASKS} for a in ("build", "general", "explore")}})
         args = {"agy": ["acp"], "opencode": ["acp"], "copilot": ["--acp", "--no-auto-update", "--disable-builtin-mcps", "--deny-tool", "shell(git push)", "--deny-tool", "shell(git commit)"]}[agent]
         return [*wall(agent, folder, box), program, *args], env
+
+    def _command_here(self, agent: str, program: str, folder: Path, box: Path, job: dict) -> tuple[list[str], dict[str, str]]:
+        env = environment(box, path()) | {"NO_COLOR": "1"} | {k: str(box / v) for k, v in STORES.items()} | {"GOFLAGS": "-modcacherw"}
+        args = {"agy": ["acp"], "opencode": ["acp"], "copilot": ["--acp", "--no-auto-update", "--disable-builtin-mcps", "--deny-tool", "shell(git push)", "--deny-tool", "shell(git commit)"]}.get(agent)
+        if args is None:
+            args = ["exec", "--json", "--color", "never", "--ignore-rules", "-c", 'approval_policy="never"', "-c", 'sandbox_mode="danger-full-access"', "-C", str(folder), *(["resume", job["session"]] if job.get("session") else []), "-"]
+        if agent == "opencode":
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"snapshots": False, "permissions": ASKS, "agents": {a: {"permissions": ASKS} for a in ("build", "general", "explore")}})
+        return self._shop.command([*straight(program), *args]), env
+
+    async def _opens(self, job: dict, folder: Path, box: Path, env: dict[str, str]) -> None:
+        agent = job["agent"]
+        jobs = self._jobs()
+        going = {jobs[i]["folder"] for i in self._going if i in jobs}
+        own, fixed = PC_OWN.get(agent) or OWN[agent], PC_FIXED.get(agent) or FIXED[agent]
+        await self._shop.open(folder, box, [HOME / p for p in own], [HOME / p for p in fixed], env["PATH"], going)
+        if agent == "copilot" and (token := await gh_token()):
+            env["COPILOT_GITHUB_TOKEN"] = token
 
     async def _show(self, id_: str, job: dict, **data: Any) -> None:
         await self._hub.card(id_, "task", **{"title": job["title"], "status": "working", "step": "Starting", "helpers": [], "documents": [], **data})
@@ -510,8 +551,11 @@ class Coders:
             await self._show(id_, job)
             before = await self._changes(folder)
             command, env = self._command(job, box)
-            process = await asyncio.create_subprocess_exec(*command, cwd=folder, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=LINE, start_new_session=True)
-            kin = Kin(process, box)
+            if WINDOWS:
+                await self._show(id_, job, step="Opening the project for it")
+                await self._opens(job, folder, box, env)
+            process = await asyncio.create_subprocess_exec(*command, cwd=folder, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=LINE, **_OWN_GROUP)
+            kin = (Alone if WINDOWS else Kin)(process, box)
             async with asyncio.timeout(LONGEST):
                 words = await (self._codex if job["agent"] == "codex" else self._acp)(id_, job, process)
         except asyncio.CancelledError:
@@ -534,6 +578,8 @@ class Coders:
         except Exception:
             logger.exception("a coding agent wouldn't end")
         await asyncio.to_thread(_clear, box)
+        if WINDOWS:
+            await self._shop.close(box)
         if closing:
             return
         after = None

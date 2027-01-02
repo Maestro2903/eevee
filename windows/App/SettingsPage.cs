@@ -22,7 +22,7 @@ internal sealed partial class SettingsPage : UserControl
     private readonly Dictionary<string, Line> lines = [];
     private readonly ColumnDefinition left = new() { Width = new GridLength(220) };
     private readonly Dictionary<string, StackPanel> made = [];
-    private readonly (string Id, string Title, string Icon, Func<UIElement[]> Make)[] parts;
+    private readonly (string Id, string Title, string Icon, Func<UIElement?[]> Make)[] parts;
     private bool filling;
 
     public void Show(string part) { if (parts.Any(p => p.Id == part)) Fill(part); }
@@ -72,27 +72,34 @@ internal sealed partial class SettingsPage : UserControl
         var writing = Keys_("Write what I say, in any app", "dictationKeys", Tray.Writing, () => App.Dictating?.Shortcut());
         var selecting = Keys_("Change or explain the selected text", "selectKeys", Tray.Selecting, () => App.Selected?.Shortcut());
         var tidies = Switch("Tidy what I say with AI", prefs.Yes("dictationTidies"), on => prefs.Set("dictationTidies", on));
+        var captions = Switch("Show what’s said on screen", it.Captions, on => it.Captions = on);
+        var shares = Switch("Leave the microphone to other apps", it.SharesMic, on => it.SharesMic = on);
+        var expects = Switch("Expect names I use", it.ExpectsNames, on => it.ExpectsNames = on);
+        var lid = Switch("Stay awake with the lid closed", prefs.Yes("lidAwake"), on => { prefs.Set("lidAwake", on); App.KeepAwake(); });
         voice.SelectionChanged += (_, _) => { if (!filling && voice.SelectedItem is ComboBoxItem { Tag: string id }) it.Voice = id; };
         AutomationProperties.SetName(voice, "Voice");
 
         parts =
         [
             ("general", "General", "settings", () => [Row("Name", "", name), Row("What Eevee calls you", "", calls), Row("Your English", "So names and words are spelled your way.", english),
-                new UpdatesPart(), Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays), Row("Help", "", Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee"))))]),
+                new UpdatesPart(), Head("App"), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays), Lid.Here || App.Demo ? Row("Stay awake with the lid closed", "Stops at 20% battery. Don’t put it in a bag like this.", lid) : null, Row("Help", "", Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee"))))]),
+            ("look", "Appearance", "paint_brush", () => [new LookPart(prefs, theme)]),
+            ("shortcuts", "Shortcuts", "keyboard", () => [new ShortcutsPart(Row("Talk to Eevee, or stop", "", shortcut), Row("Write what I say, in any app", "Hold it while you speak, or press it once to start and once to stop.", writing), Row("Change or explain the selected text", "", selecting))]),
             ("keys", "Models and keys", "key", () => [Row("AI provider", "", mind), Row("Default model", main, change), Row("Background tasks", work, Look.Side(8, usual, longer)), Head("AI providers"), Keys(Service.Minds), Head("Where keys are kept"), new VaultPart(it)]),
-            ("voice", "Voice", "device_eq", () => [Row("Voice provider", "", speech), Row("Voice", "", voice), Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
-                Row("Shortcut to talk", "", shortcut), Head("In any app"), Row("Write what I say", "Hold it while you speak, or press it once to start and once to stop. In English, heard on this PC.", writing), Row("Tidy it with AI", "Your words are sent to your AI provider, and appear about a second later.", tidies), Row("Change or explain the selected text", "", selecting), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), new VocabularyPart(it)]),
+            ("voice", "Voice", "device_eq", () => [Row("Voice provider", "", speech), Row("Voice", "", voice), Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud), Row("Show what’s said on screen", "", captions), Row("Leave the microphone to other apps", "While another app listens, Eevee doesn’t hear its name.", shares),
+                Head("Writing what you say"), Row("Tidy it with AI", "Your words are sent to your AI provider, and appear about a second later.", tidies), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), Row("Expect names I use", "People you message, music you play, and your folders. Sent to your providers while you talk.", expects), new VocabularyPart(it)]),
             ("phone", "Phone", "phone", () => [new PhonePart(it)]),
             ("accounts", "Accounts", "account", () => [new GooglePart(it), accounts, new MessagesPart(it)]),
-            ("tools", "Connectors", "plug_connected", () => [new ToolsPart(it)]),
+            ("tools", "Connectors", "plug_connected", () => [new ToolsPart(it), Head("Other computers"), new ComputersPart(it)]),
             ("skills", "Skills", "skill", () => [new SkillsPart(it)]),
             ("memory", "Memory", "brain", () => [Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 8, 8, 8)), Head("Files"), new FilesPart(it), Head("Backup"), new BackupPart(it)]),
             ("spending", "Usage", "usage", () => [Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16))]),
+            ("privacy", "Privacy", "shield", () => [new PrivacyPart(it)]),
         ];
         foreach (var (id, title, icon, _) in parts)
         {
             list.Children.Add(lines[id] = new Line(icon, title, () => Fill(id)));
-            if (id is "general" or "voice" or "tools") lines[id].Margin = new Thickness(0, 0, 0, 12);
+            if (id is "shortcuts" or "voice" or "tools") lines[id].Margin = new Thickness(0, 0, 0, 12);
             ToolTipService.SetToolTip(lines[id], title);
         }
         Scroll = Look.Scroll(sheet);

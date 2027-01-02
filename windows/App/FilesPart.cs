@@ -7,6 +7,7 @@ namespace Eevee;
 
 internal sealed partial class FilesPart : UserControl
 {
+    public static bool Reads(string path) => Readable.Contains(Path.GetExtension(path).ToLowerInvariant());
     private static readonly string[] Readable = [".pdf", ".docx", ".xlsx", ".pptx", ".md", ".txt", ".rtf", ".csv"];
     public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Eevee", "Files");
     private readonly Assistant it;
@@ -33,10 +34,15 @@ internal sealed partial class FilesPart : UserControl
     {
         var ask = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         foreach (var r in Readable) ask.FileTypeFilter.Add(r);
+        await Add(it, [.. (await ask.PickMultipleFilesAsync()).Select(f => f.Path)]);
+    }
+
+    public static async Task Add(Assistant it, IReadOnlyList<string> paths)
+    {
         var (added, refused) = (0, new List<string>());
-        foreach (var one in await ask.PickMultipleFilesAsync())
+        foreach (var from in paths)
         {
-            var (from, to) = (one.Path, Path.Combine(Folder, Path.GetFileName(one.Path)));
+            var to = Path.Combine(Folder, Path.GetFileName(from));
             if (!Readable.Contains(Path.GetExtension(from), StringComparer.OrdinalIgnoreCase)) { refused.Add(Path.GetFileName(from)); continue; }
             try
             {
@@ -48,7 +54,7 @@ internal sealed partial class FilesPart : UserControl
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { refused.Add(Path.GetFileName(from)); }
         }
-        if (added > 0) it.Signal("files_changed");
+        if (added > 0) { it.Signal("files_changed"); it.Mention(added == 1 ? "Eevee knows that file now." : $"Eevee knows {added} more files now."); }
         if (refused.Count > 0) it.Report($"Eevee couldn’t add {string.Join(", ", refused)}. It reads PDF, Word, Excel, PowerPoint, text, Markdown and CSV files.");
     }
 }

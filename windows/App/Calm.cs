@@ -16,10 +16,12 @@ internal static class Calm
             if (state == 1) return "locked";
             if (state is 3 or 4) return "busy";
         }
-        return OthersListen() ? "busy" : "free";
+        return OthersListen(true) ? "busy" : "free";
     }
 
-    private static bool OthersListen()
+    public static bool OthersListen() => OthersListen(false);
+
+    private static bool OthersListen(bool unsure)
     {
         try
         {
@@ -35,6 +37,6 @@ internal static class Calm
             }
             return false;
         }
-        catch (Exception e) when (e is COMException or InvalidCastException or NotSupportedException) { return true; }
+        catch (Exception e) when (e is COMException or InvalidCastException or NotSupportedException) { return unsure; }
     }
 }

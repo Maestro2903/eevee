@@ -65,7 +65,7 @@ internal static class Parts
 internal sealed partial class ToolsPart : UserControl
 {
     private readonly Assistant it;
-    private readonly StackPanel list = new() { Spacing = 4 }, popular = new() { Spacing = 4 };
+    private readonly StackPanel list = new() { Spacing = 4 }, popular = new() { Spacing = 4 }, coders = new() { Spacing = 4 };
     private readonly HashSet<string> open = [];
     private string? drawn;
 
@@ -73,8 +73,8 @@ internal sealed partial class ToolsPart : UserControl
     {
         this.it = it;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = Look.Stack(4, new BrowsePart(it), list, popular, Parts.Head("Your home"), Home(), Parts.Head("Custom connector"), Custom());
-        Loaded += (_, _) => { it.Changed += Draw; drawn = null; Draw(Part.Tools); };
+        Content = Look.Stack(4, new BrowsePart(it), list, popular, Parts.Head("Your home"), Home(), coders, Parts.Head("Custom connector"), Custom());
+        Loaded += (_, _) => { it.Changed += Draw; drawn = null; Draw(Part.Tools); it.LookForCoders(); };
         Unloaded += (_, _) => it.Changed -= Draw;
     }
 
@@ -89,8 +89,10 @@ internal sealed partial class ToolsPart : UserControl
     {
         if (!what.HasFlag(Part.Tools)) return;
         var now = string.Join("|", it.Plugs.Select(p => $"{p} {it.Says(p)} {it.StateOf(p)?.State} {string.Join(",", it.StateOf(p)?.Tools ?? [])}"));
+        now += $"|{it.CodersReady}{it.CodersWait}{string.Join(",", it.Coders)}";
         if (now == drawn) return;
         drawn = now;
+        Agents();
         list.Children.Clear();
         popular.Children.Clear();
         if (it.Plugs.Count > 0) list.Children.Add(Parts.Head("Connected"));
@@ -99,6 +101,22 @@ internal sealed partial class ToolsPart : UserControl
         if (left.Count > 0) popular.Children.Add(Parts.Head("Popular"));
         foreach (var (name, url) in left) popular.Children.Add(Parts.Row(name, "", Parts.Named(Look.Press("Add", () => App.Try(() => Add([Plug.At(name, url)]))), "Add " + name)));
         Parts.Gather(popular);
+    }
+
+    private void Agents()
+    {
+        coders.Children.Clear();
+        if (it.Coders.Count == 0) return;
+        coders.Children.Add(Parts.Head("Coding agents"));
+        foreach (var c in it.Coders) coders.Children.Add(Parts.Row(c.Name, "", c.Here ? Look.Text("On this PC", "Quiet") : Parts.Named(Look.Press("Get", () => App.Web(c.Get)), "Get " + c.Name)));
+        if (it.Coders.Any(c => c.Here) || it.CodersReady)
+        {
+            var act = it.CodersWait ? new ProgressRing { Width = 18, Height = 18 } : (FrameworkElement)(it.CodersReady
+                ? Parts.Named(Look.Press("Remove", () => App.Try(async () => { if (await App.Sure("Remove the coding account?", "Coding agents stop working until you set it up again. Your projects stay.", "Remove")) it.SetUpCoders(false); })), "Remove the coding account")
+                : Look.Press("Set up", () => it.SetUpCoders(true), true));
+            coders.Children.Add(Parts.Row("Account for coding agents", it.CodersReady ? "They work in this Windows account, which can’t read your files. It only gets the project you choose." : "They work in a Windows account of their own, which can’t read your files. Windows asks you once.", act));
+        }
+        Parts.Gather(coders);
     }
 
     private Expander Card(Plug p)

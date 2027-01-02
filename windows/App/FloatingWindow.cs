@@ -22,7 +22,7 @@ internal sealed partial class FloatingWindow : Window
     private readonly Grid room = new(), presence = new() { Background = new SolidColorBrush(Look.Of(0)), HorizontalAlignment = HorizontalAlignment.Left, Height = Space };
     private readonly Border said, use, teach;
     private readonly TextBlock words = Look.Text("", "Medium", 3), used = Look.Text("", "Medium", 2), lesson = Look.Text("");
-    private readonly Button next, player;
+    private readonly Button next, player, every;
     private readonly TypingBubble typing;
     private readonly ScrollViewer scroll;
     private readonly Dictionary<string, (Card Of, CardView View, Border Held)> drawn = [];
@@ -62,12 +62,15 @@ internal sealed partial class FloatingWindow : Window
         (words.FontSize, words.LineHeight) = (15, 22);
         said = Look.Boxed("Glass", words, new Thickness(18, 10, 18, 10));
         (said.CornerRadius, said.MaxWidth) = (new CornerRadius(22), 400);
+        said.Tapped += (_, _) => { if (it.Fixable is not { } wrong) return; it.Correct(wrong); Types(true); };
         use = Look.Boxed("Glass", Look.Spread(14, (used, true), (Look.Press("Stop", () => App.Reach?.StopHands()), false)), new Thickness(18, 8, 8, 8));
         use.CornerRadius = new CornerRadius(26);
         next = Look.Press("Next", () => App.Reach?.Board?.Next(), true);
         teach = Look.Boxed("Glass", Look.Stack(12, lesson, Look.Side(8, next, Look.Press("Stop", () => App.Reach?.Board?.Stop()))), new Thickness(18, 14, 18, 16));
         typing = new TypingBubble(it, () => Types(false)) { Visibility = Visibility.Collapsed };
-        stack = Look.Stack(12, said, use, typing, teach, cards);
+        every = Look.Press("Close all", it.CloseAll);
+        every.Visibility = Visibility.Collapsed;
+        stack = Look.Stack(12, said, use, typing, teach, cards, every);
         stack.Padding = new Thickness(Edge, 4, Edge, 4);
         cards.ChildrenTransitions = [new ContentThemeTransition { HorizontalOffset = 0, VerticalOffset = 0 }];
         scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Disabled };
@@ -110,6 +113,7 @@ internal sealed partial class FloatingWindow : Window
     private void Types(bool now)
     {
         types = now;
+        if (!now && it.Correcting is not null) it.Correct(null);
         Draw(Part.Voice);
         if (!now) return;
         Activate();
@@ -144,6 +148,7 @@ internal sealed partial class FloatingWindow : Window
     private void Draw(Part what)
     {
         if ((what & (Part.Voice | Part.Phase | Part.Cards | Part.Chat | Part.Music)) == 0) return;
+        flower.Feels = it.Feels;
         flower.Phase = it.Using.Length > 0 && it.Phase == Phase.Asleep ? Phase.Working : it.Phase;
         if (!it.Shown && !types) { if (on) { on = false; AppWindow.Hide(); cards.Children.Clear(); drawn.Clear(); } return; }
         static Visibility If(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
@@ -185,6 +190,7 @@ internal sealed partial class FloatingWindow : Window
             cards.Children.Insert(Math.Min(i, cards.Children.Count), held);
         }
         cards.Visibility = want.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        every.Visibility = want.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private StackPanel Ends(string id)
@@ -216,7 +222,7 @@ internal sealed partial class FloatingWindow : Window
         var left = Math.Clamp(x - w / 2, area.X, Math.Max(area.X, area.X + area.Width - w));
         var (at, below) = ((x - left) / scale, y < area.Y + area.Height / 2.0);
         var align = at > Wide * 0.66 ? HorizontalAlignment.Right : at < Wide * 0.34 ? HorizontalAlignment.Left : HorizontalAlignment.Center;
-        foreach (var e in new FrameworkElement[] { said, use, typing, teach }) e.HorizontalAlignment = align;
+        foreach (var e in new FrameworkElement[] { said, use, typing, teach, every }) e.HorizontalAlignment = align;
         (use.MaxWidth, teach.MaxWidth) = (420, 420);
         typing.Width = Wide - 2 * Edge;
         Grid.SetRow(presence, below ? 0 : 1);
@@ -250,6 +256,7 @@ internal sealed partial class FloatingWindow : Window
         if (presence.Visibility == Visibility.Visible) { Add(orb, Body / 2, 3); if (near) Add(side, 24, 6); }
         foreach (var e in new Border[] { said, use, teach }) Add(e, e.CornerRadius.TopLeft);
         Add(typing, 24);
+        Add(every, every.CornerRadius.TopLeft);
         if (cards.Visibility == Visibility.Visible) foreach (var c in cards.Children.OfType<Border>()) Add(c, 24);
         Clear.Only(Handle, parts);
     }
@@ -265,7 +272,11 @@ internal sealed partial class TypingBubble : UserControl
     private readonly StackPanel lines = new() { Spacing = 12, Padding = new Thickness(16, 4, 16, 8) };
     private readonly ScrollViewer scroll;
     private readonly Button send;
+    private readonly Button which = new() { Style = Look.Style("Link"), Padding = new Thickness(0) };
+    private readonly Grid fixing;
     private string shown = "";
+    private string? correcting;
+    private bool listing;
 
     public TypingBubble(Assistant it, Action close)
     {
@@ -278,14 +289,18 @@ internal sealed partial class TypingBubble : UserControl
         send.Click += (_, _) => Send();
         box.TextChanged += (_, _) => send.IsEnabled = box.Text.Trim().Length > 0;
         box.PreviewKeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter && !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) { e.Handled = true; Send(); } };
-        var title = Look.Text("Eevee", "Medium", 1);
-        title.FontSize = 13;
-        var top = Look.Spread(2, (title, true), (Look.Icon("compose", "New chat", it.NewChat, 16), false), (Look.Icon("dismiss", "Close chat", close, 16), false));
+        which.Click += (_, _) => { listing = !listing && it.Talks.Count > 0; shown = ""; Draw(); };
+        AutomationProperties.SetName(which, "Recent chats");
+        var (what, stop) = (Look.Text("Fix what was misheard", "Small"), Look.Icon("dismiss", "Stop editing", () => it.Correct(null), 12));
+        what.VerticalAlignment = VerticalAlignment.Center;
+        fixing = Look.Spread(7, (Look.Glyph("edit", 14), false), (what, true), (stop, false));
+        (fixing.Padding, fixing.Visibility) = (new Thickness(16, 0, 10, 0), Visibility.Collapsed);
+        var top = Look.Spread(2, (which, true), (Look.Icon("compose", "New chat", () => { listing = false; it.NewChat(); }, 16), false), (Look.Icon("dismiss", "Close chat", close, 16), false));
         (top.Height, top.Padding) = (44, new Thickness(16, 0, 8, 0));
         scroll = new ScrollViewer { Content = lines, MaxHeight = 300, HorizontalScrollMode = ScrollMode.Disabled };
         var field = new Border { Style = Look.Style("Well"), CornerRadius = new CornerRadius(19), Padding = new Thickness(0), Margin = new Thickness(8), Child = Look.Spread(2, (box, true), (send, false)) };
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = Look.Boxed("Glass", Look.Stack(0, top, scroll, field));
+        Content = Look.Boxed("Glass", Look.Stack(0, top, scroll, fixing, field));
     }
 
     public void Focus() => DispatcherQueue.TryEnqueue(() => box.Focus(FocusState.Programmatic));
@@ -298,6 +313,25 @@ internal sealed partial class TypingBubble : UserControl
 
     public void Draw()
     {
+        if (it.Correcting != correcting)
+        {
+            correcting = it.Correcting;
+            fixing.Visibility = correcting is null ? Visibility.Collapsed : Visibility.Visible;
+            box.Text = (correcting ?? "").Replace("\n", "\r");
+            box.Select(box.Text.Length, 0);
+        }
+        var name = Look.Side(6, Look.Text(listing ? "Recent chats" : it.Talks.FirstOrDefault(t => t.Id == it.CurrentTalk)?.Title ?? "New chat", "Medium", 1), Look.Glyph("chevron_down", 13));
+        if (name.Children[0] is TextBlock said) (said.FontSize, said.MaxWidth) = (13, 300);
+        which.Content = name;
+        if (listing)
+        {
+            if (shown == "list") return;
+            shown = "list";
+            lines.Children.Clear();
+            foreach (var t in it.Talks.Take(8)) lines.Children.Add(new Line("chat", t.Title, () => { listing = false; it.Open(t); it.CarryOn(t.Id); }));
+            scroll.Visibility = Visibility.Visible;
+            return;
+        }
         var all = it.Moments.Where(m => m.What is What.Mine or What.Eevee).TakeLast(6).ToList();
         var key = string.Join("|", all.Select(m => $"{m.Id}{(m.What is What.Eevee e ? e.Text.Length : 0)}")) + it.Phase;
         if (key == shown) return;

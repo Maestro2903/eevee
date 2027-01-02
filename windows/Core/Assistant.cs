@@ -12,6 +12,7 @@ public abstract record Place
     public sealed record Mail : Place;
     public sealed record Music : Place;
     public sealed record Routines : Place;
+    public sealed record Files(string At = "") : Place;
 }
 
 [Flags]
@@ -146,6 +147,7 @@ public sealed partial class Assistant
             brain.Send("routines");
             if (HasSpotify) { Music("refresh"); brain.Send("music_find", new JsonObject { ["query"] = "" }); }
             SendSpeech();
+            SendComputers();
             later(TimeSpan.FromMinutes(1), () => { if (mine == launches) restarts = 0; });
         }
         catch (OperationCanceledException) { return; }
@@ -269,7 +271,7 @@ public sealed partial class Assistant
         (mine, hers, CurrentTalk, Correcting, Used) = (null, null, null, null, null);
     }
 
-    private void CarryOn(int id)
+    public void CarryOn(int id)
     {
         brain.Send("continue_talk", new JsonObject { ["id"] = id });
         var said = PastMoments;
@@ -310,7 +312,7 @@ public sealed partial class Assistant
     public string Voice { get => prefs.Text("voice." + Ring.Speech.Id, Ring.Speech == Service.ElevenLabs ? "EXAVITQu4vr4xnSDxMaL" : Ring.Speech == Service.ThisPC ? Near.FirstOrDefault()?.Id ?? "" : "aura-2-thalia-en"); set { prefs.Set("voice." + Ring.Speech.Id, value); SendSpeech(); } }
     public string English { get => prefs.Text("english", UsualEnglish(System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName)); set { prefs.Set("english", value); SendSpeech(); } }
     public static string UsualEnglish(string region) => region switch { "IN" or "LK" or "NP" or "BD" or "PK" => "en-IN", "GB" or "IE" => "en-GB", "AU" or "NZ" => "en-AU", _ => "en-US" };
-    private void SendSpeech() => brain.Send("speech", new JsonObject { ["name"] = Name, ["voice"] = Voice, ["language"] = English, ["expect"] = true, ["answers"] = AnswersAloud, ["calls_you"] = CallsYou });
+    private void SendSpeech() => brain.Send("speech", new JsonObject { ["name"] = Name, ["voice"] = Voice, ["language"] = English, ["expect"] = ExpectsNames, ["answers"] = AnswersAloud, ["calls_you"] = CallsYou });
 
     public void Forget(Fact f) { Facts = [.. Facts.Where(x => x != f)]; brain.Send("forget", new JsonObject { ["id"] = f.Id }); Say(Part.Memory); }
     public void ForgetEverything() => brain.Send("forget_everything");
@@ -363,7 +365,7 @@ public sealed partial class Assistant
     {
         var type = e.Text("type");
         if (answers.ContainsKey(type)) { _ = Reply(type, e); return; }
-        if (FromPhones(e) || FromLists(e) || FromTools(e) || FromExtras(e)) return;
+        if (FromPhones(e) || FromLists(e) || FromTools(e) || FromExtras(e) || FromMore(e)) return;
         switch (type)
         {
             case "state":
@@ -380,7 +382,8 @@ public sealed partial class Assistant
                 var heard = before + e.Text("text");
                 if (Last(mine) is >= 0 and var at) moments[at] = moments[at] with { What = new What.Mine(heard) }; else mine = Add(new What.Mine(heard));
                 if (final) (mine, before) = (null, "");
-                if (Overlaid) Caption = heard;
+                if (Overlaid && Captions) Caption = heard;
+                if (final) Feel(heard);
                 Say(Part.Chat);
                 break;
             case "false_wake":
@@ -395,7 +398,7 @@ public sealed partial class Assistant
                 if (piece.Length == 0 || hers is null && string.IsNullOrWhiteSpace(piece)) break;
                 if (Last(hers) is >= 0 and var i && moments[i].What is What.Eevee said) moments[i] = moments[i] with { What = new What.Eevee(written ? said.Text + piece : Words.Unlinked(said.Text + " " + piece)) };
                 else hers = Add(new What.Eevee(written ? piece : Words.Unlinked(piece)));
-                if (Overlaid) Caption = piece.Trim();
+                if (Overlaid && Captions) Caption = piece.Trim();
                 Say(Part.Chat);
                 break;
             case "eevee_line":

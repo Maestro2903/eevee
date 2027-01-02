@@ -297,6 +297,8 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
 
     private static bool Does(string what) => App.Given("--only") is not { } only || only == what;
 
+    private static void Same(Feeling? a, Feeling b) { if (a != b) throw new InvalidOperationException($"{b} wasn’t felt"); }
+
     private async Task Part(string name, Func<Task> what)
     {
         var clock = Stopwatch.StartNew();
@@ -367,11 +369,17 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             window.Chat.Box.Picker.Hide();
             window.Search();
             await Picture("6b search");
-            it.Find("weather");
+            window.Finds("we");
+            await Until("something found", () => it.FoundFiles.Count + it.Found.Count > 0, 10);
+            await Picture("6c found");
             window.CloseSearch();
+            it.Go(new Place.Files());
+            await Task.Delay(900);
+            await Picture("6d files");
+            foreach (var (feels, text) in new[] { (Feeling.Happy, "that is great"), (Feeling.Love, "I love it"), (Feeling.Angry, "I hate it"), (Feeling.Surprised, "wow") }) Same(Feelings.In(text), feels);
             it.Go(new Place.Settings());
             await Picture("7 settings");
-            foreach (var part in new[] { "keys", "voice", "phone", "accounts", "tools", "skills", "memory", "spending" })
+            foreach (var part in new[] { "look", "shortcuts", "keys", "voice", "phone", "accounts", "tools", "skills", "memory", "spending", "privacy" })
             {
                 ((SettingsPage)window.Settings!).Show(part);
                 await Picture("8 " + part);
@@ -419,6 +427,8 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
                 it.Write(null);
                 it.Go(new Place.Routines());
                 await Picture($"12 {size} routines");
+                it.Go(new Place.Files());
+                await Picture($"12 {size} files");
             }
             if (crooked.Count > 0) { wrongs.Add("lines"); said.Add($"{crooked.Count} out of line"); said.AddRange(crooked); }
             Done(wrongs.Count == 0 ? "ok" : "failed " + string.Join(", ", wrongs));

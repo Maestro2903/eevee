@@ -155,7 +155,9 @@ public sealed partial class Assistant
             {
                 again = false;
                 if (line is not null || Dictating) break;
-                if (Setup != Setup.Ready || !CanTalk || !Wakes || !ear.Here) { ear.Stop(); sound.End(); uplink.Forget(); (Ready, hears) = (false, false); continue; }
+                LeftToOthers = SharesMic && Wakes && Setup == Setup.Ready && OthersListen();
+                if (LeftToOthers) later(TimeSpan.FromSeconds(5), () => { if (LeftToOthers && line is null && !Dictating) _ = Listen(); });
+                if (Setup != Setup.Ready || !CanTalk || !Wakes || !ear.Here || LeftToOthers) { ear.Stop(); sound.End(); uplink.Forget(); (Ready, hears) = (false, false); continue; }
                 try
                 {
                     await sound.Listen(false);

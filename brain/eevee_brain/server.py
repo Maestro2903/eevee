@@ -429,6 +429,13 @@ def create_app(config: Config) -> FastAPI:
     async def find_files(query: str) -> None:
         await hub.send("found", query=query, items=await computer.find(query, 60))
 
+    async def set_up_coders(on: bool) -> None:
+        try:
+            await coders.set_up(on)
+        except ActionError as why:
+            await hub.send("error", message=str(why))
+        await hub.send("coders", items=coders.here(), ready=coders.ready)
+
     async def send_talks() -> None:
         items, more = await knowledge.run(knowledge.talks_page)
         await hub.send("talks", items=items, current=memory.talk, more=more)
@@ -932,7 +939,9 @@ def create_app(config: Config) -> FastAPI:
                 if session and not session.written and hasattr(session.ears, "came"):
                     await session.ears.came(message)
             case "coders":
-                await hub.send("coders", items=coders.here())
+                await hub.send("coders", items=coders.here(), ready=coders.ready)
+            case "coders_set_up":
+                start(set_up_coders(message.get("on") is True))
             case "texts":
                 start(texts.turn(message.get("on") is True))
             case "watch_turn":

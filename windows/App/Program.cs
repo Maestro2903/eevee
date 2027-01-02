@@ -9,6 +9,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains(Films.Argument)) { Films.Run(); return; }
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var demo = args.Contains("--demo");
         var first = AppInstance.FindOrRegisterForKey(demo ? "demo" : "main");

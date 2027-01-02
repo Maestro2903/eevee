@@ -8,32 +8,35 @@ namespace Eevee;
 
 internal sealed partial class SearchPanel : Grid
 {
+    private sealed record Entry(string Title, string Detail, string Icon, string Keys, Action Act);
+
     private readonly Assistant it;
-    private readonly TextBox box = new() { PlaceholderText = "Search chats", BorderThickness = new Thickness(0), FontSize = 16 };
+    private readonly MainWindow window;
+    private readonly TextBox box = new() { PlaceholderText = "Search or ask anything", BorderThickness = new Thickness(0), FontSize = 16 };
     private readonly StackPanel list = new();
     private readonly List<(Line Row, Action Act)> rows = [];
     private int at;
 
-    public SearchPanel(Assistant it)
+    public SearchPanel(Assistant it, MainWindow window)
     {
-        this.it = it;
+        (this.it, this.window) = (it, window);
         Visibility = Visibility.Collapsed;
         Background = new SolidColorBrush(Look.Of(0x33000000));
         foreach (var n in new[] { "TextControlBackground", "TextControlBackgroundFocused", "TextControlBackgroundPointerOver" }) box.Resources[n] = new SolidColorBrush(Look.Of(0));
         box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
-        AutomationProperties.SetName(box, "Search chats");
+        AutomationProperties.SetName(box, "Search or ask anything");
         var glass = Look.Glyph("search", 18);
         glass.Style = Look.Style("IconOff");
         var top = Look.Spread(6, (glass, false), (box, true));
         (top.Padding, top.Height) = (new Thickness(18, 0, 10, 0), 54);
-        var scroll = new ScrollViewer { Content = list, MaxHeight = 380, HorizontalScrollMode = ScrollMode.Disabled };
-        list.Padding = new Thickness(8);
+        var scroll = new ScrollViewer { Content = list, MaxHeight = 440, HorizontalScrollMode = ScrollMode.Disabled };
+        list.Padding = new Thickness(8, 4, 8, 8);
         var card = Look.Boxed("Glass", Look.Stack(0, top, new Border { Style = Look.Style("Line") }, scroll));
-        (card.Width, card.CornerRadius, card.VerticalAlignment, card.Margin) = (560, new CornerRadius(20), VerticalAlignment.Top, new Thickness(16, 92, 16, 16));
+        (card.Width, card.CornerRadius, card.VerticalAlignment, card.Margin) = (600, new CornerRadius(20), VerticalAlignment.Top, new Thickness(16, 84, 16, 16));
         Children.Add(card);
-        SizeChanged += (_, e) => card.Width = Math.Min(560, e.NewSize.Width - 32);
+        SizeChanged += (_, e) => { card.Width = Math.Min(600, e.NewSize.Width - 32); scroll.MaxHeight = Math.Max(160, Math.Min(440, e.NewSize.Height - 170)); };
         Tapped += (_, e) => { if (ReferenceEquals(e.OriginalSource, this)) Close(); };
-        box.TextChanged += (_, _) => it.Find(box.Text);
+        box.TextChanged += (_, _) => { it.FindAll(box.Text); Draw(); };
         box.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape) Close();
@@ -54,7 +57,8 @@ internal sealed partial class SearchPanel : Grid
         DispatcherQueue.TryEnqueue(() => box.Focus(FocusState.Programmatic));
     }
 
-    public void Close() { Visibility = Visibility.Collapsed; it.Find(""); }
+    public void Close() { Visibility = Visibility.Collapsed; it.FindAll(""); }
+    public void Look_(string words) => box.Text = words;
 
     private void Move(int by)
     {
@@ -65,23 +69,56 @@ internal sealed partial class SearchPanel : Grid
         rows[at].Row.StartBringIntoView();
     }
 
+    private List<Entry> Actions()
+    {
+        void Go(Place to) => it.Go(to);
+        var plays = it.Track?.Playing == true;
+        return
+        [
+            new("Talk to Eevee", "", "mic", "Ctrl T", it.Toggle), new("New chat", "", "compose", "Ctrl N", window.Fresh), new("Mail", "", "mail", "Ctrl 2", () => Go(new Place.Mail())),
+            new("Write an email", "", "send", "", () => { Go(new Place.Mail()); it.Write(Draft.Empty); }), new("Music", "", "music_note_2", "Ctrl 3", () => Go(new Place.Music())),
+            new(plays ? "Pause music" : "Play music", "", plays ? "pause_filled" : "play_filled", "", () => it.Music("toggle")), new("Files", "", "folder", "Ctrl 4", () => Go(new Place.Files())),
+            new("Eevee’s browser", "", "globe", "", () => App.Reach?.ShowBrowser()), new("Routines", "", "routine", "Ctrl 5", () => Go(new Place.Routines())), new("Memory", "", "brain", "", () => window.Parts("memory")),
+            new("Settings", "", "settings", "Ctrl ,", () => Go(new Place.Settings())),
+        ];
+    }
+
     private void Draw()
     {
         list.Children.Clear();
         rows.Clear();
         at = 0;
-        void Row(Talk t, string text)
+        var q = box.Text.Trim();
+        Entry Chat(Talk t, string said) => new(t.Title, said, "chat", t.Started.LocalDateTime is var d && d.Date == DateTime.Today ? d.ToString("t") : t.Started.LocalDateTime.ToString("d MMM"), () => it.Open(t));
+        bool Has(string text) => text.Contains(q, StringComparison.CurrentCultureIgnoreCase);
+        if (q.Length == 0)
         {
-            var words = text.Length > 0 ? Look.Stack(1, Look.Text(t.Title, "Body", 1), Look.Text(text, "Small", 1)) : (FrameworkElement)Look.Text(t.Title, "Body", 1);
-            var day = t.Started.LocalDateTime;
-            void Act() => it.Open(t);
-            var row = new Line(Look.Spread(12, (words, true), (Look.Text(day.Date == DateTime.Today ? day.ToString("t") : day.ToString("d MMM"), "Small", 1), false)), t.Title, () => { Close(); Act(); }) { Height = text.Length > 0 ? 52 : 38 };
-            rows.Add((row, Act));
+            Group("Go to", Actions());
+            Group("Recent chats", it.Talks.Take(4).Select(t => Chat(t, "")));
+        }
+        else
+        {
+            Group("Go to", Actions().Where(a => Has(a.Title)));
+            Group("Files and folders", it.Query == q ? it.FoundFiles.Take(6).Select(p => new Entry(System.IO.Path.GetFileName(p.TrimEnd('\\', '/')), Short(System.IO.Path.GetDirectoryName(p) ?? ""), Directory.Exists(p) ? "folder" : "document", "", () => { if (Directory.Exists(p)) it.Go(new Place.Files(p)); else App.Show(p); })) : []);
+            var named = it.Talks.Where(t => Has(t.Title)).Take(4).ToList();
+            Group("Chats", [.. named.Select(t => Chat(t, "")), .. it.Query == q ? it.Found.Where(f => named.All(n => n.Id != f.Talk.Id)).Take(4).Select(f => Chat(f.Talk, f.Text)) : []]);
+            Group("Ask", [new($"Ask Eevee “{q}”", "", "chat", "", () => { it.Go(new Place.Chat()); it.Type(q); })]);
+        }
+        if (rows.Count > 0) rows[0].Row.On = true;
+    }
+
+    private static string Short(string path) { var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); return path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? path[home.Length..].TrimStart('\\') is { Length: > 0 } rest ? rest : "Home" : path; }
+
+    private void Group(string name, IEnumerable<Entry> all)
+    {
+        var first = true;
+        foreach (var e in all)
+        {
+            if (first) { var head = Look.Text(name, "Small"); head.Margin = new Thickness(10, 8, 0, 4); list.Children.Add(head); first = false; }
+            var words = e.Detail.Length > 0 ? Look.Stack(0, Look.Text(e.Title, "Body", 1), Look.Text(e.Detail, "Small", 1)) : (FrameworkElement)Look.Text(e.Title, "Body", 1);
+            var row = new Line(Look.Spread(12, (Look.Glyph(e.Icon, 17), false), (words, true), (Look.Text(e.Keys, "Small", 1), false)), e.Title, () => { Close(); e.Act(); }) { Height = e.Detail.Length > 0 ? 50 : 38 };
+            rows.Add((row, e.Act));
             list.Children.Add(row);
         }
-        if (it.Query.Length == 0) foreach (var t in it.Talks.Take(8)) Row(t, "");
-        else foreach (var f in it.Found.Take(20)) Row(f.Talk, f.Text);
-        if (rows.Count > 0) rows[0].Row.On = true;
-        else { var none = Look.Text(it.Query.Length == 0 ? "No chats yet" : "Nothing found", "Quiet"); none.Margin = new Thickness(10, 12, 10, 12); list.Children.Add(none); }
     }
 }

@@ -10,7 +10,7 @@ namespace Eevee;
 internal sealed partial class Sidebar : Grid
 {
     public const double Wide = 260;
-    private static readonly (string Name, string Icon, Place To)[] Places = [("Home", "home", new Place.Chat()), ("Mail", "mail", new Place.Mail()), ("Music", "music_note_2", new Place.Music()), ("Routines", "routine", new Place.Routines())];
+    private static readonly (string Name, string Icon, Place To)[] Places = [("Home", "home", new Place.Chat()), ("Mail", "mail", new Place.Mail()), ("Music", "music_note_2", new Place.Music()), ("Files", "folder", new Place.Files()), ("Routines", "routine", new Place.Routines())];
     private readonly Assistant it;
     private readonly MainWindow window;
     private readonly StackPanel places = new() { Spacing = 1 }, chats = new() { Spacing = 1, Padding = new Thickness(0, 0, 0, 24) };
@@ -26,7 +26,7 @@ internal sealed partial class Sidebar : Grid
         (this.it, this.window) = (it, window);
         var find = new Button { Style = Look.Style("Field"), Content = Look.Spread(8, (Look.Glyph("search", 16), false), (Plain("Search"), true), (Plain("Ctrl K", 12), false)), HorizontalContentAlignment = HorizontalAlignment.Stretch };
         find.Click += (_, _) => window.Search();
-        AutomationProperties.SetName(find, "Search chats");
+        AutomationProperties.SetName(find, "Search or ask anything");
         var fresh = Look.Icon("compose", "New chat (Ctrl N)", window.Fresh);
         fresh.Style = Look.Style("Disc");
         var top = Look.Spread(6, (find, true), (fresh, false));
@@ -57,7 +57,7 @@ internal sealed partial class Sidebar : Grid
         if ((what & (Part.Place | Part.Chat | Part.Talks | Part.Mail | Part.Routines)) != 0) Mark();
         if ((what & (Part.Phase | Part.Voice | Part.Setup)) != 0)
         {
-            flower.Phase = it.Phase;
+            (flower.Phase, flower.Feels) = (it.Phase, it.Feels);
             name.Text = it.Name.Length > 0 ? it.Name : "Eevee";
             state.Text = it.Talking || it.Phase != Phase.Asleep ? it.Phase switch { Phase.Thinking => "Thinking", Phase.Working => "Working", Phase.Speaking => "Speaking", _ => it.Muted ? "Muted" : "Listening" } : it.Ready ? "Say “Eevee”" : it.Wakes ? "Can’t hear you" : "Press to talk";
         }

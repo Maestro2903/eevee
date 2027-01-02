@@ -24,7 +24,7 @@ public sealed class BrainSilent(string log) : Exception($"Eeveeâ€™s brain didnâ€
 public sealed class Brain(string python, string folder, string log, Action<Action> main, string script = "", IReadOnlyDictionary<string, string>? more = null) : IBrain
 {
     private const int Most = 16 * 1024 * 1024;
-    private static readonly string[] Kept = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "TEMP", "TMP", "SystemRoot", "SystemDrive", "USERPROFILE", "USERNAME", "LOCALAPPDATA", "APPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "HOMEDRIVE", "HOMEPATH", "windir", "PUBLIC", "COMPUTERNAME"];
+    private static readonly string[] Kept = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "TEMP", "TMP", "SystemRoot", "SystemDrive", "USERPROFILE", "USERNAME", "LOCALAPPDATA", "APPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "OS", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "HOMEDRIVE", "HOMEPATH", "windir", "PUBLIC", "COMPUTERNAME"];
 
     private readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private Process? process;

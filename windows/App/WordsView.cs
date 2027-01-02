@@ -36,12 +36,13 @@ internal sealed partial class WordsView : StackPanel
             case Piece.Grid g: return Table(g.Columns, g.Rows);
         }
         var block = new RichTextBlock { Style = Look.Style("Words") };
+        if (Reading.Step != 1) (block.FontSize, block.LineHeight) = (block.FontSize * Reading.Scale, block.LineHeight * Reading.Scale);
         foreach (var p in part)
         {
             var line = new Paragraph { Margin = new Thickness(0, block.Blocks.Count == 0 ? 0 : 8, 0, 0) };
             switch (p)
             {
-                case Piece.Head h: line.FontSize = 17; line.FontWeight = FontWeights.SemiBold; Put(line.Inlines, h.Text); break;
+                case Piece.Head h: line.FontSize = 17 * Reading.Scale; line.FontWeight = FontWeights.SemiBold; Put(line.Inlines, h.Text); break;
                 case Piece.Said s: Put(line.Inlines, s.Text); break;
                 case Piece.Quote q: line.Margin = new Thickness(14, 8, 0, 0); line.FontStyle = Windows.UI.Text.FontStyle.Italic; Put(line.Inlines, q.Text); break;
                 case Piece.Point t:
@@ -66,7 +67,7 @@ internal sealed partial class WordsView : StackPanel
             {
                 case Tone.Bold: run.FontWeight = FontWeights.SemiBold; break;
                 case Tone.Lean: run.FontStyle = Windows.UI.Text.FontStyle.Italic; break;
-                case Tone.Code: run.FontFamily = Mono; run.FontSize = 13; break;
+                case Tone.Code: run.FontFamily = Mono; run.FontSize = 13 * Reading.Scale; break;
                 case Tone.Link:
                     var link = new Hyperlink { NavigateUri = new Uri(r.Address) };
                     link.Inlines.Add(run);
@@ -80,7 +81,7 @@ internal sealed partial class WordsView : StackPanel
 
     public static FrameworkElement Code(string text)
     {
-        var said = new TextBlock { Text = text, FontFamily = Mono, FontSize = 13, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.NoWrap };
+        var said = new TextBlock { Text = text, FontFamily = Mono, FontSize = 13 * Reading.Scale, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.NoWrap };
         var copy = Look.Icon("copy", "Copy", () => App.Copy(text));
         copy.HorizontalAlignment = HorizontalAlignment.Right;
         copy.VerticalAlignment = VerticalAlignment.Top;

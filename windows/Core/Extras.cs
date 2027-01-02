@@ -16,7 +16,7 @@ public sealed record KnownFile(string Name, string? Problem);
 
 public sealed partial class Assistant
 {
-    private static readonly string[] Settings = ["answersAloud", "callsYou", "dictationTidies", "english", "name", "theme", "wake"];
+    private static readonly string[] Settings = ["answersAloud", "callsYou", "captions", "color", "expectsNames", "shape", "sharesMic", "textSize", "dictationTidies", "english", "name", "theme", "wake"];
     public const int ShortestWords = 8;
     private string readingAs = "", backupAs = "";
     private bool spoke;

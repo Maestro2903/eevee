@@ -117,7 +117,7 @@ internal sealed partial class MailPage : Grid
         var date = l.Date is { } at ? Look.Text(at.LocalDateTime.ToString("f"), "Small") : null;
         var files = l.Attachments.Count > 0 ? Look.Text("Attached: " + string.Join(", ", l.Attachments), "Small") : null;
         UIElement body = it.OpenProblem is { } why ? Look.Text(why, "Wrong") : it.Opening ? new ProgressRing { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left } : Look.Chosen(l.Text);
-        var all = Look.Sheet(16, head, Look.Stack(2, who, date, files), Look.Press("Reply", () => it.Write(Draft.Answer(l))), body);
+        var all = Look.Sheet(16, head, Look.Stack(2, who, date, files), Look.Side(8, Look.Press("Reply", () => it.Write(Draft.Answer(l))), Look.Press("Ask Eevee to reply", () => { it.Go(new Place.Chat()); it.Type($"Draft a reply to the email from {l.From} about “{l.Subject}”."); })), body);
         return Look.Scroll(all);
     }
 }
