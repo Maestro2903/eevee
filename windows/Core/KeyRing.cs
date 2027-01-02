@@ -137,6 +137,15 @@ public sealed class KeyRing
 
     public bool Has(Service s, string model) => model.Length == 0 || shelf.TryGetValue(s, out var c) && c.Models.Any(m => m.Id == model);
 
+    public async Task<string> Ask(Service s, string address)
+    {
+        using var ask = new HttpRequestMessage(HttpMethod.Get, address);
+        KeyCheck.Sign(ask, s, safe.Read(s.Id));
+        using var reply = await http.SendAsync(ask);
+        reply.EnsureSuccessStatusCode();
+        return await reply.Content.ReadAsStringAsync();
+    }
+
     public async Task<IReadOnlyList<Model>> List(Service s, string key, string address = "")
     {
         var at = (s == Service.Own ? address : s.Address).TrimEnd('/') + "/models" + (s == Service.Claude ? "?limit=100" : "");

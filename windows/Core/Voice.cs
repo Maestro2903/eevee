@@ -253,5 +253,30 @@ public sealed partial class Assistant
         Say(Part.Voice);
     }
 
+    private IReadOnlyList<VoiceChoice> eleven = [];
+    public IReadOnlyList<VoiceChoice> Voices => Ring.Speech == Service.ElevenLabs ? eleven.Any(v => v.Id == Voice) ? eleven : [new(Voice, "Your voice", ""), .. eleven] : VoiceChoice.Deepgram;
+
+    public async Task LoadVoices()
+    {
+        if (!Ring.Works(Service.ElevenLabs) || eleven.Count > 0) return;
+        try { eleven = VoiceChoice.Read(await Ring.Ask(Service.ElevenLabs, "https://api.elevenlabs.io/v1/voices")); Say(Part.Model); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+    }
+
     private void Goodbye() { bye = true; floating = [.. floating.Where(Lasts)]; Clear(0); }
+}
+
+public sealed record VoiceChoice(string Id, string Name, string About)
+{
+    public static readonly IReadOnlyList<VoiceChoice> Deepgram =
+    [
+        new("aura-2-thalia-en", "Thalia", "American, energetic"), new("aura-2-draco-en", "Draco", "British, warm, male"), new("aura-2-athena-en", "Athena", "American, calm"),
+        new("aura-2-pandora-en", "Pandora", "British, calm"), new("aura-2-theia-en", "Theia", "Australian, expressive"), new("aura-2-orion-en", "Orion", "American, calm, male"),
+    ];
+
+    public static IReadOnlyList<VoiceChoice> Read(string json) => [.. (Json.Read(json)?.Objects("voices") ?? []).Where(v => v.Text("voice_id").Length > 0 && v.Text("name").Length > 0).Select(v =>
+    {
+        var halves = v.Text("name").Split(" - ", 2);
+        return new VoiceChoice(v.Text("voice_id"), halves[0], halves.Length > 1 ? halves[1] : v.Inside("labels")?.Text("accent") ?? "");
+    })];
 }

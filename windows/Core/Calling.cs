@@ -41,6 +41,8 @@ public static partial class Calling
 
     private static bool IsAlone(List<string> words) => words.Count == 1 && Alone.Contains(words[0]) || words.Count == 2 && string.Concat(words) is "av" or "ev" or "iv" or "ive";
 
+    public static bool Single(string text) => IsAlone(Split(text));
+
     public static bool Hints(string text)
     {
         var words = Split(text);

@@ -49,6 +49,7 @@ internal static class Look
           <Style x:Key="Chip" TargetType="Border"><Setter Property="Background" Value="{ThemeResource SoftBrush}"/><Setter Property="CornerRadius" Value="6"/></Style>
           <Style x:Key="Box" TargetType="Border"><Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource ControlElevationBorderBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/></Style>
           <Style x:Key="Line" TargetType="Border"><Setter Property="Background" Value="{ThemeResource LineBrush}"/><Setter Property="Height" Value="1"/></Style>
+          <Style x:Key="Bar" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}"/></Style>
           <Style x:Key="Petal" TargetType="Path" xmlns:s="using:Microsoft.UI.Xaml.Shapes"><Setter Property="Fill" Value="{ThemeResource PetalBrush}"/></Style>
           <Style x:Key="Words" TargetType="RichTextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="LineHeight" Value="23"/><Setter Property="IsTextSelectionEnabled" Value="True"/></Style>
           <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/></Style>

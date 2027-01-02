@@ -24,7 +24,20 @@ uv export --project brain --quiet --frozen --no-dev --no-emit-project --format r
 uv pip install --quiet --python (Join-Path $python "python.exe") --link-mode copy --no-deps --require-hashes -r $list
 Remove-Item $list
 Copy-Item brain/eevee_brain $brain -Recurse
-Copy-Item app/Resources/Licences.txt $app
+Set-Content (Join-Path $app "Licences.txt") ((Get-Content app/Resources/Licences.txt -Raw) + (Get-Content windows/Licences.txt -Raw)) -NoNewline
+$sdk = (Select-String windows/App/Eevee.csproj -Pattern 'WindowsAppSDK" Version="([^"]+)').Matches[0].Groups[1].Value
+$packs = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME ".nuget/packages" }
+Copy-Item (Join-Path $packs "microsoft.windowsappsdk/$sdk/license.txt") (Join-Path $app "Windows App SDK licence.txt")
+
+$ear = Join-Path $app "Ear"
+$model = "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06"
+$pack = Join-Path $To "ear.tar.bz2"
+Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$model.tar.bz2" -OutFile $pack -MaximumRetryCount 3 -RetryIntervalSec 5
+if ((Get-FileHash $pack).Hash -ne "c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834") { throw "The model that hears the name isn't the one that was checked." }
+New-Item $ear -ItemType Directory | Out-Null
+tar -xjf $pack -C $ear --strip-components 1 "$model/encoder.onnx" "$model/decoder.onnx" "$model/joiner.onnx" "$model/tokens.txt"
+Remove-Item $pack
+if ((Get-ChildItem $ear).Count -ne 4) { throw "The model that hears the name isn't complete." }
 $packages = Join-Path $python "Lib/site-packages"
 Get-ChildItem $packages -Filter "pip*" | Where-Object Name -match '^pip(-.*)?$' | Remove-Item -Recurse -Force
 $scripts = Join-Path $python "Scripts"
@@ -44,3 +57,7 @@ $version = (Get-Item (Join-Path $app "Eevee.exe")).VersionInfo.ProductVersion.Sp
 $zip = Join-Path $To "Eevee-$version-Windows-$Kind.zip"
 tar -a -cf $zip -C $To Eevee
 "{0}: {1:N0} MB unpacked, {2:N0} MB to download" -f (Split-Path $zip -Leaf), ((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item $zip).Length / 1MB)
+if ($env:CI) {
+  Get-ChildItem $app -Recurse -File | Group-Object { $r = [IO.Path]::GetRelativePath($app, $_.FullName); if ($r -match '^brain\\python\\Lib\\site-packages\\([^\\]+)') { "packages/$($Matches[1])" } elseif ($r -match '^(Ear|brain)\\') { $Matches[1] } else { $r } } |
+    ForEach-Object { [pscustomobject]@{ MB = [math]::Round(($_.Group | Measure-Object Length -Sum).Sum / 1MB, 1); What = $_.Name } } | Sort-Object MB -Descending | Select-Object -First 40 | Format-Table -AutoSize | Out-String -Width 160
+}

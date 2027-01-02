@@ -18,7 +18,8 @@ internal sealed partial class Composer : UserControl
     private readonly TextBox box;
     private readonly ContentControl given = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
     private readonly StackPanel fixing;
-    private readonly Button send, stop;
+    private readonly Button send, stop, talk;
+    private readonly TalkBar talking;
     private readonly DropDownButton model;
     private readonly ModelPicker picker;
     private string? correcting;
@@ -39,13 +40,15 @@ internal sealed partial class Composer : UserControl
         ToolTipService.SetToolTip(model, "Change the model");
         send = Round("\uE74A", "Send", Send);
         stop = Round("\uE71A", "Stop", it.Interrupt);
+        talk = Look.Icon("\uE720", "Talk to Eevee", it.Toggle, 16);
+        talking = new TalkBar(it, false) { Margin = new Thickness(14, 8, 8, 0), Visibility = Visibility.Collapsed };
         fixing = Look.Side(8, Look.Glyph("\uE70F", 12), Look.Text("Editing your message", "Small"), Look.Icon("\uE711", "Stop editing", () => it.Correct(null), 10));
         fixing.Padding = new Thickness(14, 6, 0, 0);
         foreach (var c in fixing.Children.OfType<FrameworkElement>()) c.VerticalAlignment = VerticalAlignment.Center;
-        var row = Look.Spread(4, (add, false), (model, false), (new Grid(), true), (stop, false), (send, false));
+        var row = Look.Spread(4, (add, false), (model, false), (new Grid(), true), (talk, false), (stop, false), (send, false));
         row.Padding = new Thickness(6, 0, 6, 6);
         given.Margin = new Thickness(10, 10, 10, 0);
-        Content = Look.Boxed("Box", Look.Stack(0, fixing, given, box, row));
+        Content = Look.Boxed("Box", Look.Stack(0, talking, fixing, given, box, row));
         it.Changed += Draw;
         Draw(Part.All);
     }
@@ -78,12 +81,17 @@ internal sealed partial class Composer : UserControl
             model.Visibility = it.Thinks.Model.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(model, "Model, " + it.Thinks.Label);
         }
+        if ((what & (Part.Voice | Part.Setup | Part.Model)) != 0)
+        {
+            talking.Visibility = it.Talking ? Visibility.Visible : Visibility.Collapsed;
+            talk.Visibility = it.Talking ? Visibility.Collapsed : Visibility.Visible;
+        }
         Buttons();
     }
 
     private void Buttons()
     {
-        stop.Visibility = it.Writing && it.Phase != Phase.Listening ? Visibility.Visible : Visibility.Collapsed;
+        stop.Visibility = it.Writing && !it.Talking && it.Phase != Phase.Listening ? Visibility.Visible : Visibility.Collapsed;
         send.IsEnabled = box.Text.Trim().Length > 0 || it.Giving.Count > 0;
     }
 
@@ -92,7 +100,7 @@ internal sealed partial class Composer : UserControl
     private void Key(object _, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter && !Held(VirtualKey.Shift) && !Held(VirtualKey.Control)) { e.Handled = true; Send(); }
-        else if (e.Key == VirtualKey.Escape) { e.Handled = true; if (it.Correcting is not null) it.Correct(null); else if (it.Writing) it.Interrupt(); }
+        else if (e.Key == VirtualKey.Escape) { e.Handled = true; if (it.Correcting is not null) it.Correct(null); else if (it.Talking) it.EndTalk(); else if (it.Writing) it.Interrupt(); }
     }
 
     private void Send()

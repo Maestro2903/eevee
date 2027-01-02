@@ -37,6 +37,58 @@ public class SoundTests
         Assert.DoesNotContain(Other, t => Calling.Hears(t) != Call.No);
     }
 
+    private static (Call Call, double At, List<bool> Hints) Run(params (string Text, double Secs, bool Final)[] said)
+    {
+        var (ear, at, hints) = (new Listener(), 0.0, new List<bool>());
+        foreach (var (text, secs, final) in said)
+            for (var i = 0.0; i < secs; i += 0.1)
+            {
+                var (call, hint) = ear.Hear(text, final, at += 0.1);
+                if (hint is { } h) hints.Add(h);
+                if (call != Call.No) return (call, at, hints);
+            }
+        return (Call.No, at, hints);
+    }
+
+    [Fact]
+    public void ItAnswersAtOnceWhenSureAndWaitsWhenNot()
+    {
+        Assert.Equal((Call.Yes, 0.3), (Run(("", 0.2, false), ("Hey Evie", 1, false)).Call, Math.Round(Run(("", 0.2, false), ("Hey Evie", 1, false)).At, 1)));
+        var alone = Run(("EV", 2, false));
+        Assert.True(alone.Call == Call.Maybe && alone.At is > 0.4 and < 0.7 && alone.Hints is [true]);
+        Assert.Equal(Call.Maybe, Run(("Hay V", 2, false)).Call);
+        Assert.Equal(Call.No, Run(("EV", 0.3, false), ("EV charging stations are everywhere", 2, false), ("EV charging stations are everywhere", 0.1, true)).Call);
+        Assert.Equal(Call.Maybe, Run(("Hey", 0.3, false), ("Hey", 0.1, true), ("Ivy", 0.1, true)).Call);
+        Assert.Equal(Call.No, Run(("turn off the TV", 1, false), ("turn off the TV", 0.1, true), ("and the light", 2, false)).Call);
+    }
+
+    private static byte[] Flat(short value) { var s = new byte[640]; for (var i = 0; i < 320; i++) BitConverter.TryWriteBytes(s.AsSpan(i * 2), value); return s; }
+
+    [Fact]
+    public void ASilentRoomCostsNothingAndNoWordIsLost()
+    {
+        var quiet = new Quiet();
+        var passed = 0;
+        for (var i = 0; i < 500; i++) passed += quiet.Pass(Flat(40)).Count;
+        Assert.InRange(passed, 60, 80);
+        var first = quiet.Pass(Flat(6000)).Count + quiet.Pass(Flat(6000)).Count;
+        Assert.InRange(first, 20, 25);
+    }
+
+    [Fact]
+    public void TheSystemsVoiceIsBroughtToTheRightPace()
+    {
+        var at16 = new byte[3200];
+        for (var i = 0; i < 1600; i++) BitConverter.TryWriteBytes(at16.AsSpan(i * 2), (short)(i * 10));
+        var at24 = Pcm.At(at16, 16_000, 24_000);
+        Assert.Equal((4800, 8000), (at24.Length, (int)BitConverter.ToInt16(at24, 2400)));
+        byte[] head = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVE"u8, .. "fmt "u8, 16, 0, 0, 0, 1, 0, 1, 0, .. BitConverter.GetBytes(16_000), .. BitConverter.GetBytes(32_000), 2, 0, 16, 0, .. "LIST"u8, 3, 0, 0, 0, 1, 2, 3, 0, .. "data"u8, .. BitConverter.GetBytes(3200), .. at16];
+        var (sound, rate) = Pcm.Wav(head)!.Value;
+        Assert.True(rate == 16_000 && sound.SequenceEqual(at16));
+        Assert.Null(Pcm.Wav([.. "RIFF"u8, .. new byte[60]]));
+        Assert.Null(Pcm.Wav([1, 2]));
+    }
+
     private static byte[] Tone(int count) { var all = new byte[count * 2]; for (var i = 0; i < count; i++) BitConverter.TryWriteBytes(all.AsSpan(i * 2), (short)(20000 * Math.Sin(i * 2 * Math.PI * 220 / Playback.Rate))); return all; }
 
     private static float Jump(List<float> wave) { var most = 0f; for (var i = 1; i < wave.Count; i++) most = Math.Max(most, Math.Abs(wave[i] - wave[i - 1])); return most; }

@@ -58,10 +58,12 @@ internal sealed partial class MainWindow : Window
         it.Changed += Draw;
         it.OpensPart += p => { if (p is "settings" or "memory" or "spending" or "tools" or "skills") it.Go(new Place.Settings()); else it.Go(new Place.Chat()); Front(); };
         Closed += (_, _) => { it.Changed -= Draw; Keep(); };
+        Activated += (_, a) => Seen = a.WindowActivationState != WindowActivationState.Deactivated;
         Draw(Part.All);
     }
 
     public FrameworkElement Root => all;
+    public bool Seen { get; private set; }
     public ChatPage Chat => chat;
     public SettingsPage? Settings => settings;
 
@@ -95,6 +97,7 @@ internal sealed partial class MainWindow : Window
     public void Front()
     {
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        AppWindow.Show();
         Activate();
         SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
     }
@@ -102,7 +105,7 @@ internal sealed partial class MainWindow : Window
     public void Theme(string which)
     {
         prefs.Set("theme", which);
-        all.RequestedTheme = which switch { "light" => ElementTheme.Light, "dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+        App.Theme(all.RequestedTheme = which switch { "light" => ElementTheme.Light, "dark" => ElementTheme.Dark, _ => ElementTheme.Default });
         AppWindow.TitleBar.PreferredTheme = which switch { "light" => TitleBarTheme.Light, "dark" => TitleBarTheme.Dark, _ => TitleBarTheme.UseDefaultAppMode };
     }
 

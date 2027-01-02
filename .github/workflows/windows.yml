@@ -55,7 +55,10 @@ jobs:
         run: |
           $look = "$env:RUNNER_TEMP\look"
           $fake = Start-Process brain\.venv\Scripts\python.exe -ArgumentList 'tests/standins.py' -WorkingDirectory brain -PassThru -WindowStyle Hidden
-          Start-Sleep 4
+          New-Item $look -ItemType Directory -Force | Out-Null
+          Push-Location brain
+          .\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'tests'); from standins import speak; [open(sys.argv[1] + '/' + n, 'wb').write(speak(t, 16000)) for n, t in (('name.pcm', 'Hey Evie, what is the weather today?'), ('other.pcm', 'We believe every evening on TV is easy to see.'))]" $look
+          Pop-Location
           foreach ($more in @('--new'), @('--brain', "$pwd\brain")) {
             $app = Start-Process out\Eevee\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look) + $more) -PassThru
             if (-not $app.WaitForExit(150000)) {

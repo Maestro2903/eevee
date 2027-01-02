@@ -14,7 +14,44 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     private readonly string[] args;
     private MainWindow? window;
     private Assistant? it;
+    private FloatingWindow? floats;
+    private Tray? tray;
     private DispatcherQueue? main;
+    private Prefs? prefs;
+    private bool quits;
+
+    private void Quit() { quits = true; window?.Close(); it?.Stop(); tray?.Dispose(); floats?.Quit(); Exit(); }
+
+    public static void Theme(ElementTheme now) => ((App)Current).floats?.Theme(now);
+
+    public static void Shortcut()
+    {
+        var app = (App)Current;
+        if (app.tray is not { } tray || app.prefs is not { } prefs || app.it is not { } it) return;
+        var wanted = prefs.Text("shortcut", Tray.Shortcuts[0].Name);
+        if (wanted.Length == 0) { tray.NoKey(1); return; }
+        if (tray.Key(1, wanted, it.Toggle) is { } got && got != wanted && prefs.Has("shortcut")) it.Report($"Another app uses {wanted}, so it’s {got} now.");
+    }
+
+    private sealed class Silence : ISound, IEar
+    {
+        public event Action<byte[]>? Heard { add { } remove { } }
+        public event Action<string>? Lost { add { } remove { } }
+        public event Action<Call>? Called { add { } remove { } }
+        public event Action<bool>? Hinted { add { } remove { } }
+        public event Action? Failed { add { } remove { } }
+        public double SpeaksFor => 0;
+        public double Level => 0.5;
+        public bool Here => true;
+        public Task Listen(bool talking) => Task.CompletedTask;
+        public void End() { }
+        public void Speak(byte[] sound) { }
+        public void Say(string text, string language) { }
+        public void Hush() { }
+        public Task Start() => Task.CompletedTask;
+        public void Hear(byte[] sound) { }
+        public void Stop() { }
+    }
 
     public App(string[] args) { this.args = args; UnhandledException += (_, e) => { Note(e.Exception); e.Handled = window is not null; }; }
 
@@ -41,12 +78,27 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         ISafe safe = Demo ? new Memory() : new Safe(Path.Combine(Folder, "Keys"));
         if (Demo && !args.Contains("--new")) foreach (var s in new[] { "claude", "deepgram" }) safe.Write(s, "good");
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
-        it = new Assistant(Mind(), ring, prefs, After);
+        it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
+        if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), new Ear(Path.Combine(AppContext.BaseDirectory, "Ear")));
         it.Copies += Copy;
         it.Opens += Show;
         window = new MainWindow(it, prefs);
-        window.Closed += (_, _) => it.Stop();
-        window.Activate();
+        it.InWindow = () => window.Seen;
+        window.Activated += (_, a) => { if (a.WindowActivationState == WindowActivationState.Deactivated) it.WentOut(); else it.CameIn(); };
+        window.AppWindow.Closing += (_, c) =>
+        {
+            if (!quits && !Demo && it.Setup != Setup.NeedsKeys && prefs.Yes("stays", true)) { c.Cancel = true; window.AppWindow.Hide(); it.WentOut(); return; }
+            it.Stop();
+            tray?.Dispose();
+            floats?.Quit();
+        };
+        floats = new FloatingWindow(it, prefs, Front);
+        floats.Theme(window.Root.RequestedTheme);
+        tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), null, ("Quit", false, Quit)]);
+        it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };
+        this.prefs = prefs;
+        Shortcut();
+        if (!args.Contains("--quiet") || !ring.CanWrite) window.Activate();
         _ = it.Launch();
         if (Demo && Given("--look") is { } look) _ = new Tour(it, window, look).Run();
     }

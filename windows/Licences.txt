@@ -1,0 +1,40 @@
+
+========================================================================
+
+What the Windows app adds
+-------------------------
+
+Windows App SDK and WinUI
+Copyright (c) Microsoft Corporation. Microsoft Software License Terms, in
+"Windows App SDK licence.txt" beside this file.
+
+.NET
+Copyright (c) .NET Foundation and Contributors. MIT License.
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+NAudio
+Copyright (c) Mark Heath and Contributors. MIT License.
+https://github.com/naudio/NAudio/blob/main/license.txt
+
+sherpa-onnx
+Copyright (c) Xiaomi Corporation. Apache License 2.0.
+https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE
+
+ONNX Runtime
+Copyright (c) Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+
+The model that hears the name "Eevee" (folder Ear)
+Kroko ASR community model for English, 2025-08-06, by Banafo (kroko.ai),
+unchanged. Creative Commons Attribution-ShareAlike 4.0.
+https://huggingface.co/Banafo/Kroko-ASR
+https://creativecommons.org/licenses/by-sa/4.0/
+
+pywin32
+Copyright (c) Mark Hammond and others. Python Software Foundation License.
+https://github.com/mhammond/pywin32
+
+pycaw and comtypes
+Copyright (c) their authors. MIT License.
+https://github.com/AndreMiras/pycaw
+https://github.com/enthought/comtypes

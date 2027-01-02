@@ -13,7 +13,7 @@ internal sealed partial class SettingsPage : UserControl
     private readonly StackPanel facts = new() { Spacing = 0 }, used = new() { Spacing = 10 };
     private readonly TextBlock sum = Look.Text("", "Title");
     private readonly Dictionary<Service, TextBlock> states = [];
-    private readonly ComboBox mind = new() { MinWidth = 180 }, speech = new() { MinWidth = 180 };
+    private readonly ComboBox mind = new() { MinWidth = 180 }, speech = new() { MinWidth = 180 }, voice = new() { MinWidth = 180 };
     private readonly TextBlock main = Look.Text("", "Small"), work = Look.Text("", "Small");
     private readonly Button usual;
     private bool filling;
@@ -41,24 +41,31 @@ internal sealed partial class SettingsPage : UserControl
         AutomationProperties.SetName(longer, "Change the model for background tasks");
         usual = Look.Press("Reset", () => it.Ring.SetWork(null, ""));
 
-        var learns = new ToggleSwitch { IsOn = it.Learns, OnContent = "", OffContent = "", MinWidth = 0 };
-        learns.Toggled += (_, _) => it.Learns = learns.IsOn;
-        AutomationProperties.SetName(learns, "Learn from chats");
+        var learns = Switch("Learn from chats", it.Learns, on => it.Learns = on);
+        var wakes = Switch("Answer to “Eevee”", it.Wakes, on => it.Wakes = on);
+        var aloud = Switch("Answer out loud", it.AnswersAloud, on => it.AnswersAloud = on);
+        var starts = Switch("Start with Windows", Starts.On, on => Starts.On = on);
+        var stays = Switch("Keep running when closed", prefs.Yes("stays", true), on => prefs.Set("stays", on));
+        var shortcut = Pick("Shortcut to talk", [.. Tray.Shortcuts.Select(s => (s.Name, s.Name)), ("", "None")], prefs.Text("shortcut", Tray.Shortcuts[0].Name), s => { prefs.Hold("shortcut", s); App.Shortcut(); });
+        voice.SelectionChanged += (_, _) => { if (!filling && voice.SelectedItem is ComboBoxItem { Tag: string id }) it.Voice = id; };
+        AutomationProperties.SetName(voice, "Voice");
 
         var all = Look.Stack(4,
             Look.Text("Settings", "Title"),
             Head("You"), Row("Name", "", name), Row("What Eevee calls you", "", calls), Row("Your English", "So names and words are spelled your way.", english),
             Head("Models"), Row("AI provider", "", mind), Row("Default model", main, change), Row("Background tasks", work, Look.Side(8, usual, longer)),
             Head("AI providers"), Keys(Service.Minds),
-            Head("Voice"), Row("Voice provider", "", speech), Keys(Service.Speakers),
+            Head("Voice"), Row("Voice provider", "", speech), Row("Voice", "", voice),
+            Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
+            Row("Shortcut to talk", "", shortcut), Keys(Service.Speakers),
             Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6)),
             Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16)),
-            Head("Look"), Row("Theme", "", theme),
+            Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays),
             Head("About"), Row("Eevee", "Version " + (typeof(SettingsPage).Assembly.GetName().Version?.ToString(3) ?? ""), Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee")))));
         (all.MaxWidth, all.Padding) = (820, new Thickness(24, 20, 24, 48));
         Content = Scroll = new ScrollViewer { Content = all };
 
-        Loaded += (_, _) => { it.AskSpending(); _ = it.Ring.Stock(); };
+        Loaded += (_, _) => { it.AskSpending(); _ = it.Ring.Stock(); _ = it.LoadVoices(); };
         it.Changed += Draw;
         Draw(Part.All);
     }
@@ -72,6 +79,21 @@ internal sealed partial class SettingsPage : UserControl
         var row = Look.Spread(16, (about is null ? Look.Text(title) : Look.Stack(1, Look.Text(title), about), true), (control, false));
         row.MinHeight = 36;
         return Look.Boxed("Card", row, new Thickness(16, 10, 16, 10));
+    }
+
+    private static ToggleSwitch Switch(string name, bool on, Action<bool> act)
+    {
+        var s = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0 };
+        s.Toggled += (_, _) => act(s.IsOn);
+        AutomationProperties.SetName(s, name);
+        return s;
+    }
+
+    private void Voices()
+    {
+        voice.Items.Clear();
+        foreach (var v in it.Voices) voice.Items.Add(new ComboBoxItem { Content = v.About.Length > 0 ? $"{v.Name}, {v.About}" : v.Name, Tag = v.Id });
+        voice.SelectedIndex = it.Voices.ToList().FindIndex(v => v.Id == it.Voice);
     }
 
     private static ComboBox Pick(string title, (string Id, string Name)[] all, string now, Action<string> act)
@@ -99,6 +121,7 @@ internal sealed partial class SettingsPage : UserControl
             filling = true;
             Fill(mind, Service.Minds.Where(s => it.Ring.Works(s) || s == it.Ring.Mind).ToList(), it.Ring.Mind);
             Fill(speech, Service.Speakers.Where(s => it.Ring.Works(s) || s == it.Ring.Speech).ToList(), it.Ring.Speech);
+            Voices();
             foreach (var (s, text) in states) text.Text = it.Ring.Works(s) ? "Connected" : "";
             main.Text = it.Ring.Pick(it.Ring.Mind) is { Length: > 0 } m ? Model.Short(m) : $"Automatic, with {it.Ring.Mind.Name}";
             work.Text = it.Ring.Work is { } w ? $"{Model.Short(w.Model)}, with {w.Service.Name}" : "Automatic";

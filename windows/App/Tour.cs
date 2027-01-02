@@ -57,13 +57,51 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         for (var clock = Stopwatch.StartNew(); !yes(); await Task.Delay(50)) if (clock.Elapsed.TotalSeconds > secs) throw new TimeoutException($"{what} never happened. {it.Setup} {it.Why} {it.Phase} {it.Moments.Count} {it.Notice}");
     }
 
+    private async Task Hears()
+    {
+        foreach (var (file, calls) in new[] { ("name.pcm", true), ("other.pcm", false) })
+        {
+            var path = Path.Combine(folder, file);
+            var ear = new Ear(Path.Combine(AppContext.BaseDirectory, "Ear"));
+            if (!File.Exists(path)) { said.Add($"no {file}"); continue; }
+            if (!ear.Here) throw new FileNotFoundException("The ear isn't in the app.");
+            var called = Call.No;
+            ear.Called += c => called = c;
+            var clock = Stopwatch.StartNew();
+            await ear.Start();
+            var ready = clock.Elapsed.TotalSeconds;
+            var sound = (await File.ReadAllBytesAsync(path)).Concat(new byte[96_000]).ToArray();
+            for (var i = 0; i < sound.Length; i += 3200) { ear.Hear(sound[i..Math.Min(i + 3200, sound.Length)]); await Task.Delay(20); }
+            for (var i = 0; i < 40 && calls && called == Call.No; i++) await Task.Delay(50);
+            ear.Stop();
+            said.Add($"{file}: {called}, its ear was ready in {ready:0.0} s");
+            if (calls != (called != Call.No)) throw new InvalidOperationException($"{file}: {called}");
+        }
+    }
+
     public async Task Run()
     {
         try
         {
             if (it.Setup == Setup.NeedsKeys) { await Picture("1 first run"); Done("ok"); return; }
+            await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
             await Picture("2 home");
+            it.Toggle();
+            await Until("a talk", () => it.Talking);
+            it.Type("Are you there?");
+            await Until("a spoken answer", () => it.Moments.Any(m => m.What is What.Eevee) && it.Phase is Phase.Speaking or Phase.Listening);
+            await Picture("2b talking");
+            it.WentOut();
+            window.AppWindow.Hide();
+            it.Type("tidy my desktop");
+            await Until("the card outside", () => it.Floating.Any(f => it.Cards[f].Waits));
+            await Picture("2c floating");
+            foreach (var f in it.Floating.ToList()) it.Dismiss(f);
+            it.EndTalk();
+            await Until("the end of the talk", () => !it.Talking);
+            window.Front();
+            it.NewChat();
             it.Type("What's the weather in Tokyo?");
             await Until("an answer", () => it.Moments.Any(m => m.What is What.Eevee e && e.Text.Contains("nine degrees", StringComparison.Ordinal)));
             await Until("the end", () => it.Phase is Phase.Asleep or Phase.Listening);
