@@ -1,5 +1,6 @@
 import asyncio
 
+from .here import WINDOWS
 from .spotify import URI
 
 _SEP = "\x1f"
@@ -46,6 +47,8 @@ class MusicError(Exception):
 
 
 async def _osascript(script: str, timeout: float = 10) -> str:
+    if WINDOWS:
+        raise MusicError("Eevee can't play music on Windows by itself yet.")
     proc = await asyncio.create_subprocess_exec(
         "/usr/bin/osascript", "-e", script,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,

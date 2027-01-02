@@ -13,10 +13,11 @@ from pipecat.adapters.llm.schemas.direct_function import tool_options
 from pipecat.frames.frames import FunctionCallResultProperties, TTSSpeakFrame
 from pipecat.services.llm_service import FunctionCallParams
 
-from . import chats, computer, github, mail, music, pictures, pointing, replies, search, shown, widget
+from . import chats, computer, github, here, mail, music, pictures, pointing, replies, search, shown, widget, windows
 from .agent import JobError
 from .approvals import NOT_FROM_PHONE, ActionError
 from .browser import names
+from .here import WINDOWS
 from .helpers import hosts, known, pages, stray
 from .hub import Hub, from_phone, whose
 from .kit import Kit
@@ -60,6 +61,11 @@ async def show_mail(kit: Kit, id_: str) -> dict:
     shown = {k: letter[k] for k in ("id", "from", "address", "subject", "date", "text", "attachments", "reply_to")}
     await kit.hub.card(f"mail-{id_}", "letter", **shown)
     return letter
+
+
+async def _opened(name: str) -> bool:
+    run = await asyncio.create_subprocess_exec("/usr/bin/open", "-a", name, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    return await run.wait() == 0
 
 
 def build_tools(kit: Kit, end_conversation) -> list:
@@ -990,7 +996,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             else:
                 track = await kit.tunes.play(best["uri"], open_app)
                 if open_app and not kit.tunes.on_phone:
-                    await (await asyncio.create_subprocess_exec("/usr/bin/open", "-a", "Spotify")).wait()
+                    await (windows.open_app("Spotify") if WINDOWS else _opened("Spotify"))
                 await show_music(hub, track, card=True)
                 await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their phone"} if kit.tunes.away else {})}, properties=unsaid(heard=True))
         except Asleep:
@@ -1034,11 +1040,10 @@ def build_tools(kit: Kit, end_conversation) -> list:
         if not name or name.startswith("-") or "/" in name:
             await params.result_callback({"error": "That isn't an app name."})
             return
-        proc = await asyncio.create_subprocess_exec(
-            "/usr/bin/open", "-a", name,
-            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-        )
-        ok = await proc.wait() == 0
+        if WINDOWS:
+            ok = await windows.open_app(name)
+        else:
+            ok = await _opened(name)
         if ok:
             kit.opened = name
             await hub.card(hub.new_card_id(), "app", name=name)
@@ -1458,6 +1463,8 @@ def build_tools(kit: Kit, end_conversation) -> list:
         remember, learn_word, forget, play_music, control_music, open_eevee, do_on_computer, timer, add_event, change_event, delete_events,
         add_reminder, set_volume, copy_text, close_panels, routine, tell_me_when, use_skill, learn_skill, go_to_sleep,
     ]
+    for tool in {*looking, *writing, *acting} if WINDOWS else ():
+        tool.__doc__ = here.words(tool.__doc__ or "")
     return [*(kit.work.kept(from_others(t) if t in others else t) for t in looking), *(kit.work.kept(tool, newest=True) for tool in writing), *acting]
 
 

@@ -1,5 +1,6 @@
 import json
 
+from .here import words
 from .knowledge import newest_facts
 
 _PERSONA = """\
@@ -146,14 +147,15 @@ def system_prompt(memories: list[dict], name: str = "", style: str = "",
     if written:
         start, end = base.index("# How you speak"), base.index("# Understanding them")
         base = base[:start] + _WRITING + base[end:]
-    text = f"{base.replace('{folder}', folder).replace('{doing}', doing).replace('{accent}', _accent(language))}"
+    base = words(base)
+    text = f"{base.replace('{folder}', words(folder)).replace('{doing}', words(doing)).replace('{accent}', _accent(language))}"
     if name:
         text += f" They like to be called {name}. Use it at most once in a conversation, when it would feel natural, and never as a filler such as \"Okay, {name}\"."
     else:
         text += " Never call the user by name, nor boss or any nickname, even where you know it from notes or used one before. It still belongs in emails they sign."
     text += _boss(answers and not written, calls_you)
     if phone:
-        text += (f" They're talking to you from their {'Android phone' if android else 'iPhone'}, and are probably away from the Mac you run on. Your words and cards are on the phone. They can't see the Mac's screen unless they say they're at it, "
+        text += words(f" They're talking to you from their {'Android phone' if android else 'iPhone'}, and are probably away from the Mac you run on. Your words and cards are on the phone. They can't see the Mac's screen unless they say they're at it, "
                  "so here you never do something without a word: always say what happened, in a few. "
                  "Files and folders you find or open are shown on the phone, unless they say \"on my Mac\": then open_on_mac with on_the_mac. "
                  "\"Show it on my Mac\", \"put that on the Mac\", \"switch to that tab there\" change what the Mac's screen shows: open_on_mac for a file or folder, open_eevee for a page of Eevee or for what you showed last. "

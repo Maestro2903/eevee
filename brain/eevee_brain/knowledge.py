@@ -16,7 +16,8 @@ from xml.etree import ElementTree
 import numpy as np
 from loguru import logger
 
-from . import store, words
+from . import store, windows, words
+from .here import WINDOWS, when
 from .redact import redact
 
 MODEL = "BAAI/bge-small-en-v1.5"
@@ -150,6 +151,8 @@ def read_text(path: Path) -> str:
         case ".xlsx" | ".pptx":
             return _office(path)
         case ".rtf":
+            if WINDOWS:
+                return windows.rtf(path)
             import subprocess
 
             return subprocess.run(
@@ -709,7 +712,7 @@ class Knowledge:
                 ).fetchall()
                 seen.update(r[0] for r in rows)
                 out.append({
-                    "when": time.strftime("%A %-d %B %Y, %-I:%M %p", time.localtime(started)),
+                    "when": when("%A %-d %B %Y, %-I:%M %p", started),
                     "said": [f"{w}: {t[:500]}" for _, w, t in rows],
                 })
         return out

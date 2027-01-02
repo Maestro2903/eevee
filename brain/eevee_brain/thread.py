@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from anthropic import AsyncAnthropic
 from loguru import logger
 
+from .here import when
 from .hub import Place
 from .knowledge import Knowledge
 from .redact import redact
@@ -53,7 +54,7 @@ def a_new_day(last: float, now: float) -> bool:
 
 def _when(at: float, now: float) -> str:
     then, days = datetime.fromtimestamp(at), (started_day(now) - started_day(at)).days
-    return f"{ {0: 'earlier today', 1: 'yesterday'}.get(days, f'on {then:%A, %-d %B}')} at {then:%-I:%M %p}"
+    return f"{ {0: 'earlier today', 1: 'yesterday'}.get(days, 'on ' + when('%A, %-d %B', then))} at {when('%-I:%M %p', then)}"
 
 
 def _short(value, most: int) -> str:
@@ -94,7 +95,7 @@ def newest(rows: list[dict], most: int) -> int:
 
 async def write_notes(client: AsyncAnthropic, model: str, before: str, rows: list[dict]) -> str:
     record = redact("\n".join(_line({**r, "text": r["text"][:3000]}) for r in rows))
-    asked = f"Today is {time.strftime('%A, %-d %B %Y')}.\n\n" + (f"<earlier_notes>\n{before}\n</earlier_notes>\n\n" if before else "") + f"<record>\n{record}\n</record>\n\nWrite the notes now."
+    asked = f"Today is {when('%A, %-d %B %Y')}.\n\n" + (f"<earlier_notes>\n{before}\n</earlier_notes>\n\n" if before else "") + f"<record>\n{record}\n</record>\n\nWrite the notes now."
     with paying_for("Remembering"):
         reply = await client.messages.create(model=model, max_tokens=4096, system=_PROMPT, output_config={"effort": "low"}, messages=[{"role": "user", "content": asked}])
     text = "".join(b.text for b in reply.content if b.type == "text").strip()
@@ -231,7 +232,7 @@ class Memory:
 
     def opening(self, most: int = MOST, going: list[str] | None = None) -> list[dict]:
         now = time.time()
-        clock = f"It is {datetime.now().astimezone():%A, %B %-d, %Y at %-I:%M %p %Z}."
+        clock = f"It is {when('%A, %B %-d, %Y at %-I:%M %p %Z', datetime.now().astimezone())}."
         if not self._talk:
             return [{"role": "developer", "content": f"{clock} {self._before(now)}".strip()}]
         notes, rows = self._parts(most)

@@ -17,6 +17,7 @@ from loguru import logger
 
 from . import computer, store
 from .approvals import ActionError, Approvals
+from .here import WINDOWS
 from .hub import Hub, Place, its_talk, within
 from .plugs import path, spelled
 from .redact import redact
@@ -55,7 +56,7 @@ HIDDEN = (
 )
 STORES = {"npm_config_cache": "npm", "UV_CACHE_DIR": "uv", "PIP_CACHE_DIR": "pip", "YARN_CACHE_FOLDER": "yarn", "GOCACHE": "go", "PRE_COMMIT_HOME": "pre-commit", "BUN_INSTALL_CACHE_DIR": "bun",
           "GOPATH": "go-path", "CARGO_HOME": "cargo", "COPILOT_CACHE_HOME": "copilot"}
-TEMP = os.confstr(65537) or "/private/tmp/eevee-none"
+TEMP = not WINDOWS and os.confstr(65537) or "/private/tmp/eevee-none"
 ALOUD = 30.0
 SIGNED = {"codex": ".codex", "copilot": ".config/gh"}
 CALM = {"agy": "default", "copilot": "https://agentclientprotocol.com/protocol/session-modes#agent"}
@@ -383,9 +384,11 @@ class Coders:
 
     @staticmethod
     def here() -> list[dict]:
-        return [{"id": a, "name": name, "here": bool(shutil.which(a, path=path())), "get": GET[a]} for a, name in AGENTS.items()]
+        return [{"id": a, "name": name, "here": not WINDOWS and bool(shutil.which(a, path=path())), "get": GET[a]} for a, name in AGENTS.items()]
 
     def which(self, agent: str) -> str:
+        if WINDOWS:
+            raise ActionError("Coding agents don't work on Windows yet.")
         if agent in AGENTS:
             self.program(agent)
             return agent

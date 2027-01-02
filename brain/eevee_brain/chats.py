@@ -5,7 +5,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import store
+from . import here, store
 from .approvals import ActionError
 
 SMALL = str.maketrans("ᴀʙᴄᴅᴇꜰғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢ", "abcdeffghijklmnopqrstuvwyz")
@@ -61,4 +61,4 @@ class Pace:
 
 
 def when(at: float) -> str:
-    return time.strftime("%a %-d %b, %-I:%M %p", time.localtime(at))
+    return here.when("%a %-d %b, %-I:%M %p", at)

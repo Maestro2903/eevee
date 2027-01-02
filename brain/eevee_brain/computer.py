@@ -2,7 +2,6 @@ import asyncio
 import base64
 import difflib
 import json
-import fcntl
 import os
 import re
 import signal
@@ -13,9 +12,14 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
+from . import windows
 from .approvals import ActionError
+from .here import DEVICE, WINDOWS
 from .knowledge import READABLE, read_text
 from .redact import redact
+
+if not WINDOWS:
+    import fcntl
 
 HOME = Path.home()
 MAX_READ = 60_000
@@ -23,12 +27,13 @@ MAX_FILE = 30_000_000
 
 _PRIVATE_DIRS = {
     ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "gcloud", "gh",
-    "Keychains", "Cookies", "1Password", "Bitwarden", "com.apple.TCC", "Messages",
+    "Keychains", "Cookies", "AppData", "$Recycle.Bin", "System Volume Information", "1Password", "Bitwarden", "com.apple.TCC", "Messages",
 }
+_PRIVATE_LOW = {d.lower() for d in _PRIVATE_DIRS}
 _PRIVATE_NAMES = re.compile(
     r"\.env(\..*)?|.*\.env|\.envrc|\.netrc|\.npmrc|\.yarnrc(\.yml)?|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.s3cfg|\.boto|\.htpasswd|\.vault-token|\.terraformrc|"
     r"\.(zshrc|zshenv|zprofile|zlogin|bashrc|bash_profile|bash_login|profile)(\..*)?|\..*_history|kubeconfig|.*\.(tfstate|tfvars)(\..*)?|"
-    r"id_(rsa|dsa|ecdsa|ed25519)(\..*)?|credentials(\..*)?|secrets?(\..*)?|login data|cookies|"
+    r"id_(rsa|dsa|ecdsa|ed25519)(\..*)?|credentials(\..*)?|secrets?(\..*)?|login data|cookies|ntuser\.(dat|ini).*|"
     r".*\.(pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx?|gpg|asc|ovpn|mobileprovision|keychain(-db)?|agilekeychain|1pux)|"
     r"client[-_ ]?secret.*\.json|.*adminsdk.*\.json|"
     r"(.*[-_. ])?(o?auth|credentials?|creds|secrets?|token|(access|refresh|auth|api|bearer)[-_ ]?tokens?|passwords?|passwd|api[-_ ]?keys?|private[-_ ]?keys?|"
@@ -41,6 +46,8 @@ _LIBRARY = {"Mobile Documents", "CloudStorage", "Fonts", "Logs", "Developer"}
 
 
 def _as_named(path: Path) -> Path:
+    if WINDOWS:
+        return path
     try:
         handle = os.open(path, os.O_EVTONLY)
     except OSError:
@@ -52,10 +59,14 @@ def _as_named(path: Path) -> Path:
 
 
 def locate(path: str) -> Path:
+    if WINDOWS and windows.strange(path.strip()):
+        raise ActionError("Eevee only opens files and folders on this PC.")
     full = Path(os.path.expanduser(path.strip()))
     if not full.is_absolute():
         full = HOME / full
     full = _as_named(full.resolve())
+    if WINDOWS and windows.strange(str(full)):
+        raise ActionError("Eevee only opens files and folders on this PC.")
     if is_private(full):
         raise ActionError("Eevee doesn't read places that hold passwords or keys.")
     if not full.exists():
@@ -64,13 +75,13 @@ def locate(path: str) -> Path:
 
 
 def is_private(path: Path) -> bool:
-    if any(part in _PRIVATE_DIRS for part in path.parts) or _PRIVATE_NAMES.fullmatch(path.name):
+    if any(part in _PRIVATE_DIRS or WINDOWS and part.lower() in _PRIVATE_LOW for part in path.parts) or _PRIVATE_NAMES.fullmatch(path.name):
         return True
     if path.is_relative_to(HOME):
         inside = path.relative_to(HOME).parts
         if inside and inside[0].startswith(".") and inside[0] != ".Trash" or len(inside) > 1 and inside[0] == "Library" and inside[1] not in _LIBRARY:
             return True
-    return any(f"Application Support/{name}" in str(path) for name in ("Eevee", "Evie"))
+    return any(f"Application Support/{name}" in str(path) for name in ("Eevee", "Evie")) or WINDOWS and path.is_relative_to(windows.ROOT / "System32/config")
 
 
 def look(path: Path) -> dict:
@@ -96,7 +107,7 @@ def look(path: Path) -> dict:
     except (zipfile.BadZipFile, ElementTree.ParseError):
         raise ActionError("Eevee couldn't read that file. It may be damaged or locked with a password.") from None
     except PermissionError:
-        raise ActionError(
+        raise ActionError("Windows is keeping Eevee out of there." if WINDOWS else
             "macOS is keeping Eevee out of there. Turn Eevee on in System Settings, Privacy & Security, "
             "Full Disk Access."
         ) from None
@@ -109,6 +120,11 @@ PICTURES = {".png", ".jpg", ".jpeg", ".heic", ".webp", ".gif", ".tiff", ".tif", 
 def picture(path: Path) -> str:
     if path.stat().st_size > MAX_FILE:
         raise ActionError("That picture is too big to look at.")
+    if WINDOWS:
+        try:
+            return base64.b64encode(windows.picture(path)).decode()
+        except Exception:
+            raise ActionError("Eevee couldn't open that picture.") from None
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "picture.jpg"
         done = subprocess.run(
@@ -230,6 +246,10 @@ async def find(query: str, limit: int = 12, kind: str = "any") -> list[dict]:
     by_words = " && ".join(f'kMDItemFSName == "*{w}*"cd' for w in words)
 
     async def spotlight(search: str) -> list[Path]:
+        if WINDOWS:
+            said = "folder" if want_folder else "file" if kind == "file" else "any"
+            there = await asyncio.to_thread(windows.search, HOME, words, said, "TextContent" in search, _SKIP)
+            return [p for p in there if _visible(p)]
         lines = (await output("/usr/bin/mdfind", "-onlyin", str(HOME), search)).splitlines()
         return [p for p in map(Path, lines) if _visible(p)]
 
@@ -279,17 +299,23 @@ async def run_on(address: str, command: str) -> str:
     if not ADDRESS.fullmatch(address):
         raise ActionError("That computer's address isn't valid. Fix it in Settings.")
     host, _, port = address.partition(":")
+    ssh = windows.SSH if WINDOWS else "/usr/bin/ssh"
     try:
         return await run_command(
-            command, argv=["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-p", port or "22", "--", host, command]
-            if port else ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", host, command])
+            command, argv=[ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-p", port or "22", "--", host, command]
+            if port else [ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", host, command])
     except ActionError as e:
         if "Host key verification failed" in str(e) or "Permission denied" in str(e):
-            raise ActionError(f"This Mac can't sign in to {host} by itself yet. Connect once in Terminal with ssh {host}, using a key.") from None
+            raise ActionError(f"This {DEVICE} can't sign in to {host} by itself yet. Connect once in {'PowerShell' if WINDOWS else 'Terminal'} with ssh {host}, using a key.") from None
         raise
 
 
 async def volume(change: str, level: int) -> int:
+    if WINDOWS:
+        try:
+            return await asyncio.to_thread(windows.volume, change, level)
+        except Exception:
+            raise ActionError("The current speaker doesn't let the PC change its volume.") from None
     now = "output volume of (get volume settings)"
     do = {"set": f"set volume output volume {max(0, min(100, level))} without output muted",
           "up": f"set volume output volume ({now} + 12) without output muted",
@@ -304,6 +330,8 @@ async def volume(change: str, level: int) -> int:
 
 
 async def status() -> dict:
+    if WINDOWS:
+        return await asyncio.to_thread(windows.status)
     battery, memory, disk, wifi, radio = await asyncio.gather(
         output("/usr/bin/pmset", "-g", "batt"), output("/usr/bin/vm_stat"), output("/bin/df", "-k", "/System/Volumes/Data"),
         output("/usr/sbin/networksetup", "-getairportpower", "en0"), output("/usr/sbin/system_profiler", "SPBluetoothDataType", "-json"),
@@ -340,9 +368,10 @@ MOST_PRINTED = 50_000_000
 
 async def run_command(command: str, timeout: float = 120, argv: list[str] | None = None) -> str:
     proc = await asyncio.create_subprocess_exec(
-        *(argv or ["/bin/zsh", "-lc", command]), cwd=HOME, start_new_session=True,
+        *(argv or (windows.powershell(command) if WINDOWS else ["/bin/zsh", "-lc", command])), cwd=HOME, start_new_session=not WINDOWS,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
     )
+    job = windows.Job(proc.pid) if WINDOWS else None
     first, last, size = b"", b"", 0
 
     async def collect() -> None:
@@ -360,7 +389,10 @@ async def run_command(command: str, timeout: float = 120, argv: list[str] | None
         await asyncio.wait_for(collect(), timeout)
     except (TimeoutError, asyncio.CancelledError, _TooMuch) as e:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
+            if job:
+                job.end()
+            else:
+                os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
         if isinstance(e, asyncio.CancelledError):

@@ -1,16 +1,21 @@
 import asyncio
 import contextlib
-import fcntl
 import os
-import pty
-import pwd
 import re
 import signal
 import struct
 import subprocess
 import sys
-import termios
 from collections.abc import Awaitable, Callable
+
+from .approvals import ActionError
+from .here import WINDOWS
+
+if not WINDOWS:
+    import fcntl
+    import pty
+    import pwd
+    import termios
 
 KEPT = 256 * 1024
 AHEAD = 384 * 1024
@@ -47,6 +52,8 @@ def program() -> str:
 
 class Shell:
     def __init__(self, columns: int, rows: int, ended: Callable[[], Awaitable[None]]):
+        if WINDOWS:
+            raise ActionError("The terminal doesn't work on Windows yet.")
         self._ended = ended
         self._loop = asyncio.get_running_loop()
         self._size = (0, 0)

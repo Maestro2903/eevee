@@ -7,6 +7,8 @@ from pathlib import Path
 
 from loguru import logger
 
+from . import here
+
 DAY = 86400
 
 
@@ -91,7 +93,7 @@ def opened[T](path: Path, begin: Callable[[], T]) -> tuple[T, str]:
     set_aside(path)
     there = copy_of(path)
     if there.exists() and _whole(there):
-        at = time.strftime("%-d %B", time.localtime(there.stat().st_mtime))
+        at = here.when("%-d %B", there.stat().st_mtime)
         shutil.copyfile(there, path)
         path.chmod(0o600)
         with suppress(sqlite3.DatabaseError):

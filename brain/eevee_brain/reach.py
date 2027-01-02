@@ -18,6 +18,7 @@ from typing import Any
 from . import computer
 from .approvals import ActionError
 from .films import Films
+from .here import WINDOWS
 from .pace import Pace
 
 PIECE = 48 * 1024
@@ -28,7 +29,7 @@ RANKS = 4
 MOST_TAKEN = 1_000_000_000
 FILMS = {".mp4", ".mov", ".m4v"}
 SOUNDS = {".mp3", ".m4a", ".wav", ".aac", ".aiff", ".aif", ".flac"}
-_libc = ctypes.CDLL(None)
+_libc = None if WINDOWS else ctypes.CDLL(None)
 _SYSTEM = {"Recovery", "Preboot", "Update", "VM"}
 _CLOUD = ("Library", "Mobile Documents", "com~apple~CloudDocs")
 _SHUT = "macOS is keeping Eevee out of there. On your Mac, turn Eevee on in System Settings, Privacy & Security, Full Disk Access."
@@ -92,6 +93,8 @@ def places() -> list[dict[str, str]]:
 
 
 def is_alias(path: Path) -> bool:
+    if WINDOWS:
+        return path.suffix.lower() in (".lnk", ".url")
     info = ctypes.create_string_buffer(32)
     if _libc.getxattr(os.fsencode(path), b"com.apple.FinderInfo", info, 32, 0, 0) >= 10 and info.raw[8] & 0x80:
         return True

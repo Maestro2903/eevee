@@ -18,6 +18,7 @@ from loguru import logger
 from pipecat.adapters.llm.schemas.direct_function import DirectFunctionWrapper
 from pipecat.services.llm_service import FunctionCallParams
 
+from . import here
 from .approvals import ActionError
 from .hub import NOBODY, Hub, from_phone, limited_to
 from . import store
@@ -157,7 +158,7 @@ def said(when: dict) -> str:
     hour, minute = _clock(when["at"])
     at = f"{hour % 12 or 12}:{minute:02} {'AM' if hour < 12 else 'PM'}"
     if when["kind"] == "once":
-        return f"Once, on {datetime.strptime(when['date'], '%Y-%m-%d'):%A %-d %B} at {at}"
+        return f"Once, on {here.when('%A %-d %B', datetime.strptime(when['date'], '%Y-%m-%d'))} at {at}"
     if when["kind"] == "month":
         day = when["day"]
         return f"Every month on the {day}{'th' if 10 < day < 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th')} at {at}"
@@ -722,10 +723,10 @@ class Routines:
 
     async def _ask(self, r: dict) -> list[dict]:
         memories = await self.kit.knowledge.run(self.kit.knowledge.memories)
-        parts = [f"The routine “{r['name']}”:\n{r['what']}", f"It's {datetime.now().astimezone():%A, %-d %B %Y, %-I:%M %p %Z}."]
+        parts = [f"The routine “{r['name']}”:\n{r['what']}", f"It's {here.when('%A, %-d %B %Y, %-I:%M %p %Z', datetime.now().astimezone())}."]
         parts += offered(self.kit)
         if memories:
             parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in newest_facts(memories, 4000)))
         if last := next((x for x in r.get("runs", []) if x["how"] == "done" and not (x.get("theirs") and not r.get("by"))), None):
-            parts.append(f"What you told them last time, on {datetime.fromtimestamp(last['at']):%A at %-I:%M %p}, so you can tell what's new: {last['line'][:600]}")
+            parts.append(f"What you told them last time, on {here.when('%A at %-I:%M %p', last['at'])}, so you can tell what's new: {last['line'][:600]}")
         return [{"role": "user", "content": "\n\n".join(parts)}]

@@ -7,6 +7,7 @@ import shutil
 import httpx
 
 from .computer import output
+from .here import DEVICE, WINDOWS
 
 API = "https://api.github.com/"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
@@ -18,7 +19,7 @@ class GitHubError(Exception):
 
 
 async def get(path: str, **params: str | int):
-    gh = shutil.which("gh", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin")
+    gh = shutil.which("gh", path=None if WINDOWS else "/opt/homebrew/bin:/usr/local/bin:/usr/bin")
     if gh:
         query = str(httpx.QueryParams(params))
         text = await output(gh, "api", "--method", "GET", f"{path}?{query}" if query else path)
@@ -29,7 +30,7 @@ async def get(path: str, **params: str | int):
         except ValueError:
             pass
     if path == "user" or path.startswith("user/"):
-        raise GitHubError("GitHub isn't signed in on this Mac. Give a username, or run gh auth login in Terminal.")
+        raise GitHubError(f"GitHub isn't signed in on this {DEVICE}. Give a username, or run gh auth login in {'PowerShell' if WINDOWS else 'Terminal'}.")
     try:
         async with httpx.AsyncClient(base_url=API, timeout=15, follow_redirects=True) as http:
             reply = await http.get(path, params=params)

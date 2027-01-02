@@ -18,7 +18,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from loguru import logger
 
 from . import vault
-from . import backup, computer, music
+from . import backup, computer, music, windows
 from .browser import Browser
 from .coders import Coders
 from .cloud import Cloud
@@ -29,6 +29,7 @@ from .approvals import ActionError, Approvals
 from .expect import Expect
 from .google import GoogleMail
 from .hands import Hands
+from .here import WINDOWS
 from .hub import Hub, from_phone, its_talk, within
 from .passes import Passes
 from .persona import alone_prompt
@@ -114,6 +115,9 @@ async def check_keys(config: Config) -> dict[str, str]:
 
 
 async def open_in_browser(url: str) -> None:
+    if WINDOWS:
+        windows.open_address(url)
+        return
     proc = await asyncio.create_subprocess_exec("/usr/bin/open", url)
     await proc.wait()
 
@@ -399,7 +403,7 @@ def create_app(config: Config) -> FastAPI:
     async def send_mail(message: dict) -> None:
         try:
             answering = await mail.read(str(message["reply_to"])) if message.get("reply_to") else None
-            files = [await asyncio.to_thread(computer.locate, p) for p in message.get("files") or [] if isinstance(p, str) and p.startswith("/")]
+            files = [await asyncio.to_thread(computer.locate, p) for p in message.get("files") or [] if isinstance(p, str) and Path(p).is_absolute()]
             note = await mail.send(
                 str(message.get("to", "")), str(message.get("subject", "")), str(message.get("body", "")), answering, files,
                 cc=str(message.get("cc", "")), bcc=str(message.get("bcc", "")),

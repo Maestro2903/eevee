@@ -5,9 +5,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .here import data_dir
 from .minds import MINDS
 
-DATA_DIR = Path.home() / "Library/Application Support/Eevee"
+DATA_DIR = data_dir()
 
 
 def _spotify_client_id() -> str:

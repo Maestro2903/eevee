@@ -108,7 +108,7 @@ def path() -> str:
     home = Path.home()
     nodes = sorted(home.glob(".nvm/versions/node/*/bin"), key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)], reverse=True)
     more = [home / p for p in (".npm-global/bin", ".opencode/bin", ".volta/bin", "Library/pnpm", ".local/share/fnm/aliases/default/bin", "Library/Application Support/fnm/aliases/default/bin", ".local/share/mise/shims", ".asdf/shims", "go/bin")]
-    return ":".join(dict.fromkeys([*PLACES, *map(str, [p for p in more if p.is_dir()] + nodes[:1]), *os.environ.get("PATH", "").split(":")]))
+    return os.pathsep.join(dict.fromkeys([*PLACES, *map(str, [p for p in more if p.is_dir()] + nodes[:1]), *os.environ.get("PATH", "").split(os.pathsep)]))
 
 
 class Plug:

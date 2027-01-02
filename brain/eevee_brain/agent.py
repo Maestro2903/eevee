@@ -14,6 +14,7 @@ from loguru import logger
 os.environ["LANGSMITH_TRACING"] = os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 
+from .here import when
 from . import helpers, store
 from .helpers import DELEGATE, READ_FILE, SEARCH_FILES, HelperError
 from .hub import Hub, Place, its_talk, within
@@ -120,7 +121,7 @@ class Agent:
         memories = await self._k.run(self._k.memories)
         passages = await self._k.run(self._k.search, state["task"], 4)
         names = [f["name"] for f in await self._k.run(self._k.list_files)]
-        parts = [f"The job:\n{state['task']}", f"Today is {time.strftime('%A, %-d %B %Y')}."]
+        parts = [f"The job:\n{state['task']}", f"Today is {when('%A, %-d %B %Y')}."]
         if memories:
             parts.append("What you remember about the user:\n" + "\n".join(f"- {m['text']}" for m in newest_facts(memories, 6000)))
         if names:
@@ -217,7 +218,7 @@ class Agent:
             report = reports.get(key)
             if report is None:
                 try:
-                    report = await helpers.work(self._client, self._helper, self._k, helper, time.strftime("%A, %-d %B %Y"), doing)
+                    report = await helpers.work(self._client, self._helper, self._k, helper, when("%A, %-d %B %Y"), doing)
                 except (HelperError, APIError) as e:
                     logger.warning(f"helper failed: {type(e).__name__}")
                     report, failed = str(e) if isinstance(e, HelperError) else "It couldn't reach its AI.", True
