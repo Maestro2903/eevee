@@ -179,7 +179,7 @@ async def little(path: Path, size: int, heic: bool = False, films: Films | None 
             raise ActionError("There's no preview of that.")
         made, what = None, kind(path)
         try:
-            if films and films.here and what != "sound" and not WINDOWS:
+            if films and films.draws and what != "sound":
                 try:
                     made = await films.ask("picture", str(path), size=size, heic=heic)
                 except ActionError:

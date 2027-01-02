@@ -71,6 +71,7 @@ jobs:
         with:
           version: "0.14.0"
       - run: uv sync --managed-python
+        if: (!startsWith(matrix.half, 'setup'))
         working-directory: brain
       - run: if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
         if: startsWith(matrix.half, 'setup')

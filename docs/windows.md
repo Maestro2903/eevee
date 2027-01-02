@@ -23,10 +23,11 @@ It installs for you alone and never asks for an administrator. It hears and spea
 | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd> | Talk to Eevee, or stop |
 | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>W</kbd> | Write what you say into any app. Hold it while you speak, or press it once to start and once to stop |
 | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd> | Shorten, fix, translate or explain the selected text |
+| <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd> | Circle something on the screen and ask about it |
 | <kbd>Esc</kbd> | Stop Eevee when it's using an app, or dictation |
 | <kbd>Ctrl</kbd><kbd>K</kbd> | In the window: find a page, a file or a chat, or ask Eevee |
 
-The first three can be changed or turned off under **Settings > Shortcuts**, which lists the rest. If another app already uses one, or it types a letter on your keyboard, Eevee takes the next free one.
+The first four can be changed or turned off under **Settings > Shortcuts**, which lists the rest. If another app already uses one, or it types a letter on your keyboard, Eevee takes the next free one.
 
 ## Your phone
 

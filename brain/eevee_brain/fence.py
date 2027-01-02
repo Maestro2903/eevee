@@ -80,10 +80,11 @@ def account() -> str:
 
 def who() -> str | None:
     import pywintypes
+    import win32api
     import win32security as w
 
     try:
-        return w.ConvertSidToStringSid(w.LookupAccountName(os.environ["COMPUTERNAME"], account())[0])
+        return w.ConvertSidToStringSid(w.LookupAccountName(win32api.GetComputerName(), account())[0])
     except pywintypes.error:
         return None
 

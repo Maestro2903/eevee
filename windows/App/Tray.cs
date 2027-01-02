@@ -84,7 +84,8 @@ internal sealed class Tray : IDisposable
 
     public static readonly IReadOnlyList<(string Name, uint With, uint Key)> Shortcuts = [("Ctrl + Alt + Space", 3, 0x20), ("Win + Alt + E", 9, 0x45), ("Ctrl + Shift + Space", 6, 0x20), ("Win + Shift + E", 12, 0x45)];
 
-    public static readonly IReadOnlyList<(string Name, uint With, uint Key)> Writing = [("Ctrl + Alt + W", 3, 0x57), ("Win + Alt + W", 9, 0x57), ("Ctrl + Alt + D", 3, 0x44), ("Ctrl + Shift + F9", 6, 0x78)];
+    public static readonly IReadOnlyList<(string Name, uint With, uint Key)> Circling = [("Ctrl + Alt + D", 3, 0x44), ("Win + Alt + D", 9, 0x44), ("Ctrl + Alt + C", 3, 0x43), ("Ctrl + Shift + F7", 6, 0x76)];
+    public static readonly IReadOnlyList<(string Name, uint With, uint Key)> Writing = [("Ctrl + Alt + W", 3, 0x57), ("Win + Alt + W", 9, 0x57), ("Ctrl + Alt + Y", 3, 0x59), ("Ctrl + Shift + F9", 6, 0x78)];
     public static readonly IReadOnlyList<(string Name, uint With, uint Key)> Selecting = [("Ctrl + Alt + S", 3, 0x53), ("Win + Alt + S", 9, 0x53), ("Ctrl + Alt + X", 3, 0x58), ("Ctrl + Shift + F8", 6, 0x77)];
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int ToUnicodeEx(uint key, uint scan, byte[] state, StringBuilder to, int most, uint how, nint layout);

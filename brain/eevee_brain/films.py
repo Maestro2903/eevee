@@ -5,6 +5,7 @@ import os
 from typing import Any
 
 from .approvals import ActionError
+from .here import WINDOWS
 
 REST = 180.0
 PATIENCE = 30.0
@@ -15,6 +16,7 @@ class Films:
     def __init__(self, command: list[str] | None = None):
         program = os.environ.get("EEVEE_FILMS", "")
         self._command = command if command is not None else [program, "--films"] if program else []
+        self.draws = bool(self._command) and (command is not None or not WINDOWS)
         self._process: asyncio.subprocess.Process | None = None
         self._reading: asyncio.Task | None = None
         self._asked: dict[int, asyncio.Future] = {}

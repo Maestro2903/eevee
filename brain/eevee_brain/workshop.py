@@ -14,7 +14,7 @@ from .approvals import ActionError
 
 PASSED = (
     "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
-    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "COMPUTERNAME", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG",
 )
 NEEDED = "Coding agents need an account of their own on this PC first. Set it up in Settings, under Connectors."
 TOOLS = (".rustup", ".bun", ".deno", ".volta", ".pyenv", ".dotnet", "scoop/apps", "scoop/shims", "go/bin", "AppData/Local/Programs/Python", "AppData/Roaming/nvm", "AppData/Roaming/fnm", "AppData/Local/fnm")

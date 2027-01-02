@@ -261,6 +261,15 @@ internal sealed class Board
         Changed?.Invoke();
     }
 
+    public void Shortcut(Prefs prefs)
+    {
+        var wanted = prefs.Text("circleKeys", Tray.Circling[0].Name);
+        if (wanted.Length == 0) { tray.NoKey(6); return; }
+        if (tray.Key(6, Tray.Circling, wanted, Begin) is { } got && got.Name != wanted && prefs.Has("circleKeys")) it.Report($"Another app uses {wanted}, so it’s {got.Name} now.");
+    }
+
+    public void Begin() { if (it.Setup == Setup.Ready) Ink(); }
+
     public void Ink()
     {
         if (drawing) { NoInk(); return; }

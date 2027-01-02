@@ -206,7 +206,7 @@ async def test_a_file_without_a_preview_is_asked_for_once_and_holds_nothing_up(t
     asked = []
 
     class Helper:
-        here = True
+        here = draws = True
 
         async def ask(self, do, path, **more):
             asked.append(path)

@@ -125,7 +125,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         floats.Theme(window.Root.RequestedTheme);
         ring.HearsHere = !Demo && Ear.Here;
         near = new Near(it, Ear);
-        tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
+        tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Circle something on the screen", false, () => reach?.Board?.Begin()), ("Stop what Eevee’s doing", false, it.Interrupt), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
         tray.Slept += sleeps => { it.Signal(sleeps ? "mac_sleeps" : "mac_wakes"); if (!sleeps) _ = it.Listen(); };
         it.Changed += p => { if ((p & (Part.Phones | Part.Setup)) != 0) KeepAwake(); };
         minds = main.CreateTimer();
@@ -152,6 +152,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         Shortcut();
         dictating.Shortcut();
         selected.Shortcut();
+        board.Shortcut(prefs);
         Wait();
         if (!args.Contains("--quiet") || !ring.CanWrite && vault?.On != true) window.Activate();
         _ = it.Launch();
