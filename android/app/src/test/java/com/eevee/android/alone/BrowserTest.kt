@@ -1,6 +1,6 @@
 package com.eevee.android.alone
 
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.delay
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -14,7 +14,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class BrowserTest {
-    private val asked: MutableList<Pair<String, Doc>> = Collections.synchronizedList(mutableListOf())
+    private val asked: MutableList<Pair<String, Doc>> = CopyOnWriteArrayList()
 
     private fun hire(socket: String) = MockWebServer().apply {
         dispatcher = object : Dispatcher() {

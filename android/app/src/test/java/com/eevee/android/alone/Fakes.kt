@@ -2,7 +2,7 @@ package com.eevee.android.alone
 
 import com.eevee.android.core.Pairing
 import java.io.File
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,7 +36,7 @@ class Reply(val code: Int = 200, val data: ByteArray = ByteArray(0), val headers
 }
 
 class Company(private val answer: (Asked, Int) -> Reply) : Interceptor {
-    val asked: MutableList<Asked> = Collections.synchronizedList(mutableListOf())
+    val asked: MutableList<Asked> = CopyOnWriteArrayList()
     val client: OkHttpClient = Straight.client.newBuilder().addInterceptor(this).build()
 
     override fun intercept(chain: Interceptor.Chain): Response {

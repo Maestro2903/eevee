@@ -15,6 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from loguru import logger
+
 from . import fence, handover, windows
 from .approvals import ActionError
 
@@ -160,15 +162,30 @@ class Workshop:
     def _clear(self) -> None:
         if not self.box.exists():
             return
-        self._wipe(str(self.box))
-        shutil.rmtree(self.box, ignore_errors=True)
-        if self.box.exists():
-            raise ActionError("What the last coding agent left couldn't be cleared away. Restart the PC, then ask again.")
+        why: list[BaseException] = []
+
+        def again(do: Any, where: str, wrong: BaseException) -> None:
+            why.append(wrong)
+            with contextlib.suppress(OSError):
+                os.chmod(where, 0o700)
+                do(where)
+
+        for turn in range(6):
+            if turn:
+                time.sleep(0.5)
+            self._wipe(str(self.box))
+            shutil.rmtree(self.box, onexc=again)
+            if not self.box.exists():
+                return
+        logger.warning(f"a coding agent's copy is still there: {[type(w).__name__ + ' ' + str(getattr(w, 'winerror', '')) for w in why[-5:]]}")
+        raise ActionError("What the last coding agent left couldn't be cleared away. Restart the PC, then ask again.")
 
     def _wipe(self, box: str = "") -> None:
         if self.ready:
             with contextlib.suppress(subprocess.SubprocessError, OSError):
-                subprocess.run(fence.wiping(self._key, box), cwd=os.environ["SystemRoot"], env=environment(self.box, self._home, os.environ.get("PATH", "")), stdin=subprocess.DEVNULL, capture_output=True, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW, check=False)
+                ran = subprocess.run(fence.wiping(self._key, box), cwd=os.environ["SystemRoot"], env=environment(self.box, self._home, os.environ.get("PATH", "")), stdin=subprocess.DEVNULL, capture_output=True, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW, check=False)
+                if ran.returncode:
+                    logger.warning(f"clearing up after a coding agent ended with {ran.returncode}")
 
     def _tools(self, who: str, path: str) -> None:
         home = self._home.resolve()

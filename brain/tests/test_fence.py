@@ -265,3 +265,13 @@ def test_talks_and_the_copy_never_follow_a_link(tmp_path, monkeypatch):
     shop.work(tmp_path / "shop").symlink_to(secret)
     with pytest.raises(ActionError, match="moved"):
         shop._back(tmp_path / "shop", tmp_path / "aside", lambda: True)
+
+
+def test_files_marked_read_only_are_cleared_away(tmp_path, monkeypatch):
+    shop = workshop.Workshop(tmp_path / "data", tmp_path, ())
+    monkeypatch.setattr(shop, "_wipe", lambda *_: None)
+    (shop.box / "work/.git").mkdir(parents=True)
+    (pack := shop.box / "work/.git/one.pack").write_text("x")
+    pack.chmod(0o400)
+    shop._clear()
+    assert not shop.box.exists()

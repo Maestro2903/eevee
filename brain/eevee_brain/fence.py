@@ -396,6 +396,7 @@ def _wipe(box: str) -> int:
         for at in (os.path.dirname(where), where):
             with contextlib.suppress(Exception):
                 w.SetNamedSecurityInfo(at, w.SE_FILE_OBJECT, w.DACL_SECURITY_INFORMATION, None, None, everyone, None)
+            with contextlib.suppress(OSError):
                 os.chmod(at, 0o700)
         with contextlib.suppress(OSError):
             shutil.rmtree(where) if do in (os.scandir, os.listdir, os.open) else do(where)
