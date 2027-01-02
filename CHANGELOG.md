@@ -6,7 +6,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 
 **New on Android**
 - **It works while your Mac is off.** Turn on **Works without this Mac** for the phone, and talking, typing and web search go on by themselves. Mail, calendar, old chats, connected services, websites and routines do too, each if you allow it. [On your Android phone](docs/android.md) has the steps.
-- **It answers to "Eevee"** while it's open. The phone does the listening, and nothing is sent for it.
+- **It answers to "Eevee"** while it's open. The phone does the listening, and nothing is sent until it hears its name or something close.
 - **Mail, music, routines and usage** have their own pages.
 - **The phone's own apps.** Timers, directions, the flashlight, and calls and messages that wait for you to press the last button.
 - **Faster ways in.** Hold the power button, a Quick Settings tile, a widget, **Share > Eevee** from other apps, and talking while another app is in front.
@@ -21,7 +21,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 
 **Lighter**
 - Eevee's helper on the Mac needs about a third of the memory it used to once it has searched your files: some 150 MB at rest, where it kept over 400. What it uses for searching leaves memory after five quiet minutes.
-- Listening for its name wakes the processor less often, and the character isn't drawn while its window is covered.
+- Listening for its name takes less of the processor when there's sound in the room, and the character isn't drawn while its window is covered.
 - On Android, the phone's recognition only works when there's sound, and the character is drawn half as often and comes to rest.
 
 **Fixed**
