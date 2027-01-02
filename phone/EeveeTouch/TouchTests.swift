@@ -493,8 +493,8 @@ final class ShownTouch: Touching {
         slider.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5)).press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 1.05, dy: 0.5)))
         XCTAssertTrue(web.staticTexts["₹520"].waitForExistence(timeout: 4))
         see("card")
-        let asks = web.buttons.firstMatch
-        for _ in 0..<4 where asks.frame.maxY > app.buttons["Dictate"].frame.minY - 60 { app.swipeUp(velocity: .slow); usleep(600_000) }
+        let asks = web.buttons.firstMatch, below = app.descendants(matching: .any)["Ask anything"].firstMatch.frame.minY - 20
+        for _ in 0..<4 where asks.frame.maxY > below { app.swipeUp(velocity: .slow); usleep(600_000) }
         asks.tap()
         let box = app.textFields.matching(NSPredicate(format: "value CONTAINS %@", "Is ten percent")).firstMatch, tall = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Is ten percent")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 4) || tall.exists)
