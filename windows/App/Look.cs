@@ -231,7 +231,7 @@ internal static class Look
           <x:Double x:Key="ProgressBarTrackHeight">4</x:Double>
           <CornerRadius x:Key="ProgressBarCornerRadius">2</CornerRadius>
           <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-          <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="14,0,0,0"/></Style>
+          <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}"><Setter Property="Background" Value="{ThemeResource ComboBoxBackground}"/><Setter Property="BorderBrush" Value="{ThemeResource ComboBoxBorderBrush}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="14,0,0,0"/></Style>
           <Style TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}"><Setter Property="CornerRadius" Value="10"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="12,7,10,7"/></Style>
           <Style TargetType="PasswordBox" BasedOn="{StaticResource DefaultPasswordBoxStyle}"><Setter Property="CornerRadius" Value="10"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="12,7,10,7"/></Style>
           <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="15,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
