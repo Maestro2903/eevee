@@ -62,6 +62,10 @@ internal sealed partial class SettingsPage : UserControl
         var starts = Switch("Start with Windows", Starts.On, on => Starts.On = on);
         var stays = Switch("Keep running when closed", prefs.Yes("stays", true), on => prefs.Set("stays", on));
         var shortcut = Pick("Shortcut to talk", [.. Tray.Shortcuts.Select(s => (s.Name, s.Name)), ("", "None")], prefs.Text("shortcut", Tray.Shortcuts[0].Name), s => { prefs.Hold("shortcut", s); App.Shortcut(); });
+        ComboBox Keys_(string title, string kept, IReadOnlyList<(string Name, uint With, uint Key)> from, Action then) => Pick(title, [.. from.Select(s => (s.Name, s.Name)), ("", "None")], prefs.Text(kept, from[0].Name), s => { prefs.Hold(kept, s); then(); });
+        var writing = Keys_("Write what I say, in any app", "dictationKeys", Tray.Writing, () => App.Dictating?.Shortcut());
+        var selecting = Keys_("Change or explain the selected text", "selectKeys", Tray.Selecting, () => App.Selected?.Shortcut());
+        var tidies = Switch("Tidy what I say with AI", prefs.Yes("dictationTidies"), on => prefs.Set("dictationTidies", on));
         voice.SelectionChanged += (_, _) => { if (!filling && voice.SelectedItem is ComboBoxItem { Tag: string id }) it.Voice = id; };
         AutomationProperties.SetName(voice, "Voice");
 
@@ -71,7 +75,7 @@ internal sealed partial class SettingsPage : UserControl
                 Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays), Row("Eevee", "Version " + (typeof(SettingsPage).Assembly.GetName().Version?.ToString(3) ?? ""), Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee"))))]),
             ("keys", "Models", () => [Head("Models"), Row("AI provider", "", mind), Row("Default model", main, change), Row("Background tasks", work, Look.Side(8, usual, longer)), Head("AI providers"), Keys(Service.Minds), Head("Where keys are kept"), new VaultPart(it)]),
             ("voice", "Voice", () => [Head("Voice"), Row("Voice provider", "", speech), Row("Voice", "", voice), Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
-                Row("Shortcut to talk", "", shortcut), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), new VocabularyPart(it)]),
+                Row("Shortcut to talk", "", shortcut), Head("In any app"), Row("Write what I say", "Hold it while you speak, or press it once to start and once to stop. In English, heard on this PC.", writing), Row("Tidy it with AI", "Your words are sent to your AI provider, and appear about a second later.", tidies), Row("Change or explain the selected text", "", selecting), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), new VocabularyPart(it)]),
             ("phone", "Phone", () => [Head("Phone"), new PhonePart(it)]),
             ("accounts", "Accounts", () => [Head("Accounts"), new GooglePart(it), accounts, new MessagesPart(it)]),
             ("tools", "Tools", () => [new ToolsPart(it)]),

@@ -45,6 +45,43 @@ public class VoiceTests
     }
 
     [Fact]
+    public async Task DictatedWordsGoNowhereElse()
+    {
+        var (it, brain, room, _) = await Ready();
+        room.Sound(2, 1);
+        var heard = 0;
+        await it.Dictate(s => heard += s.Length);
+        Assert.True(it.Dictating && !it.Ready);
+        room.Sound(3, 7);
+        room.Call(Call.Yes);
+        it.Toggle();
+        await it.Listen();
+        Assert.True(heard == 96_000 && brain.Spoken is null && !it.Ready, $"{heard}");
+        it.Undictate();
+        Assert.True(it.Ready && !it.Dictating);
+        room.Sound(1, 2);
+        room.Call(Call.Yes);
+        Assert.DoesNotContain((byte)7, brain.Spoken!.Value.Line.Sent);
+    }
+
+    [Fact]
+    public async Task DictatingEndsATalkAndGivesTheMicrophoneBack()
+    {
+        var (it, _, room, _) = await Ready();
+        it.Speak(Call.No);
+        Assert.True(it.Talking);
+        await it.Dictate(_ => { });
+        Assert.True(!it.Talking && it.Dictating);
+        string? why = null;
+        it.DictationLost += w => { why = w; it.Undictate(); };
+        room.Lose("No microphone was found.");
+        Assert.True(why is not null && !it.Dictating);
+        room.Fails = new IOException("busy");
+        await Assert.ThrowsAsync<IOException>(() => it.Dictate(_ => { }));
+        Assert.False(it.Dictating);
+    }
+
+    [Fact]
     public async Task ItsNameBeginsATalkWithWhatWasJustSaid()
     {
         var (it, brain, room, clock) = await Ready();

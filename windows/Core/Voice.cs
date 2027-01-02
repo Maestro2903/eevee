@@ -102,11 +102,38 @@ public sealed partial class Assistant
     public void Use(ISound sound, IEar ear)
     {
         (this.sound, this.ear) = (sound, ear);
-        sound.Heard += s => { ear.Hear(s); uplink.Push(s); };
-        sound.Lost += why => main(() => { hears = false; Ready = false; Deaf = why; if (line is not null) EndTalk(); Say(Part.Voice); HearLater(); });
+        sound.Heard += s => { if (dictates is { } to) { to(s); return; } ear.Hear(s); uplink.Push(s); };
+        sound.Lost += why => main(() => { DictationLost?.Invoke(why); hears = false; Ready = false; Deaf = why; if (line is not null) EndTalk(); Say(Part.Voice); HearLater(); });
         ear.Called += c => main(() => Called(c));
         ear.Hinted += on => uplink.Hint(on);
         ear.Failed += () => main(() => { Ready = false; Say(Part.Voice); HearLater(); });
+    }
+
+    private volatile Action<byte[]>? dictates;
+    public bool Dictating => dictates is not null;
+    public event Action<string>? DictationLost;
+    public double Loud => sound?.Level ?? 0;
+
+    public async Task Dictate(Action<byte[]> to)
+    {
+        if (sound is null || ear is null) throw new IOException("No microphone was found.");
+        if (line is not null) { brain.Send("sleep"); Ended(); }
+        sound.Hush();
+        dictates = to;
+        ear.Stop();
+        uplink.Forget();
+        Ready = false;
+        Say(Part.Voice);
+        try { await sound.Listen(false); } catch { if (dictates == to) Undictate(); throw; }
+        if (dictates is null) _ = Listen();
+    }
+
+    public void Undictate()
+    {
+        if (dictates is null) return;
+        dictates = null;
+        uplink.Forget();
+        _ = Listen();
     }
 
     private void HearLater()
@@ -125,15 +152,15 @@ public sealed partial class Assistant
             do
             {
                 again = false;
-                if (line is not null) break;
+                if (line is not null || Dictating) break;
                 if (Setup != Setup.Ready || !CanTalk || !Wakes || !ear.Here) { ear.Stop(); sound.End(); uplink.Forget(); (Ready, hears) = (false, false); continue; }
                 try
                 {
                     await sound.Listen(false);
                     hears = true;
-                    if (line is not null) break;
+                    if (line is not null || Dictating) break;
                     await ear.Start();
-                    if (line is not null) { ear.Stop(); break; }
+                    if (line is not null || Dictating) { ear.Stop(); break; }
                     (Ready, Deaf, deaf) = (true, null, 0);
                 }
                 catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
@@ -150,7 +177,7 @@ public sealed partial class Assistant
 
     private void Called(Call call)
     {
-        if (line is not null || !Wakes || call == Call.No) return;
+        if (line is not null || Dictating || !Wakes || call == Call.No) return;
         if (Now() - ended < TimeSpan.FromSeconds(1.2)) { _ = Listen(); return; }
         Speak(call);
     }
@@ -159,7 +186,7 @@ public sealed partial class Assistant
 
     public void Speak(Call call)
     {
-        if (Setup != Setup.Ready || launching || line is not null || sound is null || NoKeys()) return;
+        if (Setup != Setup.Ready || launching || line is not null || Dictating || sound is null || NoKeys()) return;
         if (!CanTalk) { Report($"Talking needs a {Ring.Speech.Name} key. Add it in Settings."); return; }
         var inside = InWindow();
         if (inside && Place is Place.Past p) CarryOn(p.Id);

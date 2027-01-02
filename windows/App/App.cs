@@ -82,7 +82,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         if (Demo && !args.Contains("--new")) { foreach (var s in new[] { "claude", "deepgram", "mail" }) safe.Write(s, "good"); safe.Write("spotify", "refresh-0"); prefs.Set("mailAddress", "you@gmail.com"); }
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
         it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
-        if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), new Ear(Path.Combine(AppContext.BaseDirectory, "Ear")));
+        if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), Ear);
         it.Use(safe, t => new RelaySetup(t, Path.Combine(Folder, "cloud.json"), () => File.Exists(RelayCode) ? File.ReadAllBytes(RelayCode) : null), Hello.Asks);
         it.Use(Web, Apps.Quit);
         if (vault is not null) it.Use(vault);
@@ -102,6 +102,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
             tray?.Dispose();
             floats?.Quit();
             reach?.Quit();
+            dictating?.Quit();
+            selected?.Close();
         };
         Rules.Spelled = Spelling.Knows;
         it.Locked = Locked;
@@ -111,10 +113,14 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         Eyes.Mine.Add(WinRT.Interop.WindowNative.GetWindowHandle(floats));
         Eyes.Mine.Add(Handle);
         floats.Theme(window.Root.RequestedTheme);
-        tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), null, ("Quit", false, Quit)]);
+        tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
+        dictating = new Dictating(it, prefs, Ear, tray);
+        selected = new Selected(it, prefs, dictating, tray);
         it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };
         this.prefs = prefs;
         Shortcut();
+        dictating.Shortcut();
+        selected.Shortcut();
         Wait();
         if (!args.Contains("--quiet") || !ring.CanWrite && vault?.On != true) window.Activate();
         _ = it.Launch();
@@ -141,6 +147,12 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     }
 
     private Reach? reach;
+    private Dictating? dictating;
+    private Selected? selected;
+    private static readonly Ear Ear = new(Path.Combine(AppContext.BaseDirectory, "Ear"));
+    public static Dictating? Dictating => ((App)Current).dictating;
+    public static Selected? Selected => ((App)Current).selected;
+    public static bool InFront => ((App)Current).window?.Seen == true;
     private DispatcherQueueTimer? alarm;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint OpenInputDesktop(uint how, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool inherit, uint rights);

@@ -5,7 +5,7 @@ namespace Eevee;
 
 internal sealed class Ear(string folder) : IEar
 {
-    private OnlineRecognizer? model;
+    private Task<OnlineRecognizer>? loading;
     private BlockingCollection<byte[]>? going;
 
     public event Action<Call>? Called;
@@ -28,10 +28,16 @@ internal sealed class Ear(string folder) : IEar
         return new OnlineRecognizer(c);
     }
 
+    public async Task<OnlineRecognizer> Model()
+    {
+        var mine = loading ??= Task.Run(Load);
+        try { return await mine; } catch { if (loading == mine) loading = null; throw; }
+    }
+
     public async Task Start()
     {
         Stop();
-        model ??= await Task.Run(Load);
+        var model = await Model();
         var mine = new BlockingCollection<byte[]>(600);
         going = mine;
         new Thread(() => Run(model, mine)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Eevee's ear" }.Start();
@@ -66,4 +72,56 @@ internal sealed class Ear(string folder) : IEar
 
     public void Hear(byte[] sound) { try { going?.TryAdd(sound); } catch (InvalidOperationException) { } }
     public void Stop() { var old = going; going = null; old?.CompleteAdding(); }
+}
+
+internal sealed class Scribe
+{
+    private readonly BlockingCollection<byte[]> from = [];
+    private readonly TaskCompletionSource<string> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile bool dropped;
+
+    public event Action<string>? Words;
+    public Task<string> Said => done.Task;
+
+    public void Begin(OnlineRecognizer model) => new Thread(() => Run(model)) { IsBackground = true, Name = "Eevee's dictation" }.Start();
+    public void Hear(byte[] sound) { try { from.Add(sound); } catch (InvalidOperationException) { } }
+    public void Finish() => from.CompleteAdding();
+    public void Drop() { dropped = true; from.CompleteAdding(); }
+
+    private void Run(OnlineRecognizer model)
+    {
+        try
+        {
+            using var stream = model.CreateStream();
+            var (before, now, last, at, changed) = (new System.Text.StringBuilder(), "", "", 0.0, 0.0);
+            void Take(float[] samples)
+            {
+                stream.AcceptWaveform(16_000, samples);
+                at += samples.Length / 16_000.0;
+                while (!dropped && model.IsReady(stream)) model.Decode(stream);
+                now = model.GetResult(stream).Text.Trim();
+                if (now != last) { (last, changed) = (now, at); Words?.Invoke($"{before} {now}".Trim()); }
+            }
+            foreach (var sound in from.GetConsumingEnumerable())
+            {
+                if (dropped) break;
+                var samples = new float[sound.Length / 2];
+                for (var i = 0; i < samples.Length; i++) samples[i] = (short)(sound[i * 2] | sound[i * 2 + 1] << 8) / 32768f;
+                Take(samples);
+                if (now.Length == 0 || at - changed < 0.9 || !model.IsEndpoint(stream)) continue;
+                before.Append(before.Length > 0 ? " " : "").Append(now);
+                model.Reset(stream);
+                (now, last) = ("", "");
+            }
+            if (!dropped)
+            {
+                Take(new float[12_800]);
+                stream.InputFinished();
+                while (model.IsReady(stream)) model.Decode(stream);
+                now = model.GetResult(stream).Text.Trim();
+            }
+            done.TrySetResult(dropped ? "" : $"{before} {now}".Trim());
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.SEHException or ObjectDisposedException) { done.TrySetException(new IOException("Listening stopped.", e)); }
+    }
 }

@@ -66,9 +66,9 @@ async def test_commands_run_in_powershell_and_end_with_everything_they_started()
     assert "CLIXML" not in str(wrong.value)
     mark = f"eevee-{os.getpid()}"
     with pytest.raises(ActionError, match="still running"):
-        await computer.run_command(f"$host.UI.RawUI | Out-Null; cmd /c \"title {mark} & ping -n 60 127.0.0.1 > nul\"", timeout=6)
+        await computer.run_command(f"$host.UI.RawUI | Out-Null; cmd /c \"title {mark} & ping -n 60 127.0.0.7 > nul\"", timeout=6)
     await asyncio.sleep(1)
-    left = await computer.run_command("(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Measure-Object).Count")
+    left = await computer.run_command("(Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%127.0.0.7%' AND Name='ping.exe'\" | Measure-Object).Count")
     assert left == "0"
 
 
@@ -145,11 +145,11 @@ async def test_the_terminal_is_powershell_and_is_shown_again_to_a_phone_that_com
     seen.clear()
     await shell.attach(came, 80, 24)
     await until(b"Control-C")
-    shell.type(b"ping -n 60 127.0.0.1\r")
+    shell.type(b"ping -n 60 127.0.0.8\r")
     await asyncio.sleep(1)
     await shell.close()
     await asyncio.wait_for(over.wait(), 10)
-    assert await computer.run_command("(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Measure-Object).Count") == "0"
+    assert await computer.run_command("(Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%127.0.0.8%' AND Name='ping.exe'\" | Measure-Object).Count") == "0"
 
 
 class Player:

@@ -40,7 +40,7 @@ internal sealed class Hands(Action stopped)
     [DllImport("advapi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool OpenProcessToken(nint process, uint rights, out nint token);
     [DllImport("advapi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetTokenInformation(nint token, int what, out int value, int size, out int needs);
 
-    private const nuint Ours = 0x45455645;
+    public const nuint Ours = 0x45455645;
     private readonly List<nint> hooks = [];
     private Hook? mouse, board;
     private string exe = "", name = "";
@@ -53,14 +53,14 @@ internal sealed class Hands(Action stopped)
     public bool Uses => exe.Length > 0;
     public string Name => name;
 
-    private static string Exe(int id)
+    public static string Exe(int id)
     {
         var held = OpenProcess(0x1000, false, id);
         if (held == 0) return "";
         try { var (said, size) = (new StringBuilder(1024), 1024); return QueryFullProcessImageNameW(held, 0, said, ref size) ? said.ToString() : ""; } finally { CloseHandle(held); }
     }
 
-    private static bool Raised(int id)
+    public static bool Raised(int id)
     {
         var held = OpenProcess(0x1000, false, id);
         if (held == 0) return true;
@@ -84,7 +84,7 @@ internal sealed class Hands(Action stopped)
     private bool Its(nint w) => Exe(Owner(w)) is { Length: > 0 } its && its.Equals(exe, StringComparison.OrdinalIgnoreCase);
     private static string Title(nint w) { var said = new StringBuilder(300); _ = GetWindowTextW(w, said, 300); return said.ToString(); }
 
-    private static string About(string path)
+    public static string About(string path)
     {
         try { return path.Length == 0 ? "" : FileVersionInfo.GetVersionInfo(path).FileDescription ?? ""; } catch (Exception e) when (e is IOException or ArgumentException) { return ""; }
     }
@@ -113,7 +113,7 @@ internal sealed class Hands(Action stopped)
         finally { Marshal.ReleaseComObject(shell); }
     }
 
-    private static string Leaf(string path) { var last = path.Split('\\', '/')[^1]; return last.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? last[..^4] : last; }
+    public static string Leaf(string path) { var last = path.Split('\\', '/')[^1]; return last.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? last[..^4] : last; }
 
     public async Task<string> Begin(string wanted)
     {

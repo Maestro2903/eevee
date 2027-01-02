@@ -103,6 +103,54 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         if (wrong.Count > 0) throw new InvalidOperationException("The browser's rules don't hold.");
     }
 
+    private async Task Dictates()
+    {
+        var ear = new Ear(Path.Combine(AppContext.BaseDirectory, "Ear"));
+        if (ear.Here && File.Exists(Path.Combine(folder, "name.pcm")))
+        {
+            var model = await ear.Model();
+            foreach (var (name, word) in new[] { ("name.pcm", "weather"), ("other.pcm", "evening") })
+            {
+                var scribe = new Scribe();
+                scribe.Begin(model);
+                foreach (var piece in (await File.ReadAllBytesAsync(Path.Combine(folder, name))).Chunk(2560)) scribe.Hear(piece);
+                scribe.Finish();
+                var heard = await scribe.Said;
+                said.Add($"dictated: {heard}");
+                if (!heard.Contains(word, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Dictation heard something else.");
+            }
+        }
+        await Clip.Put("kept");
+        using var pad = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
+        Focus focus = await Typing.Here();
+        for (var i = 0; i < 60 && !focus.Process.Equals("notepad", StringComparison.OrdinalIgnoreCase); i++) { await Task.Delay(150); focus = await Typing.Here(); }
+        await Task.Delay(800);
+        var wrote = await Typing.Write("Hello there, 42 €", focus.Window);
+        await Task.Delay(300);
+        var after = await Typing.Here();
+        var pasted = await Clip.Paste("\nsecond line", () => Typing.Ctrl('V'));
+        Typing.Ctrl('A');
+        await Task.Delay(300);
+        var all = await Typing.Here();
+        var copied = await Clip.Copied(() => Typing.Ctrl('C'));
+        var kept = await Windows.ApplicationModel.DataTransfer.Clipboard.GetContent().GetTextAsync();
+        said.Add($"in {focus.Name}: wrote {wrote}, before the cursor '{after.Before}', pasted {pasted}, selected {Short(all.Selected)}, copied {Short(copied)}, kept {kept}");
+        foreach (var p in Process.GetProcessesByName("notepad")) using (p) p.Kill();
+        static string Short(string s) => s.Replace("\r", "\\r").Replace("\n", "\\n");
+        if (!wrote || after.Before != '€' || pasted != Clip.End.Taken || !all.Selected.Contains("second line") || !copied.Contains("42 €") || kept != "kept") throw new InvalidOperationException("Writing in Notepad went wrong.");
+        App.Dictating!.Pose("I was thinking we could move the meeting to Monday");
+        await Task.Delay(600);
+        await Picture("2e dictating", true);
+        App.Dictating.Unpose();
+        App.Selected!.Open("Per our conversation I am writing to you in order to let you know that the meeting has been moved to Monday.");
+        await Task.Delay(600);
+        await Picture("2f selected", true);
+        App.Selected.Pose("The meeting has moved to Monday.");
+        await Task.Delay(400);
+        await Picture("2g changed", true);
+        App.Selected.Close();
+    }
+
     private async Task Uses()
     {
         var hands = new Hands(() => { });
@@ -141,6 +189,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Picture("2c floating", true);
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
             await Uses();
+            await Dictates();
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
             window.Front();
