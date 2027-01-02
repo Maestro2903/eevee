@@ -224,6 +224,14 @@ public sealed partial class Assistant
     public void HearVoice(string id) => brain.Send("voice_sample", new JsonObject { ["voice"] = id });
     public void ConnectWhatsApp() { WhatsApp = WhatsApp with { Asked = true, Problem = "" }; brain.Send("whatsapp_connect"); Say(Part.Tools); }
     public void DisconnectWhatsApp() { WhatsApp = Chats.Off; brain.Send("whatsapp_disconnect"); Say(Part.Tools); }
+    public bool InstagramBusy { get; private set; }
+    public void ConnectInstagram(string? session)
+    {
+        InstagramBusy = session is not null;
+        if (session is not null) brain.Send("instagram_connect", new JsonObject { ["session"] = session });
+        Say(Part.Tools);
+    }
+
     public void DisconnectInstagram() => brain.Send("instagram_disconnect");
 
     public void AnswerIn(Card card, string mood)
@@ -260,7 +268,7 @@ public sealed partial class Assistant
             case "watches": Watches = [.. e.Objects("items").Select(Watch.Of).OfType<Watch>()]; break;
             case "vocabulary": Vocabulary = [.. e.Objects("items").Where(w => w.Whole("id") is not null && w.Text("meant").Length > 0).Select(w => new Word(w.Whole("id")!.Value, w.Text("heard"), w.Text("meant")))]; break;
             case "whatsapp": WhatsApp = new(e.Yes("connected"), e.Yes("linked"), e.Text("name"), e.Text("qr"), e.Text("problem"), WhatsApp.Asked && !e.Yes("connected")); break;
-            case "instagram": Instagram = new(e.Yes("connected"), false, e.Text("name"), "", e.Text("problem"), false); break;
+            case "instagram": InstagramBusy = false; Instagram = new(e.Yes("connected"), false, e.Text("name"), "", e.Text("problem"), false); break;
             case "prices": Prices = e.Inside("of")?.Where(p => p.Value is JsonValue v && v.GetValueKind() == JsonValueKind.String).ToDictionary(p => p.Key, p => p.Value!.GetValue<string>()) ?? []; Say(Part.Model); return true;
             case "voice_sample": Sound(e); return true;
             case "news":
@@ -294,4 +302,10 @@ public sealed partial class Assistant
     {
         try { if (e.Text("audio") is { Length: > 0 } audio) Plays?.Invoke(Convert.FromBase64String(audio)); } catch (FormatException) { }
     }
+}
+
+public static class InstagramPage
+{
+    public static bool Belongs(string address) => address == "about:blank" || Uri.TryCreate(address, UriKind.Absolute, out var u) && u.Scheme == "https" && u.IsDefaultPort && u.UserInfo.Length == 0
+        && new[] { "instagram.com", "facebook.com" }.Any(h => u.Host == h || u.Host.EndsWith("." + h, StringComparison.Ordinal));
 }

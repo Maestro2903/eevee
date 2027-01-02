@@ -138,7 +138,7 @@ internal sealed partial class SettingsPage : UserControl
         states[s] = Look.Text("", "Quiet", 1);
         var head = Look.Spread(14, (Look.Logo(s), false), (Look.Stack(1, Look.Text(s.Name), Look.Text(s.About, "Small", 2)), true), (states[s], false));
         head.Padding = new Thickness(0, 10, 8, 10);
-        return (UIElement)new Expander { Header = head, Content = new KeyBox(it.Ring, s, s == Service.OpenRouter ? it.SignInToOpenRouter : null), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        return (UIElement)new Expander { Header = head, Content = new KeyBox(it.Ring, s, s == Service.OpenRouter ? it.SignInToOpenRouter : s == Service.ChatGPT ? it.SignInToChatGPT : null), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     })]);
 
     private void Draw(Part what)

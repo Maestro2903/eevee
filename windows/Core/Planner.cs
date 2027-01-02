@@ -227,6 +227,48 @@ public sealed partial class Assistant
         catch (SignInProblem e) { Report(e.Message); }
     }
 
+    public async Task SignInToChatGPT()
+    {
+        signing?.Cancel();
+        var mine = signing = new CancellationTokenSource();
+        try
+        {
+            var host = prefs.Text("chatgptHost");
+            if (host.Length == 0) prefs.Set("chatgptHost", host = "urn:uuid:" + Guid.NewGuid());
+            var plan = await ChatGPTPlan.SignIn(web, host, browser, mine.Token);
+            if (!Ring.TakePlan(plan)) { Report("Windows didn’t keep the sign-in. Try again."); return; }
+            try { if (await Ring.List(Service.ChatGPT, plan.Access) is { Count: > 0 } there && Ring.Pick(Service.ChatGPT).Length == 0 && there.All(m => m.Id != Service.ChatGPT.Usual)) prefs.Set("model.chatgpt", there[0].Id); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+            Ring.SignedIn();
+        }
+        catch (OperationCanceledException) { }
+        catch (SignInProblem e) { Report(e.Message); }
+    }
+
+    private Task renewing = Task.CompletedTask;
+
+    public Task RenewPlan()
+    {
+        if (renewing.IsCompleted) renewing = Renewing();
+        return renewing;
+    }
+
+    private async Task Renewing()
+    {
+        if (vault is { On: true, IsOpen: false } || Ring.Plan is not { } plan || !Ring.Works(Service.ChatGPT) || plan.Until > DateTimeOffset.UtcNow.AddMinutes(15)) return;
+        try
+        {
+            var now = await plan.Renewed(web);
+            if (Ring.Plan?.Refresh != plan.Refresh) return;
+            Ring.TakePlan(now);
+            brain.Send("mind_key", new JsonObject { ["key"] = now.Access, ["service"] = "chatgpt" });
+        }
+        catch (Declined) { if (Ring.Plan?.Refresh == plan.Refresh) Ring.SignedOut(); }
+        catch (Exception e) when (e is SignInProblem or TaskCanceledException) { }
+    }
+
+    private void KeepPlan(int mine) => later(TimeSpan.FromMinutes(5), () => { if (mine != launches) return; _ = RenewPlan(); KeepPlan(mine); });
+
     public async Task UndoAdded(string card, string what)
     {
         if (what.StartsWith("google:", StringComparison.Ordinal)) { await AskGoogle(HttpMethod.Post, Google ?? throw new SignInProblem("Google isn’t connected any more, so remove it in Google Calendar."), new JsonObject { ["do"] = "event_delete", ["id"] = what["google:".Length..] }); known.Remove(what); }

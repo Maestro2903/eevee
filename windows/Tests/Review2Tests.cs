@@ -148,3 +148,56 @@ public class NearTests
         Assert.Equal(Service.ThisPC, ring.Speech);
     }
 }
+
+public class PlanTests
+{
+    private static string Token(string aud, string nonce, double until, string iss = ChatGPTPlan.Issuer) => "a." + Proof.Web(System.Text.Encoding.UTF8.GetBytes(new JsonObject { ["iss"] = iss, ["aud"] = aud, ["nonce"] = nonce, ["exp"] = until, ["email"] = "me@mail.example" }.ToJsonString())) + ".c";
+
+    [Fact]
+    public void OnlyItsOwnSignInIsBelieved()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var later = now.ToUnixTimeSeconds() + 60.0;
+        Assert.Equal("me@mail.example", ChatGPTPlan.Claims(Token("c", "n", later), "c", "n", now).Text("email"));
+        foreach (var bad in new[] { Token("x", "n", later), Token("c", "x", later), Token("c", "n", later - 120), Token("c", "n", later, "https://evil.example"), "a.b", "" }) Assert.Throws<SignInProblem>(() => ChatGPTPlan.Claims(bad, "c", "n", now));
+    }
+
+    [Fact]
+    public async Task ASignInIsTradedKeptAndRenewedOnce()
+    {
+        var (safe, prefs, brain, asked) = (new Memory(), new Prefs(), new Still(), new List<string>());
+        var web = new HttpClient(new Trading(asked));
+        var it = new Assistant(brain, new KeyRing(safe, prefs, new Pretend(_ => (503, ""))), prefs, (_, _) => { });
+        it.Use(safe, t => new RelaySetup(t, "none", () => null), _ => Task.FromResult(true));
+        safe.Write("chatgpt", new ChatGPTPlan("client", "host", "old", "refresh-1", "me@mail.example", DateTimeOffset.UtcNow.AddMinutes(5)).Kept());
+        it.Ring.Again();
+        Assert.Equal((Service.ChatGPT, "old"), (it.Ring.Mind, it.Ring.ForBrain().Text("mind_key")));
+        var plan = await ChatGPTPlan.Of(safe.Read("chatgpt"))!.Renewed(web);
+        Assert.Equal(("new", "refresh-2"), (plan.Access, plan.Refresh));
+        Assert.Contains("refresh-1", asked.Single());
+        Assert.DoesNotContain("refresh", plan.ToString());
+        await Assert.ThrowsAsync<Declined>(() => (plan with { Refresh = "gone" }).Renewed(web));
+        it.Ring.Forget(Service.ChatGPT);
+        Assert.Equal("", safe.Read("chatgpt"));
+    }
+
+    private sealed class Trading(List<string> asked) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken until)
+        {
+            var form = await r.Content!.ReadAsStringAsync(until);
+            if (form.Contains("gone")) return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{\"error\":\"invalid_grant\"}") };
+            asked.Add(form);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"access_token\":\"new\",\"refresh_token\":\"refresh-2\",\"expires_in\":3600}") };
+        }
+    }
+
+    [Theory]
+    [InlineData("https://www.instagram.com/x", true)]
+    [InlineData("https://m.facebook.com/login", true)]
+    [InlineData("https://instagram.com.evil.example/", false)]
+    [InlineData("https://evilinstagram.com/", false)]
+    [InlineData("http://www.instagram.com/", false)]
+    [InlineData("https://www.instagram.com@evil.example/", false)]
+    public void InstagramsWindowStaysThere(string address, bool stays) => Assert.Equal(stays, InstagramPage.Belongs(address));
+}

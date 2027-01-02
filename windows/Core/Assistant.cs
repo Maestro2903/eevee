@@ -111,6 +111,8 @@ public sealed partial class Assistant
         KeysAway = false;
         launching = true;
         if (!again) { Setup = Setup.Starting; Say(Part.Setup); }
+        await RenewPlan();
+        if (mine != launches) return;
         try
         {
             var config = Ring.ForBrain();
@@ -126,6 +128,7 @@ public sealed partial class Assistant
             Setup = Setup.Ready;
             Afresh();
             KeepRelayNew(mine);
+            KeepPlan(mine);
             if (vault is not null) _ = vault.AsWished();
             brain.Send("check_keys");
             brain.Send("skills");

@@ -200,18 +200,18 @@ internal sealed partial class MessagesPart : UserControl
     private void Draw(Part what)
     {
         if (!what.HasFlag(Part.Tools)) return;
-        var now = $"{it.WhatsApp} {it.Instagram} {it.News} {it.NewsGroups} {it.NewsAsks} {it.NewsInstagram} {it.Explicit} {warned}";
+        var now = $"{it.WhatsApp} {it.Instagram} {it.News} {it.NewsGroups} {it.NewsAsks} {it.NewsInstagram} {it.Explicit} {warned} {warnedInstagram} {it.InstagramBusy}";
         if (now == drawn) return;
         drawn = now;
         chats.Children.Clear();
         chats.Children.Add(Parts.Card(WhatsApp()));
-        if (it.Instagram.Connected) chats.Children.Add(Parts.Row("Instagram", "@" + it.Instagram.Name, Look.Press("Disconnect", it.DisconnectInstagram)));
+        chats.Children.Add(Parts.Card(Instagram()));
         news.Children.Clear();
         var how = new ComboBox { MinWidth = 180 };
         foreach (var (id, name) in Assistant.NewsKinds) how.Items.Add(new ComboBoxItem { Content = name, Tag = id });
         how.SelectedIndex = Math.Max(0, Assistant.NewsKinds.ToList().FindIndex(k => k.Id == it.News));
         how.SelectionChanged += (_, _) => { if (how.SelectedItem is ComboBoxItem { Tag: string id }) it.News = id; };
-        news.Children.Add(Parts.Row("Tell me when one arrives", it.News == "off" ? "" : $"Codes are never read out. What’s read aloud goes to {it.Ring.Speech.Name}.", how));
+        news.Children.Add(Parts.Row("Tell me when one arrives", it.News == "off" ? "" : "Codes are never read out." + (it.Ring.Speech == Service.ThisPC ? "" : $" What’s read aloud goes to {it.Ring.Speech.Name}."), how));
         if (it.News != "off")
         {
             news.Children.Add(Parts.Row("Include groups", "Not muted or archived ones.", Parts.Switch("Include groups", it.NewsGroups, on => it.NewsGroups = on)));
@@ -219,6 +219,18 @@ internal sealed partial class MessagesPart : UserControl
             if (it.Instagram.Connected) news.Children.Add(Parts.Row("Check Instagram too", "Every 15 to 20 minutes. Riskier for your account.", Parts.Switch("Check Instagram too", it.NewsInstagram, on => it.NewsInstagram = on)));
         }
         news.Children.Add(Parts.Row("Explicit replies", "Adds a mood that swears.", Parts.Switch("Explicit replies", it.Explicit, on => it.Explicit = on)));
+    }
+
+    private bool warnedInstagram;
+
+    private StackPanel Instagram()
+    {
+        var i = it.Instagram;
+        var act = i.Connected ? Look.Press("Disconnect", () => App.Try(async () => { if (await App.Sure("Disconnect Instagram?", "Eevee can’t read or send messages there until you sign in again.", "Disconnect")) it.DisconnectInstagram(); }))
+            : it.InstagramBusy ? new ProgressRing { Width = 18, Height = 18 } : warnedInstagram ? Look.Press("Cancel", () => { warnedInstagram = false; Draw(Part.Tools); }) : (FrameworkElement)Look.Press("Connect", () => { warnedInstagram = true; Draw(Part.Tools); });
+        var head = Look.Spread(16, (Look.Stack(1, Look.Text("Instagram"), Look.Text(i.Connected && i.Name.Length > 0 ? "@" + i.Name : i.Problem, "Small", 3)), true), (act, false));
+        return i.Connected || !warnedInstagram ? Look.Stack(0, head) : Look.Stack(12, head, Look.Text("This isn’t an official Instagram app. Instagram can lock or ban accounts that use one, and Eevee can’t undo that. You sign in on Instagram’s own page, so Eevee never sees your password.", "Quiet"),
+            Look.Side(0, Look.Press("I understand, sign in", () => { warnedInstagram = false; new InstagramWindow(it.ConnectInstagram).Activate(); Draw(Part.Tools); }, true)));
     }
 
     private StackPanel WhatsApp()

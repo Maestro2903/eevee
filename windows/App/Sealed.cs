@@ -17,7 +17,8 @@ internal static class Webs
 
     public static Task<CoreWebView2Environment> Cards => cards ??= Made("Cards", "--proxy-server=http://127.0.0.1:1 --proxy-bypass-list=<-loopback> --host-resolver-rules=\"MAP * ~NOTFOUND\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking --dns-prefetch-disable");
     public static Task<CoreWebView2Environment> Films => films ??= Made("Films", "--autoplay-policy=no-user-gesture-required --force-webrtc-ip-handling-policy=disable_non_proxied_udp");
-    public static void Forget() => (cards, films) = (null, null);
+    private static Task<CoreWebView2Environment>? signs;
+    public static Task<CoreWebView2Environment> Signs => signs ??= Made("Signs", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
 
     public static async Task<CoreWebView2> Open(WebView2 view, Task<CoreWebView2Environment> place)
     {

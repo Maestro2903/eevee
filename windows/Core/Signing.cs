@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Eevee;
 
-public sealed class SignInProblem(string why) : Exception(why);
+public class SignInProblem(string why) : Exception(why);
 
 public sealed record Proof(string Secret, string State)
 {
@@ -181,5 +181,62 @@ public sealed partial record GoogleAccess(string Client, string Secret, string R
         using var box = new AesGcm(Proof.Bytes(Lock) ?? throw new SignInProblem("The lock is broken. Connect Google again."), 16);
         box.Encrypt(nonce, open, shut, tag, "eevee google 1"u8);
         return Proof.Web([.. nonce, .. shut, .. tag]);
+    }
+}
+
+public sealed class Declined() : SignInProblem("It wasn’t allowed there, so nothing changed.");
+
+public sealed record ChatGPTPlan(string Client, string Host, string Access, string Refresh, string Email, DateTimeOffset Until)
+{
+    public const string Issuer = "https://auth.openai.com", Needs = "chatgpt.tokens.use.direct", Resource = "https://api.openai.com/v1";
+    private const string Tokens = "https://auth.openai.com/api/accounts/oauth/token", Nobody = "dynamic_agent_client";
+
+    public override string ToString() => $"ChatGPT {Email}";
+    public static ChatGPTPlan? Of(string kept) => Json.Read(kept) is { } o && o.Text("refresh").Length > 0 ? new(o.Text("client"), o.Text("host"), o.Text("access"), o.Text("refresh"), o.Text("email"), DateTimeOffset.FromUnixTimeSeconds((long)Math.Clamp(o.Number("until") ?? 0, 0, 1e11))) : null;
+    public string Kept() => new JsonObject { ["client"] = Client, ["host"] = Host, ["access"] = Access, ["refresh"] = Refresh, ["email"] = Email, ["until"] = Until.ToUnixTimeSeconds() }.ToJsonString();
+
+    public static string Asks(Proof proof, string nonce, string host, string back) => Proof.Asks(Issuer + "/api/accounts/authorize",
+        ("client_id", Nobody), ("agent_name_hint", "Eevee"), ("ext_agent_host_id", host), ("response_type", "code"), ("redirect_uri", back), ("scope", $"openid profile email offline_access resource.invoke {Needs}"),
+        ("resource", Resource), ("state", proof.State), ("nonce", nonce), ("code_challenge_method", "S256"), ("code_challenge", proof.Challenge));
+
+    public static async Task<ChatGPTPlan> SignIn(HttpClient web, string host, Action<string> open, CancellationToken until)
+    {
+        var (proof, nonce) = (Proof.Fresh, Proof.Random(24));
+        using var door = new Door("/auth/callback", "ChatGPT");
+        var back = $"http://127.0.0.1:{door.Port}/auth/callback";
+        open(Asks(proof, nonce, host, back));
+        var said = await door.Ring(until);
+        if (said.GetValueOrDefault("state") != proof.State) throw new SignInProblem("The answer didn’t belong to this sign-in, so it wasn’t used. Try again.");
+        if (said.ContainsKey("error") || said.GetValueOrDefault("code") is not { Length: > 0 } code || said.GetValueOrDefault("client_id") is not { Length: > 0 } client || client == Nobody) throw new Declined();
+        var given = await Trade(web, new() { ["grant_type"] = "authorization_code", ["client_id"] = client, ["code"] = code, ["code_verifier"] = proof.Secret, ["redirect_uri"] = back, ["resource"] = Resource }, until);
+        if (!given.Text("scope").Split(' ').Contains(Needs)) throw new SignInProblem("You’re signed in, but Eevee may not use your plan. Try again and allow it.");
+        var who = Claims(given.Text("id_token"), client, nonce, DateTimeOffset.UtcNow);
+        return Made(given, client, host, who.Text("email")) ?? throw new SignInProblem("OpenAI’s answer was incomplete. Try again.");
+    }
+
+    public async Task<ChatGPTPlan> Renewed(HttpClient web) =>
+        Made(await Trade(web, new() { ["grant_type"] = "refresh_token", ["client_id"] = Client, ["refresh_token"] = Refresh, ["resource"] = Resource }, default), Client, Host, Email) ?? throw new SignInProblem("OpenAI’s answer was incomplete.");
+
+    public static JsonObject Claims(string token, string client, string nonce, DateTimeOffset now)
+    {
+        var parts = token.Split('.');
+        if (parts.Length == 3 && Proof.Bytes(parts[1]) is { } data && Json.Read(Encoding.UTF8.GetString(data)) is { } said && said.Text("iss") == Issuer && (said.Text("aud") == client || said.Texts("aud").Contains(client))
+            && said.Text("nonce") == nonce && said.Number("exp") > now.ToUnixTimeSeconds()) return said;
+        throw new SignInProblem("The sign-in couldn’t be checked, so it wasn’t used. Try again.");
+    }
+
+    private static ChatGPTPlan? Made(JsonObject given, string client, string host, string email) => given.Text("access_token") is { Length: > 0 } access && given.Text("refresh_token") is { Length: > 0 } refresh
+        ? new(client, host, access, refresh, email, DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(given.Number("expires_in") ?? 3600, 60, 1e7))) : null;
+
+    private static async Task<JsonObject> Trade(HttpClient web, Dictionary<string, string> form, CancellationToken until)
+    {
+        try
+        {
+            using var reply = await web.PostAsync(Tokens, new FormUrlEncodedContent(form), until);
+            var given = Json.Read(await reply.Content.ReadAsStringAsync(until)) ?? [];
+            if (reply.IsSuccessStatusCode) return given;
+            throw given.Text("error") == "invalid_grant" ? new Declined() : new SignInProblem("OpenAI couldn’t finish the sign-in. Try again.");
+        }
+        catch (HttpRequestException) { throw new SignInProblem("OpenAI couldn’t be reached. Check your connection, then try again."); }
     }
 }

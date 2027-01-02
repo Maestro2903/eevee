@@ -34,7 +34,7 @@ public sealed class KeyRing
 
     public void Again()
     {
-        foreach (var s in Service.All) state[s] = !s.TakesKey ? HearsHere ? new KeyState.Works("") : new KeyState.None() : s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
+        foreach (var s in Service.All) state[s] = s == Service.ChatGPT ? Plan is { } plan ? new KeyState.Works(plan.Email) : new KeyState.None() : !s.TakesKey ? HearsHere ? new KeyState.Works("") : new KeyState.None() : s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
         if (!Works(Mind) && safe is not Vault { On: true, IsOpen: false } && Service.Minds.FirstOrDefault(Works) is { } other) Mind = other;
     }
 
@@ -47,7 +47,20 @@ public sealed class KeyRing
 
     public bool HearsHere { get; set { field = value; state[Service.ThisPC] = value ? new KeyState.Works("") : new KeyState.None(); } }
     public KeyState State(Service s) => state[s];
-    public string Key(Service s) => s.TakesKey ? safe.Read(s.Id) : "";
+    public string Key(Service s) => s == Service.ChatGPT ? Plan?.Access ?? "" : s.TakesKey ? safe.Read(s.Id) : "";
+    public ChatGPTPlan? Plan => ChatGPTPlan.Of(safe.Read("chatgpt"));
+    public bool TakePlan(ChatGPTPlan plan)
+    {
+        if (!safe.Write("chatgpt", plan.Kept())) return false;
+        shelf.Remove(Service.ChatGPT);
+        if (!Works(Mind)) Mind = Service.ChatGPT;
+        Be(Service.ChatGPT, new KeyState.Works(plan.Email));
+        return true;
+    }
+
+    public void SignedIn() => Chose?.Invoke();
+    public void SignedOut() => Be(Service.ChatGPT, new KeyState.Problem("ChatGPT signed Eevee out. Sign in again.", false));
+
     public bool Works(Service s) => state[s] is KeyState.Works;
     public bool Enough => Works(Mind) && Works(Speech);
     public bool CanWrite => Works(Mind);
@@ -112,7 +125,7 @@ public sealed class KeyRing
 
     public void Forget(Service s)
     {
-        if (!s.TakesKey) return;
+        if (s == Service.ThisPC) return;
         safe.Write(s.Id, "");
         waiting.Remove(s);
         shelf.Remove(s);
@@ -149,7 +162,7 @@ public sealed class KeyRing
     public async Task<string> Ask(Service s, string address)
     {
         using var ask = new HttpRequestMessage(HttpMethod.Get, address);
-        KeyCheck.Sign(ask, s, safe.Read(s.Id));
+        KeyCheck.Sign(ask, s, Key(s));
         using var reply = await http.SendAsync(ask);
         reply.EnsureSuccessStatusCode();
         return await reply.Content.ReadAsStringAsync();
@@ -169,7 +182,7 @@ public sealed class KeyRing
     {
         async Task One(Service s)
         {
-            try { shelf[s] = new Company(s, await List(s, safe.Read(s.Id), OwnAddress)); stocked[s] = DateTime.UtcNow; }
+            try { shelf[s] = new Company(s, await List(s, Key(s), OwnAddress)); stocked[s] = DateTime.UtcNow; }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException) { if (!shelf.ContainsKey(s)) shelf[s] = new Company(s, [], true); }
         }
         await Task.WhenAll(Service.Minds.Where(Works).Where(s => shelf.GetValueOrDefault(s)?.Failed != false || stocked.GetValueOrDefault(s) < DateTime.UtcNow.AddMinutes(-15)).Select(One));
@@ -179,11 +192,11 @@ public sealed class KeyRing
     public JsonObject ForBrain()
     {
         var accounts = new JsonObject();
-        foreach (var s in Service.Minds.Where(Works)) accounts[s.Id] = new JsonObject { ["key"] = safe.Read(s.Id), ["url"] = s == Service.Own ? OwnAddress : "" };
+        foreach (var s in Service.Minds.Where(Works)) accounts[s.Id] = new JsonObject { ["key"] = Key(s), ["url"] = s == Service.Own ? OwnAddress : "" };
         return new JsonObject
         {
             ["anthropic_key"] = safe.Read(Service.Claude.Id), ["deepgram_key"] = safe.Read(Service.Deepgram.Id), ["eleven_key"] = safe.Read(Service.ElevenLabs.Id), ["speech"] = Speech.Id,
-            ["mind"] = Mind.Id, ["mind_key"] = Mind == Service.Claude ? "" : safe.Read(Mind.Id), ["mind_url"] = Mind == Service.Own ? OwnAddress : "", ["mind_talk"] = Pick(Mind),
+            ["mind"] = Mind.Id, ["mind_key"] = Mind == Service.Claude ? "" : Key(Mind), ["mind_url"] = Mind == Service.Own ? OwnAddress : "", ["mind_talk"] = Pick(Mind),
             ["accounts"] = accounts, ["work_mind"] = Work?.Service.Id ?? "", ["work_model"] = Work?.Model ?? "",
         };
     }

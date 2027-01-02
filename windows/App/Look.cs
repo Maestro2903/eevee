@@ -119,7 +119,7 @@ internal static class Look
     public static Image Logo(Service service, double size = 20)
     {
         var image = new Image { Width = size, Height = size };
-        void Draw() => _ = Load(image, service.Id == "own" ? "ollama" : service.Id, image.ActualTheme == ElementTheme.Dark);
+        void Draw() => _ = Load(image, service.Id switch { "own" => "ollama", "chatgpt" => "openai", var id => id }, image.ActualTheme == ElementTheme.Dark);
         image.Loaded += (_, _) => Draw();
         image.ActualThemeChanged += (_, _) => Draw();
         return image;

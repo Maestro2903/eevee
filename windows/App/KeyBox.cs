@@ -30,8 +30,10 @@ internal sealed partial class KeyBox : UserControl
         address.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) Take(); };
         if (own) { key.PlaceholderText = "Key, if it needs one"; address.Text = ring.OwnAddress; }
         var get = Look.Press(own ? "How to set it up" : $"Get a key at {service.Name}", () => App.Web(service.Page));
+        var plan = service == Service.ChatGPT;
+        if (plan) get.Visibility = Visibility.Collapsed;
         var paste = Look.Spread(8, (key, true), (connect, false));
-        entry = Look.Stack(12, signIn is null ? null : Look.Side(0, Look.Press($"Sign in with {service.Name}", () => App.Try(signIn), true)), Look.Text(signIn is null ? service.Steps : "Or paste a key.", "Quiet"), get, own ? address : null, paste);
+        entry = Look.Stack(12, signIn is null ? null : Look.Side(0, Look.Press(plan ? "Continue with ChatGPT" : $"Sign in with {service.Name}", () => App.Try(signIn), true)), Look.Text(signIn is null || plan ? service.Steps : "Or paste a key.", "Quiet"), get, own ? address : null, plan ? null : paste);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         state = Look.Side(10, busy, said);
         acts = Look.Side(8, bill, remove);

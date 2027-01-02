@@ -8,6 +8,7 @@ public sealed partial record Service(string Id, string Name, string About, strin
 
     public static readonly Service Claude = new("claude", "Claude", "Eevee was made for it, and only Claude can click and type in your apps.", "Sign in, choose Create Key, and copy it. Add a few dollars of credit under Billing, or it can’t answer.", "https://platform.claude.com/settings/keys", "https://platform.claude.com/settings/billing", "https://api.anthropic.com/v1", "claude-haiku-5-5");
     public static readonly Service OpenRouter = new("openrouter", "OpenRouter", "One account for Claude, GPT, Gemini and hundreds more. Some are free.", "Sign in, choose Create Key, and copy it. Add a little credit there, unless you choose a free model.", "https://openrouter.ai/settings/keys", "https://openrouter.ai/settings/credits", "https://openrouter.ai/api/v1", "anthropic/claude-haiku-5.5");
+    public static readonly Service ChatGPT = new("chatgpt", "ChatGPT plan", "Uses the ChatGPT plan you already pay for. This is new at OpenAI and may change.", "Sign in and allow Eevee to use your plan. You can set a limit, or stop it, in ChatGPT’s own settings.", "https://chatgpt.com/settings/usage", "https://chatgpt.com/settings/usage", "https://api.openai.com/v1", "gpt-6.2-sol");
     public static readonly Service OpenAI = new("openai", "OpenAI", "GPT models, paid by use.", "Sign in, choose Create new secret key, and copy it. It needs credit of its own. A ChatGPT plan doesn’t pay for it.", "https://platform.openai.com/api-keys", "https://platform.openai.com/settings/organization/billing", "https://api.openai.com/v1", "gpt-6-luna");
     public static readonly Service Gemini = new("gemini", "Gemini", "Google’s models. There’s a free tier with limits.", "Sign in with Google, choose Create API key, and copy it.", "https://aistudio.google.com/apikey", "https://aistudio.google.com/billing", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite");
     public static readonly Service Nvidia = new("nvidia", "NVIDIA", "Open models, free to try. It can’t search the web.", "Sign up, choose Generate API Key, and copy it.", "https://build.nvidia.com/settings/api-keys", null, "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-super-vl-120b-a12b");
@@ -19,11 +20,11 @@ public sealed partial record Service(string Id, string Name, string About, strin
     public static readonly Service ThisPC = new("mac", "This PC", "Hears you in English and speaks without a key. Free, and the sound never leaves your PC.", "", "https://support.microsoft.com/windows", null, "", "");
     public static readonly Service Cloudflare = new("cloudflare", "Cloudflare", "Joins your phone to this PC, wherever you are. Free.", "Everything is filled in already. Choose Continue to summary, then Create Token, and copy it.", Token, null, "", "");
 
-    public static readonly IReadOnlyList<Service> Minds = [Claude, OpenRouter, OpenAI, Gemini, Nvidia, Groq, OpenCode, Own];
+    public static readonly IReadOnlyList<Service> Minds = [Claude, OpenRouter, ChatGPT, OpenAI, Gemini, Nvidia, Groq, OpenCode, Own];
     public static readonly IReadOnlyList<Service> Speakers = [Deepgram, ElevenLabs, ThisPC];
     public static IEnumerable<Service> All => [.. Minds, .. Speakers, Cloudflare];
 
-    public bool TakesKey => this != ThisPC;
+    public bool TakesKey => this != ThisPC && this != ChatGPT;
     public bool Thinks => Minds.Contains(this);
     public bool Speaks => Speakers.Contains(this);
     public static Service? Of(string id) => All.FirstOrDefault(s => s.Id == id);
