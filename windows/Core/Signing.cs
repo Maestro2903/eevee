@@ -26,7 +26,7 @@ public sealed record Proof(string Secret, string State)
 
 public sealed class Door : IDisposable
 {
-    private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener listener = new(IPAddress.Loopback, 0) { ExclusiveAddressUse = true };
     private readonly TaskCompletionSource<IReadOnlyDictionary<string, string>> rung = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource closed = new();
     private readonly string path, company;
@@ -156,8 +156,9 @@ public sealed partial record GoogleAccess(string Client, string Secret, string R
     public static async Task<GoogleAccess> SignIn(HttpClient web, string client, string secret, Action<string> open, CancellationToken until)
     {
         var proof = Proof.Fresh;
-        using var door = new Door("/google", "Google");
-        var back = $"http://127.0.0.1:{door.Port}/google";
+        var path = "/google/" + Proof.Random(18);
+        using var door = new Door(path, "Google");
+        var back = $"http://127.0.0.1:{door.Port}{path}";
         open(Proof.Asks("https://accounts.google.com/o/oauth2/v2/auth", ("client_id", client), ("redirect_uri", back), ("response_type", "code"), ("scope", string.Join(" ", Scopes)), ("access_type", "offline"), ("prompt", "consent"), ("state", proof.State), ("code_challenge", proof.Challenge), ("code_challenge_method", "S256")));
         var said = await door.Ring(until);
         if (said.GetValueOrDefault("state") != proof.State) throw new SignInProblem("The answer didn’t belong to this sign-in, so it wasn’t used. Try again.");

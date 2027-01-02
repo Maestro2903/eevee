@@ -16,7 +16,9 @@ internal static class Hello
     {
         try
         {
-            if (await UserConsentVerifier.CheckAvailabilityAsync() != UserConsentVerifierAvailability.Available) return await App.Sure(why + "?", "Windows Hello isn’t set up on this PC, so Eevee can’t check that it’s you.", "Allow");
+            var can = await UserConsentVerifier.CheckAvailabilityAsync();
+            if (can is UserConsentVerifierAvailability.NotConfiguredForUser or UserConsentVerifierAvailability.DeviceNotPresent) return await App.Sure(why + "?", "Windows Hello isn’t set up on this PC, so Eevee can’t check that it’s you.", "Allow");
+            if (can != UserConsentVerifierAvailability.Available) { App.Say(can == UserConsentVerifierAvailability.DisabledByPolicy ? "Windows Hello is turned off by your organisation, so this can’t be allowed here." : "Windows Hello is busy. Try again in a moment."); return false; }
             return await UserConsentVerifierInterop.RequestVerificationForWindowAsync(App.Handle, why + ".") == UserConsentVerificationResult.Verified;
         }
         catch (COMException) { return false; }
@@ -57,8 +59,8 @@ internal sealed partial class PhonePart : UserControl
 
     private void Draw(Part what)
     {
-        if (!what.HasFlag(Part.Phones)) return;
-        var now = $"{it.Phones} {string.Join("|", it.Phones.Items)} {string.Join("|", it.Phones.Leaving)} {it.PhoneCode} {it.Relay} {it.KeepsToken} {it.HasToken} {it.AgentsBusy} {it.AgentsProblem} {adding} {it.Google is null} {it.HasSpotify}";
+        if ((what & (Part.Phones | Part.Tools | Part.Music | Part.Google)) == 0) return;
+        var now = $"{it.Phones} {string.Join("|", it.Phones.Items)} {string.Join("|", it.Phones.Leaving)} {it.PhoneCode} {it.Relay} {it.KeepsToken} {it.HasToken} {it.AgentsBusy} {it.AgentsProblem} {adding} {it.Google is null} {string.Join(",", it.Lent)} {it.RelayIsOld}";
         if (now == drawn) return;
         drawn = now;
         all.Children.Clear();
@@ -71,8 +73,8 @@ internal sealed partial class PhonePart : UserControl
                 Row(p.Name, p.On ? "Connected now" : "Not connected", Look.Press("Remove", () => App.Try(async () => { if (await App.Sure($"Remove {p.Name}?", "It can’t reach Eevee any more until you add it again.", "Remove")) it.RemovePhone(p); }))),
                 Row("Works without this PC", p.Keys ? "Has a copy of your AI and voice keys" : "", Right(p, "keys", "Works without this PC")),
                 Row("Chats", "Also while this PC is off, locked on your Cloudflare", Right(p, "chats", "Chats")),
-                it.Google is null ? null : Row("Google", "Your Gmail and calendar, also while this PC is off", Right(p, "google", "Google")),
-                !it.HasSpotify ? null : Row("Accounts", "Spotify, also while this PC is off", Right(p, "logins", "Accounts")),
+                it.Google is null && !p.Google ? null : Row("Google", "Your Gmail and calendar, also while this PC is off", Right(p, "google", "Google")),
+                it.Lent.Count == 0 && !p.Logins ? null : Row("Accounts", string.Join(", ", it.Lent.Append("routines")) + ". Also while this PC is off", Right(p, "logins", "Accounts")),
                 Row("Files", "To look at, not to change", Right(p, "files", "Files")),
                 Row("Terminal", p.Open ? "Open now" : "", Right(p, "shell", "Terminal")),
                 risks.Count > 0 ? Look.Text(string.Join(" ", risks), "Small") : null)));
@@ -85,7 +87,8 @@ internal sealed partial class PhonePart : UserControl
             all.Children.Add(Card(Agents()));
         }
         if (!it.Phones.Ready || adding || it.Relay is not (RelayState.Idle or RelayState.Ready)) all.Children.Add(Card(Relay()));
-        else all.Children.Add(Card(Row("Cloudflare token", it.KeepsToken ? "Saved, locked on this PC" : "Add it once, and Eevee won’t ask again", it.KeepsToken ? Look.Press("Forget", it.ForgetToken) : Look.Press("Add", () => { adding = true; Draw(Part.Phones); }))));
+        else if (it.RelayIsOld && it.HasToken) all.Children.Add(Card(Row("Your relay needs an update", "", Look.Press("Update", () => App.Try(() => it.Renew()), true))));
+        if (it.Phones.Ready && !adding && it.Relay is RelayState.Idle or RelayState.Ready && it.Phones.Ready && !adding) all.Children.Add(Card(Row("Cloudflare token", it.KeepsToken ? "Saved, locked on this PC" : "Add it once, and Eevee won’t ask again", it.KeepsToken ? Look.Press("Forget", it.ForgetToken) : Look.Press("Add", () => { adding = true; Draw(Part.Phones); }))));
     }
 
     private StackPanel Relay()
@@ -96,6 +99,8 @@ internal sealed partial class PhonePart : UserControl
                 var busy = Look.Side(10, new ProgressRing { Width = 18, Height = 18 }, Look.Text(s.Step switch { RelayStep.Account => "Finding your account", RelayStep.Upload => "Putting the relay there", _ => "Waiting for it to answer" }, "Quiet"));
                 foreach (var c in busy.Children.OfType<FrameworkElement>()) c.VerticalAlignment = VerticalAlignment.Center;
                 return Look.Stack(0, busy);
+            case RelayState.Taken taken:
+                return Look.Stack(12, Look.Text("Another PC already uses Eevee on this Cloudflare account. If you go on, that one is cut off, with its phones.", "Quiet"), Look.Side(8, Look.Press("Use it here instead", () => it.TakeOver(taken.On)), Look.Press("Cancel", it.ForgetToken)));
             case RelayState.Choosing c:
                 return Look.Stack(10, [Look.Text("Which account is it on?", "Quiet"), .. c.Accounts.Select(a => Look.Press(a.Name, () => it.Choose(a)))]);
             default:
@@ -103,11 +108,9 @@ internal sealed partial class PhonePart : UserControl
                 return Look.Stack(12,
                     it.Phones.Ready ? null : Look.Stack(1, Look.Text("Use Eevee from your phone", "Strong"), Look.Text("Your phone and this PC meet on your own Cloudflare account. It’s free, and Cloudflare can’t read what passes.", "Quiet")),
                     why, Look.Text(Service.Cloudflare.Steps, "Quiet"), Look.Side(8, Look.Press("Get a token", () => App.Web(Service.Cloudflare.Page)), it.HasToken ? Look.Press("Try again", () => App.Try(() => it.Renew(true))) : null),
-                    Look.Spread(8, (Detached(token), true), (Look.Press("Connect", Take, true), false)));
+                    Look.Spread(8, (Look.Detached(token), true), (Look.Press("Connect", Take, true), false)));
         }
     }
-
-    private static T Detached<T>(T e) where T : FrameworkElement { (VisualTreeHelper.GetParent(e) as Panel)?.Children.Remove(e); return e; }
 
     private FrameworkElement Agents()
     {

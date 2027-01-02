@@ -49,6 +49,6 @@ internal sealed partial class GooglePart : UserControl
         }
         all.Children.Add(Look.Stack(8, Look.Text("1. Make a client in your Google account. Choose Personal, then Desktop app.", "Quiet"), Look.Press("Open Google Cloud", () => App.Web(GoogleAccess.Making))));
         all.Children.Add(Look.Stack(8, Look.Text("2. Turn on Gmail and Calendar for it.", "Quiet"), Look.Press("Turn them on", () => App.Web(GoogleAccess.TurningOn))));
-        all.Children.Add(Look.Stack(8, Look.Text("3. Paste its two codes, then sign in.", "Quiet"), client, secret, Look.Side(8, Look.Press("Sign in with Google", () => App.Try(() => it.ConnectGoogle(client.Text, secret.Password)), true))));
+        all.Children.Add(Look.Stack(8, Look.Text("3. Paste its two codes, then sign in.", "Quiet"), Look.Detached(client), Look.Detached(secret), Look.Side(8, Look.Press("Sign in with Google", () => App.Try(() => it.ConnectGoogle(client.Text, secret.Password)), true))));
     }
 }

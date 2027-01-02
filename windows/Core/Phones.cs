@@ -28,6 +28,7 @@ public abstract record RelayState
     public sealed record Choosing(IReadOnlyList<CloudAccount> Accounts) : RelayState;
     public sealed record Failed(string Why) : RelayState;
     public sealed record Ready : RelayState;
+    public sealed record Taken(CloudAccount? On) : RelayState;
 }
 
 public sealed partial class Assistant
@@ -66,7 +67,7 @@ public sealed partial class Assistant
         {
             if (mine != launches) return false;
             if (!e.Away) (Setup, Why) = (Setup.Failed, e.Message);
-            else if (!KeysAway) try { await brain.Start(new JsonObject { ["away"] = true }); if (mine != launches) return false; (KeysAway, Setup) = (true, Setup.Ready); brain.Send("skills"); } catch (Exception) when (mine == launches) { (Setup, Why) = (Setup.Failed, e.Message); }
+            else if (!KeysAway || Setup != Setup.Ready) try { await brain.Start(new JsonObject { ["away"] = true }); if (mine != launches) return false; (KeysAway, Setup) = (true, Setup.Ready); brain.Send("skills"); } catch (Exception) when (mine == launches) { (Setup, Why) = (Setup.Failed, e.Message); }
             later(TimeSpan.FromSeconds(15), () => { if (mine == launches) _ = Launch(true); });
             Say(Part.All);
             return false;
@@ -123,9 +124,16 @@ public sealed partial class Assistant
             "keys" => $"Copy your AI and voice keys to {phone.Name}",
             "google" => $"Let {phone.Name} use your Gmail and calendar",
             "chats" => $"Keep your chats locked on your Cloudflare, for {phone.Name} too",
-            "logins" => $"Let {phone.Name} use your accounts",
+            "logins" => $"Let {phone.Name} use your accounts: {string.Join(", ", Lent.Append("routines"))}",
             _ => $"Let {phone.Name} see the files on this PC",
         };
+        if (on && what is "chats" or "logins" && on && vault is not null && await vault.Version() is var there && !(there >= (what == "logins" ? 7 : 5)))
+        {
+            Report(there is null ? "Your Cloudflare couldn’t be reached. Check your connection." : "Your relay needs an update first.");
+            RelayIsOld = there is not null;
+            Say(Part.Phones);
+            return;
+        }
         if (on && !await sure(why)) { Say(Part.Phones); return; }
         brain.Send("phone_give", new JsonObject { ["id"] = phone.Id, ["what"] = what, ["on"] = on });
     }
@@ -168,7 +176,24 @@ public sealed partial class Assistant
         Say(Part.Phones);
     }
 
-    private async Task SetUp(CloudAccount? account)
+    public IReadOnlyList<string> Lent => [.. (string[])(HasSpotify ? ["Spotify"] : []), .. plugs.Where(p => p.On && p.Url.StartsWith("https://", StringComparison.Ordinal)).Select(p => p.Name)];
+    public bool RelayIsOld { get; private set; }
+    public void TakeOver(CloudAccount? on) => _ = SetUp(on, true);
+
+    private void KeepRelayNew(int mine, double after = 30) => later(TimeSpan.FromSeconds(after), async () =>
+    {
+        if (mine != launches || vault is null || !vault.HasRelay || !Phones.Ready && Setup != Setup.Ready) return;
+        var there = await vault.Version();
+        if (mine != launches) return;
+        RelayIsOld = there < RelaySetup.Version;
+        if (!RelayIsOld) { if (there is null) KeepRelayNew(mine, 1800); return; }
+        Say(Part.Phones);
+        var idle = line is null && Phase == Phase.Asleep && !Phones.Items.Any(p => p.On) && !cards.Values.Any(c => c.Waits || c.Kind == "task" && c.Data.Text("status") == "working");
+        if (idle && KeepsToken) await Renew();
+        if (mine == launches) KeepRelayNew(mine, idle ? 7200 : 300);
+    });
+
+    private async Task SetUp(CloudAccount? account, bool take = false)
     {
         if (relays is null || Relay is RelayState.Setting || !HasToken) return;
         var (key, its) = (token, relays(token));
@@ -177,9 +202,9 @@ public sealed partial class Assistant
         At(RelayStep.Account);
         try
         {
-            await its.Run(account, At);
+            await its.Run(account, At, take);
             if (token == key) KeepsToken = safe?.Write("cloudflare", key) == true;
-            Relay = new RelayState.Ready();
+            (Relay, RelayIsOld) = (new RelayState.Ready(), false);
             Say(Part.Phones);
             if (vault is not null) _ = vault.RelayChanged();
             var now = its.Kept;
@@ -187,11 +212,11 @@ public sealed partial class Assistant
         }
         catch (RelayFailure e)
         {
-            Relay = e.Several.Count > 0 ? new RelayState.Choosing(e.Several) : new RelayState.Failed(e.Message);
-            if (e.Refused && token == key)
+            Relay = e.Taken ? new RelayState.Taken(account) : e.Several.Count > 0 ? new RelayState.Choosing(e.Several) : new RelayState.Failed(e.Message);
+            if ((e.Refused || e.Lacks) && token == key)
             {
                 var kept = safe?.Read("cloudflare") ?? "";
-                if (key != kept) token = kept; else if (await its.IsDead() && token == key) { token = ""; safe?.Write("cloudflare", ""); KeepsToken = false; }
+                if (key != kept) token = kept; else if (e.Refused && await its.IsDead() && token == key) { token = ""; safe?.Write("cloudflare", ""); KeepsToken = false; }
             }
             Say(Part.Phones);
         }
@@ -212,13 +237,14 @@ public sealed partial class Assistant
         if (relays is null || !HasToken || AgentsBusy) return;
         (AgentsBusy, AgentsProblem) = (true, null);
         Say(Part.Phones);
+        var old = relays(token).Kept;
         try
         {
             var lead = mind is not null && Ring.Work is { } w && w.Service == mind ? w.Model : "";
             await relays(token).Agents(mind?.Id, mind is null ? "" : Ring.Key(mind), lead);
             await Launch(true);
         }
-        catch (RelayFailure e) { AgentsProblem = e.Message; }
+        catch (RelayFailure e) { AgentsProblem = e.Message; if (relays(token).Kept is { } now && (now.Agents, now.Mind) != (old?.Agents, old?.Mind)) await Launch(true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AgentsProblem = e.Message; }
         AgentsBusy = false;
         Say(Part.Phones);

@@ -17,6 +17,7 @@ internal sealed partial class MusicPage : UserControl
     private readonly DispatcherTimer beat = new() { Interval = TimeSpan.FromMilliseconds(500) }, turned = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool moving, filling;
     private int beats;
+    private string? drawn;
 
     public MusicPage(Assistant it)
     {
@@ -24,8 +25,9 @@ internal sealed partial class MusicPage : UserControl
         foreach (var (e, name) in new (DependencyObject, string)[] { (find, "Search Spotify"), (place, "Where in the song"), (loud, "Volume") }) AutomationProperties.SetName(e, name);
         find.QuerySubmitted += (_, _) => it.FindSongs(find.Text);
         place.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => moving = true), true);
-        place.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { moving = false; it.Music("seek", place.Value); }), true);
-        place.KeyUp += (_, _) => it.Music("seek", place.Value);
+        place.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { if (!moving) return; moving = false; it.Music("seek", place.Value); }), true);
+        place.PointerCaptureLost += (_, _) => { if (!moving) return; moving = false; it.Music("seek", place.Value); };
+        place.KeyUp += (_, e) => { if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right or Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End or Windows.System.VirtualKey.PageUp or Windows.System.VirtualKey.PageDown or Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down) it.Music("seek", place.Value); };
         loud.ValueChanged += (_, _) => { if (filling) return; turned.Stop(); turned.Start(); };
         turned.Tick += (_, _) => { turned.Stop(); it.Music("volume", loud.Value); };
         beat.Tick += (_, _) => { Tick(); if (++beats % 10 == 0) it.Music("refresh"); };
@@ -47,7 +49,9 @@ internal sealed partial class MusicPage : UserControl
     private void Draw(Part what)
     {
         if (!what.HasFlag(Part.Music)) return;
-        now.Content = it.Track is { } t ? Playing(t) : null;
+        var key = it.Track is { } t ? $"{t.Title}|{t.Artist}|{t.Art}|{t.Playing}|{t.Shuffling}|{t.Repeating}" : "";
+        if (key != drawn && !moving) { drawn = key; now.Content = it.Track is { } s ? Playing(s) : null; }
+        else if (it.Track is { } v && loud.FocusState == FocusState.Unfocused && !turned.IsEnabled) { filling = true; loud.Value = v.Volume; filling = false; }
         Tick();
         find.Visibility = it.HasSpotify ? Visibility.Visible : Visibility.Collapsed;
         songs.Children.Clear();
@@ -81,7 +85,7 @@ internal sealed partial class MusicPage : UserControl
     private Border Playing(Track t)
     {
         ToggleButton Side(string glyph, string name, bool on, string act) { var b = new ToggleButton { Content = Look.Glyph(glyph), IsChecked = on, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Look.Of(0)), BorderThickness = new Thickness(0), Width = 36, Height = 36, Padding = new Thickness(0) }; b.Click += (_, _) => it.Music(act); AutomationProperties.SetName(b, name); ToolTipService.SetToolTip(b, name); return b; }
-        foreach (var e in new FrameworkElement[] { place, loud, at, ends }) (e.Parent as Panel)?.Children.Remove(e);
+        foreach (var e in new FrameworkElement[] { place, loud, at, ends }) Look.Detached(e);
         filling = true;
         loud.Value = t.Volume;
         filling = false;

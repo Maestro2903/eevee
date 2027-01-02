@@ -180,6 +180,7 @@ public sealed partial class Assistant
 
     public void AddPlugs(IReadOnlyList<Plug> all)
     {
+        if (NoKeys()) return;
         foreach (var p in all)
         {
             var (name, n) = (p.Name, 2);
@@ -191,10 +192,10 @@ public sealed partial class Assistant
     }
 
     public void SignIn(Plug p) => brain.Send("plug_sign_in", new JsonObject { ["id"] = p.Id });
-    public void RemovePlug(Plug p) { plugs.RemoveAll(x => x.Id == p.Id); plugStates.Remove(p.Id); KeepPlugs(); }
+    public void RemovePlug(Plug p) { if (NoKeys()) return; plugs.RemoveAll(x => x.Id == p.Id); plugStates.Remove(p.Id); KeepPlugs(); }
     public void Turn(Plug p, bool on) { if (!on) plugStates.Remove(p.Id); Change(p.Id, x => x with { On = on }); }
     public void Allow(Plug p, PlugTool t, bool on) { if (t.Mark.Length > 0) Change(p.Id, x => x with { Allowed = on ? [.. x.Allowed.Where(a => a != t.Mark), t.Mark] : [.. x.Allowed.Where(a => a != t.Mark)] }); }
-    private void Change(string id, Func<Plug, Plug> how, bool tell = true) { var i = plugs.FindIndex(x => x.Id == id); if (i < 0) return; plugs[i] = how(plugs[i]); KeepPlugs(tell); }
+    private void Change(string id, Func<Plug, Plug> how, bool tell = true) { var i = plugs.FindIndex(x => x.Id == id); if (i < 0 || KeysAway) return; plugs[i] = how(plugs[i]); KeepPlugs(tell); }
 
     public string Says(Plug p)
     {
@@ -262,7 +263,12 @@ public sealed partial class Assistant
             case "instagram": Instagram = new(e.Yes("connected"), false, e.Text("name"), "", e.Text("problem"), false); break;
             case "prices": Prices = e.Inside("of")?.Where(p => p.Value is JsonValue v && v.GetValueKind() == JsonValueKind.String).ToDictionary(p => p.Key, p => p.Value!.GetValue<string>()) ?? []; Say(Part.Model); return true;
             case "voice_sample": Sound(e); return true;
-            case "news": if (Talking) return true; Tells?.Invoke("Eevee", e.Text("line")); Sound(e); return true;
+            case "news":
+                if (Talking) return true;
+                Tells?.Invoke("Eevee", e.Text("line"));
+                Sound(e);
+                if (e.Yes("listen")) later(TimeSpan.FromSeconds(WaveSeconds(e.Text("audio")) + 0.5), () => { if (!Talking && Quiet() == "free") Speak(Call.No); });
+                return true;
             case "reply_failed":
                 if (cards.GetValueOrDefault(e.Text("id")) is { Kind: "reply" } r) { var data = (JsonObject)r.Data.DeepClone(); (data["writing"], data["problem"]) = ("", e.Text("problem")); cards[r.Id] = r with { Data = data }; Say(Part.Cards); }
                 return true;
@@ -270,6 +276,18 @@ public sealed partial class Assistant
         }
         Say(Part.Tools);
         return true;
+    }
+
+    public static double WaveSeconds(string audio)
+    {
+        try
+        {
+            var all = Convert.FromBase64String(audio);
+            if (all.Length < 44 || all[0] != 'R') return 0;
+            var each = BitConverter.ToUInt32(all, 28);
+            return each == 0 ? 0 : Math.Min(60, (all.Length - 44) / (double)each);
+        }
+        catch (FormatException) { return 0; }
     }
 
     private void Sound(JsonObject e)

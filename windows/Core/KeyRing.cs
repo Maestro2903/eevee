@@ -35,7 +35,7 @@ public sealed class KeyRing
     public void Again()
     {
         foreach (var s in Service.All) state[s] = s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
-        if (!Works(Mind) && Service.Minds.FirstOrDefault(Works) is { } other) Mind = other;
+        if (!Works(Mind) && safe is not Vault { On: true, IsOpen: false } && Service.Minds.FirstOrDefault(Works) is { } other) Mind = other;
     }
 
     public Service Mind { get => Service.Of(prefs.Text("mind")) is { Thinks: true } s ? s : Service.Claude; private set => prefs.Set("mind", value.Id); }

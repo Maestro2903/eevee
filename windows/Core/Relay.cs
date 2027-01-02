@@ -7,6 +7,8 @@ namespace Eevee;
 
 public sealed record Relay(string Url, string Key, string Mac, bool Agents, string? Mind)
 {
+    public override string ToString() => $"Relay {Url} {Agents} {Mind}";
+
     public static Relay? Read(string file)
     {
         try { return Json.Read(File.ReadAllText(file)) is { } o && o.Text("url").Length > 0 ? new(o.Text("url"), o.Text("key"), o.Text("mac"), o.Yes("agents"), o.Text("mind") is { Length: > 0 } m ? m : null) : null; }
@@ -27,13 +29,15 @@ public sealed record Relay(string Url, string Key, string Mac, bool Agents, stri
 public enum RelayStep { Account, Upload, Start }
 public sealed record CloudAccount(string Id, string Name);
 
-public sealed class RelayFailure(string why, IReadOnlyList<CloudAccount>? several = null, bool refused = false) : Exception(why)
+public sealed class RelayFailure(string why, IReadOnlyList<CloudAccount>? several = null, bool refused = false, bool lacks = false, bool taken = false) : Exception(why)
 {
+    public bool Lacks { get; } = lacks;
+    public bool Taken { get; } = taken;
     public IReadOnlyList<CloudAccount> Several { get; } = several ?? [];
     public bool Refused { get; } = refused;
     public static RelayFailure No => new("Cloudflare doesn’t know this token. Copy the whole of it, or make a new one.", refused: true);
-    public static RelayFailure CantSee => new("This token can’t see an account. Make it with the button, which fills in what’s needed.");
-    public static RelayFailure CantChange => new("This token isn’t allowed to put anything on your account. Make it with the button, which fills in what’s needed.");
+    public static RelayFailure CantSee => new("This token can’t see an account. Make it with the button, which fills in what’s needed.", lacks: true);
+    public static RelayFailure CantChange => new("This token isn’t allowed to put anything on your account. Make it with the button, which fills in what’s needed.", lacks: true);
     public static RelayFailure Silent => new("The relay is there, but doesn’t answer yet. A new address can take a few minutes. Try again soon.");
     public static RelayFailure Incomplete => new("This copy of Eevee came without the relay. Download it again.");
     public static RelayFailure Left => new("It’s switched, but your Claude key may still be on Cloudflare. Turn cloud agents off and on again to take it away.");
@@ -50,7 +54,7 @@ public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, Ht
     private static string Fresh() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     public Relay? Kept => Relay.Read(kept);
 
-    public async Task Run(CloudAccount? chosen, Action<RelayStep> progress, CancellationToken until = default)
+    public async Task Run(CloudAccount? chosen, Action<RelayStep> progress, bool take = false, CancellationToken until = default)
     {
         var relayCode = code() ?? throw RelayFailure.Incomplete;
         progress(RelayStep.Account);
@@ -61,6 +65,7 @@ public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, Ht
         if (relay.Key.Length < 32) relay = relay with { Key = Fresh() };
         if (relay.Mac.Length < 32 || relay.Mac == relay.Key) relay = relay with { Mac = Fresh() };
         var there = await Scripts(place, until);
+        if (!take && Kept is null && there.ContainsKey(Script)) throw new RelayFailure("Another PC already uses Eevee on this Cloudflare account.", taken: true);
         await Upload(relayCode, place, there.GetValueOrDefault(Script), relay, until);
         await Call("POST", $"accounts/{place}/workers/scripts/{Script}/subdomain", new JsonObject { ["enabled"] = true, ["previews_enabled"] = false }, until);
         relay = relay with { Url = $"https://{Script}.{name}.workers.dev" };
@@ -117,7 +122,7 @@ public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, Ht
     public async Task Agents(string? mind, string key, string lead, CloudAccount? chosen = null, CancellationToken until = default)
     {
         if (Kept is null) throw RelayFailure.Silent;
-        if (mind is not null and not "claude" && (await Asked() ?? throw RelayFailure.Silent) < AnyMind) await Run(chosen, _ => { }, until);
+        if (mind is not null and not "claude" && (await Asked() ?? throw RelayFailure.Silent) < AnyMind) await Run(chosen, _ => { }, until: until);
         var relay = Kept ?? throw RelayFailure.Silent;
         var path = $"accounts/{await Account(chosen, until)}/workers/scripts/{Script}/secrets";
         Task Put(string name, string text) => Call("PUT", path, new JsonObject { ["name"] = name, ["text"] = text, ["type"] = "secret_text" }, until);

@@ -72,7 +72,7 @@ internal sealed class Hands(Action stopped)
         finally { CloseHandle(held); }
     }
 
-    private static int Owner(nint w)
+    public static int Owner(nint w)
     {
         var type = new StringBuilder(64);
         _ = GetClassNameW(w, type, 64);

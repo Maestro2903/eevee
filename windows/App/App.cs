@@ -105,6 +105,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         };
         Rules.Spelled = Spelling.Knows;
         it.Locked = Locked;
+        it.Quiet = Calm.Now;
         reach = new Reach(it, prefs, Folder);
         floats = new FloatingWindow(it, prefs, Front);
         Eyes.Mine.Add(WinRT.Interop.WindowNative.GetWindowHandle(floats));
@@ -115,7 +116,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         this.prefs = prefs;
         Shortcut();
         Wait();
-        if (!args.Contains("--quiet") || !ring.CanWrite) window.Activate();
+        if (!args.Contains("--quiet") || !ring.CanWrite && vault?.On != true) window.Activate();
         _ = it.Launch();
         if (Demo && Given("--look") is { } look) _ = new Tour(it, window, look).Run();
     }
@@ -144,7 +145,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint OpenInputDesktop(uint how, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool inherit, uint rights);
     [System.Runtime.InteropServices.DllImport("user32.dll")][return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static extern bool CloseDesktop(nint desk);
-    private static bool Locked() { var desk = OpenInputDesktop(0, false, 0x100); if (desk == 0) return true; CloseDesktop(desk); return false; }
+    public static void Say(string why) => ((App)Current).it?.Report(why);
+    public static bool Locked() { var desk = OpenInputDesktop(0, false, 0x100); if (desk == 0) return true; CloseDesktop(desk); return false; }
 
     private void Wait()
     {

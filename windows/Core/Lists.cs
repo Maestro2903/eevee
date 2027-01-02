@@ -153,7 +153,7 @@ public sealed partial class Assistant
 
     public void AskRoutines() => brain.Send("routines");
     public void Edit(Routine? r) { (Editing, RoutineProblem) = (r, null); Say(Part.Routines); }
-    public void DraftRoutine(string words) { if (words.Trim().Length == 0) return; (Drafting, RoutineProblem) = (true, null); brain.Send("routine_draft", new JsonObject { ["text"] = words.Trim(), ["n"] = ++drafts }); Say(Part.Routines); }
+    public void DraftRoutine(string words) { if (words.Trim().Length == 0) return; (Drafting, RoutineProblem) = (true, null); brain.Send("routine_draft", new JsonObject { ["text"] = words.Trim(), ["n"] = ++drafts }); var n = drafts; later(TimeSpan.FromSeconds(60), () => { if (Drafting && drafts == n) { (Drafting, RoutineProblem) = (false, "That took too long. Try again."); Say(Part.Routines); } }); Say(Part.Routines); }
     public void Save(Routine r) { savingAs = Guid.NewGuid().ToString(); Editing = r; brain.Send("routine_save", new JsonObject { ["routine"] = r.Sent(), ["n"] = savingAs }); }
     public void Turn(Routine r, bool on) => brain.Send("routine_turn", new JsonObject { ["id"] = r.Id, ["on"] = on });
     public void Remove(Routine r) => brain.Send("routine_remove", new JsonObject { ["id"] = r.Id });
@@ -170,6 +170,14 @@ public sealed partial class Assistant
         HasMail = Google is not null || MailAddress.Length > 0 && safe.Read("mail").Length > 0;
         if (Google is { Address.Length: > 0 }) MailAddress = Google.Address;
         HasSpotify = safe.Read("spotify").Length > 0;
+    }
+
+    private void Afresh()
+    {
+        (Drafting, Seeking, MailBusy, savingAs, savingSkill) = (false, false, false, "", false);
+        if (Writes is { Sending: true } w) Writes = w with { Sending = false, Problem = "Eevee started again, so it may not have been sent. Look in Sent before trying again." };
+        if (Mail.Loading) { Mail = Mail with { Loading = false }; if (HasMail) LoadMail(Mail.Query); }
+        if (Opening && Opened is { } l) Read(l);
     }
 
     private bool FromLists(JsonObject e)

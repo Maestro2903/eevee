@@ -77,13 +77,11 @@ internal sealed partial class FloatingWindow : Window
         for (var i = 0; i < want.Count; i++)
         {
             var card = it.Cards[want[i]];
-            if (drawn.TryGetValue(card.Id, out var old)) { if (!ReferenceEquals(old.Of, card)) { old.View.Show(card); drawn[card.Id] = (card, old.View); } continue; }
+            if (drawn.TryGetValue(card.Id, out var old)) { if (!ReferenceEquals(old.Of, card)) { old.View.Show(card); if (!card.Waits && old.View.Parent is Grid { Children.Count: 1 } bare) bare.Children.Add(Off(card.Id)); drawn[card.Id] = (card, old.View); } continue; }
             var view = new CardView(it, card);
             drawn[card.Id] = (card, view);
-            var off = Look.Icon("\uE711", "Close", () => it.PutDown(card.Id), 10);
-            (off.HorizontalAlignment, off.VerticalAlignment, off.Margin) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0, 4, 4, 0));
             var held = new Grid { Children = { view } };
-            if (!card.Waits) held.Children.Add(off);
+            if (!card.Waits) held.Children.Add(Off(card.Id));
             cards.Children.Insert(Math.Min(i, cards.Children.Count), held);
         }
         cards.Visibility = want.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -91,6 +89,13 @@ internal sealed partial class FloatingWindow : Window
         if (on) return;
         on = true;
         AppWindow.Show(false);
+    }
+
+    private Button Off(string id)
+    {
+        var off = Look.Icon("\uE711", "Close", () => it.PutDown(id), 10);
+        (off.HorizontalAlignment, off.VerticalAlignment, off.Margin) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0, 4, 4, 0));
+        return off;
     }
 
     private void Fit()

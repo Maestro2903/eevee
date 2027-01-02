@@ -123,7 +123,9 @@ public class RelayTests
         Assert.DoesNotContain(there.Asked, a => a.Method == "PUT");
         await Set(there).Setup.Run(new CloudAccount("a1", ""), _ => { });
         there.Asked.Clear();
-        await Set(there).Setup.Run(null, _ => { });
+        Assert.True((await Assert.ThrowsAsync<RelayFailure>(() => Set(there).Setup.Run(null, _ => { }))).Taken);
+        Assert.DoesNotContain(there.Asked, a => a.Method == "PUT");
+        await Set(there).Setup.Run(null, _ => { }, true);
         Assert.Contains("/a1/", there.Asked.First(a => a.Method == "PUT").Path);
     }
 

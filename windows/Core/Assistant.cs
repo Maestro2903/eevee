@@ -51,7 +51,7 @@ public sealed partial class Assistant
         ring.Chose += () => _ = KeysChanged();
         ring.Changed += () => Say(Part.Model);
         Answer("models_wanted", async _ => { await ring.Stock(); return new JsonObject { ["companies"] = new JsonArray([.. ring.Companies.Select(c => (JsonNode)new JsonObject { ["id"] = c.Service.Id, ["name"] = c.Service.Name, ["failed"] = c.Failed, ["models"] = new JsonArray([.. c.Models.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["name"] = m.Name, ["about"] = m.About, ["room"] = m.Room ?? 0, ["weighs"] = m.Weighs })]) })]) }; });
-        Answer("news_state", _ => Task.FromResult(new JsonObject { ["state"] = Talking || Overlaid ? "busy" : "free" }));
+        Answer("news_state", _ => Task.FromResult(new JsonObject { ["state"] = Talking || Overlaid ? "busy" : Quiet() }));
         Answer("show_here", e =>
         {
             if (e.Inside("card") is { } c && Card.Of(c) is { } card) { cards.TryAdd(card.Id, card); Present(card.Id, cards[card.Id].Kind, cards[card.Id].Data); OpensPart?.Invoke("window"); }
@@ -66,6 +66,7 @@ public sealed partial class Assistant
     }
 
     public Func<bool> Locked { get; set; } = () => false;
+    public Func<string> Quiet { get; set; } = () => "free";
     private const string NotYet = "Eevee can’t do that on Windows yet.";
 
     public KeyRing Ring { get; }
@@ -121,6 +122,8 @@ public sealed partial class Assistant
             if (mine != launches) return;
             speaksWith = voice;
             Setup = Setup.Ready;
+            Afresh();
+            KeepRelayNew(mine);
             if (vault is not null) _ = vault.AsWished();
             brain.Send("check_keys");
             brain.Send("skills");
@@ -142,6 +145,7 @@ public sealed partial class Assistant
 
     private async Task Again()
     {
+        if (KeysAway) Setup = Setup.Starting;
         (writing, unheard, Phase) = (false, false, Phase.Asleep);
         if (line is not null) Ended();
         if (restarts++ < 3) { await Launch(true); return; }

@@ -28,7 +28,7 @@ internal sealed partial class RoutinesPage : UserControl
     {
         if ((what & (Part.Routines | Part.Tools)) == 0) return;
         if (it.Editing is { } now && editor is not null && editor.Of == now.Id && all.Children.Contains(editor)) { editor.Problem(it.RoutineProblem); return; }
-        (words.Parent as Panel)?.Children.Remove(words);
+        Look.Detached(words);
         all.Children.Clear();
         editor = it.Editing is { } one ? new RoutineEditor(it, one) : null;
         all.Children.Add(Look.Spread(8, (Look.Text("Routines", "Title"), true), (Look.Press("New routine", () => it.Edit(Routine.New())), false)));

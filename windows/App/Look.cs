@@ -11,6 +11,12 @@ namespace Eevee;
 
 internal static class Look
 {
+    public static T Detached<T>(T e) where T : FrameworkElement
+    {
+        switch (e.Parent ?? VisualTreeHelper.GetParent(e)) { case Panel p: p.Children.Remove(e); break; case Border b: b.Child = null; break; case ContentControl c: c.Content = null; break; }
+        return e;
+    }
+
     private const string Xaml = """
         <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <ResourceDictionary.ThemeDictionaries>

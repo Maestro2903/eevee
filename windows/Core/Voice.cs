@@ -223,7 +223,13 @@ public sealed partial class Assistant
 
     private void Float(Card card)
     {
-        if (!(card.Waits && !InWindow() || Overlaid && card.Kind is not ("app" or "music"))) { if (floating.Contains(card.Id)) Say(Part.Voice); return; }
+        if (!(card.Waits && !InWindow() || card.Kind == "reply" && !InWindow() || Overlaid && card.Kind is not ("app" or "music")))
+        {
+            if (!floating.Contains(card.Id)) return;
+            if (line is null && !card.Waits && !card.Looked) Clear(6);
+            Say(Part.Voice);
+            return;
+        }
         if (!floating.Contains(card.Id)) floating = [card.Id, .. floating.Take(3)];
         if (!Overlaid) clearing++;
         Say(Part.Voice);
