@@ -10,11 +10,13 @@ internal sealed partial class MailPage : Grid
     private readonly AutoSuggestBox find = new() { PlaceholderText = "Search mail", QueryIcon = new SymbolIcon(Symbol.Find) };
     private readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Single };
     private readonly ContentControl side = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }, state = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly Button write, back;
+    private readonly Button write;
     private readonly Grid left;
     private (Letters Mail, Letter? Opened, bool Opening, string? Problem) drawn;
     private DraftView? draft;
     private bool filling;
+    private FrameworkElement? backs;
+    private IReadOnlyList<Letter> shown = [];
 
     public MailPage(Assistant it)
     {
@@ -22,9 +24,8 @@ internal sealed partial class MailPage : Grid
         AutomationProperties.SetName(find, "Search mail");
         AutomationProperties.SetName(list, "Emails");
         write = Look.Press("New email", () => it.Write(Draft.Empty), true);
-        back = Look.Icon("\uE72B", "Back to the list", () => { it.Write(null); list.SelectedItem = null; it.Shut(); Lay(); });
         find.QuerySubmitted += (_, _) => it.LoadMail(find.Text);
-        list.SelectionChanged += (_, _) => { if (!filling && list.SelectedItem is FrameworkElement { Tag: Letter l }) { it.Write(null); it.Read(l); } };
+        list.SelectionChanged += (_, _) => { if (!filling && list.SelectedItem is FrameworkElement { Tag: Letter l }) { if (l.Id == it.Opened?.Id) return; it.Write(null); it.Read(l); } };
         var top = Look.Spread(8, (find, true), (write, false));
         top.Padding = new Thickness(16, 16, 16, 10);
         left = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
@@ -41,11 +42,18 @@ internal sealed partial class MailPage : Grid
         SizeChanged += (_, _) => Lay();
     }
 
+    private FrameworkElement Back()
+    {
+        var b = Look.Icon("\uE72B", "Back to the list", () => { it.Write(null); list.SelectedItem = null; it.Shut(); Lay(); });
+        b.Visibility = ActualWidth < 760 ? Visibility.Visible : Visibility.Collapsed;
+        return backs = b;
+    }
+
     private void Lay()
     {
+        if (backs is not null) backs.Visibility = ActualWidth < 760 ? Visibility.Visible : Visibility.Collapsed;
         var (narrow, reads) = (ActualWidth < 760, it.Opened is not null || it.Writes is not null);
         (ColumnDefinitions[0].Width, ColumnDefinitions[1].Width) = narrow ? reads ? (new GridLength(0), new GridLength(1, GridUnitType.Star)) : (new GridLength(1, GridUnitType.Star), new GridLength(0)) : (new GridLength(360), new GridLength(1, GridUnitType.Star));
-        back.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Draw(Part what)
@@ -64,7 +72,7 @@ internal sealed partial class MailPage : Grid
         SetColumn(side, 1);
         SetColumnSpan(side, 1);
         if (!ReferenceEquals(drawn.Mail, it.Mail)) Fill();
-        if (it.Writes is { } d) { if (draft is null || !ReferenceEquals(side.Content, draft)) side.Content = draft = new DraftView(it, d, back); else draft.Show(d); }
+        if (it.Writes is { } d) { if (draft is null || !ReferenceEquals(side.Content, draft)) side.Content = draft = new DraftView(it, d, Back()); else draft.Show(d); }
         else if (draft is not null || drawn.Opened != it.Opened || drawn.Opening != it.Opening || drawn.Problem != it.OpenProblem || side.Content is ScrollViewer { Tag: "connect" }) { draft = null; side.Content = it.Opened is { } l ? Letter(l) : null; }
         drawn = (it.Mail, it.Opened, it.Opening, it.OpenProblem);
         Lay();
@@ -73,15 +81,20 @@ internal sealed partial class MailPage : Grid
     private void Fill()
     {
         filling = true;
-        list.Items.Clear();
-        foreach (var l in it.Mail.Items)
+        var (old, now) = (shown, it.Mail.Items);
+        shown = now;
+        var same = old.Select(l => l.Id).SequenceEqual(now.Select(l => l.Id)) && list.Items.Count == now.Count;
+        if (!same) list.Items.Clear();
+        for (var i = 0; i < now.Count; i++)
         {
+            var l = now[i];
+            if (same && ReferenceEquals(l, old[i])) continue;
             var from = Look.Text(l.From.Length > 0 ? l.From : l.Address, l.Unread ? "Strong" : "Body", 1);
             var row = Look.Stack(2, Look.Spread(8, (from, true), (Look.Text(l.When(DateTimeOffset.Now), "Small"), false)), Look.Text(l.Subject.Length > 0 ? l.Subject : "No subject", "Quiet", 1));
             (row.Tag, row.Padding) = (l, new Thickness(0, 9, 0, 9));
             AutomationProperties.SetName(row, $"{(l.Unread ? "Unread. " : "")}{l.From}. {l.Subject}");
-            list.Items.Add(new ListViewItem { Content = row, Tag = l, HorizontalContentAlignment = HorizontalAlignment.Stretch });
-            if (l.Id == it.Opened?.Id) list.SelectedIndex = list.Items.Count - 1;
+            if (same && list.Items[i] is ListViewItem had) (had.Content, had.Tag) = (row, l); else list.Items.Add(new ListViewItem { Content = row, Tag = l, HorizontalContentAlignment = HorizontalAlignment.Stretch });
+            if (!same && l.Id == it.Opened?.Id) list.SelectedIndex = i;
         }
         var says = it.Mail.Problem is { } p ? Look.Text(p, "Wrong") : !it.Mail.Loading && it.Mail.Items.Count == 0 ? Look.Text(it.Mail.Query.Length > 0 ? "No email matches that." : "No email here.", "Quiet") : null;
         if (says is not null) says.Margin = new Thickness(20, 4, 20, 8);
@@ -91,14 +104,13 @@ internal sealed partial class MailPage : Grid
 
     private ScrollViewer Letter(Letter l)
     {
-        (back.Parent as Panel)?.Children.Remove(back);
-        var head = Look.Spread(8, (back, false), (Look.Chosen(l.Subject.Length > 0 ? l.Subject : "No subject", "Title"), true));
+        var head = Look.Spread(8, (Back(), false), (Look.Chosen(l.Subject.Length > 0 ? l.Subject : "No subject", "Title"), true));
         var who = Look.Chosen($"{l.From}{(l.Address.Length > 0 && l.Address != l.From ? $", {l.Address}" : "")}", "Quiet");
         var date = l.Date is { } at ? Look.Text(at.LocalDateTime.ToString("f"), "Small") : null;
         var files = l.Attachments.Count > 0 ? Look.Text("Attached: " + string.Join(", ", l.Attachments), "Small") : null;
         UIElement body = it.OpenProblem is { } why ? Look.Text(why, "Wrong") : it.Opening ? new ProgressRing { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left } : Look.Chosen(l.Text);
         var all = Look.Stack(14, head, Look.Stack(2, who, date, files), Look.Press("Reply", () => it.Write(Draft.Answer(l))), body);
-        (all.Padding, all.MaxWidth, all.HorizontalAlignment) = (new Thickness(24, 20, 24, 40), 820, HorizontalAlignment.Left);
+        (all.Padding, all.MaxWidth, all.HorizontalAlignment) = (new Thickness(24, 20, 24, 40), 820, HorizontalAlignment.Stretch);
         return new ScrollViewer { Content = all };
     }
 }
@@ -130,7 +142,7 @@ internal sealed partial class DraftView : UserControl
     private readonly Button send;
     private Draft now;
 
-    public DraftView(Assistant it, Draft start, Button back)
+    public DraftView(Assistant it, Draft start, FrameworkElement back)
     {
         (this.it, now) = (it, start);
         TextBox Line(string name, string text) => new() { Header = name, Text = text };
@@ -138,13 +150,11 @@ internal sealed partial class DraftView : UserControl
         body = new TextBox { Header = "Message", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 220, Text = start.Body.Replace("\n", "\r") };
         send = Look.Press("Send", () => it.SendMail(Typed()), true);
         foreach (var b in new[] { to, cc, bcc, subject, body }) b.TextChanged += (_, _) => send.IsEnabled = Typed().Ready;
-        (back.Parent as Panel)?.Children.Remove(back);
         var head = Look.Spread(8, (back, false), (Look.Text(start.Answers is null ? "New email" : "Reply", "Title"), true));
         var all = Look.Stack(12, head, to, cc, bcc, subject, body, files, said, Look.Side(8, send, Look.Press("Attach", () => App.Try(Attach)), Look.Press("Discard", () => it.Write(null))));
-        (all.Padding, all.MaxWidth, all.HorizontalAlignment) = (new Thickness(24, 20, 24, 40), 820, HorizontalAlignment.Left);
+        (all.Padding, all.MaxWidth, all.HorizontalAlignment) = (new Thickness(24, 20, 24, 40), 820, HorizontalAlignment.Stretch);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Content = new ScrollViewer { Content = all };
-        all.MinWidth = 320;
         Show(start);
         Loaded += (_, _) => (start.Answers is null ? to : body).Focus(FocusState.Programmatic);
     }

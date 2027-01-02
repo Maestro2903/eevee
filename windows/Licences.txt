@@ -16,6 +16,14 @@ NAudio
 Copyright (c) Mark Heath and Contributors. MIT License.
 https://github.com/naudio/NAudio/blob/main/license.txt
 
+UIAutomation-Interop
+Copyright (c) 2019 Roman. MIT License.
+https://github.com/Roemer/UIAutomation-Interop
+
+Microsoft Edge WebView2 SDK
+Copyright (C) Microsoft Corporation. BSD License.
+https://aka.ms/webview
+
 QRCoder
 Copyright (c) Raffael Herrmann and Shane Krueger. MIT License.
 https://github.com/Shane32/QRCoder

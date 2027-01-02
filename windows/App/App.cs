@@ -22,7 +22,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
 
     private void Quit() { quits = true; window?.Close(); it?.Stop(); tray?.Dispose(); floats?.Quit(); Exit(); }
 
-    public static void Theme(ElementTheme now) => ((App)Current).floats?.Theme(now);
+    public static void Theme(ElementTheme now) { var app = (App)Current; app.floats?.Theme(now); app.reach?.Theme(now); }
+    public static Reach? Reach => ((App)Current).reach;
 
     public static void Shortcut()
     {
@@ -100,8 +101,14 @@ internal sealed partial class App : Application, IXamlMetadataProvider
             it.Stop();
             tray?.Dispose();
             floats?.Quit();
+            reach?.Quit();
         };
+        Rules.Spelled = Spelling.Knows;
+        it.Locked = Locked;
+        reach = new Reach(it, prefs, Folder);
         floats = new FloatingWindow(it, prefs, Front);
+        Eyes.Mine.Add(WinRT.Interop.WindowNative.GetWindowHandle(floats));
+        Eyes.Mine.Add(Handle);
         floats.Theme(window.Root.RequestedTheme);
         tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), null, ("Quit", false, Quit)]);
         it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };
@@ -132,7 +139,12 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         timer.Start();
     }
 
+    private Reach? reach;
     private DispatcherQueueTimer? alarm;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint OpenInputDesktop(uint how, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool inherit, uint rights);
+    [System.Runtime.InteropServices.DllImport("user32.dll")][return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static extern bool CloseDesktop(nint desk);
+    private static bool Locked() { var desk = OpenInputDesktop(0, false, 0x100); if (desk == 0) return true; CloseDesktop(desk); return false; }
 
     private void Wait()
     {

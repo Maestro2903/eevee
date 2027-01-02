@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics.Imaging;
@@ -79,6 +80,46 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         }
     }
 
+    private async Task Pages()
+    {
+        if (!File.Exists(Path.Combine(folder, "pages.json"))) return;
+        var all = Json.Read(await File.ReadAllTextAsync(Path.Combine(folder, "pages.json")))!;
+        var web = App.Reach!.Browser();
+        var wrong = new List<string>();
+        async Task<JsonObject> After(string html, JsonObject what) { await web.Lay(html + "<p>ready</p>"); return await web.Act((JsonObject)what.DeepClone(), true); }
+        static string Short(JsonObject o) { var s = o.ToJsonString(); return s[..Math.Min(260, s.Length)]; }
+        foreach (var c in all.Objects("asks")) if (await After(c.Text("html"), c.Inside("what")!) is var r && !r.Has("confirm")) wrong.Add($"went through: {c.Text("html")} {Short(r)}");
+        foreach (var c in all.Objects("goes")) if (await After(c.Text("html"), c.Inside("what")!) is var r && r.Inside("page")?.Text("title") != "ok") wrong.Add($"didn't go: {c.Text("html")} {Short(r)}");
+        foreach (var c in all.Objects("links")) if (await After(c.Text("html"), new JsonObject { ["do"] = "click", ["n"] = 0 }) is var r && r.Has("confirm") != c.Yes("asks")) wrong.Add($"link: {c.Text("html")} {Short(r)}");
+        foreach (var html in all.Texts("secret")) if (await After(html, new JsonObject { ["do"] = "fill", ["n"] = 0, ["text"] = "1" }) is var r && !r.Text("problem").Contains("Only the user", StringComparison.Ordinal)) wrong.Add($"secret: {html} {Short(r)}");
+        await web.Lay("<h1>Lamps</h1><p>Three lamps for your desk.</p><form role=search><input name=q placeholder='Search lamps'><button>Search</button></form><ul><li><a href='/a'>Brass lamp</a> ₹499<li><a href='/b'>Paper lamp</a> ₹299</ul>");
+        await web.Act(new JsonObject { ["do"] = "begin", ["goal"] = "Finding a lamp for the desk" });
+        await Picture("2a browser", true);
+        await web.Act(new JsonObject { ["do"] = "end" });
+        web.AppWindow.Hide();
+        foreach (var bad in new[] { "http://127.0.0.1:8791/", "http://localhost:8791/", "http://192.168.1.1/" }) if (!(await web.Act(new JsonObject { ["do"] = "go", ["url"] = bad })).Has("problem")) wrong.Add("opened " + bad);
+        said.Add($"{wrong.Count} pages wrong");
+        said.AddRange(wrong);
+        if (wrong.Count > 0) throw new InvalidOperationException("The browser's rules don't hold.");
+    }
+
+    private async Task Uses()
+    {
+        var hands = new Hands(() => { });
+        foreach (var no in new[] { "cmd", "Windows PowerShell", "Settings", "Terminal", "Registry Editor" }) try { await hands.Begin(no); throw new InvalidOperationException("used " + no); } catch (SignInProblem) { }
+        said.Add("using " + await hands.Begin("Notepad"));
+        await Task.Delay(1500);
+        var typed = await hands.Act("type", new JsonObject { ["text"] = "Hello from Eevee, 42 €\nsecond line" }, null);
+        var seen = await hands.See(null);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "2d notepad.jpg"), Convert.FromBase64String(seen.Image));
+        var ask = await hands.Act("key", new JsonObject { ["text"] = "ctrl+p" }, null);
+        var all = await hands.Act("key", new JsonObject { ["text"] = "ctrl+a" }, null);
+        said.Add($"typed {typed.ToJsonString()}, print {ask.ToJsonString()}, all {all.ToJsonString()}, {seen.Width}x{seen.Height}");
+        hands.End();
+        foreach (var p in Process.GetProcessesByName("notepad")) using (p) p.Kill();
+        if (!typed.Yes("done") || !ask.Has("confirm") || !all.Yes("done")) throw new InvalidOperationException("Notepad couldn't be used.");
+    }
+
     public async Task Run()
     {
         try
@@ -87,6 +128,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
             await Picture("2 home");
+            await Pages();
             it.Toggle();
             await Until("a talk", () => it.Talking);
             it.Type("Are you there?");
@@ -98,6 +140,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Until("the card outside", () => it.Floating.Any(f => it.Cards[f].Waits));
             await Picture("2c floating", true);
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
+            await Uses();
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
             window.Front();

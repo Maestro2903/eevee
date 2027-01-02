@@ -18,7 +18,8 @@ internal sealed partial class FloatingWindow : Window
     private readonly Prefs prefs;
     private readonly Flower flower = new(40);
     private readonly StackPanel cards = new() { Spacing = 10 };
-    private readonly Grid top;
+    private readonly Grid top, use;
+    private readonly TextBlock used = Look.Text("", "Body", 2);
     private readonly StackPanel all;
     private readonly ScrollViewer scroll;
     private readonly Dictionary<string, (Card Of, CardView View)> drawn = [];
@@ -41,7 +42,9 @@ internal sealed partial class FloatingWindow : Window
         top.PointerPressed += (_, e) => { if (e.GetCurrentPoint(top).Properties.IsLeftButtonPressed && top.CapturePointer(e.Pointer) && GetCursorPos(out var at)) drag = new PointInt32(at.X - AppWindow.Position.X, at.Y - AppWindow.Position.Y); };
         top.PointerMoved += (_, _) => { if (drag is { } d && GetCursorPos(out var at)) AppWindow.Move(new PointInt32(at.X - d.X, at.Y - d.Y)); };
         top.PointerReleased += (_, e) => { if (drag is null) return; drag = null; top.ReleasePointerCapture(e.Pointer); Keep(); };
-        all = Look.Stack(12, top, cards);
+        var stop = Look.Press("Stop", () => App.Reach?.StopHands());
+        use = Look.Spread(12, (new Flower(28), false), (used, true), (stop, false));
+        all = Look.Stack(12, top, use, cards);
         (all.Padding, all.Width) = (new Thickness(14), Wide);
         scroll = new ScrollViewer { Content = all, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
         Content = scroll;
@@ -67,6 +70,8 @@ internal sealed partial class FloatingWindow : Window
         flower.Phase = it.Phase;
         if (!it.Shown) { if (on) { on = false; AppWindow.Hide(); cards.Children.Clear(); drawn.Clear(); } return; }
         top.Visibility = it.Overlaid ? Visibility.Visible : Visibility.Collapsed;
+        (use.Visibility, used.Text) = (it.Using.Length > 0 ? Visibility.Visible : Visibility.Collapsed, $"Using {it.Using}. Esc stops it.");
+        used.VerticalAlignment = VerticalAlignment.Center;
         var want = it.Floating.Where(it.Cards.ContainsKey).ToList();
         foreach (var gone in drawn.Keys.Except(want).ToList()) { cards.Children.Remove((UIElement)((FrameworkElement)drawn[gone].View).Parent); drawn.Remove(gone); }
         for (var i = 0; i < want.Count; i++)

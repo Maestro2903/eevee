@@ -105,10 +105,12 @@ internal sealed partial class MainWindow : Window
         SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
     }
 
+    public static ElementTheme Wanted(Prefs prefs) => prefs.Text("theme") switch { "light" => ElementTheme.Light, "dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+
     public void Theme(string which)
     {
         prefs.Set("theme", which);
-        App.Theme(all.RequestedTheme = which switch { "light" => ElementTheme.Light, "dark" => ElementTheme.Dark, _ => ElementTheme.Default });
+        App.Theme(all.RequestedTheme = Wanted(prefs));
         AppWindow.TitleBar.PreferredTheme = which switch { "light" => TitleBarTheme.Light, "dark" => TitleBarTheme.Dark, _ => TitleBarTheme.UseDefaultAppMode };
     }
 

@@ -87,7 +87,9 @@ public sealed partial class Assistant
     public bool Talking => line is not null;
     public bool Ready { get; private set; }
     public bool Overlaid { get; private set; }
-    public bool Shown { get; private set; }
+    public bool Shown => Overlaid || floating.Count > 0 || Using.Length > 0;
+    public string Using { get; private set; } = "";
+    public void Uses(string app) { Using = app; Say(Part.Voice); }
     public string Caption { get; private set; } = "";
     public string? Deaf { get; private set; }
     public IReadOnlyList<string> Floating => floating;
@@ -170,7 +172,6 @@ public sealed partial class Assistant
         (this.mine, before, hers, Ready, Phase, Overlaid, Caption, bye) = (null, "", null, false, Phase.Listening, !inside, "", false);
         if (inside) Place = new Place.Chat();
         clearing++;
-        Shown = Overlaid || floating.Count > 0;
         _ = Converse(mine);
         Say(Part.Voice | Part.Phase | Part.Place | Part.Chat);
     }
@@ -213,7 +214,6 @@ public sealed partial class Assistant
         {
             if (turn != clearing) return;
             floating = [.. floating.Where(Lasts)];
-            Shown = Overlaid || floating.Count > 0;
             Say(Part.Voice);
         }
         if (seconds <= 0) Go(); else later(TimeSpan.FromSeconds(seconds), Go);
@@ -225,7 +225,6 @@ public sealed partial class Assistant
     {
         if (!(card.Waits && !InWindow() || Overlaid && card.Kind is not ("app" or "music"))) { if (floating.Contains(card.Id)) Say(Part.Voice); return; }
         if (!floating.Contains(card.Id)) floating = [card.Id, .. floating.Take(3)];
-        Shown = true;
         if (!Overlaid) clearing++;
         Say(Part.Voice);
     }
@@ -233,14 +232,13 @@ public sealed partial class Assistant
     public void PutDown(string id)
     {
         floating = [.. floating.Where(f => f != id)];
-        Shown = Overlaid || floating.Count > 0;
         Say(Part.Voice);
     }
 
     public void CameIn()
     {
         if (!Shown && !Overlaid) return;
-        (Overlaid, Shown, floating) = (false, false, []);
+        (Overlaid, floating) = (false, []);
         if (line is not null) Place = new Place.Chat();
         Say(Part.Voice | Part.Place);
     }
@@ -248,7 +246,7 @@ public sealed partial class Assistant
     public void WentOut()
     {
         if (line is null || Overlaid) return;
-        (Overlaid, Shown) = (true, true);
+        Overlaid = true;
         clearing++;
         Say(Part.Voice);
     }

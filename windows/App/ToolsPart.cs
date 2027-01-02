@@ -33,14 +33,14 @@ internal sealed partial class ToolsPart : UserControl
     private readonly Assistant it;
     private readonly StackPanel list = new() { Spacing = 4 }, popular = new() { Spacing = 4 };
     private readonly HashSet<string> open = [];
-    private string drawn = "";
+    private string? drawn;
 
     public ToolsPart(Assistant it)
     {
         this.it = it;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Content = Look.Stack(4, list, popular, Parts.Head("Your home"), Home(), Parts.Head("Custom connector"), Custom());
-        Loaded += (_, _) => { it.Changed += Draw; drawn = ""; Draw(Part.Tools); };
+        Loaded += (_, _) => { it.Changed += Draw; drawn = null; Draw(Part.Tools); };
         Unloaded += (_, _) => it.Changed -= Draw;
     }
 

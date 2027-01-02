@@ -40,6 +40,8 @@ public sealed partial class Assistant
     public event Action<string>? Opens;
     public event Action<string>? Copies;
     public event Action<string>? OpensPart;
+    public event Action<JsonObject>? Others;
+    public void Signal(string type, JsonObject? data = null) => brain.Send(type, data);
 
     public Assistant(IBrain brain, KeyRing ring, Prefs prefs, Action<TimeSpan, Action> later, Action<Action>? main = null)
     {
@@ -50,12 +52,20 @@ public sealed partial class Assistant
         ring.Changed += () => Say(Part.Model);
         Answer("models_wanted", async _ => { await ring.Stock(); return new JsonObject { ["companies"] = new JsonArray([.. ring.Companies.Select(c => (JsonNode)new JsonObject { ["id"] = c.Service.Id, ["name"] = c.Service.Name, ["failed"] = c.Failed, ["models"] = new JsonArray([.. c.Models.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["name"] = m.Name, ["about"] = m.About, ["room"] = m.Room ?? 0, ["weighs"] = m.Weighs })]) })]) }; });
         Answer("news_state", _ => Task.FromResult(new JsonObject { ["state"] = Talking || Overlaid ? "busy" : "free" }));
+        Answer("show_here", e =>
+        {
+            if (e.Inside("card") is { } c && Card.Of(c) is { } card) { cards.TryAdd(card.Id, card); Present(card.Id, cards[card.Id].Kind, cards[card.Id].Data); OpensPart?.Invoke("window"); }
+            else if (e.Text("path") is { Length: > 0 } path) { if (!File.Exists(path) && !Directory.Exists(path)) return Task.FromResult(new JsonObject { ["problem"] = "That isn’t on the PC any more." }); Opens?.Invoke(path); }
+            else OpensPart?.Invoke(e.Text("part") is "chat_bubble" or "" ? "window" : e.Text("part"));
+            return Task.FromResult(new JsonObject { ["shown"] = true, ["locked"] = Locked() });
+        });
         Answer("close", _ => Task.FromResult(new JsonObject { ["closed"] = "", ["open"] = new JsonArray() }));
         foreach (var no in new[] { "timer", "calendar", "coming", "add_event", "add_reminder", "quit_app", "find_event", "change_event", "delete_events" }) Answer(no, _ => Task.FromResult(new JsonObject { ["error"] = NotYet }));
-        foreach (var no in new[] { "capture", "hands_begin", "hands_see", "hands_do", "marks", "browse", "show_here" }) Answer(no, _ => Task.FromResult(new JsonObject { ["problem"] = NotYet }));
+        foreach (var no in new[] { "capture", "hands_begin", "hands_see", "hands_do", "marks", "browse" }) Answer(no, _ => Task.FromResult(new JsonObject { ["problem"] = NotYet }));
         foreach (var no in new[] { "login_lock_wanted", "chat_lock_wanted" }) Answer(no, _ => Task.FromResult(new JsonObject { ["lock"] = "" }));
     }
 
+    public Func<bool> Locked { get; set; } = () => false;
     private const string NotYet = "Eevee can’t do that on Windows yet.";
 
     public KeyRing Ring { get; }
@@ -328,7 +338,7 @@ public sealed partial class Assistant
         JsonObject said;
         try { said = await answers[kind](e); } catch (Exception why) { said = new JsonObject { ["problem"] = why.Message, ["error"] = why.Message }; }
         said["id"] = e["id"]?.DeepClone();
-        brain.Send("answer", said);
+        if (e.Text("id").Length > 0) brain.Send("answer", said);
     }
 
     private void Handle(JsonObject e)
@@ -450,6 +460,7 @@ public sealed partial class Assistant
                 Add(new What.Failed(why, Service.Of(e.Text("credit"))));
                 Say(Part.Chat);
                 break;
+            default: Others?.Invoke(e); break;
         }
     }
 

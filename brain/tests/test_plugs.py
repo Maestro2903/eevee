@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from eevee_brain.here import DEVICE
 from eevee_brain import plugs
 from eevee_brain.approvals import ActionError
 from eevee_brain.plugs import Secrets, clean
@@ -75,7 +76,7 @@ async def test_what_is_missing_is_said():
     async with Rig([HELLO]) as rig:
         await rig.control.send(json.dumps({"type": "plugs", "items": [{**LITTLE, "command": "no-such-command"}, {"id": "b", "name": "Shut", "url": "http://127.0.0.1:1/mcp"}]}))
         got = await rig.until(lambda e: e["type"] == "plugs" and len(e["items"]) == 2 and all(i["state"] == "failed" for i in e["items"]), 25)
-        assert "isn’t on this Mac" in got["items"][0]["problem"] and got["items"][1]["problem"]
+        assert f"isn’t on this {DEVICE}" in got["items"][0]["problem"] and got["items"][1]["problem"]
         with pytest.raises(ActionError):
             await rig.kit.plugs.use("Shut", "find x")
 

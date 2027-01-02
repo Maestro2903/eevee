@@ -9,7 +9,7 @@ namespace Eevee;
 internal sealed partial class MusicPage : UserControl
 {
     private readonly Assistant it;
-    private readonly AutoSuggestBox find = new() { PlaceholderText = "Search Spotify", QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly AutoSuggestBox find = new() { PlaceholderText = "Search Spotify", QueryIcon = new SymbolIcon(Symbol.Find) };
     private readonly StackPanel songs = new() { Spacing = 0 }, all;
     private readonly ContentControl now = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly Slider place = new() { Minimum = 0, StepFrequency = 1, IsThumbToolTipEnabled = false }, loud = new() { Minimum = 0, Maximum = 100, Width = 110 };
@@ -75,7 +75,7 @@ internal sealed partial class MusicPage : UserControl
         var play = new Button { Style = Look.Style("Row"), HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch, Content = Look.Spread(12, (Cover(s.Art, 42), false), (Look.Stack(1, Look.Text(s.Title, "Body", 1), s.By.Length > 0 ? Look.Text(s.By, "Small", 1) : null), true)) };
         play.Click += (_, _) => it.Play(s);
         AutomationProperties.SetName(play, $"Play {s.Title}{(s.By.Length > 0 ? " by " + s.By : "")}");
-        return Look.Spread(4, (play, true), (Look.Icon("\uE710", "Play it next", () => it.Queue(s)), false));
+        return s.Uri.Contains(":track:", StringComparison.Ordinal) ? Look.Spread(4, (play, true), (Look.Icon("\uE710", "Play it next", () => it.Queue(s)), false)) : Look.Spread(0, (play, true));
     }
 
     private Border Playing(Track t)

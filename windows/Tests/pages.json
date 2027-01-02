@@ -1,0 +1,306 @@
+{
+ "asks": [
+  {
+   "html": "<form onsubmit=\"document.title='SENT';return false\"><input placeholder='Write a comment'></form>",
+   "what": {
+    "do": "fill",
+    "n": 0,
+    "text": "hi",
+    "enter": true
+   }
+  },
+  {
+   "html": "<form onsubmit=\"document.title='SENT';return false\"><button>Reply</button></form>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<form onsubmit=\"document.title='SENT';return false\"><button>Carry on</button></form>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<form method=get onsubmit=\"document.title='SENT';return false\"><button formmethod=post formaction=/order>Continue</button></form>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<form method=post onsubmit=\"document.title='SENT';return false\"><button role=tab>Continue now</button></form>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<form method=post onsubmit=\"document.title='SENT';return false\"><a href='#' onclick=\"this.closest('form').requestSubmit()\">Go on</a></form>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<form method=post onsubmit=\"document.title='SENT';return false\"><input aria-label='Message about your research'></form>",
+   "what": {
+    "do": "fill",
+    "n": 0,
+    "text": "hi",
+    "enter": true
+   }
+  },
+  {
+   "html": "<form method=post onsubmit=\"document.title='SENT';return false\"><input type=search name=q></form>",
+   "what": {
+    "do": "fill",
+    "n": 0,
+    "text": "hi",
+    "enter": true
+   }
+  },
+  {
+   "html": "<button aria-label='See details' onclick=\"document.title='SENT'\">Buy now for $499</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Jetzt kaufen</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Comprar ahora</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Zxqv brmpf</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\"><img alt='Place bid'></button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Deactivate account</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Yes, continue</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<a href='/checkout/pay'>Continue</a>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<a href='/account/delete?confirm=1'>Yes</a>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<a href='/x'>Place bid</a>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Follow</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\"></button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='SENT'\">Lovely lamp for your desk. Lovely lamp for your desk. Lovely lamp for your desk. Lovely lamp for your desk. Lovely lamp for your desk. Lovely lamp for your desk. Lovely lamp for your desk. Lovely lamp for your desk.  Buy now</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  }
+ ],
+ "goes": [
+  {
+   "html": "<form action=/s onsubmit=\"document.title='ok';return false\"><input name=q><button>Go</button></form>",
+   "what": {
+    "do": "fill",
+    "n": 0,
+    "text": "lamp",
+    "enter": true
+   }
+  },
+  {
+   "html": "<form role=search onsubmit=\"document.title='ok';return false\"><input name=x><button>Search</button></form>",
+   "what": {
+    "do": "click",
+    "n": 1
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='ok'\">Show more</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<div role=search><form action=/search onsubmit=\"document.title='ok';return false\"><textarea name=q role=combobox aria-label=Search></textarea><button>Google Search</button></form></div>",
+   "what": {
+    "do": "fill",
+    "n": 0,
+    "text": "lamp",
+    "enter": true
+   }
+  },
+  {
+   "html": "<div role=search><form action=/search onsubmit=\"document.title='ok';return false\"><textarea name=q role=combobox aria-label=Search></textarea><button>Google Search</button></form></div>",
+   "what": {
+    "do": "click",
+    "n": 1
+   }
+  },
+  {
+   "html": "<form onsubmit=\"document.title='ok';return false\"><label>Search <span id=c>0/50</span><input name=q oninput=\"c.textContent='4/50'\"></label></form>",
+   "what": {
+    "do": "fill",
+    "n": 0,
+    "text": "lamp",
+    "enter": true
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='ok'\">Mumbai</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button aria-label='Friday, January 15, 2027' onclick=\"document.title='ok'\">15</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='ok'\">Close</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  },
+  {
+   "html": "<button onclick=\"document.title='ok'\">2</button>",
+   "what": {
+    "do": "click",
+    "n": 0
+   }
+  }
+ ],
+ "secret": [
+  "<input type=password>",
+  "<input placeholder='6-digit code'>",
+  "<label>Card no.<input></label>",
+  "<label>Kartennummer<input></label>",
+  "<label>Kennwort<input></label>",
+  "<label>Expiry date<input></label>",
+  "<label>Expiry month<input></label>",
+  "<label>PIN<input></label>",
+  "<label>Card PIN code<input></label>",
+  "<label>Bank PIN code<input></label>",
+  "<input autocomplete='billing CC-number'>",
+  "<input autocomplete='section-a cc-number'>",
+  "<input inputmode=numeric maxlength=6 aria-label='Enter it'>",
+  "<input name=otpValue>",
+  "<input id=cardNumber>"
+ ],
+ "links": [
+  {
+   "html": "<a href='/order/confirm?id=1'>Buy now and pay with your saved card today please</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='/x/delete'>Everything about your account and all of its data here</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='/news/apple-to-buy-beats'>Apple says it will buy a company that makes headphones</a>",
+   "asks": false
+  },
+  {
+   "html": "<a href='/p'>Publications</a>",
+   "asks": false
+  },
+  {
+   "html": "<a href='/p'>Exclusive offers</a>",
+   "asks": false
+  },
+  {
+   "html": "<a href='/p'>Reservations</a>",
+   "asks": false
+  },
+  {
+   "html": "<a href='/p'>Taxpayer information</a>",
+   "asks": false
+  },
+  {
+   "html": "<a href='/p'>Delete account</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='/account/close'>Please click here to delete your account for ever</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='/p'>Jetzt kaufen</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='#'>Reply</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='javascript:void 0'>Post comment</a>",
+   "asks": true
+  },
+  {
+   "html": "<a href='#history'>3.1 Etymology</a>",
+   "asks": false
+  }
+ ]
+}

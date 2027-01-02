@@ -30,7 +30,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
-      - run: mkdir D:\temp -Force | Out-Null; uv run --managed-python pytest -n 4 -q --tb=short --timeout=90 ${{ matrix.tests }}
+      - run: mkdir D:\temp -Force | Out-Null; uv run --managed-python pytest -n 3 -q --tb=short --timeout=90 ${{ matrix.tests }}
         working-directory: brain
 
   core:
@@ -73,12 +73,13 @@ jobs:
           $look = "$env:RUNNER_TEMP\look"
           $fake = Start-Process brain\.venv\Scripts\python.exe -ArgumentList 'tests/standins.py' -WorkingDirectory brain -PassThru -WindowStyle Hidden
           New-Item $look -ItemType Directory -Force | Out-Null
+          Copy-Item windows\Tests\pages.json $look
           Push-Location brain
           .\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'tests'); from standins import speak; [open(sys.argv[1] + '/' + n, 'wb').write(speak(t, 16000)) for n, t in (('name.pcm', 'Hey Evie, what is the weather today?'), ('other.pcm', 'We believe every evening on TV is easy to see.'))]" $look
           Pop-Location
           foreach ($more in @('--new'), @('--brain', "$pwd\brain")) {
             $app = Start-Process out\Eevee\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look) + $more) -PassThru
-            if (-not $app.WaitForExit(150000)) {
+            if (-not $app.WaitForExit(330000)) {
               Add-Type -AssemblyName System.Windows.Forms, System.Drawing
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
               [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); New-Item $look -ItemType Directory -Force | Out-Null; $i.Save("$look\screen.png")

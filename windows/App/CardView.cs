@@ -36,6 +36,7 @@ internal sealed partial class CardView : UserControl
             "agenda" => Agenda(d),
             "added" => Added(d),
             "timer" => Timer(d),
+            "web" => Browsed(d),
             "reply" => Reply(d),
             "connect_mail" => Connect("Connect your mail to read and answer it here.", () => it.Go(new Place.Mail())),
             "connect_spotify" => Connect("Connect Spotify to search and choose songs.", it.ConnectSpotify),
@@ -45,6 +46,15 @@ internal sealed partial class CardView : UserControl
             _ => Look.Text("This card can’t be shown on Windows yet.", "Quiet"),
         };
         Content = Look.Boxed("Card", inside, Look.All(16));
+    }
+
+    private StackPanel Browsed(JsonObject d)
+    {
+        var (works, steps, turn) = (d.Text("status") == "working", d.Texts("steps"), d.Text("turn"));
+        var head = Look.Spread(12, (works ? new ProgressRing { Width = 18, Height = 18 } : Look.Glyph(d.Text("status") == "done" ? "\uE73E" : "\uE783"), false), (Look.Stack(1, Look.Text(d.Text("goal"), "Strong", 2), Look.Text(works ? turn.Length > 0 ? turn : d.Text("step") : d.Text("status") == "done" ? "Done" : "Stopped", "Quiet", 2)), true));
+        var acts = Look.Side(8, Look.Press("Show browser", () => App.Reach?.ShowBrowser()), works ? Look.Press("Stop", () => it.Signal("browse_stop")) : null);
+        var more = steps.Count > 1 ? new Expander { Header = Look.Text($"{steps.Count} steps"), Content = Look.Chosen(string.Join("\n", steps.Select((s, i) => $"{i + 1}. {s}"))), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left } : null;
+        return Look.Stack(12, head, more, acts);
     }
 
     private static Grid Connect(string why, Action act) => Look.Spread(16, (Look.Text(why), true), (Look.Press("Connect", act, true), false));
