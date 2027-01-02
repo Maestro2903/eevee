@@ -211,7 +211,7 @@ public sealed partial class Assistant
             if (token == key) KeepsToken = safe?.Write("cloudflare", key) == true;
             (Relay, RelayIsOld) = (new RelayState.Ready(), false);
             Say(Part.Phones);
-            if (vault is not null) _ = vault.RelayChanged();
+            if (vault is not null) _ = vault.RelayChanged(take);
             var now = its.Kept;
             if (had is null || now is null || had.Url != now.Url || had.Key != now.Key || had.Mac != now.Mac || !Phones.Ready) await Renewed();
         }

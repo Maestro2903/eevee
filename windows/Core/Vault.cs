@@ -224,14 +224,23 @@ public sealed class Vault : ISafe, IDisposable
 
     public void StartAgain() { Leave(); Moved?.Invoke(); }
 
-    public async Task RelayChanged()
+    public async Task RelayChanged(bool replacing = false)
     {
         for (var i = 0; i < 30 && !(await Version() >= Needs); i++) await Task.Delay(Retry / 5);
         if (!On) { await AsWished(); return; }
         if (!IsOpen) return;
         await saving;
         var locks = Locks();
-        foreach (var box in Boxes) try { if (await Fetch(box, locks) is null) await Put(box, new(values), locks); } catch (Exception e) when (e is VaultTrouble or Locked) { }
+        foreach (var box in Boxes)
+            for (var i = 0; i < 5; i++)
+                try
+                {
+                    bool gone;
+                    try { gone = await Fetch(box, locks) is null; } catch (Locked) { gone = replacing; }
+                    if (gone) await Put(box, new(values), locks);
+                    break;
+                }
+                catch (VaultTrouble) { await Task.Delay(Retry / 5); }
         Save();
     }
 

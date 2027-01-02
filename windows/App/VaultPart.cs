@@ -26,7 +26,7 @@ internal sealed partial class VaultPart : UserControl
         drawn = now;
         var (on, can) = (v?.On == true, v is not null && (v.HasRelay || v.On));
         FrameworkElement act = v?.State == VaultState.Busy ? new ProgressRing { Width = 18, Height = 18 }
-            : on ? Look.Text("Connected", "Quiet") : can ? Look.Press("Move them", () => App.Try(() => v!.TurnOn()), true) : Look.Press("Connect Cloudflare", it.Introduce, true);
+            : on ? Look.Text("Connected", "Quiet") : can ? Look.Press("Move them", () => App.Try(() => v!.TurnOn()), true) : Look.Press("Connect Cloudflare", () => it.Introduce(SetupStep.Cloud), true);
         var about = on ? "Locked on your Cloudflare. Only this PC and the phones you add can open them." : can ? "" : "Still on this PC. Connect your Cloudflare, so your phone works without it.";
         var row = Look.Spread(16, (Look.Stack(1, Look.Text("All keys and sign-ins"), about.Length > 0 ? Look.Text(about, "Small") : null), true), (act, false));
         row.MinHeight = 36;

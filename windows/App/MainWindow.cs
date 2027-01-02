@@ -31,6 +31,7 @@ internal sealed partial class MainWindow : Window
     private RoutinesPage? routines;
     private FilesPage? files;
     private Setup shown = (Setup)(-1);
+    public SetupPage? First => over.Content as SetupPage;
     private bool narrow;
 
     public MainWindow(Assistant it, Prefs prefs)

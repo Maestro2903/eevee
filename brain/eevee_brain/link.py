@@ -495,6 +495,7 @@ class Link:
         self._paired[made["id"]] = {"name": made["name"], "kind": made["kind"], "key": made["new"], **{g: made["alone"] and g in ALONE for g in GIVEN}}
         await self.report(keep=True)
         await phone.say(ready=True, mac=self._named, given=self._given(phone.id))
+        await self._hand_keys(phone)
         phone.begin()
 
     async def _pass(self, slot: int, data: bytes) -> None:

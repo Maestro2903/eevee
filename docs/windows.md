@@ -5,16 +5,17 @@ The same Eevee, made for Windows 11. It needs no Mac: the PC runs Eevee by itsel
 ## What you need
 
 - Windows 11, version 22H2 or later
+- A free [Cloudflare](https://dash.cloudflare.com/sign-up) account, where your keys are kept locked
 - A key or sign-in for the AI it thinks with. [Getting started](getting-started.md) says which, and what they cost
 
 ## Setting it up
 
 1. Download `Eevee-…-Windows-x64.exe` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. For a PC with a Snapdragon or another ARM chip, take `Windows-ARM64`.
 2. Windows says it protected your PC, because Eevee isn't signed by a company it knows. Choose **More info**, then **Run anyway**.
-3. Choose the AI Eevee thinks with. Sign in, or paste a key. Eevee opens the page where you get one, and checks that it works.
+3. Follow the [four steps](getting-started.md#the-first-time): Cloudflare, AI, voice, accounts.
 4. Say "Eevee", or press <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd>.
 
-It installs for you alone and never asks for an administrator. It hears and speaks without a key, with Windows' own voices. For a better voice, add Deepgram or ElevenLabs under **Settings > Voice**.
+It installs for you alone and never asks for an administrator. It hears and speaks without a key, with Windows' own voices. For a better voice, choose Deepgram or ElevenLabs.
 
 ## Keys to press
 
@@ -31,9 +32,9 @@ The first four can be changed or turned off under **Settings > Shortcuts**, whic
 
 ## Your phone
 
-Under **Settings > Phone**, paste one Cloudflare token and scan the code. [On your iPhone](iphone.md) and [On your Android phone](android.md) have the rest. What they say about the Mac holds for the PC. A PC and a Mac can be on the same Cloudflare account, each with a relay of its own, and a phone talks to one of them.
+Choose **Settings > Phone > Add phone** and scan the code. [On your iPhone](iphone.md) and [On your Android phone](android.md) have the rest. What they say about the Mac holds for the PC. A PC and a Mac can be on the same Cloudflare account, each with a relay of its own, and a phone talks to one of them.
 
-Turning on Files, Terminal, Accounts or Keys for a phone asks for Windows Hello.
+Adding a phone asks for Windows Hello, and it can then use your keys, chats and accounts while the PC is off. Turning on Files or Terminal asks again.
 
 ## What's different from the Mac
 

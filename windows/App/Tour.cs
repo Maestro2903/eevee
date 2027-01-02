@@ -111,7 +111,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
 
     private async Task Until(string what, Func<bool> yes, double secs = 60)
     {
-        for (var clock = Stopwatch.StartNew(); !yes(); await Task.Delay(50)) if (clock.Elapsed.TotalSeconds > secs) throw new TimeoutException($"{what} never happened. {it.Setup} {it.Why} {it.Phase} {it.Moments.Count} {it.Notice}");
+        for (var clock = Stopwatch.StartNew(); !yes(); await Task.Delay(50)) if (clock.Elapsed.TotalSeconds > secs) throw new TimeoutException($"{what} never happened. {it.Setup} {it.Why} {it.Phase} {it.Moments.Count} {it.Notice} {it.Fault}");
     }
 
     private async Task Hears()
@@ -417,7 +417,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
     {
         try
         {
-            if (it.Setup == Setup.NeedsKeys) { foreach (var s in Enum.GetValues<SetupStep>()) { it.Step = s; await Task.Delay(400); await Picture($"1{(char)('a' + (int)s)} first run"); } Done("ok"); return; }
+            if (it.Setup == Setup.NeedsKeys) { foreach (var s in Enum.GetValues<SetupStep>()) { it.Step = s; await Task.Delay(300); window.First?.Again(); await Task.Delay(300); await Picture($"1{(char)('a' + (int)s)} first run"); } Done("ok"); return; }
             if (Does("parts")) await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
             it.LoadMail("");

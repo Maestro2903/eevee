@@ -194,7 +194,7 @@ The other way, the phone sends a file in pieces and `take()` in `reach.py` puts 
 
 ## Setting up
 
-`KeysPage.swift` is the first screen, and **Settings > Models and keys**. `KeyRing.swift` holds what's shown there. `Keys.swift` knows each service: how its keys are written, where to get one, and the smallest real request that shows whether one works. Only asking whether a key exists isn't enough, because a key without credit exists too.
+`Setup.swift` is the first run, in four steps: Cloudflare, AI, voice, accounts. Where it goes on is worked out from what works, not from a saved step. `KeysPage.swift` is **Settings > Models and keys**. `KeyRing.swift` holds what's shown there. `Keys.swift` knows each service: how its keys are written, where to get one, and the smallest real request that shows whether one works. Only asking whether a key exists isn't enough, because a key without credit exists too.
 
 `RelaySetup.swift` puts the relay on the user's Cloudflare account through Cloudflare's own API: find the account, upload the Worker with its two keys, turn on its address, wait until it answers. The Worker is `cloud/relay.js`, which is `cloud/src` packed into one file by `npm run bundle`. CI packs it again and compares, so what ships is what's in the source. An update keeps the keys that are there, so paired phones stay paired. `scripts/cloud.sh` does the same from a terminal.
 
@@ -248,7 +248,7 @@ flowchart LR
 
 - **What stays on the Mac:** the locks themselves, the pairing with each phone, and the Cloudflare token.
 - **One door:** every part of the app reads keys with `Keychain.read`. With the vault on, that answers from memory.
-- **Kept to:** once you chose your Cloudflare, every new key and sign-in goes there too. If it can't be reached at that moment, the next start finishes the move.
+- **The only place:** there's no switch. Keys left on a Mac move as soon as Cloudflare is connected, and every new one goes there. If it can't be reached at that moment, the next start finishes the move.
 - **Never lost:** the Mac's copies are deleted only after the boxes were read back and compared. A new key waits in the keychain until it's saved.
 - **In turn:** each save says which version it changes. If that isn't the newest, the relay refuses, and the Mac fetches and joins them first.
 - **Who gets in:** the Mac to both boxes. A phone needs its pass and **Works without this Mac**, and only gets `ai`.
@@ -681,6 +681,7 @@ The app, in `app/Sources/Eevee`:
 | `LetterText.swift` | How an email's text is set |
 | `Planner.swift` | Calendar, reminders and timers |
 | `Screen.swift` | The picture of the screen, and finding the exact control at a place |
+| `Setup.swift` | The first run, and connecting Cloudflare |
 | `KeysPage.swift`, `KeyRing.swift`, `Keys.swift` | Asking for keys, and finding out whether they work |
 | `Google.swift` | Signing in with Google, locking it on the relay, and Google Calendar on the Mac |
 | `Field.swift` | The box for typing and pasting, used in the whole window |
@@ -775,7 +776,8 @@ The Windows app, in `windows/`. C# and WinUI 3, with the brain from `brain/` pac
 | `Core/Fragments.cs`, `App/Films.cs`, `Mf.cs` | Films for the iPhone in several qualities, with Windows' own encoder, in a process of its own (`--films`) |
 | `Core/More.cs`, `App/Lid.cs` | What the character feels, other computers, finding files, and staying awake with the lid closed |
 | `App/ChatPage.cs`, `Composer.cs`, `CardView.cs`, `SettingsPage.cs`, `…Part.cs`, `…Page.cs` | The chat, its message bar, the cards and the other pages |
-| `App/FloatingWindow.cs`, `Clear.cs`, `Tray.cs`, `Flower.cs` | Eevee over other apps in a window that can't be seen, the icon by the clock and the shortcuts, and the character |
+| `App/Orb.cs`, `Figure.cs` | The floating character, in a small see-through window of its own on its own thread, and how it's drawn there and in the app |
+| `App/FloatingWindow.cs`, `Slab.cs`, `Clear.cs`, `Tray.cs`, `Flower.cs` | What floats beside it over other apps, in solid windows, the icon by the clock and the shortcuts, and the character |
 | `Core/Gate.cs` | The only way out for Eevee's own browser. It refuses this PC and the home network |
 | `App/Sound.cs`, `Ear.cs`, `Near.cs`, `Calm.cs` | Microphone and speaker, recognising speech on the PC, and staying quiet when the PC is locked or another app listens |
 | `App/Look.cs`, `WordsView.cs`, `Icons.cs`, `Fonts/` | Type, colours and buttons. `scripts/icons.py` makes the icon font from the Mac's icons |

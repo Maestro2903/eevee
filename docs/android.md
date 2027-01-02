@@ -44,7 +44,7 @@ The code works once, for five minutes. Up to four phones can use one Mac, iPhone
 
 ## While your Mac is off
 
-Turn these on for the phone in **Settings > Phone** on the Mac. Each asks for Touch ID. The phone needs a screen lock, or it won't keep them.
+A phone you add has these from the start, because the Mac asks for Touch ID or your password before it shows the code. You can turn each off in **Settings > Phone** on the Mac. For a phone you added before 0.33.0, turn them on there. The phone needs a screen lock, or it won't keep them.
 
 - **Works without this Mac** gives the phone your AI and voice keys. A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac. Talking, typing, web search and the phone's own apps then work by themselves. The top of the chat says **Without your Mac**. When the Mac wakes, it gets the conversation.
 - **Google** is for your mail and calendar. Sending, and changing an event, wait for your yes.

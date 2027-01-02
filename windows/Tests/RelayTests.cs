@@ -127,6 +127,11 @@ public class RelayTests
         Assert.DoesNotContain(there.Asked, a => a.Method == "PUT");
         await Set(there).Setup.Run(null, _ => { }, true);
         Assert.Contains("/a1/", there.Asked.First(a => a.Method == "PUT").Path);
+        var file = Path.Combine(Directory.CreateTempSubdirectory("eevee").FullName, "cloud.json");
+        new Relay("https://eevee-pc.my-old-account.workers.dev", new string('k', 64), new string('m', 64), false, null).Write(file);
+        there.Asked.Clear();
+        Assert.True((await Assert.ThrowsAsync<RelayFailure>(() => Set(there, file: file).Setup.Run(new CloudAccount("a1", ""), _ => { }))).Taken, "a relay on another account doesn’t make this one ours");
+        Assert.DoesNotContain(there.Asked, a => a.Method == "PUT");
     }
 
     [Fact]

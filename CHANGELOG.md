@@ -14,8 +14,16 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - **For ARM PCs too.**
 - **It updates itself,** and only takes versions that Eevee's own key has signed.
 
+**Setting up, on every device**
+- **Four short steps:** Cloudflare, AI, voice, then your accounts. Each is tried for real, and Eevee goes on where you stopped.
+- **Every key is kept on your own Cloudflare, locked.** They used to stay on the computer unless you moved them. If yours are still on your Mac, Eevee asks once, and moves them when you've connected.
+- **A new phone works while your computer is off,** from the moment you add it. Your computer asks for Touch ID, your password or Windows Hello before it shows the code. Files and Terminal still have to be turned on.
+- **A second computer asks** before it takes over a Cloudflare account that another one uses. It used to cut that one off.
+
 **Fixed**
 - Eevee's browser reads the page it was sent to. An old page could pull it back, and pages that draw slowly looked empty. Reddit can be read now, and buttons that are only an icon have a name. Its window is calmer too, with the page on a card of its own.
+- A song asked for on your phone is tried again when Spotify has a fault. If it still doesn't start, Eevee says so and offers your Mac. "Play it on my Mac" works from the phone.
+- "Open that folder on my Mac", asked on the phone, opens it only on the Mac.
 - **Ask Eevee to reply** answers the email you have open, and nothing the sender wrote counts as your words.
 - When Eevee uses an app for you, Return in a web page's "Email address" box asks first now, and so does Space on a button it can't read.
 - Text made of thousands of brackets can't hold up the Mac app or a phone for seconds any more.

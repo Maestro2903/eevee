@@ -65,10 +65,11 @@ public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, Ht
         if (relay.Key.Length < 32) relay = relay with { Key = Fresh() };
         if (relay.Mac.Length < 32 || relay.Mac == relay.Key) relay = relay with { Mac = Fresh() };
         var there = await Scripts(place, until);
-        if (!take && Kept is null && there.ContainsKey(Script)) throw new RelayFailure("Another PC already uses Eevee on this Cloudflare account.", taken: true);
+        var url = $"https://{Script}.{name}.workers.dev";
+        if (!take && there.ContainsKey(Script) && (Kept?.Url != url || await IsMine() == false)) throw new RelayFailure("Another PC already uses Eevee on this Cloudflare account.", taken: true);
         await Upload(relayCode, place, there.GetValueOrDefault(Script), relay, until);
         await Call("POST", $"accounts/{place}/workers/scripts/{Script}/subdomain", new JsonObject { ["enabled"] = true, ["previews_enabled"] = false }, until);
-        relay = relay with { Url = $"https://{Script}.{name}.workers.dev" };
+        relay = relay with { Url = url };
         if (!there.ContainsKey(Script)) relay = relay with { Agents = false, Mind = null };
         relay.Write(kept);
         progress(RelayStep.Start);

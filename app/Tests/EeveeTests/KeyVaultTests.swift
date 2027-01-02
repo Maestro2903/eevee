@@ -189,6 +189,16 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
         #expect(second.state == .others && !second.on && PretendVault.held["ai"]!.sealed == there && other.kept[.anthropic] == "made-up-other", "another Mac’s keys aren’t written over")
         await second.turnOn(replacing: true)
         #expect(second.on)
+
+        let theirs = PretendVault.held["ai"]!.sealed
+        v.relayUpdated()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(PretendVault.held["ai"]!.sealed == theirs, "boxes another Mac locked stay as they are")
+        v.relayUpdated(replacing: true)
+        try await until { PretendVault.held["ai"]!.sealed != theirs }
+        let after = made(k)
+        try await after.open()
+        #expect(after.values.read(.anthropic) == "made-up-claude", "after taking over, this Mac’s keys are there")
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EEVEE_RELAY"] != nil)) func theRealRelayTakesThem() async throws {

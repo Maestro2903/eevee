@@ -74,6 +74,7 @@ public sealed partial class Assistant
 
     public KeyRing Ring { get; }
     public Setup Setup { get; private set; } = Setup.Starting;
+    public Exception? Fault { get; private set; }
     public string Why { get; private set; } = "";
     public Place Place { get; private set; } = new Place.Chat();
     public Phase Phase { get; private set; }
@@ -152,7 +153,7 @@ public sealed partial class Assistant
             later(TimeSpan.FromMinutes(1), () => { if (mine == launches) restarts = 0; });
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception e) { if (mine != launches) return; (Setup, Why) = (Setup.Failed, e.Message); }
+        catch (Exception e) { if (mine != launches) return; (Setup, Why, Fault) = (Setup.Failed, e.Message, e); }
         finally { if (mine == launches) launching = false; }
         Say(Part.All);
         await Listen();
@@ -474,7 +475,7 @@ public sealed partial class Assistant
             case "job_done": if (Place is Place.Past q && e.Whole("talk") == q.Id) brain.Send("talk", new JsonObject { ["id"] = q.Id }); break;
             case "keys":
                 if (e.Text("speech") == "rejected") Ring.Refused(Ring.Speech);
-                if (e.Text("thinking") == "rejected") { Ring.Refused(Service.Of(thinks.Company) ?? Ring.Mind); if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; Introduce(); Say(Part.Setup); } }
+                if (e.Text("thinking") == "rejected") { Ring.Refused(Service.Of(thinks.Company) ?? Ring.Mind); if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; Introduce(Needed); } }
                 break;
             case "error":
                 var why = e.Text("message") is { Length: > 0 } m ? m : "Something went wrong.";

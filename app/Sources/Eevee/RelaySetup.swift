@@ -56,14 +56,17 @@ struct RelaySetup: Sendable {
         let place = try await account(chosen)
         let subdomain = try await address(place)
         await progress(.upload)
-        let there = try await scripts(place), mine = Self.read(kept)
-        if !take, mine == nil, there[Self.script] != nil { throw Failure.taken }
+        let there = try await scripts(place), mine = Self.read(kept), url = "https://\(Self.script).\(subdomain).workers.dev"
+        if !take, there[Self.script] != nil {
+            if mine?.url != url { throw Failure.taken }
+            if await isMine() == false { throw Failure.taken }
+        }
         var relay = mine ?? Relay(url: "", key: "", mac: "", agents: false)
         if relay.key.count < 32 { relay.key = Self.fresh() }
         if relay.mac.count < 32 || relay.mac == relay.key { relay.mac = Self.fresh() }
         try await upload(code, to: place, tag: there[Self.script], relay)
         _ = try await call("POST", "accounts/\(place)/workers/scripts/\(Self.script)/subdomain", ["enabled": true, "previews_enabled": false])
-        relay.url = "https://\(Self.script).\(subdomain).workers.dev"
+        relay.url = url
         if there[Self.script] == nil { (relay.agents, relay.mind) = (false, nil) }
         try write(relay)
         await progress(.start)

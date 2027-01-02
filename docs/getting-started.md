@@ -22,9 +22,20 @@ That checks what your Mac needs, offers to install [uv](https://docs.astral.sh/u
 
 Your chats, memories, settings and keys are kept outside the app, so they stay. If you used Eevee when it was called Evie, they move across the first time you open it, and you can delete the old app.
 
-## Keys
+## The first time
 
-Eevee asks for them the first time it opens, and they're in **Settings > Models and keys** after that. It needs two things: something to think with and something to speak with. One of each is enough to start.
+Eevee opens with four short steps. You can go back, and if you close it halfway, it goes on where you were.
+
+1. **Cloudflare.** A free account is enough. **Create a token** opens the right page with everything filled in. Copy the token and paste it. Eevee puts its own small part there, and from then on every key and sign-in is locked on your computer and kept on your account. Cloudflare can't read them, and your phone can use them while the computer is off.
+2. **AI.** What Eevee thinks with. Paste a key, or sign in with OpenRouter or ChatGPT.
+3. **Voice.** What hears you and speaks: Deepgram, ElevenLabs, or the computer's own voice, which is free and needs no key.
+4. **Accounts.** Your phone, Google, Spotify, Notion and others. Leave out what you like. All of it is in Settings too.
+
+What opens your keys, and the Cloudflare token itself, stay in the keychain of your Mac, or locked by Windows on a PC. If you lose the computer, or start again on another one, the keys on Cloudflare can't be opened. You then make new ones. Eevee needs the internet when it opens, to fetch them.
+
+If you used Eevee before it asked for Cloudflare, it asks once. Your keys stay where they are until you've connected it, and then move by themselves.
+
+## Keys
 
 In **Settings > Models and keys** you can add as many companies to think with as you like, and use them side by side:
 
@@ -53,13 +64,9 @@ In **Settings > Models and keys** you can add as many companies to think with as
 
 A Claude Pro or Max plan can't be used. [Anthropic doesn't allow it](https://code.claude.com/docs/en/legal-and-compliance) in other apps, so Eevee needs an API key.
 
-Two more are only for those who want them: a Cloudflare token to join your [iPhone](iphone.md) or [Android phone](android.md), which is free, and a Gmail app password or Spotify Client ID for your email and music.
+Your email and music are optional: a Gmail app password, or [Google](#google), and a Spotify Client ID.
 
-Keys are kept in your login keychain, and you pay those companies directly. The demo (`./scripts/demo.sh`) needs no keys.
-
-### Keep them on your Cloudflare
-
-Once you've set up an [iPhone](iphone.md) or an [Android phone](android.md), **Settings > Models and keys > Key storage** can move every key and sign-in from this Mac to your own Cloudflare account, locked. The phone can then use them while the Mac is off. If your relay is older, Eevee asks for a Cloudflare token to update it first. Eevee then needs the internet when it opens. [Privacy](privacy.md#what-stays) says how they're locked.
+You pay those companies directly. The demo (`./scripts/demo.sh`) needs no keys. [Privacy](privacy.md#what-stays) says how they're locked.
 
 ## Permissions
 
@@ -76,7 +83,7 @@ macOS asks for each of these when it's first needed. **Settings > This Mac** sho
 
 ## Google
 
-This gives Eevee your Gmail and calendar, on the Mac, and from your [iPhone](iphone.md) or [Android phone](android.md) while the Mac sleeps. It needs your relay on Cloudflare, which **Settings > Phone** sets up.
+This gives Eevee your Gmail and calendar, on the Mac, and from your [iPhone](iphone.md) or [Android phone](android.md) while the Mac sleeps. It's kept on your Cloudflare, like your keys.
 
 1. In **Settings > Accounts > Google**, choose **Connect**. If your relay is older than this feature, Eevee updates it first, and asks for a Cloudflare token if it has none. Paired iPhones stay paired.
 2. Choose **Open Google's page**. Google calls this *Personal mode*: a connection that only your own account can use, with nothing for Google to review. Choose **Desktop app** and create it.

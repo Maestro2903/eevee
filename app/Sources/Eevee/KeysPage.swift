@@ -324,7 +324,7 @@ private struct VaultRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Setting(title: "All keys and sign-ins", detail: detail, icon: "lock_closed", lit: vault.on) {
-                if vault.state == .busy { ProgressView().controlSize(.small) } else if !vault.on, vault.hasRelay, vault.state == .still { Button("Move them") { Task { await vault.turnOn() } }.buttonStyle(InkButton()) }
+                if vault.state == .busy { ProgressView().controlSize(.small) } else if !vault.on, vault.hasRelay, vault.state != .old, vault.state != .others { Button("Move them") { Task { await vault.turnOn() } }.buttonStyle(InkButton()) }
             }
             if !vault.on, !vault.hasRelay { CloudForm(ring: model.ring, action: "Connect").padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15) }
             switch vault.state {

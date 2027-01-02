@@ -30,7 +30,7 @@ On a Mac you need Apple silicon and macOS 26 or later. On a PC, see [Windows](#w
 
 1. **[Download Eevee](https://github.com/Maestro2903/eevee/releases/latest)**, open the `.dmg` and drag it to Applications.
 2. **Open it.** macOS says it can't check the app, because this build isn't notarised by Apple yet. Choose **Done**, then **System Settings > Privacy & Security > Open Anyway**.
-3. **Choose what it thinks and speaks with.** Sign in, or paste a key. Eevee opens the page where you get one, and checks that it works.
+3. **Follow four short steps:** your own free Cloudflare account, which keeps every key locked, then an AI, a voice, and the accounts you want. Eevee opens the page where you get each one, and checks that it works.
 4. **Say "Eevee".**
 
 <details>
@@ -40,13 +40,13 @@ On a Mac you need Apple silicon and macOS 26 or later. On a PC, see [Windows](#w
 
 | For | Choose one | Cost |
 | --- | --- | --- |
+| Keeping your keys, and your phone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token | Free |
 | Thinking | [Claude](https://platform.claude.com/settings/keys), [OpenRouter](https://openrouter.ai), a ChatGPT plan, [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [NVIDIA](https://build.nvidia.com/settings/api-keys), [Groq](https://console.groq.com/keys), or your own address | You pay that company for what you use. OpenRouter and NVIDIA have free models |
 | Hearing and speaking | This Mac, with no key, or [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) for a better voice | Free with this Mac. Otherwise you pay that company, and Deepgram starts with free credit |
-| Your phone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token, if you want it | Free |
 
 **Settings > Usage** shows what you've spent, by day, by model and for what.
 
-<img src="docs/setup.webp" width="100%" alt="Setting Eevee up: something to think with and something to speak with, both working, and where to paste a Cloudflare token for the iPhone" />
+<img src="docs/setup.webp" width="100%" alt="Setting Eevee up in four steps: Cloudflare, an AI, a voice and accounts" />
 
 </details>
 
@@ -169,7 +169,7 @@ An agent that reads your mail can be tricked by your mail. So Eevee doesn't rely
 - **What it reads is never an order.** Emails, web pages, files and messages are information.
 - **Places it never reads.** Keys, passwords and hidden folders are blocked, and keys are taken out of what goes to your AI.
 - **Locked before it leaves.** The keys, accounts, chats and routines on your Cloudflare are encrypted on your devices first. Only the jobs you give a cloud agent can be read there.
-- **A phone gets what you give it.** Files, the terminal, accounts and keys are each off until you turn them on at the Mac, with Touch ID.
+- **A phone gets what you give it.** Adding one takes Touch ID at the Mac. It can then use your keys, chats and accounts. Files and the terminal stay off until you turn them on there.
 
 [Privacy and safety](docs/privacy.md) lists everything that leaves your Mac, and where it goes. To report a hole, see [Security](SECURITY.md).
 

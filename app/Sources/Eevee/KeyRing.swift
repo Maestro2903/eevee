@@ -22,6 +22,7 @@ final class KeyRing {
 
     @ObservationIgnored var onKey: ((Service, String) -> Void)?
     @ObservationIgnored var onRelay: ((_ anew: Bool) -> Void)?
+    @ObservationIgnored private(set) var took = false
     private var token: String?
     @ObservationIgnored private var waiting: [Service: String] = [:]
     @ObservationIgnored private var saved: [Service: State] = [:]
@@ -272,6 +273,7 @@ final class KeyRing {
                 try await its.run(on: account, take: take) { step in await MainActor.run { withAnimation(.fluid) { self.relay = .setting(step) } } }
                 keepToken(key)
                 relay = .ready
+                took = take
                 let anew = untold || before != RelaySetup.read(its.kept)
                 untold = false
                 onRelay?(anew)

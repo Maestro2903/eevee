@@ -12,12 +12,12 @@ The iPhone app is a second place to talk to the Eevee on your Mac. The work is d
 
 ## Set it up
 
-1. In Eevee on your Mac, open **Settings > Models and keys** and find **For your phone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
-2. Paste it in the box and choose **Set it up**. Eevee finds your account, puts the relay there and waits until it answers, which takes about a minute. Then it shows a code.
-3. Install Eevee on your iPhone, in one of the two ways below.
-4. Scan the code with Eevee on the iPhone, or with the iPhone's Camera. That's all: the phone uses the keys on your Mac.
+1. Connect Cloudflare, if you haven't yet: it's the [first step](getting-started.md#the-first-time) when you open Eevee on your Mac.
+2. Install Eevee on your iPhone, in one of the two ways below.
+3. On the Mac, choose **Settings > Phone > Add phone**, and confirm with Touch ID or your password. It shows a code.
+4. Scan it with Eevee on the iPhone, or with the iPhone's Camera. The phone can now use your keys, chats and accounts, also while the Mac is off.
 
-You're only asked once. The token may only change Workers and read the account's name. Eevee keeps it in your Mac's keychain, and uses it again when a new version of Eevee needs a newer relay, or when you turn on cloud agents. **Settings > Phone > Cloudflare token > Forget** removes it from the Mac. To end it for good, delete it at Cloudflare too.
+You're only asked for the Cloudflare token once. The token may only change Workers and read the account's name. Eevee keeps it in your Mac's keychain, and uses it again when a new version of Eevee needs a newer relay, or when you turn on cloud agents. **Settings > Phone > Cloudflare token > Forget** removes it from the Mac. To end it for good, delete it at Cloudflare too.
 
 ### From the .ipa
 
@@ -104,7 +104,7 @@ Turn on **Settings > Phone > Terminal** on the Mac, which asks for Touch ID or y
 
 ### Eevee on its own
 
-The first time an iPhone connects, Eevee on the Mac offers this on a card. You can also turn on **Settings > Phone > Works without this Mac** there. It asks for Touch ID or your password, then copies your AI and voice keys to the phone, encrypted. From then on, when the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
+A phone you add can do this from the start. For one you added before 0.33.0, turn on **Settings > Phone > Works without this Mac** on the Mac. When the Mac can't be reached, the phone says **On its own** and Eevee answers from the phone itself. You can talk, type, look things up on the web, and use [the iPhone's own apps](#the-iphones-own-apps). It knows your name and what it remembers about you.
 
 - With [Google](getting-started.md#google) connected and turned on for this phone, it reads and searches your Gmail, sees your calendar, writes emails with files from this iPhone, and adds, changes and deletes events. Each goes on a card and waits for your yes. Without that, email waits for the Mac.
 - To have it on its own even while the Mac is awake, turn on **Settings > Only use this iPhone** on the phone.
@@ -113,7 +113,7 @@ The first time an iPhone connects, Eevee on the Mac offers this on a card. You c
 - It needs a passcode on the iPhone. [Privacy](privacy.md) says how the keys are kept.
 - A ChatGPT plan, and an AI at home such as Ollama, only work through the Mac.
 - You can switch to any of your models here too, such as a lighter one, from the model's name in the message box.
-- With **Settings > Models and keys > Your Cloudflare** chosen on the Mac, the phone fetches your keys from there when it needs them, and doesn't keep them.
+- The phone fetches your keys from your Cloudflare when it needs them, and doesn't keep them.
 - What it costs is on those companies' bills, but isn't counted in **Usage**.
 - When you change a key or an AI on the Mac, the phone gets it the next time it connects.
 

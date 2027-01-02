@@ -205,6 +205,7 @@ struct RelayRenewal: View {
             case .choosing(let all):
                 Text("Which account is it on?").foregroundStyle(.secondary)
                 ForEach(all) { one in Button(one.name) { model.ring.choose(one) }.buttonStyle(QuietButton()) }
+            case .taken: CloudForm(ring: model.ring)
             default:
                 if case .failed(let why) = model.ring.relay { Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                 if model.ring.hasToken { Button("Try again") { Task { await model.ring.renew(evenIfAnothers: true) } }.buttonStyle(QuietButton()) }

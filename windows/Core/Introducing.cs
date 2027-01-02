@@ -7,15 +7,16 @@ public sealed partial class Assistant
     private SetupStep? at;
     public bool Introducing { get; private set; }
     public bool OnCloudflare => vault?.On == true;
-    private SetupStep Needed => FirstStep(OnCloudflare, Ring.Works(Ring.Mind), Ring.Works(Ring.Speech));
+    public bool PastCloud => OnCloudflare || prefs.Yes("askedCloud");
+    private SetupStep Needed => FirstStep(PastCloud, Ring.Works(Ring.Mind), Ring.Works(Ring.Speech));
     public SetupStep Step { get => at ?? Needed; set { at = value; Say(Part.Setup); } }
 
     public static SetupStep FirstStep(bool cloud, bool mind, bool voice) => !cloud ? SetupStep.Cloud : !mind ? SetupStep.Mind : !voice ? SetupStep.Voice : SetupStep.More;
 
-    public void Introduce()
+    public void Introduce(SetupStep? first = null)
     {
-        if (Introducing) { at ??= Needed; return; }
-        (Introducing, at) = (true, Needed);
+        if (Introducing) { at = first ?? at ?? Needed; Say(Part.Setup); return; }
+        (Introducing, at) = (true, first ?? Needed);
         prefs.Set("introducing", true);
         Say(Part.Setup);
     }

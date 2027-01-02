@@ -769,6 +769,7 @@ async def test_a_new_phone_works_alone_only_if_the_mac_said_so():
         code = (await rig.until(lambda e: e["type"] == "phone_code" and e["code"] != rig.code))["code"]
         async with Pocket.scan(code) as phone:
             assert (await phone.until(ready))["given"] == ["keys", "google", "chats", "logins"]
+            await phone.until(lambda w: "keys" in w and "ready" not in w)
             saved = json.loads((await rig.until(lambda e: e["type"] == "phones" and e.get("saved")))["saved"])[0]
             assert saved["keys"] and saved["chats"] and "shell" not in saved and "files" not in saved, "the Mac itself is never given by pairing"
 

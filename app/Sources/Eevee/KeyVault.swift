@@ -186,7 +186,7 @@ final class KeyVault {
         } catch { state = .failed(error.localizedDescription) }
     }
 
-    private func fillAgain() {
+    private func fillAgain(replacing: Bool) {
         saving?.cancel()
         Task {
             await saving?.value
@@ -196,13 +196,24 @@ final class KeyVault {
                 try? await Task.sleep(for: retry / 5)
             }
             let locks = locks
-            for box in Keychain.Key.Box.allCases where (try? await fetch(box, locks)) == .some(nil) { try? await put(box, values.all, locks) }
+            for box in Keychain.Key.Box.allCases {
+                for _ in 0..<5 {
+                    guard on, isOpen else { return }
+                    do {
+                        if try await fetch(box, locks) == nil { try await put(box, values.all, locks) }
+                        break
+                    } catch is Locked {
+                        guard replacing else { break }
+                        do { try await put(box, values.all, locks); break } catch { try? await Task.sleep(for: retry / 5) }
+                    } catch { try? await Task.sleep(for: retry / 5) }
+                }
+            }
             save()
         }
     }
 
-    func relayUpdated() {
-        if on { if isOpen { fillAgain() }; return }
+    func relayUpdated(replacing: Bool = false) {
+        if on { if isOpen { fillAgain(replacing: replacing) }; return }
         state = .busy
         Task {
             for _ in 0..<30 {

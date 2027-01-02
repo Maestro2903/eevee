@@ -161,5 +161,9 @@ public class VaultTests
         it.EndSetup();
         await it.Launch();
         Assert.True(it is { Introducing: false, Setup: Setup.Ready });
+        it.Introduce(SetupStep.Cloud);
+        Assert.Equal(SetupStep.Cloud, it.Step);
+        it.Introduce();
+        Assert.Equal(SetupStep.Cloud, it.Step);
     }
 }

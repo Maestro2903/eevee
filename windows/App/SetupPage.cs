@@ -50,9 +50,11 @@ internal sealed partial class SetupPage : UserControl
 
     private SetupStep At => it.Step;
     private bool Works(Service s) => it.Ring.Works(s);
-    private bool Can(SetupStep s) => s == SetupStep.Cloud || (it.OnCloudflare || it.Ring.Enough) && (s == SetupStep.Mind || Works(it.Ring.Mind) && (s == SetupStep.Voice || Works(it.Ring.Speech)));
+    private bool Can(SetupStep s) => s == SetupStep.Cloud || (it.PastCloud || it.Ring.Enough) && (s == SetupStep.Mind || Works(it.Ring.Mind) && (s == SetupStep.Voice || Works(it.Ring.Speech)));
     private bool Done(SetupStep s) => s switch { SetupStep.Cloud => it.OnCloudflare, SetupStep.Mind => Works(it.Ring.Mind), SetupStep.Voice => it.Ring.Enough && At == SetupStep.More, _ => false };
     private void Connect() { var given = token.Password; token.Password = ""; if (given.Trim().Length > 0) it.TakeToken(given); }
+
+    public void Again() { drawn = ""; Draw(Part.Setup); }
 
     private void Draw(Part what)
     {
@@ -89,7 +91,7 @@ internal sealed partial class SetupPage : UserControl
             var round = Look.Boxed(here ? "MarkHere" : "Mark", mark);
             var name = Look.Text(Words[n].Name, here ? "Strong" : "Quiet", 1);
             (name.FontSize, name.VerticalAlignment) = (13, VerticalAlignment.Center);
-            var press = new Button { Style = Look.Style("Bare"), Content = Look.Side(8, round, names || here ? name : null), IsEnabled = Can(s), Opacity = Can(s) ? 1 : 0.6, IsHitTestVisible = !here };
+            var press = new Button { Style = Look.Style("Bare"), Content = Look.Side(8, round, names || here ? name : null), IsEnabled = Can(s) || here, Opacity = Can(s) || here ? 1 : 0.6, IsHitTestVisible = !here };
             press.Click += (_, _) => it.Step = s;
             AutomationProperties.SetName(press, $"{Words[n].Name}, step {n + 1} of {Words.Length}");
             Put(press, false);
@@ -110,7 +112,7 @@ internal sealed partial class SetupPage : UserControl
             case SetupStep.Cloud:
                 var busy = it.Relay is RelayState.Setting || it.Vault?.State == VaultState.Busy;
                 if (!it.OnCloudflare && it.Ring.Enough && !busy) Put(Look.Press("Not now", it.EndSetup));
-                Go("Continue", it.OnCloudflare, Next);
+                Go("Continue", it.PastCloud, Next);
                 break;
             case SetupStep.Mind: Go("Continue", Works(mind), Next); break;
             case SetupStep.Voice:
@@ -137,9 +139,10 @@ internal sealed partial class SetupPage : UserControl
         var vault = it.Vault;
         var on = it.OnCloudflare;
         FrameworkElement inside = on ? Look.Text("Your keys go there from now on. What opens them stays on this PC.", "Quiet")
+            : it.Relay is RelayState.Setting or RelayState.Choosing or RelayState.Taken ? Relay()
             : vault?.State == VaultState.Busy ? Busy("Trying the lock")
             : vault?.State == VaultState.Others ? Look.Stack(12, Look.Text(vault.Why, "Wrong"), Look.Press("Replace them", () => App.Try(() => vault.TurnOn(true))))
-            : vault?.State == VaultState.Failed ? Look.Stack(12, Look.Text(vault.Why, "Wrong"), Look.Press("Try again", () => App.Try(() => vault.TurnOn()), true))
+            : vault?.State == VaultState.Failed ? Look.Stack(12, Look.Text(vault.Why, "Wrong"), Look.Press("Try again", () => App.Try(() => vault.TurnOn())), Relay())
             : vault is { HasRelay: true } && it.Relay is RelayState.Ready or RelayState.Idle && vault?.HasRelay == true && vault.State != VaultState.Old ? Look.Press("Keep keys there", () => App.Try(() => vault.TurnOn()), true)
             : Relay();
         return Parts.Card(Look.Stack(14, Look.Spread(14, (Look.Logo(Service.Cloudflare), false), (Look.Text("Cloudflare", "Medium"), true), (Look.Text(on ? "Connected" : "", "Quiet"), false)), inside));
@@ -155,7 +158,7 @@ internal sealed partial class SetupPage : UserControl
             default:
                 var why = it.Relay is RelayState.Failed f ? Look.Text(f.Why, "Wrong") : null;
                 return Look.Stack(12, why, Look.Text(Service.Cloudflare.Steps, "Quiet"), Look.Spread(8, (Look.Detached(token), true), (Look.Press("Connect", Connect, true), false)),
-                    Look.Side(8, Look.Press("Create a token", () => App.Web(Service.Cloudflare.Page)), it.HasToken ? Look.Press("Try again", () => App.Try(() => it.Renew(true))) : null),
+                    Look.Side(8, Look.Press("Create a token", () => App.Web(Service.Cloudflare.Page)), it.HasToken ? Look.Press("Connect again", () => App.Try(() => it.Renew(true))) : null),
                     Look.Text("You’re only asked once. It stays locked on this PC, and can change what runs on your Cloudflare.", "Small"));
         }
     }
@@ -178,7 +181,7 @@ internal sealed partial class SetupPage : UserControl
             row.Padding = new Thickness(16, 0, 16, 0);
             row.MinHeight = 48;
             var press = new Button { Style = Look.Style("Bare"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            press.Click += (_, _) => { choose(s); drawn = ""; Draw(Part.Model); };
+            press.Click += (_, _) => { choose(s); Again(); };
             AutomationProperties.SetName(press, s.Name);
             list.Children.Add(Look.Boxed("Card", press));
         }

@@ -767,7 +767,8 @@ final class EeveeModel {
     var introducing = UserDefaults.own.bool(forKey: "introducing") { didSet { UserDefaults.own.set(introducing, forKey: "introducing"); if introducing, !oldValue { onStep = firstStep } } }
     private var onStep: SetupStep?
     var setupStep: SetupStep { get { onStep ?? firstStep } set { onStep = newValue } }
-    private var firstStep: SetupStep { .first(cloud: vault.on, mind: ring.works(ring.mind), voice: ring.works(ring.speech)) }
+    var pastCloud: Bool { vault.on || UserDefaults.own.bool(forKey: "askedCloud") }
+    private var firstStep: SetupStep { .first(cloud: pastCloud, mind: ring.works(ring.mind), voice: ring.works(ring.speech)) }
     func endSetup() { (introducing, onStep) = (false, nil); UserDefaults.own.set(true, forKey: "askedCloud") }
     @ObservationIgnored private var takingBack: Task<Void, Never>?
     @ObservationIgnored private var mending: Task<Void, Never>?
@@ -807,7 +808,7 @@ final class EeveeModel {
         Keychain.vault = vault.values
         vault.onMove = { [weak self] in self?.keysMoved() }
         ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
-        ring.onRelay = { [weak self] anew in guard let self else { return }; anew || !phones.ready ? relayChanged() : vault.relayUpdated() }
+        ring.onRelay = { [weak self] anew in guard let self else { return }; anew || !phones.ready ? relayChanged() : vault.relayUpdated(replacing: ring.took) }
         google.onChange = { [weak self] in
             guard let self else { return }
             letters = []
@@ -1004,7 +1005,7 @@ final class EeveeModel {
     }
 
     private func relayChanged() {
-        vault.relayUpdated()
+        vault.relayUpdated(replacing: ring.took)
         guard !introducing else { if ring.enough { Task { endVoice(); await launch(again: true) } }; return }
         Task {
             endVoice()
@@ -2468,6 +2469,7 @@ final class EeveeModel {
                 if keyStatus?["thinking"] == "rejected" { ring.refused(Service(rawValue: thinksWith.company) ?? ring.mind) }
                 endVoice()
                 (setup, introducing) = (.needsKeys, true)
+                onStep = firstStep
                 openWindow()
             }
         case "error":

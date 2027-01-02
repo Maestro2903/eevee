@@ -66,7 +66,7 @@ struct SetupView: View {
         }
     }
 
-    private func open(_ step: SetupStep) -> Bool { step == .cloud || (locked || ring.enough) && (step == .mind || ring.works(ring.mind) && (step == .voice || ring.works(ring.speech))) }
+    private func open(_ step: SetupStep) -> Bool { step == .cloud || (model.pastCloud || ring.enough) && (step == .mind || ring.works(ring.mind) && (step == .voice || ring.works(ring.speech))) }
 
     private var steps: some View {
         ViewThatFits(in: .horizontal) { row(named: true); row(named: false) }.frame(maxWidth: 520)
@@ -110,7 +110,7 @@ struct SetupView: View {
             switch at {
             case .cloud:
                 if !locked, ring.enough { Button("Not now") { withAnimation(.fluid) { model.endSetup() } }.buttonStyle(QuietButton()).disabled(ring.relay.busy || model.vault.state == .busy) }
-                go("Continue", locked)
+                go("Continue", locked || model.pastCloud)
             case .mind: go("Continue", ring.works(ring.mind))
             case .voice:
                 if !ring.works(ring.speech) { Button("Use this Mac’s voice") { ring.speech = .mac; model.setupStep = .more }.buttonStyle(QuietButton()) }
@@ -166,6 +166,7 @@ private struct CloudStep: View {
     let model: EeveeModel
     private var ring: KeyRing { model.ring }
     private var vault: KeyVault { model.vault }
+    private var asking: Bool { switch ring.relay { case .setting, .choosing, .taken: true; default: false } }
 
     var body: some View {
         KeyPanel {
@@ -179,13 +180,15 @@ private struct CloudStep: View {
                 .frame(minHeight: 24)
                 Group {
                     if vault.on { Text("Your keys go there from now on. What opens them stays in this Mac’s keychain.").font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+                    else if asking { CloudForm(ring: ring, action: "Connect") }
                     else if vault.state == .busy { HStack(spacing: 9) { ProgressView().controlSize(.small); Text("Trying the lock").foregroundStyle(.secondary) } }
                     else if vault.state == .others {
                         Text("There are keys on your Cloudflare that this Mac can’t open, perhaps from another Mac. Replacing them deletes them.").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                         Button("Replace them") { Task { await vault.turnOn(replacing: true) } }.buttonStyle(QuietButton())
                     } else if case .failed(let why) = vault.state {
                         Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                        Button("Try again") { Task { await vault.turnOn() } }.buttonStyle(InkButton())
+                        Button("Try again") { Task { await vault.turnOn() } }.buttonStyle(QuietButton())
+                        CloudForm(ring: ring, action: "Connect again")
                     } else if ring.relay == .ready || ring.relay == .idle && vault.hasRelay && vault.state != .old { Button("Keep keys there") { Task { await vault.turnOn() } }.buttonStyle(InkButton()) }
                     else { CloudForm(ring: ring, action: "Connect") }
                 }

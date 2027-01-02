@@ -129,6 +129,11 @@ private final class Cloudflare: @unchecked Sendable {
         ring.take(over: nil)
         for _ in 0..<200 where ring.relay != .ready { try await Task.sleep(for: .milliseconds(10)) }
         #expect(ring.relay == .ready && RelaySetup.read(other)?.mac != RelaySetup.read(kept)?.mac)
+
+        let elsewhere = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+        try JSONEncoder().encode(RelaySetup.Relay(url: "https://eevee-link.my-old-account.workers.dev", key: String(repeating: "k", count: 64), mac: String(repeating: "m", count: 64), agents: false)).write(to: elsewhere)
+        await #expect(throws: RelaySetup.Failure.taken, "a relay on another account doesn’t make this one ours") { try await self.setup(there, file: elsewhere).0.run { _ in } }
+        #expect(RelaySetup.read(elsewhere)?.url.contains("my-old-account") == true)
     }
 
     @Test func setupGoesOnWhereItIsNeeded() {
