@@ -98,9 +98,26 @@ jobs:
           name: look
           path: ${{ runner.temp }}/look
           retention-days: 3
+      - name: Install it, open it and take it away
+        if: always()
+        run: |
+          $setup = (Get-ChildItem out\*.exe)[0].FullName
+          $log = "$env:RUNNER_TEMP\look\setup.txt"
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -PassThru
+          if (-not $p.WaitForExit(240000) -or $p.ExitCode -ne 0) { Get-Content $log -Tail 20; exit 1 }
+          $there = "$env:LOCALAPPDATA\Programs\Eevee"
+          $app = Start-Process "$there\Eevee.exe" -ArgumentList '--demo', '--place', "$env:RUNNER_TEMP\place2", '--look', "$env:RUNNER_TEMP\look2", '--new' -PassThru
+          if (-not $app.WaitForExit(90000)) { Stop-Process $app; throw "the installed app didn't finish" }
+          if ((Get-Content "$env:RUNNER_TEMP\look2\tour.txt" -TotalCount 1) -ne 'ok') { Get-Content "$env:RUNNER_TEMP\look2\tour.txt"; exit 1 }
+          $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Eevee.lnk"
+          if (-not (Test-Path $shortcut)) { throw "no shortcut" }
+          (Start-Process "$there\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru).WaitForExit(120000) | Out-Null
+          Start-Sleep 4
+          if ((Test-Path $shortcut) -or (Test-Path "$there\Eevee.exe") -or (Test-Path "$there\brain")) { Get-ChildItem $there -Recurse | Select-Object -First 20 FullName; throw "something was left behind" }
+          "installed, opened and removed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: try
-          path: out/*.zip
+          path: out/*.exe
           retention-days: 7
           compression-level: 0

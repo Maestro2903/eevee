@@ -118,6 +118,16 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
         tray.Slept += sleeps => { it.Signal(sleeps ? "mac_sleeps" : "mac_wakes"); if (!sleeps) _ = it.Listen(); };
         it.Changed += p => { if ((p & (Part.Phones | Part.Setup)) != 0) Awake.Keep(prefs.Yes("awake") && it.Setup == Setup.Ready && it.Phones.Items.Count > 0); };
+        updates = new Updates(typeof(App).Assembly.GetName().Version!.ToString(3), System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "ARM64" : "x64", Path.Combine(Folder, "Update"), prefs, Newer);
+        if (!Demo)
+        {
+            if (prefs.Text("lastVersion") is { Length: > 0 } was && Release.Newer(updates.Version, was)) it.Mention($"Eevee was updated to {updates.Version}.");
+            prefs.Set("lastVersion", updates.Version);
+            looks = window.DispatcherQueue.CreateTimer();
+            looks.Interval = TimeSpan.FromSeconds(40);
+            looks.Tick += (t, _) => { t.Interval = TimeSpan.FromMinutes(5); _ = updates.Tick(() => CanUpdate && it.Idle); };
+            looks.Start();
+        }
         dictating = new Dictating(it, prefs, Ear, tray);
         selected = new Selected(it, prefs, dictating, tray);
         it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };
@@ -150,6 +160,15 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         timer.Start();
     }
 
+    private Updates? updates;
+    private DispatcherQueueTimer? looks;
+    public static Updates? Updates => ((App)Current).updates;
+    public static bool CanUpdate => File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+    private static void Newer(string installer)
+    {
+        using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installer, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /reopen=yes") { UseShellExecute = false });
+        ((App)Current).Quit();
+    }
     private Reach? reach;
     private Near? near;
     private Dictating? dictating;

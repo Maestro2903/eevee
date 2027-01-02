@@ -51,12 +51,21 @@ $env:PYTHONDONTWRITEBYTECODE = "1"; $env:PYTHONNOUSERSITE = "1"; $env:PYTHONUTF8
 & $exe -W ignore -c "import importlib, pkgutil, eevee_brain; [importlib.import_module('eevee_brain.' + m.name) for m in pkgutil.iter_modules(eevee_brain.__path__) if m.name != '__main__']; print('the packed brain loads')"
 Pop-Location
 
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+$shared = Get-ChildItem (Join-Path $vs "VC\Redist\MSVC\*\$($Kind.ToLower())\Microsoft.VC*.CRT") -Directory | Sort-Object FullName | Select-Object -Last 1
+if (-not $shared) { throw "Microsoft's C++ runtime wasn't found." }
+Copy-Item (Join-Path $shared "*.dll") $app -Force
+Copy-Item (Join-Path $shared "msvcp140*.dll") $python -Force
+
 $left = Get-ChildItem $app -Recurse -File | Where-Object { $_.Extension -in ".pdb", ".lib" }
 $left | Remove-Item -Force
 $version = (Get-Item (Join-Path $app "Eevee.exe")).VersionInfo.ProductVersion.Split("+")[0]
-$zip = Join-Path $To "Eevee-$version-Windows-$Kind.zip"
-tar -a -cf $zip -C $To Eevee
-"{0}: {1:N0} MB unpacked, {2:N0} MB to download" -f (Split-Path $zip -Leaf), ((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item $zip).Length / 1MB)
+$inno = @((Get-Command iscc -ErrorAction SilentlyContinue).Source, "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (-not $inno) { throw "Inno Setup is needed: winget install JRSoftware.InnoSetup" }
+$whole = (Resolve-Path $To).Path
+& $inno /Q "/DVersion=$version" "/DKind=$Kind" "/DSource=$whole\Eevee" "/DTo=$whole" windows/Installer.iss
+$setup = Join-Path $To "Eevee-$version-Windows-$Kind.exe"
+"{0}: {1:N0} MB unpacked, {2:N0} MB to download" -f (Split-Path $setup -Leaf), ((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item $setup).Length / 1MB)
 if ($env:CI) {
   Get-ChildItem $app -Recurse -File | Group-Object { $r = [IO.Path]::GetRelativePath($app, $_.FullName); if ($r -match '^brain\\python\\Lib\\site-packages\\([^\\]+)') { "packages/$($Matches[1])" } elseif ($r -match '^(Ear|brain)\\') { $Matches[1] } else { $r } } |
     ForEach-Object { [pscustomobject]@{ MB = [math]::Round(($_.Group | Measure-Object Length -Sum).Sum / 1MB, 1); What = $_.Name } } | Sort-Object MB -Descending | Select-Object -First 40 | Format-Table -AutoSize | Out-String -Width 160

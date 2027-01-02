@@ -99,6 +99,9 @@ public sealed partial class Assistant
 
     public void Answer(string kind, Func<JsonObject, Task<JsonObject>> with) => answers[kind] = with;
     private void Say(Part what) => Changed?.Invoke(what);
+    public Func<bool> Composing { get; set; } = () => false;
+    public bool Idle => line is null && !writing && !Dictating && Reading is null && Using.Length == 0 && Phase == Phase.Asleep && !Composing() && Writes is null && Ringers.Count == 0 && Relay is not RelayState.Setting
+        && !Phones.Items.Any(p => p.On) && !Routines.Any(r => r.Running) && Backup is not BackupState.Busy && !cards.Values.Any(c => c.Waits || c.Kind is "task" or "web" && c.Data.Text("status") == "working");
 
     public Task Launch() => Launch(false);
 
