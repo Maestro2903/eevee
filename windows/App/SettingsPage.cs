@@ -13,7 +13,7 @@ internal sealed partial class SettingsPage : UserControl
     private readonly StackPanel facts = new() { Spacing = 0 }, used = new() { Spacing = 10 };
     private readonly TextBlock sum = Look.Text("", "Title");
     private readonly Dictionary<Service, TextBlock> states = [];
-    private readonly ComboBox mind = new() { MinWidth = 180 }, speech = new() { MinWidth = 180 }, voice = new() { MinWidth = 180 };
+    private readonly ComboBox mind = new() { MinWidth = Look.Control }, speech = new() { MinWidth = Look.Control }, voice = new() { MinWidth = Look.Control };
     private readonly TextBlock main = Look.Text("", "Small"), work = Look.Text("", "Small");
     private readonly Button usual;
     private readonly StackPanel accounts = new() { Spacing = 4 };
@@ -80,15 +80,15 @@ internal sealed partial class SettingsPage : UserControl
             ("accounts", "Accounts", () => [Head("Accounts"), new GooglePart(it), accounts, new MessagesPart(it)]),
             ("tools", "Tools", () => [new ToolsPart(it)]),
             ("skills", "Skills", () => [Head("Your skills"), new SkillsPart(it)]),
-            ("memory", "Memory", () => [Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6)), Head("Files"), new FilesPart(it), Head("Backup"), new BackupPart(it)]),
+            ("memory", "Memory", () => [Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 8, 8, 8)), Head("Files"), new FilesPart(it), Head("Backup"), new BackupPart(it)]),
             ("spending", "Usage", () => [Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16))]),
         ];
         foreach (var (id, title, _) in parts) bar.Items.Add(new SelectorBarItem { Text = title, Tag = id });
         bar.SelectionChanged += (_, _) => { if (bar.SelectedItem?.Tag is string id) Fill(id); };
         holder = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var all = Look.Stack(4, Look.Text("Settings", "Title"), new ScrollViewer { Content = bar, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(-12, 4, 0, 0) }, holder);
-        (all.MaxWidth, all.Padding) = (820, new Thickness(24, 20, 24, 48));
-        Content = Scroll = new ScrollViewer { Content = all };
+        (all.MaxWidth, all.Padding) = (Look.Column, Look.Page);
+        Content = Scroll = Look.Scroll(all);
         bar.SelectedItem = bar.Items[0];
 
         Loaded += (_, _) => { it.AskSpending(); _ = it.Ring.Stock(); _ = it.LoadVoices(); };
@@ -96,24 +96,10 @@ internal sealed partial class SettingsPage : UserControl
         Draw(Part.All);
     }
 
-    private static TextBlock Head(string text) { var t = Look.Text(text, "Strong"); t.Margin = new Thickness(2, 24, 0, 6); AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2); return t; }
-    private static Border Row(string title, string about, FrameworkElement control) => Row(title, about.Length == 0 ? null : Look.Text(about, "Small"), control);
-
-    private static Border Row(string title, TextBlock? about, FrameworkElement control)
-    {
-        if (control is TextBox or ComboBox) AutomationProperties.SetName(control, title);
-        var row = Look.Spread(16, (about is null ? Look.Text(title) : Look.Stack(1, Look.Text(title), about), true), (control, false));
-        row.MinHeight = 36;
-        return Look.Boxed("Card", row, new Thickness(16, 10, 16, 10));
-    }
-
-    private static ToggleSwitch Switch(string name, bool on, Action<bool> act)
-    {
-        var s = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0 };
-        s.Toggled += (_, _) => act(s.IsOn);
-        AutomationProperties.SetName(s, name);
-        return s;
-    }
+    private static TextBlock Head(string text) => Parts.Head(text);
+    private static Border Row(string title, string about, FrameworkElement control) => Parts.Row(title, about, control);
+    private static Border Row(string title, TextBlock? about, FrameworkElement control) => Parts.Row(title, about, control);
+    private static ToggleSwitch Switch(string name, bool on, Action<bool> act) => Parts.Switch(name, on, act);
 
     private void Voices()
     {
@@ -124,7 +110,7 @@ internal sealed partial class SettingsPage : UserControl
 
     private static ComboBox Pick(string title, (string Id, string Name)[] all, string now, Action<string> act)
     {
-        var box = new ComboBox { MinWidth = 180 };
+        var box = new ComboBox { MinWidth = Look.Control };
         AutomationProperties.SetName(box, title);
         foreach (var (id, name) in all) box.Items.Add(new ComboBoxItem { Content = name, Tag = id });
         box.SelectedIndex = Math.Max(0, Array.FindIndex(all, a => a.Id == now));
@@ -137,8 +123,7 @@ internal sealed partial class SettingsPage : UserControl
         if (!s.TakesKey) return (UIElement)Row(s.Name, s.About, Look.Text(""));
         states[s] = Look.Text("", "Quiet", 1);
         var head = Look.Spread(14, (Look.Logo(s), false), (Look.Stack(1, Look.Text(s.Name), Look.Text(s.About, "Small", 2)), true), (states[s], false));
-        head.Padding = new Thickness(0, 10, 8, 10);
-        return (UIElement)new Expander { Header = head, Content = new KeyBox(it.Ring, s, s == Service.OpenRouter ? it.SignInToOpenRouter : s == Service.ChatGPT ? it.SignInToChatGPT : null), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        return (UIElement)Parts.Opens(head, new KeyBox(it.Ring, s, s == Service.OpenRouter ? it.SignInToOpenRouter : s == Service.ChatGPT ? it.SignInToChatGPT : null));
     })]);
 
     private void Draw(Part what)

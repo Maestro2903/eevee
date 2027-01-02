@@ -46,12 +46,12 @@ internal sealed partial class PhonePart : UserControl
 
     private void Take() { var given = token.Password; token.Password = ""; adding = false; it.TakeToken(given); }
 
-    private static Border Card(UIElement inside) => Look.Boxed("Card", inside, new Thickness(16, 12, 16, 12));
+    private static Border Card(UIElement inside) => Look.Boxed("Card", inside, new Thickness(16));
     private static Grid Row(string title, string about, FrameworkElement control) { var row = Look.Spread(16, (about.Length == 0 ? Look.Text(title) : Look.Stack(1, Look.Text(title), Look.Text(about, "Small")), true), (control, false)); row.MinHeight = 32; return row; }
 
     private ToggleSwitch Right(Phone phone, string what, string name)
     {
-        var s = new ToggleSwitch { IsOn = phone.Has(what), OnContent = "", OffContent = "", MinWidth = 0 };
+        var s = new ToggleSwitch { IsOn = phone.Has(what), OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, 0, -12, 0) };
         AutomationProperties.SetName(s, $"{name}, {phone.Name}");
         s.Toggled += (_, _) => { if (s.IsOn != phone.Has(what)) { drawn = ""; App.Try(() => it.Give(phone, what, s.IsOn)); } };
         return s;

@@ -18,9 +18,17 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     private Tray? tray;
     private DispatcherQueue? main;
     private Prefs? prefs;
-    private bool quits;
+    private bool left;
 
-    private void Quit() { quits = true; window?.Close(); it?.Stop(); tray?.Dispose(); floats?.Quit(); Exit(); }
+    public static void Quit()
+    {
+        var app = (App)Current;
+        if (app.left) return;
+        app.left = true;
+        foreach (var end in new Action[] { () => app.it?.Stop(), () => app.tray?.Dispose(), () => app.dictating?.Quit(), () => app.selected?.Close(), () => app.reach?.Quit(), () => app.floats?.Quit(), () => app.window?.Close() })
+            try { end(); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { Note(e); }
+        app.Exit();
+    }
 
     public static void Theme(ElementTheme now) { var app = (App)Current; app.floats?.Theme(now); app.reach?.Theme(now); }
     public static Reach? Reach => ((App)Current).reach;
@@ -98,13 +106,10 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         window.Activated += (_, a) => { if (a.WindowActivationState == WindowActivationState.Deactivated) it.WentOut(); else it.CameIn(); };
         window.AppWindow.Closing += (_, c) =>
         {
-            if (!quits && !Demo && it.Setup != Setup.NeedsKeys && prefs.Yes("stays", true)) { c.Cancel = true; window.AppWindow.Hide(); it.WentOut(); return; }
-            it.Stop();
-            tray?.Dispose();
-            floats?.Quit();
-            reach?.Quit();
-            dictating?.Quit();
-            selected?.Close();
+            if (left) return;
+            c.Cancel = true;
+            if (!Demo && it.Setup != Setup.NeedsKeys && prefs.Yes("stays", true)) { window.AppWindow.Hide(); it.WentOut(); return; }
+            main.TryEnqueue(Quit);
         };
         Rules.Spelled = Spelling.Knows;
         it.Locked = Locked;
@@ -170,7 +175,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     private static void Newer(string installer)
     {
         using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installer, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /reopen=yes") { UseShellExecute = false });
-        ((App)Current).Quit();
+        Quit();
     }
     private Reach? reach;
     private Near? near;
@@ -187,7 +192,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     public static Microsoft.UI.Xaml.Controls.ToggleSwitch Stay()
     {
         var prefs = ((App)Current).prefs!;
-        var s = new Microsoft.UI.Xaml.Controls.ToggleSwitch { IsOn = prefs.Yes("awake"), OnContent = "", OffContent = "", MinWidth = 0 };
+        var s = new Microsoft.UI.Xaml.Controls.ToggleSwitch { IsOn = prefs.Yes("awake"), OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, 0, -12, 0) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(s, "Keep this PC awake");
         s.Toggled += (_, _) => { prefs.Set("awake", s.IsOn); Awake.Keep(s.IsOn); };
         return s;

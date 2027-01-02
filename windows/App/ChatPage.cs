@@ -34,7 +34,7 @@ internal sealed partial class ChatPage : Grid
     {
         this.it = it;
         scroll = new ScrollViewer { Content = list, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        composer = new Composer(it) { MaxWidth = Column, Margin = new Thickness(24, 0, 24, 20) };
+        composer = new Composer(it) { MaxWidth = Column - 48, Margin = new Thickness(24, 0, 24, 20) };
         greeting.HorizontalAlignment = HorizontalAlignment.Center;
         large.HorizontalAlignment = HorizontalAlignment.Center;
         hello = Look.Stack(20, large, greeting);

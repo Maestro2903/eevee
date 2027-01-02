@@ -38,10 +38,7 @@ internal static class Webs
 
     public static IRandomAccessStream Stream(string text)
     {
-        var made = new InMemoryRandomAccessStream();
-        using (var to = made.AsStreamForWrite()) { var all = Encoding.UTF8.GetBytes(text); to.Write(all, 0, all.Length); to.Flush(); }
-        made.Seek(0);
-        return made;
+        return new MemoryStream(Encoding.UTF8.GetBytes(text)).AsRandomAccessStream();
     }
 }
 

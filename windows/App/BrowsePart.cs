@@ -9,7 +9,7 @@ internal sealed partial class BrowsePart : UserControl
     private readonly BrowsePlace? place;
     private readonly StackPanel all = new() { Spacing = 4 };
     private readonly PasswordBox key = new() { PlaceholderText = "Paste the key" };
-    private readonly ComboBox runs = new() { MinWidth = 180 };
+    private readonly ComboBox runs = new() { MinWidth = Look.Control };
 
     public BrowsePart(Assistant it)
     {

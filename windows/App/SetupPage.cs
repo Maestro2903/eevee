@@ -8,7 +8,7 @@ internal sealed partial class SetupPage : UserControl
 {
     public SetupPage(Assistant it)
     {
-        var flower = new Flower(88) { HorizontalAlignment = HorizontalAlignment.Left };
+        var flower = new Flower(88) { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-4, 0, 0, 0) };
         var key = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var about = Look.Text("", "Quiet");
         var which = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40 };
@@ -24,6 +24,6 @@ internal sealed partial class SetupPage : UserControl
         which.SelectedIndex = Service.Minds.ToList().IndexOf(it.Ring.Mind);
         var all = Look.Stack(24, flower, Look.Stack(6, Look.Text("Hi, I’m Eevee", "Title"), Look.Text("Choose the AI I think with. Your key is locked on this PC, and the company bills you directly.", "Quiet")), Look.Stack(8, which, about), key);
         (all.MaxWidth, all.Padding, all.VerticalAlignment) = (560, new Thickness(24), VerticalAlignment.Center);
-        Content = new ScrollViewer { Content = all };
+        Content = Look.Scroll(all);
     }
 }

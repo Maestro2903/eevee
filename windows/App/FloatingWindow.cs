@@ -50,7 +50,7 @@ internal sealed partial class FloatingWindow : Window
         next = Look.Press("Next", () => App.Reach?.Board?.Next(), true);
         teach = Look.Stack(10, lesson, Look.Side(8, next, Look.Press("Stop", () => App.Reach?.Board?.Stop())));
         all = Look.Stack(12, top, use, teach, cards);
-        (all.Padding, all.Width) = (new Thickness(14), Wide);
+        (all.Padding, all.Width) = (new Thickness(12), Wide);
         scroll = new ScrollViewer { Content = all, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
         Content = scroll;
         all.SizeChanged += (_, _) => Fit();

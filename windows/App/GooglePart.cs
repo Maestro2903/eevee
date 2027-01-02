@@ -19,7 +19,7 @@ internal sealed partial class GooglePart : UserControl
         client.TextChanged += (_, _) => { var (c, s) = GoogleAccess.Codes(client.Text); if (c is null || c == client.Text) return; client.Text = c; if (s is not null) secret.Password = s; };
         client.AcceptsReturn = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = Look.Boxed("Card", all, new Thickness(16, 12, 16, 12));
+        Content = Look.Boxed("Card", all, new Thickness(16));
         Loaded += (_, _) => { it.Changed += Draw; drawn = ""; Draw(Part.Google); };
         Unloaded += (_, _) => it.Changed -= Draw;
     }

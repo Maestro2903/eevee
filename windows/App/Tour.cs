@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -26,6 +27,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         to.Seek(0);
         using (var file = File.Create(Path.Combine(folder, name + ".png"))) await to.AsStreamForRead().CopyToAsync(file);
         said.Add($"{name} {w}x{h}");
+        if (!outside) Edges(name);
     }
 
     [DllImport("user32.dll")] private static extern nint GetDC(nint window);
@@ -51,6 +53,47 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         DeleteDC(dc);
         _ = ReleaseDC(0, screen);
         return bits;
+    }
+
+    private readonly List<string> crooked = [];
+
+    private static IEnumerable<FrameworkElement> Under(DependencyObject top)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(top); i++)
+            if (VisualTreeHelper.GetChild(top, i) is var c && c is not UIElement { Visibility: Visibility.Collapsed })
+            {
+                if (c is FrameworkElement f) yield return f;
+                foreach (var more in Under(c)) yield return more;
+            }
+    }
+
+    private static IEnumerable<DependencyObject> Over(DependencyObject e) { for (var up = VisualTreeHelper.GetParent(e); up is not null; up = VisualTreeHelper.GetParent(up)) yield return up; }
+
+    private void Edges(string page)
+    {
+        var card = Look.Style("Card");
+        foreach (var sheet in Under(window.Content).OfType<StackPanel>().Where(s => s.MaxWidth == Look.Column && s.Padding.Left == 24))
+        {
+            string Name(FrameworkElement e) => $"{e.GetType().Name} {(Under(e).Prepend(e).OfType<TextBlock>().FirstOrDefault()?.Text is { } s ? s[..Math.Min(30, s.Length)] : "")}";
+            (double Left, double Right) Sides(FrameworkElement e, FrameworkElement of) { var x = e.TransformToVisual(of).TransformPoint(new Windows.Foundation.Point(0, 0)).X; return (x, of.ActualWidth - x - e.ActualWidth); }
+            void Wants(FrameworkElement e, FrameworkElement of, double? left, double? right)
+            {
+                var (l, r) = Sides(e, of);
+                if (left is { } a && Math.Abs(l - a) > 0.5 || right is { } b && Math.Abs(r - b) > 0.5) crooked.Add($"{page}: {Name(e)} is {l:0.0} from the left and {r:0.0} from the right, not {left} and {right}");
+            }
+            foreach (var e in Under(sheet).Where(e => e.ActualWidth > 0))
+            {
+                var inCard = Over(e).TakeWhile(u => u != sheet).OfType<FrameworkElement>().FirstOrDefault(u => u is Border b && b.Style == card || u is Expander);
+                if (e is Border c && c.Style == card || e is Expander) { if (inCard is null) Wants(e, sheet, 24, 24); else if (e is Border) crooked.Add($"{page}: {Name(e)} is a card in a card"); }
+                if (inCard is Border && VisualTreeHelper.GetParent(e) is Grid g && g.Parent == inCard && g.Children.Count > 1)
+                {
+                    if (g.Children[0] == e) Wants(e, inCard, 17, null);
+                    if (g.Children[^1] == e) Wants(e, inCard, null, e is ToggleSwitch ? 5 : 17);
+                }
+                if (e.Parent == sheet && e is TextBox or AutoSuggestBox && e.Parent == sheet) Wants(e, sheet, 24, 24);
+                if (e is TextBlock or Button or TextBox or ComboBox && Sides(e, sheet) is var (x, y) && (x < 11.5 || y < 11.5) && !Over(e).TakeWhile(u => u != sheet).Any(u => u is ScrollViewer)) crooked.Add($"{page}: {Name(e)} leaves the page, {x:0.0} and {y:0.0}");
+            }
+        }
     }
 
     private async Task Until(string what, Func<bool> yes, double secs = 60)
@@ -169,7 +212,10 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         using var pad = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
         Focus focus = await Typing.Here();
         for (var i = 0; i < 60 && !focus.Process.Equals("notepad", StringComparison.OrdinalIgnoreCase); i++) { await Task.Delay(150); focus = await Typing.Here(); }
-        await Task.Delay(800);
+        await Task.Delay(1500);
+        var opened = focus.Window;
+        focus = await Typing.Here();
+        said.Add($"Notepad's window {opened}, then {focus.Window} of {focus.Process}");
         var wrote = await Typing.Write("Hello there, 42 €", focus.Window);
         await Task.Delay(300);
         var after = await Typing.Here();
@@ -302,6 +348,27 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Picture("10 dark");
             it.Go(new Place.Settings());
             await Picture("11 dark settings");
+            window.Theme("light");
+            var area = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
+            foreach (var (size, wide) in new[] { ("wide", area.Width), ("narrow", 560) })
+            {
+                window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X, area.Y, Math.Min(wide, area.Width), Math.Min(size == "wide" ? area.Height : 700, area.Height)));
+                it.Go(new Place.Chat());
+                await Picture($"12 {size} chat");
+                it.Go(new Place.Settings());
+                ((SettingsPage)window.Settings!).Show("general");
+                await Picture($"12 {size} settings");
+                it.Go(new Place.Mail());
+                it.Read(it.Mail.Items[0]);
+                await Until("the letter again", () => !it.Opening && it.Opened!.Text.Length > 0);
+                await Picture($"12 {size} mail");
+                it.Write(Draft.Answer(it.Opened!));
+                await Picture($"12 {size} reply");
+                it.Write(null);
+                it.Go(new Place.Routines());
+                await Picture($"12 {size} routines");
+            }
+            if (crooked.Count > 0) { wrongs.Add("lines"); said.Add($"{crooked.Count} out of line"); said.AddRange(crooked); }
             Done(wrongs.Count == 0 ? "ok" : "failed " + string.Join(", ", wrongs));
         }
         catch (Exception e) { Done("failed " + e); }
@@ -313,6 +380,6 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         var took = Process.GetCurrentProcess();
         File.WriteAllLines(Path.Combine(folder, "tour.txt"), [how, $"memory {took.PrivateMemorySize64 / 1048576} MB, processor {took.TotalProcessorTime.TotalSeconds:0.0} s", .. said]);
         _ = Task.Delay(8000).ContinueWith(_ => { File.WriteAllText(Path.Combine(folder, "quit.txt"), "Eevee didn't quit by itself"); Environment.Exit(3); }, TaskScheduler.Default);
-        window.Close();
+        App.Quit();
     }
 }

@@ -24,8 +24,8 @@ internal sealed partial class FilesPart : UserControl
     {
         if (!what.HasFlag(Part.Extras)) return;
         all.Children.Clear();
-        foreach (var f in it.Files) all.Children.Add(Look.Boxed("Card", Parts.Row(f.Name, f.Problem ?? "", Look.Press("Open", () => it.OpenHere(Path.Combine(Folder, f.Name)))), new Thickness(16, 8, 12, 8)));
-        all.Children.Add(Look.Boxed("Card", Parts.Row("Resumes, notes or emails you’ve written", "", Look.Side(8, it.Files.Count > 0 ? Look.Press("Open the folder", () => it.OpenHere(Folder)) : null, Look.Press("Add files", () => App.Try(Pick)))), new Thickness(16, 8, 12, 8)));
+        foreach (var f in it.Files) all.Children.Add(Parts.Row(f.Name, f.Problem ?? "", Look.Press("Open", () => it.OpenHere(Path.Combine(Folder, f.Name)))));
+        all.Children.Add(Parts.Row("Resumes, notes or emails you’ve written", "", Look.Side(8, it.Files.Count > 0 ? Look.Press("Open the folder", () => it.OpenHere(Folder)) : null, Look.Press("Add files", () => App.Try(Pick)))));
     }
 
     private async Task Pick()

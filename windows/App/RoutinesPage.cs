@@ -9,7 +9,7 @@ namespace Eevee;
 internal sealed partial class RoutinesPage : UserControl
 {
     private readonly Assistant it;
-    private readonly StackPanel all = new() { Spacing = 12, MaxWidth = 820, Padding = new Thickness(24, 20, 24, 48) };
+    private readonly StackPanel all = new() { Spacing = 4, MaxWidth = Look.Column, Padding = Look.Page };
     private readonly TextBox words = new() { PlaceholderText = "Every Friday at 5, sum up my week" };
     private readonly HashSet<string> open = [];
     private RoutineEditor? editor;
@@ -19,7 +19,7 @@ internal sealed partial class RoutinesPage : UserControl
         this.it = it;
         AutomationProperties.SetName(words, "Describe a routine");
         words.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) it.DraftRoutine(words.Text); };
-        Content = new ScrollViewer { Content = all };
+        Content = Look.Scroll(all);
         Loaded += (_, _) => { it.Changed += Draw; it.AskRoutines(); Draw(Part.Routines); };
         Unloaded += (_, _) => it.Changed -= Draw;
     }
@@ -31,47 +31,46 @@ internal sealed partial class RoutinesPage : UserControl
         Look.Detached(words);
         all.Children.Clear();
         editor = it.Editing is { } one ? new RoutineEditor(it, one) : null;
-        all.Children.Add(Look.Spread(8, (Look.Text("Routines", "Title"), true), (Look.Press("New routine", () => it.Edit(Routine.New())), false)));
+        var top = Look.Spread(8, (Look.Text("Routines", "Title"), true), (Look.Press("New routine", () => it.Edit(Routine.New())), false));
+        top.Margin = new Thickness(0, 0, 0, 12);
+        all.Children.Add(top);
         if (editor is not null && editor.Of.Length == 0) { words.Text = ""; all.Children.Add(editor); return; }
         if (editor is null)
         {
             var make = Look.Press("Create", () => it.DraftRoutine(words.Text), true);
             make.IsEnabled = !it.Drafting;
-            all.Children.Add(Look.Spread(8, (words, true), (it.Drafting ? new ProgressRing { Width = 20, Height = 20 } : make, false)));
+            var row = Look.Spread(8, (words, true), (it.Drafting ? new ProgressRing { Width = 20, Height = 20 } : make, false));
+            row.Margin = new Thickness(0, 0, 0, 12);
+            all.Children.Add(row);
             if (it.RoutineProblem is { } why) all.Children.Add(Look.Text(why, "Wrong"));
         }
         foreach (var (name, items) in Routine.Grouped(it.Routines))
         {
-            if (name.Length > 0) { var head = Look.Text(name, "Strong"); head.Margin = new Thickness(2, 12, 0, 0); all.Children.Add(head); }
+            if (name.Length > 0) all.Children.Add(Parts.Head(name));
             foreach (var r in items) all.Children.Add(editor is not null && editor.Of == r.Id ? editor : Card(r));
         }
         if (editor is null) Watching();
         var left = Routine.Ideas.Where(i => it.Routines.All(r => r.Name != i.Name)).ToList();
         if (editor is not null || left.Count == 0) return;
-        var ideas = Look.Text("Ideas", "Strong");
-        ideas.Margin = new Thickness(2, 12, 0, 0);
-        all.Children.Add(ideas);
-        foreach (var i in left) { var b = new Button { Style = Look.Style("Row"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Content = Look.Stack(2, Look.Text(i.Name), Look.Text(i.What, "Small", 2)) }; b.Click += (_, _) => it.Edit(i); all.Children.Add(b); }
+        all.Children.Add(Parts.Head("Ideas"));
+        foreach (var i in left) all.Children.Add(Parts.Row(i.Name, i.What, Parts.Named(Look.Press("View", () => it.Edit(i)), "View " + i.Name)));
     }
 
     private void Watching()
     {
-        var head = Look.Text("Tell me when", "Strong");
-        head.Margin = new Thickness(2, 12, 0, 0);
-        all.Children.Add(head);
+        all.Children.Add(Parts.Head("Tell me when"));
         if (it.Watches.Count == 0) all.Children.Add(Parts.Card(Look.Text("Say “Tell me when Priya emails me”.", "Quiet")));
         foreach (var w in it.Watches) all.Children.Add(Parts.Row(w.Said, w.Why.Length > 0 ? w.Why : w.Last, Look.Side(4, Look.Icon("\uE74D", $"Delete: {w.Said}", () => it.Remove(w)), Parts.Switch(w.Said, w.On, on => it.Turn(w, on)))));
     }
 
     private Expander Card(Routine r)
     {
-        var on = new ToggleSwitch { IsOn = r.On, OnContent = "", OffContent = "", MinWidth = 0 };
+        var on = new ToggleSwitch { IsOn = r.On, OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, 0, -12, 0) };
         AutomationProperties.SetName(on, r.Name);
         on.Toggled += (_, _) => { if (on.IsOn != r.On) it.Turn(r, on.IsOn); };
         var last = r.Runs.Count > 0 ? r.Runs[0] : null;
         var says = r.Running ? "Working on it" : r.Why.Length > 0 ? r.Why : $"{r.Said}. {r.Coming(DateTime.Now)}.";
         var head = Look.Spread(12, (Look.Stack(2, Look.Text(r.Name, r.Unread ? "Strong" : "Body", 1), Look.Text(says, "Small", 2), last is not null ? Look.Text(last.Line, last.How == "failed" ? "Wrong" : "Small", 2) : null), true), (on, false));
-        head.Padding = new Thickness(0, 10, 0, 10);
         var run = Look.Press("Run now", () => it.Run(r));
         run.IsEnabled = !r.Running;
         var inside = Look.Stack(14, Look.Chosen(r.What), Look.Side(8, run, Look.Press("Edit", () => it.Edit(r)), Look.Press("Delete", () => App.Try(async () => { if (await App.Sure($"Delete “{r.Name}”?", "It stops running, and its results go too.", "Delete")) it.Remove(r); }))));
@@ -80,7 +79,7 @@ internal sealed partial class RoutinesPage : UserControl
             var when = Look.Text($"{(one.At.LocalDateTime.Date == DateTime.Today ? one.At.LocalDateTime.ToString("t") : one.At.LocalDateTime.ToString("ddd d MMM, t"))}{(one.Cost > 0 ? ", " + Routine.Spent(one.Cost) : "")}", "Small");
             inside.Children.Add(Look.Stack(4, Look.Spread(8, (when, true), (one.How == "done" ? Look.Press("Ask about it", () => it.TalkAbout(r, one)) : new Grid(), false)), Look.Chosen(one.Line, one.How == "failed" ? "Wrong" : "Body"), i == 0 && one.Body.Length > 0 ? new WordsView(one.Body) : null));
         }
-        var card = new Expander { Header = head, Content = inside, IsExpanded = open.Contains(r.Id), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var card = Parts.Opens(head, inside, open.Contains(r.Id));
         card.Expanding += (_, _) => { open.Add(r.Id); if (r.Unread) it.Saw(r); };
         card.Collapsed += (_, _) => open.Remove(r.Id);
         return card;
@@ -134,12 +133,12 @@ internal sealed partial class RoutineEditor : UserControl
         kind.SelectedIndex = Routine.Kinds.ToList().FindIndex(k => k.Id == start.Kind);
         kind.SelectionChanged += (_, _) => { Set(now with { Kind = (string)((ComboBoxItem)kind.SelectedItem).Tag }); More(); };
         More();
-        var aloud = new ToggleSwitch { IsOn = start.Aloud, OnContent = "", OffContent = "", MinWidth = 0 };
+        var aloud = new ToggleSwitch { IsOn = start.Aloud, OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, 0, -12, 0) };
         AutomationProperties.SetName(aloud, "Say it out loud");
         aloud.Toggled += (_, _) => Set(now with { Aloud = aloud.IsOn });
         said.Visibility = Visibility.Collapsed;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = Look.Boxed("Card", Look.Stack(16, what, name, Look.Stack(8, Look.Text("When"), Look.Side(8, kind, time), more), Look.Spread(12, (Look.Text("Say it out loud"), true), (aloud, false)), said, Look.Side(8, save, Look.Press("Cancel", () => it.Edit(null)))), Look.All(18));
+        Content = Look.Boxed("Card", Look.Stack(16, what, name, Look.Stack(8, Look.Text("When"), Look.Side(8, kind, time), more), Look.Spread(12, (Look.Text("Say it out loud"), true), (aloud, false)), said, Look.Side(8, save, Look.Press("Cancel", () => it.Edit(null)))), Look.All(16));
         Set(start);
         Loaded += (_, _) => { if (start.What.Length == 0) what.Focus(FocusState.Programmatic); };
     }

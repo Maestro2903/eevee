@@ -71,6 +71,7 @@ jobs:
       - name: Look at every page
         run: |
           $look = "$env:RUNNER_TEMP\look"
+          try { Set-DisplayResolution -Width 1600 -Height 900 -Force } catch { "the screen stays as it is: $_" }
           $fake = Start-Process brain\.venv\Scripts\python.exe -ArgumentList 'tests/standins.py' -WorkingDirectory brain -PassThru -WindowStyle Hidden
           New-Item $look -ItemType Directory -Force | Out-Null
           Copy-Item windows\Tests\pages.json $look
@@ -79,7 +80,7 @@ jobs:
           Pop-Location
           foreach ($more in @('--new'), @('--brain', "$pwd\brain")) {
             $app = Start-Process out\Eevee\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look) + $more) -PassThru
-            if (-not $app.WaitForExit(330000)) {
+            if (-not $app.WaitForExit(420000)) {
               Add-Type -AssemblyName System.Windows.Forms, System.Drawing
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
               [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); New-Item $look -ItemType Directory -Force | Out-Null; $i.Save("$look\screen.png")

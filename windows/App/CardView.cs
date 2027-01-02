@@ -42,7 +42,7 @@ internal sealed partial class CardView : UserControl
             "connect_mail" => Connect("Connect your mail to read and answer it here.", () => it.Go(new Place.Mail())),
             "connect_spotify" => Connect("Connect Spotify to search and choose songs.", it.ConnectSpotify),
             "music" => Song(d),
-            "place" => Look.Stack(0, Row("\uE8A5", d.Inside("file")?.Text("name") ?? "", "On your phone", null)),
+            "place" => Look.Side(12, Look.Glyph("\uE8A5"), Look.Stack(1, Look.Text(d.Inside("file")?.Text("name") ?? "", "Body", 1), Look.Text("On your phone", "Small", 1))),
             "app" => Look.Side(10, Look.Glyph("\uE8A7"), Look.Text($"Opened {d.Text("name")}", "Strong")),
             _ => Look.Text("This card can’t be shown on Windows yet.", "Quiet"),
         };
@@ -103,7 +103,7 @@ internal sealed partial class CardView : UserControl
     }
 
     private static StackPanel Titled(string title, string detail, UIElement inside) => Look.Stack(12, title.Length == 0 ? null : Look.Spread(8, (Look.Text(title, "Strong", 1), false), (Look.Text(detail, "Quiet", 1), true)), inside);
-    private static StackPanel Rows(IEnumerable<UIElement> all) { var s = Look.Stack(0, [.. all]); s.Margin = new Thickness(-10, -4, -10, -8); return s; }
+    private static StackPanel Rows(IEnumerable<UIElement> all) { var s = Look.Stack(0, [.. all]); s.Margin = new Thickness(-12, -4, -12, -8); return s; }
 
     private static Button Row(string glyph, string title, string detail, Action? act)
     {

@@ -6,20 +6,29 @@ namespace Eevee;
 
 internal static class Parts
 {
-    public static TextBlock Head(string text) { var t = Look.Text(text, "Strong"); t.Margin = new Thickness(2, 24, 0, 6); AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2); return t; }
-    public static Border Card(UIElement inside) => Look.Boxed("Card", inside, new Thickness(16, 10, 16, 10));
+    public static TextBlock Head(string text) { var t = Look.Text(text, "Strong"); t.Margin = new Thickness(0, 24, 0, 8); AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2); return t; }
+    public static Border Card(UIElement inside) => Look.Boxed("Card", inside, new Thickness(16));
 
-    public static Border Row(string title, string about, FrameworkElement control)
+    public static Expander Opens(FrameworkElement head, UIElement inside, bool open = false)
     {
-        if (control is TextBox or ComboBox) AutomationProperties.SetName(control, title);
-        var row = Look.Spread(16, (about.Length == 0 ? Look.Text(title) : Look.Stack(1, Look.Text(title), Look.Text(about, "Small", 3)), true), (control, false));
-        row.MinHeight = 36;
-        return Card(row);
+        var sheet = new Grid { Children = { head }, MinHeight = 66, Padding = new Thickness(0, 8, 0, 8) };
+        head.VerticalAlignment = VerticalAlignment.Center;
+        return new Expander { Header = sheet, Content = inside, IsExpanded = open, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    }
+
+    public static Border Row(string title, string about, FrameworkElement control) => Row(title, about.Length == 0 ? null : Look.Text(about, "Small"), control);
+
+    public static Border Row(string title, TextBlock? about, FrameworkElement control)
+    {
+        if (control is TextBox or ComboBox) { AutomationProperties.SetName(control, title); control.MinWidth = Look.Control; if (control is TextBox) control.Width = Look.Control; }
+        var row = Look.Spread(16, (about is null ? Look.Text(title) : Look.Stack(2, Look.Text(title), about), true), (control, false));
+        row.MinHeight = 50;
+        return Look.Boxed("Card", row, new Thickness(16, 8, 16, 8));
     }
 
     public static ToggleSwitch Switch(string name, bool on, Action<bool> act)
     {
-        var s = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0 };
+        var s = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, 0, -12, 0) };
         s.Toggled += (_, _) => act(s.IsOn);
         AutomationProperties.SetName(s, name);
         return s;
@@ -71,7 +80,6 @@ internal sealed partial class ToolsPart : UserControl
         var state = it.StateOf(p)?.State ?? "";
         FrameworkElement? act = p.On && (state == "sign_in" || state == "failed" && p.Url.Length > 0) ? Look.Press(state == "sign_in" ? "Sign in" : "Try again", () => it.SignIn(p)) : p.On && state is "" or "starting" or "signing" && p.On ? new ProgressRing { Width = 16, Height = 16 } : null;
         var head = Look.Spread(12, (Look.Stack(1, Look.Text(p.Name), Look.Text(it.Says(p), "Small", 3)), true), (act ?? new Grid(), false), (Parts.Switch(p.Name, p.On, on => it.Turn(p, on)), false));
-        head.Padding = new Thickness(0, 10, 0, 10);
         var inside = Look.Stack(12, Look.Chosen(string.Join("\n", [p.Line, .. p.Sets]), "Small"));
         foreach (var t in it.StateOf(p)?.Tools ?? [])
         {
@@ -88,7 +96,7 @@ internal sealed partial class ToolsPart : UserControl
             inside.Children.Add(Look.Spread(12, (Look.Stack(1, Look.Text(t.Title), t.About.Length > 0 ? Look.Text(t.About, "Small", 2) : null), true), (may, false)));
         }
         inside.Children.Add(Look.Press($"Remove {p.Name}", () => App.Try(async () => { if (await App.Sure($"Remove {p.Name}?", "Eevee forgets its sign-in too.", "Remove")) it.RemovePlug(p); })));
-        var card = new Expander { Header = head, Content = inside, IsExpanded = open.Contains(p.Id), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var card = Parts.Opens(head, inside, open.Contains(p.Id));
         card.Expanding += (_, _) => open.Add(p.Id);
         card.Collapsed += (_, _) => open.Remove(p.Id);
         return card;
@@ -105,7 +113,7 @@ internal sealed partial class ToolsPart : UserControl
         var open = Look.Text("Your home network sees this token, because the address isn’t https.", "Small");
         address.TextChanged += (_, _) => { Tell(said, ""); open.Visibility = address.Text.TrimStart().StartsWith("https", StringComparison.OrdinalIgnoreCase) ? Visibility.Collapsed : Visibility.Visible; };
         var go = Look.Press("Connect", () => { try { it.AddPlugs([Plug.Home(address.Text, token.Password)]); token.Password = ""; } catch (SignInProblem e) { Tell(said, e.Message); } }, true);
-        return new Expander { Header = Look.Text("Home Assistant"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = Look.Stack(12, Look.Text("In Home Assistant, add the integration “Model Context Protocol Server”. Then make a long-lived access token in your profile, under Security.", "Quiet"), address, token, open, said, Look.Side(0, go)) };
+        return Parts.Opens(Look.Text("Home Assistant"), Look.Stack(12, Look.Text("In Home Assistant, add the integration “Model Context Protocol Server”. Then make a long-lived access token in your profile, under Security.", "Quiet"), address, token, open, said, Look.Side(0, go)));
     }
 
     private Border Custom()
@@ -207,7 +215,7 @@ internal sealed partial class MessagesPart : UserControl
         chats.Children.Add(Parts.Card(WhatsApp()));
         chats.Children.Add(Parts.Card(Instagram()));
         news.Children.Clear();
-        var how = new ComboBox { MinWidth = 180 };
+        var how = new ComboBox { MinWidth = Look.Control };
         foreach (var (id, name) in Assistant.NewsKinds) how.Items.Add(new ComboBoxItem { Content = name, Tag = id });
         how.SelectedIndex = Math.Max(0, Assistant.NewsKinds.ToList().FindIndex(k => k.Id == it.News));
         how.SelectionChanged += (_, _) => { if (how.SelectedItem is ComboBoxItem { Tag: string id }) it.News = id; };

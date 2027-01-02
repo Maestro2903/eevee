@@ -26,8 +26,14 @@ internal sealed partial class ModelPicker : Flyout
         ((FrameworkElement)weighs.Children[0]).VerticalAlignment = VerticalAlignment.Center;
         find.TextChanged += (_, _) => Fill();
         list.ItemClick += (_, e) => { if (e.ClickedItem is FrameworkElement { Tag: (Service s, string m) }) { if (this.pick is null) it.Think(s, m); else this.pick(s, m); Hide(); } };
-        var all = Look.Stack(10, find, list, pick is null ? weighs : null);
-        all.Width = 340;
+        (find.Margin, weighs.Margin) = (new Thickness(4, 4, 4, 0), new Thickness(16, 0, 4, 0));
+        var all = Look.Stack(8, find, list, pick is null ? weighs : null);
+        all.Width = 352;
+        var around = new Style(typeof(FlyoutPresenter));
+        around.Setters.Add(new Setter(FlyoutPresenter.PaddingProperty, new Thickness(7)));
+        around.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 400.0));
+        around.Setters.Add(new Setter(FlyoutPresenter.CornerRadiusProperty, new CornerRadius(8)));
+        FlyoutPresenterStyle = around;
         Content = all;
         Opened += async (_, _) => { find.Text = ""; Fill(); find.Focus(FocusState.Programmatic); await it.Ring.Stock(); Fill(); };
         it.Changed += p => { if (p.HasFlag(Part.Model) && IsOpen) Fill(); };

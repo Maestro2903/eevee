@@ -20,11 +20,13 @@ internal sealed partial class TalkBar : UserControl
         Captions = captions;
         var wave = Look.Side(3, [.. bars]);
         (wave.Height, wave.Width, wave.VerticalAlignment) = (20, 27, VerticalAlignment.Center);
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
         AutomationProperties.SetLiveSetting(word, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Off);
         mute = Look.Icon("\uE720", "Mute", () => it.Muted = !it.Muted, 16);
-        stop = Look.Icon("\uE71A", "Stop this answer", it.Interrupt, 14);
+        stop = Look.Icon("\uEE95", "Stop this answer", it.Interrupt, 14);
         var end = Look.Icon("\uE711", "End the conversation", it.EndTalk, 14);
-        Content = Look.Spread(10, (wave, false), (word, true), (mute, false), (stop, false), (end, false));
+        Content = Look.Spread(12, (wave, false), (word, true), (Look.Side(4, mute, stop, end), false));
+        Height = 32;
         beat.Tick += (_, _) => Beat();
         Loaded += (_, _) => { it.Changed += Draw; Draw(Part.All); };
         Unloaded += (_, _) => { it.Changed -= Draw; beat.Stop(); };

@@ -45,6 +45,7 @@ internal sealed partial class MailPage : Grid
     private FrameworkElement Back()
     {
         var b = Look.Icon("\uE72B", "Back to the list", () => { it.Write(null); list.SelectedItem = null; it.Shut(); Lay(); });
+        b.Margin = new Thickness(-8, 0, 0, 0);
         b.Visibility = ActualWidth < 760 ? Visibility.Visible : Visibility.Collapsed;
         return backs = b;
     }
@@ -64,7 +65,7 @@ internal sealed partial class MailPage : Grid
             left.Visibility = Visibility.Collapsed;
             SetColumn(side, 0);
             SetColumnSpan(side, 2);
-            if (side.Content is not ScrollViewer { Tag: "connect" }) side.Content = new ScrollViewer { Tag = "connect", Content = new MailConnect(it) { MaxWidth = 560, Margin = new Thickness(24), VerticalAlignment = VerticalAlignment.Center } };
+            if (side.Content is not ScrollViewer { Tag: "connect" }) side.Content = Connecting();
             (ColumnDefinitions[0].Width, ColumnDefinitions[1].Width) = (new GridLength(1, GridUnitType.Star), new GridLength(0));
             return;
         }
@@ -76,6 +77,13 @@ internal sealed partial class MailPage : Grid
         else if (draft is not null || drawn.Opened != it.Opened || drawn.Opening != it.Opening || drawn.Problem != it.OpenProblem || side.Content is ScrollViewer { Tag: "connect" }) { draft = null; side.Content = it.Opened is { } l ? Letter(l) : null; }
         drawn = (it.Mail, it.Opened, it.Opening, it.OpenProblem);
         Lay();
+    }
+
+    private ScrollViewer Connecting()
+    {
+        var s = Look.Scroll(new MailConnect(it) { MaxWidth = 512, Margin = new Thickness(24), VerticalAlignment = VerticalAlignment.Center });
+        s.Tag = "connect";
+        return s;
     }
 
     private void Fill()
@@ -97,7 +105,7 @@ internal sealed partial class MailPage : Grid
             if (!same && l.Id == it.Opened?.Id) list.SelectedIndex = i;
         }
         var says = it.Mail.Problem is { } p ? Look.Text(p, "Wrong") : !it.Mail.Loading && it.Mail.Items.Count == 0 ? Look.Text(it.Mail.Query.Length > 0 ? "No email matches that." : "No email here.", "Quiet") : null;
-        if (says is not null) says.Margin = new Thickness(20, 4, 20, 8);
+        if (says is not null) says.Margin = new Thickness(16, 4, 16, 8);
         state.Content = it.Mail.Loading ? new ProgressBar { IsIndeterminate = true, Margin = new Thickness(16, 0, 16, 0) } : says;
         filling = false;
     }
@@ -109,9 +117,8 @@ internal sealed partial class MailPage : Grid
         var date = l.Date is { } at ? Look.Text(at.LocalDateTime.ToString("f"), "Small") : null;
         var files = l.Attachments.Count > 0 ? Look.Text("Attached: " + string.Join(", ", l.Attachments), "Small") : null;
         UIElement body = it.OpenProblem is { } why ? Look.Text(why, "Wrong") : it.Opening ? new ProgressRing { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left } : Look.Chosen(l.Text);
-        var all = Look.Stack(14, head, Look.Stack(2, who, date, files), Look.Press("Reply", () => it.Write(Draft.Answer(l))), body);
-        (all.Padding, all.MaxWidth, all.HorizontalAlignment) = (new Thickness(24, 20, 24, 40), 820, HorizontalAlignment.Stretch);
-        return new ScrollViewer { Content = all };
+        var all = Look.Sheet(16, head, Look.Stack(2, who, date, files), Look.Press("Reply", () => it.Write(Draft.Answer(l))), body);
+        return Look.Scroll(all);
     }
 }
 
@@ -151,10 +158,9 @@ internal sealed partial class DraftView : UserControl
         send = Look.Press("Send", () => it.SendMail(Typed()), true);
         foreach (var b in new[] { to, cc, bcc, subject, body }) b.TextChanged += (_, _) => send.IsEnabled = Typed().Ready;
         var head = Look.Spread(8, (back, false), (Look.Text(start.Answers is null ? "New email" : "Reply", "Title"), true));
-        var all = Look.Stack(12, head, to, cc, bcc, subject, body, files, said, Look.Side(8, send, Look.Press("Attach", () => App.Try(Attach)), Look.Press("Discard", () => it.Write(null))));
-        (all.Padding, all.MaxWidth, all.HorizontalAlignment) = (new Thickness(24, 20, 24, 40), 820, HorizontalAlignment.Stretch);
+        var all = Look.Sheet(12, head, to, cc, bcc, subject, body, files, said, Look.Side(8, send, Look.Press("Attach", () => App.Try(Attach)), Look.Press("Discard", () => it.Write(null))));
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Content = new ScrollViewer { Content = all };
+        Content = Look.Scroll(all);
         Show(start);
         Loaded += (_, _) => (start.Answers is null ? to : body).Focus(FocusState.Programmatic);
     }

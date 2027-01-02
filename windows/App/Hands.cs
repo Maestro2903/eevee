@@ -135,7 +135,7 @@ internal sealed class Hands(Action stopped)
         var id = Owner(found);
         var path = Exe(id);
         if (path.Length == 0 || HandRules.Blocked(Leaf(path), About(path)) || id == Environment.ProcessId) throw No(wanted);
-        if (Raised(id)) throw new SignInProblem($"{wanted} runs as an administrator, so Windows keeps Eevee out of it.");
+        if (Raised(id) && !Raised(Environment.ProcessId)) throw new SignInProblem($"{wanted} runs as an administrator, so Windows keeps Eevee out of it.");
         (exe, name, window) = (path, About(path) is { Length: > 0 } said && !path.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase) ? said : wanted, found);
         if (!await Front()) { End(); throw new SignInProblem($"{wanted} didn't come to the front."); }
         Watch();

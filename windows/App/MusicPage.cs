@@ -31,9 +31,9 @@ internal sealed partial class MusicPage : UserControl
         loud.ValueChanged += (_, _) => { if (filling) return; turned.Stop(); turned.Start(); };
         turned.Tick += (_, _) => { turned.Stop(); it.Music("volume", loud.Value); };
         beat.Tick += (_, _) => { Tick(); if (++beats % 10 == 0) it.Music("refresh"); };
-        all = Look.Stack(18, Look.Text("Music", "Title"), now, find, songs);
-        (all.MaxWidth, all.Padding) = (820, new Thickness(24, 20, 24, 48));
-        Content = new ScrollViewer { Content = all };
+        all = Look.Sheet(16, Look.Text("Music", "Title"), now, find, songs);
+        (find.MaxWidth, find.HorizontalAlignment) = (double.PositiveInfinity, HorizontalAlignment.Stretch);
+        Content = Look.Scroll(all);
         Loaded += (_, _) => { it.Changed += Draw; it.Music("refresh"); Draw(Part.Music); beat.Start(); };
         Unloaded += (_, _) => { it.Changed -= Draw; beat.Stop(); };
     }
@@ -55,6 +55,7 @@ internal sealed partial class MusicPage : UserControl
         Tick();
         find.Visibility = it.HasSpotify ? Visibility.Visible : Visibility.Collapsed;
         songs.Children.Clear();
+        songs.Margin = new Thickness(0);
         if (it.MusicProblem is { } why) songs.Children.Add(Look.Text(why, "Wrong"));
         if (!it.HasSpotify)
         {
@@ -64,6 +65,7 @@ internal sealed partial class MusicPage : UserControl
         if (it.Seeking) { songs.Children.Add(new ProgressBar { IsIndeterminate = true }); return; }
         var shown = it.SongQuery.Length > 0 ? it.Songs : it.Playlists;
         if (shown.Count == 0 && it.SongQuery.Length > 0) songs.Children.Add(Look.Text("Nothing found.", "Quiet"));
+        if (shown.Count > 0) songs.Margin = new Thickness(-12, 0, -8, 0);
         foreach (var s in shown) songs.Children.Add(Row(s));
     }
 
@@ -93,6 +95,6 @@ internal sealed partial class MusicPage : UserControl
         foreach (var a in acts.Children.OfType<FrameworkElement>()) a.VerticalAlignment = VerticalAlignment.Center;
         var said = Look.Stack(2, Look.Text(t.Title, "Strong", 1), Look.Text(t.Artist, "Quiet", 1));
         var right = Look.Stack(8, said, Look.Spread(10, (at, false), (place, true), (ends, false)), Look.Spread(12, (acts, false), (new Grid(), true), (Look.Glyph("\uE767", 14), false), (loud, false)));
-        return Look.Boxed("Card", Look.Spread(18, (Cover(t.Art, 116), false), (right, true)), Look.All(16));
+        return Look.Boxed("Card", Look.Spread(16, (Cover(t.Art, 116), false), (right, true)), Look.All(16));
     }
 }
