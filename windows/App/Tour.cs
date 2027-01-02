@@ -120,6 +120,19 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
                 if (!heard.Contains(word, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Dictation heard something else.");
             }
         }
+        foreach (var v in it.Near) said.Add($"voice {v.Id}, {v.About}");
+        var spoken = await Near.Say("Please open the second window before the meeting.", it.Near.FirstOrDefault()?.Id ?? "");
+        said.Add($"this PC spoke {spoken.Length / 48000.0:0.0} s");
+        if (ear.Here)
+        {
+            var back = new Scribe();
+            back.Begin(await ear.Model());
+            foreach (var piece in Pcm.At(spoken, 24_000, 16_000).Chunk(3200)) back.Hear(piece);
+            back.Finish();
+            var understood = await back.Said;
+            said.Add($"and understood: {understood}");
+            if (!understood.Contains("window", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("This PC didn't understand itself.");
+        }
         await Clip.Put("kept");
         using var pad = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
         Focus focus = await Typing.Here();

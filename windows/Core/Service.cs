@@ -16,12 +16,14 @@ public sealed partial record Service(string Id, string Name, string About, strin
     public static readonly Service Own = new("own", "Your own address", "Ollama, LM Studio, or any service that speaks OpenAI’s format. It can’t search the web.", "Start the server first, then put its address here. For Ollama that’s http://localhost:11434/v1.", "https://docs.ollama.com/api/openai-compatibility", null, "", "");
     public static readonly Service Deepgram = new("deepgram", "Deepgram", "Hears you, and gives Eevee its voice.", "Sign up, choose Create a New API Key, and copy it. New accounts come with free credit.", "https://console.deepgram.com/project/default/keys", "https://console.deepgram.com/project/default/billing", "", "");
     public static readonly Service ElevenLabs = new("elevenlabs", "ElevenLabs", "Hears you, and speaks in any voice from your ElevenLabs account.", "Sign up, choose Create Key, and copy it. Allow Text to Speech, Speech to Text and reading Voices.", "https://elevenlabs.io/app/settings/api-keys", "https://elevenlabs.io/app/subscription", "", "");
+    public static readonly Service ThisPC = new("mac", "This PC", "Hears you in English and speaks without a key. Free, and the sound never leaves your PC.", "", "https://support.microsoft.com/windows", null, "", "");
     public static readonly Service Cloudflare = new("cloudflare", "Cloudflare", "Joins your phone to this PC, wherever you are. Free.", "Everything is filled in already. Choose Continue to summary, then Create Token, and copy it.", Token, null, "", "");
 
     public static readonly IReadOnlyList<Service> Minds = [Claude, OpenRouter, OpenAI, Gemini, Nvidia, Groq, OpenCode, Own];
-    public static readonly IReadOnlyList<Service> Speakers = [Deepgram, ElevenLabs];
+    public static readonly IReadOnlyList<Service> Speakers = [Deepgram, ElevenLabs, ThisPC];
     public static IEnumerable<Service> All => [.. Minds, .. Speakers, Cloudflare];
 
+    public bool TakesKey => this != ThisPC;
     public bool Thinks => Minds.Contains(this);
     public bool Speaks => Speakers.Contains(this);
     public static Service? Of(string id) => All.FirstOrDefault(s => s.Id == id);

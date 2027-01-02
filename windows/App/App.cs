@@ -113,6 +113,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         Eyes.Mine.Add(WinRT.Interop.WindowNative.GetWindowHandle(floats));
         Eyes.Mine.Add(Handle);
         floats.Theme(window.Root.RequestedTheme);
+        ring.HearsHere = !Demo && Ear.Here;
+        near = new Near(it, Ear);
         tray = new Tray(Front, () => [("Open Eevee", false, Front), (it.Talking ? "End the conversation" : "Talk", false, it.Toggle), null, ("Answer to “Eevee”", it.Wakes, () => it.Wakes = !it.Wakes), ("Copy what I said", false, () => dictating?.CopyLast()), null, ("Quit", false, Quit)]);
         dictating = new Dictating(it, prefs, Ear, tray);
         selected = new Selected(it, prefs, dictating, tray);
@@ -147,6 +149,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     }
 
     private Reach? reach;
+    private Near? near;
     private Dictating? dictating;
     private Selected? selected;
     private static readonly Ear Ear = new(Path.Combine(AppContext.BaseDirectory, "Ear"));

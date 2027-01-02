@@ -34,26 +34,27 @@ public sealed class KeyRing
 
     public void Again()
     {
-        foreach (var s in Service.All) state[s] = s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
+        foreach (var s in Service.All) state[s] = !s.TakesKey ? HearsHere ? new KeyState.Works("") : new KeyState.None() : s == Service.Own ? OwnReady ? new KeyState.Works(OwnAddress) : new KeyState.None() : safe.Read(s.Id) is { Length: > 0 } key ? new KeyState.Works(Service.Hint(key)) : new KeyState.None();
         if (!Works(Mind) && safe is not Vault { On: true, IsOpen: false } && Service.Minds.FirstOrDefault(Works) is { } other) Mind = other;
     }
 
     public Service Mind { get => Service.Of(prefs.Text("mind")) is { Thinks: true } s ? s : Service.Claude; private set => prefs.Set("mind", value.Id); }
-    public Service Speech { get => Service.Of(prefs.Text("speech")) is { Speaks: true } s ? s : Service.Deepgram; private set => prefs.Set("speech", value.Id); }
+    public Service Speech { get => Service.Of(prefs.Text("speech")) is { Speaks: true } s ? s : Service.Speakers.FirstOrDefault(Works) ?? Service.Deepgram; private set => prefs.Set("speech", value.Id); }
     public string OwnAddress => prefs.Text("ownAddress");
     private bool OwnReady => Service.SafeAddress(OwnAddress) is not null && Pick(Service.Own).Length > 0;
     public string Pick(Service s) => prefs.Text("model." + s.Id);
     public (Service Service, string Model)? Work => Service.Of(prefs.Text("workMind")) is { } s && Works(s) ? (s, prefs.Text("workModel")) : null;
 
+    public bool HearsHere { get; set { field = value; state[Service.ThisPC] = value ? new KeyState.Works("") : new KeyState.None(); } }
     public KeyState State(Service s) => state[s];
-    public string Key(Service s) => safe.Read(s.Id);
+    public string Key(Service s) => s.TakesKey ? safe.Read(s.Id) : "";
     public bool Works(Service s) => state[s] is KeyState.Works;
     public bool Enough => Works(Mind) && Works(Speech);
     public bool CanWrite => Works(Mind);
     public IReadOnlyList<Company> Companies => [.. Service.Minds.Where(Works).Select(s => shelf.GetValueOrDefault(s) ?? new Company(s, []))];
 
     private void Be(Service s, KeyState now) { state[s] = now; Changed?.Invoke(); }
-    public void Keep(Service s) { waiting.Remove(s); var key = safe.Read(s.Id); Be(s, s == Service.Own && OwnReady ? new KeyState.Works(OwnAddress) : key.Length > 0 ? new KeyState.Works(Service.Hint(key)) : new KeyState.None()); }
+    public void Keep(Service s) { if (!s.TakesKey) return; waiting.Remove(s); var key = safe.Read(s.Id); Be(s, s == Service.Own && OwnReady ? new KeyState.Works(OwnAddress) : key.Length > 0 ? new KeyState.Works(Service.Hint(key)) : new KeyState.None()); }
 
     public void Use(Service s)
     {
@@ -65,6 +66,7 @@ public sealed class KeyRing
 
     public async Task Take(string given, Service meant)
     {
+        if (!meant.TakesKey) return;
         var key = given.Trim();
         var whose = meant == Service.OpenCode && Service.Whose(key) == Service.OpenAI ? meant : Service.Whose(key) ?? meant;
         if (Service.Mistake(key, whose) is { } wrong) { Be(meant, new KeyState.Problem(wrong, false)); return; }
@@ -110,6 +112,7 @@ public sealed class KeyRing
 
     public void Forget(Service s)
     {
+        if (!s.TakesKey) return;
         safe.Write(s.Id, "");
         waiting.Remove(s);
         shelf.Remove(s);
@@ -122,7 +125,7 @@ public sealed class KeyRing
         Chose?.Invoke();
     }
 
-    public void Refused(Service s) => Be(s, new KeyState.Problem(KeyCheck.Words(Checked.Refused, s)!, false));
+    public void Refused(Service s) { if (s.TakesKey) Be(s, new KeyState.Problem(KeyCheck.Words(Checked.Refused, s)!, false)); }
 
     public void Choose(Service s, string model)
     {

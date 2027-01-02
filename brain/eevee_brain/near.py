@@ -18,7 +18,7 @@ AT_ONCE = 3200
 RATE = 24_000
 SPEAKING = 15.0
 ANSWERS = 8.0
-VOICE = re.compile(r"com\.apple\.[\w.-]{3,120}")
+VOICE = re.compile(r"com\.apple\.[\w.-]{3,120}|windows\.[\w .()-]{2,80}")
 _ids = itertools.count(1)
 
 

@@ -134,6 +134,7 @@ internal sealed partial class SettingsPage : UserControl
 
     private StackPanel Keys(IReadOnlyList<Service> services) => Look.Stack(4, [.. services.Select(s =>
     {
+        if (!s.TakesKey) return (UIElement)Row(s.Name, s.About, Look.Text(""));
         states[s] = Look.Text("", "Quiet", 1);
         var head = Look.Spread(14, (Look.Logo(s), false), (Look.Stack(1, Look.Text(s.Name), Look.Text(s.About, "Small", 2)), true), (states[s], false));
         head.Padding = new Thickness(0, 10, 8, 10);

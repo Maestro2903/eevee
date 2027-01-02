@@ -16,6 +16,7 @@ from websockets.protocol import State
 
 from .config import Config
 from .hub import Hub
+from .here import DEVICE
 from .near import VOICE, NearEars, NearMouth, speak
 from .words import COMMON, fix, own_name
 
@@ -23,7 +24,7 @@ DOUBT = 0.55
 MOST_NAMES = 50
 KEPT_SOUND = 320_000
 TRIES = 5
-SPEECH = {"deepgram": "Deepgram", "elevenlabs": "ElevenLabs", "mac": "This Mac"}
+SPEECH = {"deepgram": "Deepgram", "elevenlabs": "ElevenLabs", "mac": f"This {DEVICE}"}
 VOICE_ID = re.compile(r"[A-Za-z0-9]{10,40}")
 ELEVEN_MODEL = "eleven_flash_v2_5"
 

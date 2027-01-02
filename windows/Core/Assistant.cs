@@ -293,7 +293,7 @@ public sealed partial class Assistant
     public string CallsYou { get => prefs.Text("callsYou", "boss"); set { prefs.Hold("callsYou", value.Trim()); SendSpeech(); } }
     public bool AnswersAloud { get => prefs.Yes("answersAloud", true); set { prefs.Set("answersAloud", value); SendSpeech(); } }
     public bool Learns { get => prefs.Yes("learns", true); set { prefs.Set("learns", value); brain.Send("learn", new JsonObject { ["on"] = value }); } }
-    public string Voice { get => prefs.Text("voice." + Ring.Speech.Id, Ring.Speech == Service.ElevenLabs ? "EXAVITQu4vr4xnSDxMaL" : "aura-2-thalia-en"); set { prefs.Set("voice." + Ring.Speech.Id, value); SendSpeech(); } }
+    public string Voice { get => prefs.Text("voice." + Ring.Speech.Id, Ring.Speech == Service.ElevenLabs ? "EXAVITQu4vr4xnSDxMaL" : Ring.Speech == Service.ThisPC ? Near.FirstOrDefault()?.Id ?? "" : "aura-2-thalia-en"); set { prefs.Set("voice." + Ring.Speech.Id, value); SendSpeech(); } }
     public string English { get => prefs.Text("english", UsualEnglish(System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName)); set { prefs.Set("english", value); SendSpeech(); } }
     public static string UsualEnglish(string region) => region switch { "IN" or "LK" or "NP" or "BD" or "PK" => "en-IN", "GB" or "IE" => "en-GB", "AU" or "NZ" => "en-AU", _ => "en-US" };
     private void SendSpeech() => brain.Send("speech", new JsonObject { ["name"] = Name, ["voice"] = Voice, ["language"] = English, ["expect"] = true, ["answers"] = AnswersAloud, ["calls_you"] = CallsYou });

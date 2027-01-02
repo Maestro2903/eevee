@@ -285,7 +285,8 @@ public sealed partial class Assistant
     }
 
     private IReadOnlyList<VoiceChoice> eleven = [];
-    public IReadOnlyList<VoiceChoice> Voices => Ring.Speech == Service.ElevenLabs ? eleven.Any(v => v.Id == Voice) ? eleven : [new(Voice, "Your voice", ""), .. eleven] : VoiceChoice.Deepgram;
+    public IReadOnlyList<VoiceChoice> Near { get; set; } = [];
+    public IReadOnlyList<VoiceChoice> Voices => Ring.Speech == Service.ThisPC ? Near : Ring.Speech == Service.ElevenLabs ? eleven.Any(v => v.Id == Voice) ? eleven : [new(Voice, "Your voice", ""), .. eleven] : VoiceChoice.Deepgram;
 
     public async Task LoadVoices()
     {

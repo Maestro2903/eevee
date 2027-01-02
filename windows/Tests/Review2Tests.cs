@@ -124,3 +124,27 @@ public class Review2Tests
         Assert.DoesNotContain("secret", new Relay("https://a", "secret", "secret", true, null).ToString());
     }
 }
+
+public class NearTests
+{
+    [Fact]
+    public void ThisPCTalksUntilThereIsAKeyForAVoice()
+    {
+        var (safe, prefs) = (new Memory(), new Prefs());
+        var ring = new KeyRing(safe, prefs, new Pretend(_ => (503, "")));
+        Assert.Equal((Service.Deepgram, false), (ring.Speech, ring.Works(ring.Speech)));
+        ring.HearsHere = true;
+        Assert.Equal((Service.ThisPC, true, "mac"), (ring.Speech, ring.Works(ring.Speech), ring.ForBrain().Text("speech")));
+        safe.Write("mac", "something of the vault's");
+        ring.Forget(Service.ThisPC);
+        ring.Refused(Service.ThisPC);
+        ring.Keep(Service.ThisPC);
+        Assert.Equal(("something of the vault's", "", true), (safe.Read("mac"), ring.Key(Service.ThisPC), ring.Works(Service.ThisPC)));
+        safe.Write("deepgram", new string('a', 40));
+        ring.Again();
+        Assert.Equal(Service.Deepgram, ring.Speech);
+        ring.Use(Service.ThisPC);
+        ring.Again();
+        Assert.Equal(Service.ThisPC, ring.Speech);
+    }
+}
