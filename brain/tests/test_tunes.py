@@ -14,16 +14,17 @@ SONG = "spotify:track:abc123"
 def spotify() -> FastAPI:
     app = FastAPI()
     s = app.state
-    s.did, s.awake, s.scope, s.playing, s.mac, s.premium, s.faults, s.gone = [], True, True, True, False, True, 0, False
+    s.did, s.awake, s.scope, s.playing, s.mac, s.premium, s.faults, s.gone, s.passes = [], True, True, True, False, True, 0, False, 0
 
     @app.post("/api/token")
     async def token():
+        s.passes += 1
         return {"access_token": "at", "expires_in": 3600}
 
     @app.get("/v1/me/player/devices")
     async def devices():
         if not s.scope:
-            return JSONResponse({"error": {"status": 403, "message": "Insufficient client scope"}}, 403)
+            return JSONResponse({"error": {"status": 401, "message": "Permissions missing"}} if s.scope is None else {"error": {"status": 403, "message": "Insufficient client scope"}}, 401 if s.scope is None else 403)
         return {"devices": [*([{"id": "mac", "type": "Computer", "name": "My Mac"}, {"id": "other", "type": "Computer", "name": "Office"}] if s.mac else []), *([{"id": "ph", "type": "Smartphone"}] if s.awake else [])]}
 
     @app.put("/v1/me/player/play")
@@ -131,6 +132,10 @@ async def test_a_song_asked_for_on_the_phone_plays_there(monkeypatch):
         with pytest.raises(music.MusicError):
             await t.play(SONG, opens=True)
         assert hub.opened[-1] == ("p1", SONG)
+        app.state.scope, passes = None, app.state.passes
+        with pytest.raises(tunes.Lacks, match="Connect Spotify again"):
+            await t.play(SONG)
+        assert app.state.passes == passes, "a missing permission isn't a used-up sign-in"
         app.state.scope = True
         with pytest.raises(music.MusicError):
             await t.play("https://example.com")

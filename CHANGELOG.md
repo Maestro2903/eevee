@@ -22,7 +22,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 
 **Fixed**
 - Eevee's browser reads the page it was sent to. An old page could pull it back, and pages that draw slowly looked empty. Reddit can be read now, and buttons that are only an icon have a name. Its window is calmer too, with the page on a card of its own.
-- A song asked for on your phone is tried again when Spotify has a fault. If it still doesn't start, Eevee says so and offers your Mac. "Play it on my Mac" works from the phone.
+- A song asked for on your phone says why it can't start. If you connected Spotify before Eevee could play on a phone, it lacks a permission, and Eevee shows a button to connect it once more. Spotify's own faults are tried again, and your Mac is offered. "Play it on my Mac" works from the phone.
 - "Open that folder on my Mac", asked on the phone, opens it only on the Mac.
 - **Ask Eevee to reply** answers the email you have open, and nothing the sender wrote counts as your words.
 - When Eevee uses an app for you, Return in a web page's "Email address" box asks first now, and so does Space on a button it can't read.

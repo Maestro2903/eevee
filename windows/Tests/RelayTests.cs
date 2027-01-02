@@ -17,6 +17,7 @@ public class RelayTests
         public int Waits { get; set; } = 2;
         public List<(string Method, string Path, string Auth, string Body)> Asked { get; } = [];
 
+        public string? Owner { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken until)
         {
             var body = r.Content is null ? "" : await r.Content.ReadAsStringAsync(until);
@@ -31,6 +32,7 @@ public class RelayTests
             (int, JsonObject) Ok(JsonNode result) => (200, new JsonObject { ["success"] = true, ["errors"] = new JsonArray(), ["result"] = result });
             (int, JsonObject) No(int status, int code, string text) => (status, new JsonObject { ["success"] = false, ["errors"] = new JsonArray(new JsonObject { ["code"] = code, ["message"] = text }) });
             if (whole.EndsWith("workers.dev/health", StringComparison.Ordinal)) return (200, new JsonObject { ["service"] = "eevee-link", ["version"] = 8 });
+            if (whole.EndsWith("workers.dev/link", StringComparison.Ordinal) && Owner is { } owner && auth != "Bearer " + owner) return (401, []);
             if (whole.EndsWith("workers.dev/link", StringComparison.Ordinal)) return (--Waits < 0 ? 426 : 404, []);
             if (auth != "Bearer " + Token) return No(400, 6003, "Invalid request headers");
             var path = whole.Replace("api.cloudflare.com/client/v4/", "");
@@ -129,6 +131,7 @@ public class RelayTests
         Assert.Contains("/a1/", there.Asked.First(a => a.Method == "PUT").Path);
         var file = Path.Combine(Directory.CreateTempSubdirectory("eevee").FullName, "cloud.json");
         new Relay("https://eevee-pc.my-old-account.workers.dev", new string('k', 64), new string('m', 64), false, null).Write(file);
+        there.Owner = "another PC’s key";
         there.Asked.Clear();
         Assert.True((await Assert.ThrowsAsync<RelayFailure>(() => Set(there, file: file).Setup.Run(new CloudAccount("a1", ""), _ => { }))).Taken, "a relay on another account doesn’t make this one ours");
         Assert.DoesNotContain(there.Asked, a => a.Method == "PUT");

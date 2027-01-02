@@ -30,7 +30,7 @@ from .skills import plainly, taught
 from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
-from .tunes import Asleep, NotStarted
+from .tunes import Asleep, Lacks, NotStarted
 from .watches import clean as watched_clean
 from .watches import said as watched
 
@@ -1007,6 +1007,10 @@ def build_tools(kit: Kit, end_conversation) -> list:
         except Asleep:
             await params.result_callback({"error": "Spotify is asleep on their phone, and nobody can start it there without opening it.", "found": {"title": best["title"], "by": best["by"]},
                                          "note": "Don't open it. Put the song in the chat with find_videos instead, which plays right there, and say in a few words that Spotify was asleep. Open Spotify only if they ask, with open_app."})
+        except Lacks as e:
+            await hub.card("spotify-connect", "connect_spotify")
+            await params.result_callback({"error": f"{e} A card with a Connect button is on screen.", "found": {"title": best["title"], "by": best["by"]},
+                                         "note": "Spotify was connected before songs could start on the phone, so it lacks that permission. Connecting it once more on the Mac gives it. Say that in a few words, and offer their Mac meanwhile, which is this tool with on \"mac\"."})
         except NotStarted as e:
             await params.result_callback({"error": f"Spotify didn't start it on their phone. {e}", "found": {"title": best["title"], "by": best["by"]},
                                          "note": "The song was found and Spotify is connected, so blame neither the song, their region nor the sign-in. Say it in a few words and offer their Mac, which is this tool with on \"mac\"."})

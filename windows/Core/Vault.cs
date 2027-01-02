@@ -179,6 +179,7 @@ public sealed class Vault : ISafe, IDisposable
     public async Task TurnOn(bool replacing = false)
     {
         if (On || State == VaultState.Busy) return;
+        replacing |= prefs.Yes("keysReplace");
         Be(VaultState.Busy);
         try
         {
@@ -203,6 +204,7 @@ public sealed class Vault : ISafe, IDisposable
                 KeepGone([.. sent.Keys.Where(k => !now.ContainsKey(k))]);
             }
             foreach (var (k, v) in mine) if (device.Read(k) == v) device.Write(k, "");
+            prefs.Set("keysReplace", false);
             Be(VaultState.Still);
             if (Waiting().Count > 0) Save();
             Moved?.Invoke();
@@ -224,24 +226,32 @@ public sealed class Vault : ISafe, IDisposable
 
     public void StartAgain() { Leave(); Moved?.Invoke(); }
 
-    public async Task RelayChanged(bool replacing = false)
+    public void MayReplace() => prefs.Set("keysReplace", true);
+
+    public async Task RelayChanged()
     {
         for (var i = 0; i < 30 && !(await Version() >= Needs); i++) await Task.Delay(Retry / 5);
         if (!On) { await AsWished(); return; }
         if (!IsOpen) return;
         await saving;
-        var locks = Locks();
+        var (locks, gone) = (Locks(), false);
         foreach (var box in Boxes)
-            for (var i = 0; i < 5; i++)
-                try
-                {
-                    bool gone;
-                    try { gone = await Fetch(box, locks) is null; } catch (Locked) { gone = replacing; }
-                    if (gone) await Put(box, new(values), locks);
-                    break;
-                }
+        {
+            bool? found = null;
+            for (var i = 0; i < 5 && found is null; i++)
+                try { found = await Fetch(box, locks) is not null; }
+                catch (Locked) { found = !prefs.Yes("keysReplace"); }
                 catch (VaultTrouble) { await Task.Delay(Retry / 5); }
-        Save();
+            gone |= found != true;
+        }
+        if (!On || !IsOpen) return;
+        if (!gone) { prefs.Set("keysReplace", false); Save(); return; }
+        lock (gate)
+        {
+            foreach (var (k, v) in values) if (!device.Write(k, v) || device.Read(k) != v) { Be(VaultState.Failed, "Windows didn’t keep every key. Try again."); return; }
+            Leave();
+        }
+        await TurnOn();
     }
 
     private void Save()

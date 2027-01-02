@@ -58,8 +58,8 @@ struct RelaySetup: Sendable {
         await progress(.upload)
         let there = try await scripts(place), mine = Self.read(kept), url = "https://\(Self.script).\(subdomain).workers.dev"
         if !take, there[Self.script] != nil {
-            if mine?.url != url { throw Failure.taken }
-            if await isMine() == false { throw Failure.taken }
+            let ours = await isMine(at: url)
+            if mine?.url == url ? ours == false : ours != true { throw Failure.taken }
         }
         var relay = mine ?? Relay(url: "", key: "", mac: "", agents: false)
         if relay.key.count < 32 { relay.key = Self.fresh() }
@@ -73,8 +73,8 @@ struct RelaySetup: Sendable {
         guard try await answers(relay) else { throw Failure.silent }
     }
 
-    func isMine() async -> Bool? {
-        guard let relay = Self.read(kept), let url = URL(string: relay.url + "/link?role=mac") else { return nil }
+    func isMine(at place: String? = nil) async -> Bool? {
+        guard let relay = Self.read(kept), let url = URL(string: (place ?? relay.url) + "/link?role=mac") else { return nil }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         r.setValue("Bearer \(relay.mac)", forHTTPHeaderField: "Authorization")
         switch ((try? await session.data(for: r))?.1 as? HTTPURLResponse)?.statusCode { case 426: return true; case 401: return false; default: return nil }

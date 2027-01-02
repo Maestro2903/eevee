@@ -194,8 +194,15 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
         v.relayUpdated()
         try await Task.sleep(for: .milliseconds(200))
         #expect(PretendVault.held["ai"]!.sealed == theirs, "boxes another Mac locked stay as they are")
-        v.relayUpdated(replacing: true)
-        try await until { PretendVault.held["ai"]!.sealed != theirs }
+        v.mayReplace()
+        PretendVault.down = true
+        v.relayUpdated()
+        try await until { k.kept[.anthropic] == "made-up-claude" }
+        try await until { if case .failed = v.state { true } else { false } }
+        #expect(!v.on && k.kept[.anthropic] == "made-up-claude", "broken off halfway, the keys are back on the Mac")
+        PretendVault.down = false
+        await made(k).asWished()
+        #expect(k.kept[.anthropic] == nil && PretendVault.held["ai"]!.sealed != theirs)
         let after = made(k)
         try await after.open()
         #expect(after.values.read(.anthropic) == "made-up-claude", "after taking over, this Mac’s keys are there")

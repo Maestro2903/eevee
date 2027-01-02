@@ -66,7 +66,7 @@ public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, Ht
         if (relay.Mac.Length < 32 || relay.Mac == relay.Key) relay = relay with { Mac = Fresh() };
         var there = await Scripts(place, until);
         var url = $"https://{Script}.{name}.workers.dev";
-        if (!take && there.ContainsKey(Script) && (Kept?.Url != url || await IsMine() == false)) throw new RelayFailure("Another PC already uses Eevee on this Cloudflare account.", taken: true);
+        if (!take && there.ContainsKey(Script) && (await IsMine(url) is var ours && Kept?.Url == url ? ours == false : ours != true)) throw new RelayFailure("Another PC already uses Eevee on this Cloudflare account.", taken: true);
         await Upload(relayCode, place, there.GetValueOrDefault(Script), relay, until);
         await Call("POST", $"accounts/{place}/workers/scripts/{Script}/subdomain", new JsonObject { ["enabled"] = true, ["previews_enabled"] = false }, until);
         relay = relay with { Url = url };
@@ -94,7 +94,7 @@ public sealed class RelaySetup(string token, string kept, Func<byte[]?> code, Ht
         catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException && !until.IsCancellationRequested) { return 0; }
     }
 
-    public async Task<bool?> IsMine() => Kept is not { } relay ? null : await Status(relay, default) switch { 426 => true, 401 => false, _ => null };
+    public async Task<bool?> IsMine(string? at = null) => Kept is not { } relay ? null : await Status(at is null ? relay : relay with { Url = at }, default) switch { 426 => true, 401 => false, _ => null };
 
     public async Task<int?> Asked()
     {

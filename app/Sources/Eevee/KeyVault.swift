@@ -160,6 +160,7 @@ final class KeyVault {
 
     func turnOn(replacing: Bool = false) async {
         guard !on, state != .busy else { return }
+        let replacing = replacing || store.bool(forKey: "keysReplace")
         state = .busy
         do {
             guard let there = await version() else { throw Trouble(words: "Your Cloudflare couldn’t be reached. Check your connection.") }
@@ -178,6 +179,7 @@ final class KeyVault {
             values.set(on: true, mine.filter { sent[$0.key] == nil || now[$0.key] != nil }.merging(now) { $1 })
             store.set(true, forKey: "keysInCloud")
             (on, isOpen) = (true, true)
+            store.removeObject(forKey: "keysReplace")
             gone = Set(sent.keys.filter { now[$0] == nil }.map(\.rawValue))
             for (key, value) in mine where device.read(key) == value { _ = device.write(key, "") }
             state = .still
@@ -186,7 +188,9 @@ final class KeyVault {
         } catch { state = .failed(error.localizedDescription) }
     }
 
-    private func fillAgain(replacing: Bool) {
+    func mayReplace() { store.set(true, forKey: "keysReplace") }
+
+    private func fillAgain() {
         saving?.cancel()
         Task {
             await saving?.value
@@ -196,24 +200,30 @@ final class KeyVault {
                 try? await Task.sleep(for: retry / 5)
             }
             let locks = locks
+            var gone = false
             for box in Keychain.Key.Box.allCases {
-                for _ in 0..<5 {
+                var found: Bool?
+                for _ in 0..<5 where found == nil {
                     guard on, isOpen else { return }
-                    do {
-                        if try await fetch(box, locks) == nil { try await put(box, values.all, locks) }
-                        break
-                    } catch is Locked {
-                        guard replacing else { break }
-                        do { try await put(box, values.all, locks); break } catch { try? await Task.sleep(for: retry / 5) }
-                    } catch { try? await Task.sleep(for: retry / 5) }
+                    do { found = try await fetch(box, locks) != nil } catch is Locked { found = !store.bool(forKey: "keysReplace") } catch { try? await Task.sleep(for: retry / 5) }
                 }
+                if found != true { gone = true }
             }
-            save()
+            guard on, isOpen else { return }
+            if gone { await moveAgain() } else { store.removeObject(forKey: "keysReplace"); save() }
         }
     }
 
-    func relayUpdated(replacing: Bool = false) {
-        if on { if isOpen { fillAgain(replacing: replacing) }; return }
+    private func moveAgain() async {
+        for (key, value) in values.all { guard device.write(key, value), device.read(key) == value else { state = .failed("The keychain didn’t take every key. Unlock it, then try again."); return } }
+        store.removeObject(forKey: "keysInCloud")
+        values.set(on: false, [:])
+        (on, isOpen, gone, turns, state) = (false, false, [], [:], .still)
+        await turnOn()
+    }
+
+    func relayUpdated() {
+        if on { if isOpen { fillAgain() }; return }
         state = .busy
         Task {
             for _ in 0..<30 {

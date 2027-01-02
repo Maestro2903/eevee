@@ -767,7 +767,7 @@ final class EeveeModel {
     var introducing = UserDefaults.own.bool(forKey: "introducing") { didSet { UserDefaults.own.set(introducing, forKey: "introducing"); if introducing, !oldValue { onStep = firstStep } } }
     private var onStep: SetupStep?
     var setupStep: SetupStep { get { onStep ?? firstStep } set { onStep = newValue } }
-    var pastCloud: Bool { vault.on || UserDefaults.own.bool(forKey: "askedCloud") }
+    var pastCloud: Bool { vault.on || UserDefaults.own.bool(forKey: "askedCloud") || UserDefaults.own.bool(forKey: "hadKeys") && !ring.works(ring.mind) }
     private var firstStep: SetupStep { .first(cloud: pastCloud, mind: ring.works(ring.mind), voice: ring.works(ring.speech)) }
     func endSetup() { (introducing, onStep) = (false, nil); UserDefaults.own.set(true, forKey: "askedCloud") }
     @ObservationIgnored private var takingBack: Task<Void, Never>?
@@ -808,7 +808,8 @@ final class EeveeModel {
         Keychain.vault = vault.values
         vault.onMove = { [weak self] in self?.keysMoved() }
         ring.onKey = { [weak self] service, key in self?.gotKey(service, key) }
-        ring.onRelay = { [weak self] anew in guard let self else { return }; anew || !phones.ready ? relayChanged() : vault.relayUpdated(replacing: ring.took) }
+        ring.onTake = { [weak self] in self?.vault.mayReplace() }
+        ring.onRelay = { [weak self] anew in guard let self else { return }; anew || !phones.ready ? relayChanged() : vault.relayUpdated() }
         google.onChange = { [weak self] in
             guard let self else { return }
             letters = []
@@ -846,7 +847,7 @@ final class EeveeModel {
         }
         if introducing, onStep == nil { onStep = firstStep }
         guard demo || ring.enough else { setup = .needsKeys; introducing = true; return }
-        if !demo, !vault.on, !vault.hasRelay, !introducing, !UserDefaults.own.bool(forKey: "askedCloud") { introducing = true }
+        if !demo, !vault.on, !vault.hasRelay, !introducing, !UserDefaults.own.bool(forKey: "askedCloud") { introducing = true; UserDefaults.own.set(true, forKey: "hadKeys") }
         if !demo, ring.works(.chatgpt) { await renewPlan() }
         guard mine == launches else { return }
         if !again && !keysAway || setup != .ready { setup = .starting }
@@ -1005,7 +1006,7 @@ final class EeveeModel {
     }
 
     private func relayChanged() {
-        vault.relayUpdated(replacing: ring.took)
+        vault.relayUpdated()
         guard !introducing else { if ring.enough { Task { endVoice(); await launch(again: true) } }; return }
         Task {
             endVoice()

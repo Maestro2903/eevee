@@ -140,6 +140,27 @@ public class VaultTests
     }
 
     [Fact]
+    public async Task TakingOverNeverLosesAKey()
+    {
+        var (safe, prefs, cloud) = (new Memory(), new Prefs(), new Cloud());
+        safe.Write("claude", "ai-key");
+        var v = Made(safe, prefs, cloud);
+        await v.TurnOn();
+        await Made(new Memory(), new Prefs(), cloud).TurnOn(true);
+        var theirs = cloud.Boxes["ai"].Sealed;
+        await v.RelayChanged();
+        Assert.Equal(theirs, cloud.Boxes["ai"].Sealed);
+        v.MayReplace();
+        cloud.Away = true;
+        await v.RelayChanged();
+        Assert.True(!v.On && safe.Read("claude") == "ai-key", "broken off halfway, the keys are back on the PC");
+        cloud.Away = false;
+        var next = Made(safe, prefs, cloud);
+        await next.AsWished();
+        Assert.True(next.On && safe.Read("claude") == "" && next.Read("claude") == "ai-key" && cloud.Boxes["ai"].Sealed != theirs);
+    }
+
+    [Fact]
     public async Task SetupGoesOnWhereItIsNeeded()
     {
         Assert.Equal([SetupStep.Cloud, SetupStep.Mind, SetupStep.Voice, SetupStep.More], [Assistant.FirstStep(false, true, true), Assistant.FirstStep(true, false, true), Assistant.FirstStep(true, true, false), Assistant.FirstStep(true, true, true)]);

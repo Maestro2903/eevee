@@ -7,7 +7,7 @@ public sealed partial class Assistant
     private SetupStep? at;
     public bool Introducing { get; private set; }
     public bool OnCloudflare => vault?.On == true;
-    public bool PastCloud => OnCloudflare || prefs.Yes("askedCloud");
+    public bool PastCloud => OnCloudflare || prefs.Yes("askedCloud") || prefs.Yes("hadKeys") && !Ring.Works(Ring.Mind);
     private SetupStep Needed => FirstStep(PastCloud, Ring.Works(Ring.Mind), Ring.Works(Ring.Speech));
     public SetupStep Step { get => at ?? Needed; set { at = value; Say(Part.Setup); } }
 
@@ -32,5 +32,6 @@ public sealed partial class Assistant
     private void Invites()
     {
         if (!Ring.CanWrite || prefs.Yes("introducing") || vault is { On: false, HasRelay: false } && !prefs.Yes("askedCloud")) Introduce();
+        if (Introducing && Ring.CanWrite && !OnCloudflare) prefs.Set("hadKeys", true);
     }
 }

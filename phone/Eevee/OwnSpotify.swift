@@ -47,15 +47,15 @@ struct OwnSpotify {
             let data: Data, reply: URLResponse
             do { (data, reply) = try await session.data(for: r) } catch is CancellationError { throw CancellationError() } catch { throw Problem(errorDescription: "Eevee can’t reach Spotify right now.") }
             let status = (reply as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 401, !refused { refused = true; access = try await pass(refused: access); continue }
+            let why = (401...403).contains(status) ? String(decoding: data, as: UTF8.self).lowercased() : "", lacks = why.contains("scope") || why.contains("permissions missing")
+            if status == 401, !refused, !lacks { refused = true; access = try await pass(refused: access); continue }
             if status >= 500, !waits.isEmpty { try await Task.sleep(for: .milliseconds(waits.removeFirst())); continue }
             switch status {
             case 200..<300: return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             case 404 where path.hasSuffix("/player/play") && query["device_id"] != nil: throw Problem(errorDescription: Self.asleep)
             case 404 where path.contains("/player"): throw Problem(errorDescription: "Nothing is playing in Spotify.")
             case 401, 403:
-                let why = String(decoding: data, as: UTF8.self).lowercased()
-                throw Problem(errorDescription: why.contains("scope") ? "Connect Spotify again in Eevee’s Settings on your Mac." : why.contains("volume") ? "This device doesn’t let Spotify change its volume. Its own buttons do." : why.contains("premium") ? "Spotify refused. This needs Spotify Premium." : "Spotify refused that.")
+                throw Problem(errorDescription: lacks ? "Connect Spotify again in Eevee’s Settings on your Mac." : why.contains("volume") ? "This device doesn’t let Spotify change its volume. Its own buttons do." : why.contains("premium") ? "Spotify refused. This needs Spotify Premium." : "Spotify refused that.")
             case 429: throw Problem(errorDescription: "Spotify is asking Eevee to slow down. Try again in a minute.")
             case 500...: throw Problem(errorDescription: "Spotify’s own service is having trouble. Try again in a moment.")
             default: throw Problem(errorDescription: "Spotify couldn’t do that.")

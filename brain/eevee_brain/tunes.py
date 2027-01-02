@@ -15,6 +15,10 @@ class NotStarted(music.MusicError):
     pass
 
 
+class Lacks(music.MusicError):
+    pass
+
+
 ASLEEP = "Spotify is asleep on this phone. Open it once, and songs start from here."
 
 
@@ -62,7 +66,7 @@ class Tunes:
         except NeedsAgain:
             if opens:
                 await self._open(uri)
-            raise music.MusicError(ASK_AGAIN + (" For now the song is open in Spotify there." if opens else "")) from None
+            raise Lacks(ASK_AGAIN + (" For now the song is open in Spotify there." if opens else "")) from None
         except SpotifyError as e:
             if not opens:
                 raise NotStarted(str(e)) from None

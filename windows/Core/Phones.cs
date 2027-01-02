@@ -183,7 +183,7 @@ public sealed partial class Assistant
 
     public IReadOnlyList<string> Lent => [.. (string[])(HasSpotify ? ["Spotify"] : []), .. (string[])(Browses?.HasKey == true ? ["Browserbase"] : []), .. plugs.Where(p => p.On && p.Url.StartsWith("https://", StringComparison.Ordinal)).Select(p => p.Name)];
     public bool RelayIsOld { get; private set; }
-    public void TakeOver(CloudAccount? on) => _ = SetUp(on, true);
+    public void TakeOver(CloudAccount? on) { vault?.MayReplace(); _ = SetUp(on, true); }
 
     private void KeepRelayNew(int mine, double after = 30) => later(TimeSpan.FromSeconds(after), async () =>
     {
@@ -211,7 +211,7 @@ public sealed partial class Assistant
             if (token == key) KeepsToken = safe?.Write("cloudflare", key) == true;
             (Relay, RelayIsOld) = (new RelayState.Ready(), false);
             Say(Part.Phones);
-            if (vault is not null) _ = vault.RelayChanged(take);
+            if (vault is not null) _ = vault.RelayChanged();
             var now = its.Kept;
             if (had is null || now is null || had.Url != now.Url || had.Key != now.Key || had.Mac != now.Mac || !Phones.Ready) await Renewed();
         }

@@ -267,7 +267,8 @@ class Spotify:
                 )
             except httpx.HTTPError:
                 raise SpotifyError("Eevee can't reach Spotify right now.") from None
-            if r.status_code == 401 and not refused:
+            lacks = r.status_code in (401, 403) and any(word in r.text.lower() for word in ("scope", "permissions missing"))
+            if r.status_code == 401 and not refused and not lacks:
                 refused, self._refused, self._access = True, access, ""
                 continue
             if r.status_code >= 500 and waits:
@@ -278,7 +279,7 @@ class Spotify:
             logger.warning(f"Spotify answered {r.status_code} to {method} {re.sub(r'/[A-Za-z0-9]{15,}', '/…', path)}: {_why(r)}")
         if r.status_code == 404 and "/player" in path:
             raise NobodyThere("Nothing is playing in Spotify yet, so there's no queue to add to." if path.endswith("/queue") else "Nothing is playing in Spotify.")
-        if r.status_code in (401, 403) and "scope" in r.text.lower():
+        if lacks:
             raise NeedsAgain(ASK_AGAIN)
         if r.status_code == 403 and "volume" in r.text.lower():
             raise SpotifyError("That device doesn't let Spotify change its volume. Use its own buttons.")
