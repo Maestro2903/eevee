@@ -19,7 +19,7 @@ public sealed record Moment(int Id, What What, bool Old = false);
 
 public sealed record Card(string Id, string Kind, JsonObject Data)
 {
-    public bool Waits => Kind == "approval" && Data.Text("status") is "" or "waiting" && Kind == "approval";
+    public bool Waits => Kind == "approval" && Data.Text("status") is ("" or "waiting");
     public static Card? Of(JsonObject e) => e.Text("id") is { Length: > 0 } id && e.Text("kind") is { Length: > 0 } kind ? new Card(id, kind, e.Inside("data") ?? []) : null;
 }
 

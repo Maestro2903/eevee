@@ -1,0 +1,141 @@
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace Eevee;
+
+internal sealed partial class Composer : UserControl
+{
+    private readonly Assistant it;
+    private readonly TextBox box;
+    private readonly ContentControl given = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+    private readonly StackPanel fixing;
+    private readonly Button send, stop;
+    private readonly DropDownButton model;
+    private readonly ModelPicker picker;
+    private string? correcting;
+
+    public Composer(Assistant it)
+    {
+        this.it = it;
+        box = new TextBox { PlaceholderText = "Ask Eevee", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 220, BorderThickness = new Thickness(0), FontSize = 15, Padding = new Thickness(12, 10, 12, 6), Background = new SolidColorBrush(Look.Of(0)) };
+        foreach (var n in new[] { "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBackground" }) box.Resources[n] = new SolidColorBrush(Look.Of(0));
+        foreach (var n in new[] { "TextControlBorderThemeThicknessFocused", "TextControlBorderThemeThickness" }) box.Resources[n] = new Thickness(0);
+        AutomationProperties.SetName(box, "Message Eevee");
+        box.PreviewKeyDown += Key;
+        box.TextChanged += (_, _) => Buttons();
+        box.Paste += Paste;
+        var add = Look.Icon("\uE710", "Add a picture or file", () => _ = Pick(), 16);
+        picker = new ModelPicker(it);
+        model = new DropDownButton { Background = new SolidColorBrush(Look.Of(0)), BorderThickness = new Thickness(0), Padding = new Thickness(8, 5, 8, 5), Flyout = picker };
+        ToolTipService.SetToolTip(model, "Change the model");
+        send = Round("\uE74A", "Send", Send);
+        stop = Round("\uE71A", "Stop", it.Interrupt);
+        fixing = Look.Side(8, Look.Glyph("\uE70F", 12), Look.Text("Editing your message", "Small"), Look.Icon("\uE711", "Stop editing", () => it.Correct(null), 10));
+        fixing.Padding = new Thickness(14, 6, 0, 0);
+        foreach (var c in fixing.Children.OfType<FrameworkElement>()) c.VerticalAlignment = VerticalAlignment.Center;
+        var row = Look.Spread(4, (add, false), (model, false), (new Grid(), true), (stop, false), (send, false));
+        row.Padding = new Thickness(6, 0, 6, 6);
+        given.Margin = new Thickness(10, 10, 10, 0);
+        Content = Look.Boxed("Box", Look.Stack(0, fixing, given, box, row));
+        it.Changed += Draw;
+        Draw(Part.All);
+    }
+
+    public void Focus() => DispatcherQueue.TryEnqueue(() => box.Focus(FocusState.Programmatic));
+    public ModelPicker Picker => picker;
+    public void OpenPicker() => picker.ShowAt(model);
+
+    private static Button Round(string glyph, string name, Action act)
+    {
+        var b = new Button { Content = Look.Glyph(glyph, 14), Style = (Style)Application.Current.Resources["AccentButtonStyle"], Width = 32, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(16) };
+        AutomationProperties.SetName(b, name);
+        ToolTipService.SetToolTip(b, name);
+        b.Click += (_, _) => act();
+        return b;
+    }
+
+    private void Draw(Part what)
+    {
+        if (what.HasFlag(Part.Given))
+        {
+            given.Visibility = it.Giving.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            given.Content = it.Giving.Count > 0 ? ChatPage.Given(it.Giving, it.TakeOff) : null;
+            if (it.Correcting != correcting) { correcting = it.Correcting; if (correcting is not null) { box.Text = correcting.Replace("\n", "\r"); box.Select(box.Text.Length, 0); Focus(); } }
+            fixing.Visibility = correcting is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if ((what & (Part.Model | Part.Chat | Part.Setup)) != 0)
+        {
+            model.Content = Look.Text(it.Thinks.Label, "Small", 1);
+            model.Visibility = it.Thinks.Model.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(model, "Model, " + it.Thinks.Label);
+        }
+        Buttons();
+    }
+
+    private void Buttons()
+    {
+        stop.Visibility = it.Writing && it.Phase != Phase.Listening ? Visibility.Visible : Visibility.Collapsed;
+        send.IsEnabled = box.Text.Trim().Length > 0 || it.Giving.Count > 0;
+    }
+
+    private static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+
+    private void Key(object _, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && !Held(VirtualKey.Shift) && !Held(VirtualKey.Control)) { e.Handled = true; Send(); }
+        else if (e.Key == VirtualKey.Escape) { e.Handled = true; if (it.Correcting is not null) it.Correct(null); else if (it.Writing) it.Interrupt(); }
+    }
+
+    private void Send()
+    {
+        if (!send.IsEnabled || it.Setup != Setup.Ready) return;
+        var text = box.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+        box.Text = "";
+        it.Type(text);
+        Focus();
+    }
+
+    private async Task Pick()
+    {
+        var ask = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+        ask.FileTypeFilter.Add("*");
+        it.Give((await ask.PickMultipleFilesAsync()).Select(f => f.Path));
+        Focus();
+    }
+
+    private async void Paste(object _, TextControlPasteEventArgs e)
+    {
+        var all = Clipboard.GetContent();
+        if (all.Contains(StandardDataFormats.StorageItems)) { e.Handled = true; it.Give((await all.GetStorageItemsAsync()).Select(i => i.Path)); return; }
+        if (all.Contains(StandardDataFormats.Text) || !all.Contains(StandardDataFormats.Bitmap)) return;
+        e.Handled = true;
+        try
+        {
+            using var stream = await (await all.GetBitmapAsync()).OpenReadAsync();
+            var image = await (await BitmapDecoder.CreateAsync(stream)).GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Eevee", "Files", "Pasted");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"Pasted {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
+            using (var to = new InMemoryRandomAccessStream())
+            {
+                var made = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, to);
+                made.SetSoftwareBitmap(image);
+                await made.FlushAsync();
+                to.Seek(0);
+                using var file = File.Create(path);
+                await to.AsStreamForRead().CopyToAsync(file);
+            }
+            it.Give([path]);
+        }
+        catch (Exception why) when (why is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { it.Report("That picture couldn’t be kept."); }
+    }
+}
