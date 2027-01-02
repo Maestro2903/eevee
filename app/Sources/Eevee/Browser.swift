@@ -11,6 +11,7 @@ final class Browser: NSObject {
     private(set) var turn = ""
     private(set) var canBack = false
     private(set) var canForward = false
+    private(set) var full = false
     @ObservationIgnored var stop: () -> Void = {}
     @ObservationIgnored var hires: () async throws -> CloudBrowser? = { nil }
     @ObservationIgnored private var cloud: CloudBrowser?
@@ -51,9 +52,12 @@ final class Browser: NSObject {
     func show(front: Bool = true) {
         let web = made()
         if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1060, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1060, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             (w.title, w.isReleasedWhenClosed, w.minSize, w.delegate) = ("Eevee’s browser", false, CGSize(width: 520, height: 400), self)
             w.contentView = NSHostingView(rootView: BrowserView(it: self, web: web))
+            (w.titlebarAppearsTransparent, w.titleVisibility, w.titlebarSeparatorStyle, w.toolbarStyle) = (true, .hidden, .none, .unified)
+            w.toolbar = NSToolbar()
+            w.initialFirstResponder = web
             w.setFrameAutosaveName("browser")
             if !w.setFrameUsingName("browser") { w.center() }
             window = w
@@ -69,6 +73,7 @@ final class Browser: NSObject {
         c.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
         c.mediaTypesRequiringUserActionForPlayback = .all
         c.preferences.isElementFullscreenEnabled = false
+        c.preferences.inactiveSchedulingPolicy = .none
         c.userContentController.addUserScript(WKUserScript(source: Self.watch, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         let made = WKWebView(frame: CGRect(x: 0, y: 0, width: 1060, height: 710), configuration: c)
         (made.navigationDelegate, made.uiDelegate, made.allowsBackForwardNavigationGestures) = (self, self, true)
@@ -307,6 +312,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     }
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
 
+    func windowWillEnterFullScreen(_ notification: Notification) { window?.toolbar = nil; full = true }
+    func windowWillExitFullScreen(_ notification: Notification) { full = false }
+    func windowDidExitFullScreen(_ notification: Notification) { window?.toolbar = NSToolbar() }
+
     func windowWillClose(_ notification: Notification) {
         if cloud != nil, turn.isEmpty { return }
         (turn, opened) = ("", cloud != nil)
@@ -332,7 +341,7 @@ struct BrowserView: View {
                     .padding(.horizontal, 13).frame(height: 34).background(.primary.opacity(0.07), in: .capsule).contentShape(.capsule).onTapGesture { typing = true }
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.leading, it.full ? 8 : 82).padding(.trailing, 10).frame(height: 52)
             if it.working || !it.turn.isEmpty {
                 HStack(spacing: 11) {
                     if it.turn.isEmpty { ProgressView().controlSize(.small) } else { Icon("cursor", size: 18).foregroundStyle(Color.marker) }
@@ -344,16 +353,20 @@ struct BrowserView: View {
                     if !it.turn.isEmpty { Button("Done") { it.done() }.buttonStyle(InkButton()) }
                     Button("Stop") { it.stop() }.buttonStyle(QuietButton())
                 }
-                .padding(.horizontal, 15).padding(.vertical, 9).background(Color.soft).transition(.opacity)
+                .padding(.horizontal, 14).padding(.vertical, 8).background(Color.soft, in: .rect(cornerRadius: 12)).padding(.horizontal, 8).padding(.bottom, 8).transition(.opacity)
             }
-            Color.hairline.frame(height: 1)
+            Group {
             if let live = it.live {
                 LivePage(url: live).overlay { if it.turn.isEmpty { Color.clear.contentShape(.rect).onTapGesture {} } }
             } else { Page(web: web) }
+            }
+            .clipShape(.rect(cornerRadius: 12)).padding([.horizontal, .bottom], 8)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(Color.page).font(.ui(14)).foregroundStyle(Color.ink).tint(.ink)
         .animation(.fluid, value: it.working).animation(.fluid, value: it.turn)
-        .onChange(of: it.address, initial: true) { if !typing { typed = it.address } }
+        .onChange(of: it.address, initial: true) { if !typing || it.working { typed = it.address } }
+        .onChange(of: typing) { if !typing { typed = it.address } }
     }
 
     private struct Page: NSViewRepresentable {

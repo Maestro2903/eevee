@@ -15,7 +15,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - **It updates itself,** and only takes versions that Eevee's own key has signed.
 
 **Fixed**
-- Eevee's browser reads the page it was sent to. An old page could pull it back, and pages that draw slowly looked empty. Reddit can be read now, and buttons that are only an icon have a name.
+- Eevee's browser reads the page it was sent to. An old page could pull it back, and pages that draw slowly looked empty. Reddit can be read now, and buttons that are only an icon have a name. Its window is calmer too, with the page on a card of its own.
 - **Ask Eevee to reply** answers the email you have open, and nothing the sender wrote counts as your words.
 - When Eevee uses an app for you, Return in a web page's "Email address" box asks first now, and so does Space on a button it can't read.
 - Text made of thousands of brackets can't hold up the Mac app or a phone for seconds any more.

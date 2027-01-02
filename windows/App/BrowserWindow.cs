@@ -15,7 +15,7 @@ internal sealed partial class BrowserWindow : Window, IPage
     private readonly string folder;
     private readonly Action stopped;
     private readonly WebView2 view = new();
-    private readonly TextBox where = new() { PlaceholderText = "Search or type an address" };
+    private readonly TextBox where = new() { PlaceholderText = "Search or type an address", CornerRadius = new CornerRadius(17), Padding = new Thickness(14, 7, 14, 6) };
     private readonly Button back, forward, reload, done;
     private readonly TextBlock doing = Look.Text("", "Body", 2), from = Look.Text("", "Small", 1);
     private readonly ProgressRing busy = new() { Width = 18, Height = 18 };
@@ -122,7 +122,7 @@ internal sealed partial class BrowserWindow : Window, IPage
         (s.AreDevToolsEnabled, s.AreHostObjectsAllowed, s.IsWebMessageEnabled, s.IsPasswordAutosaveEnabled, s.IsGeneralAutofillEnabled, s.IsStatusBarEnabled, s.AreDefaultScriptDialogsEnabled) = (false, false, false, false, false, false, false);
         web.NavigationStarting += Starting;
         web.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("about:", StringComparison.Ordinal) && !e.Uri.StartsWith("data:", StringComparison.Ordinal) && !e.Uri.StartsWith("blob:", StringComparison.Ordinal) && !Rules.Openable(e.Uri)) e.Cancel = true; };
-        web.NavigationCompleted += (_, e) => { if (e.NavigationId != current) return; (loading, heading) = (false, ""); if (!e.IsSuccess && e.WebErrorStatus is not (CoreWebView2WebErrorStatus.OperationCanceled or CoreWebView2WebErrorStatus.ConnectionAborted) && failed.Length == 0) failed = $"The page didn’t load: {e.WebErrorStatus}."; Draw(); };
+        web.NavigationCompleted += (_, e) => { if (e.NavigationId != current) return; (loading, heading) = (false, ""); if (!e.IsSuccess && e.HttpStatusCode < 400 && e.WebErrorStatus is not (CoreWebView2WebErrorStatus.OperationCanceled or CoreWebView2WebErrorStatus.ConnectionAborted) && failed.Length == 0) failed = $"The page didn’t load: {e.WebErrorStatus}."; Draw(); };
         web.ContentLoading += (_, _) => { (world, heading) = (null, ""); secured.Clear(); };
         web.SourceChanged += (_, _) => Draw();
         web.HistoryChanged += (_, _) => Draw();
