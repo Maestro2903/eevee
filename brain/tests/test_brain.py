@@ -94,6 +94,7 @@ class Rig:
         return websockets.connect(
             f"ws://127.0.0.1:{self.port}/{path}",
             additional_headers={"Authorization": f"Bearer {token}", **headers},
+            open_timeout=10 * SLOWER,
         )
 
     async def _read_control(self):

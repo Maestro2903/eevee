@@ -3,12 +3,14 @@ import io
 import os
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
 
-from eevee_brain import computer, here, windows
+from eevee_brain import computer, here, music, windows, winmusic
 from eevee_brain.approvals import ActionError
 from eevee_brain.shell import opened
 
@@ -148,3 +150,63 @@ async def test_the_terminal_is_powershell_and_is_shown_again_to_a_phone_that_com
     await shell.close()
     await asyncio.wait_for(over.wait(), 10)
     assert await computer.run_command("(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Measure-Object).Count") == "0"
+
+
+class Player:
+    def __init__(self, app="Spotify.exe", playing=True):
+        start = datetime(2027, 1, 2, tzinfo=UTC)
+        self.source_app_user_model_id, self.did = app, []
+        self.info = SimpleNamespace(playback_status=4 if playing else 5, is_shuffle_active=False, auto_repeat_mode=0)
+        self.line = SimpleNamespace(position=timedelta(seconds=30), end_time=timedelta(seconds=200), last_updated_time=start)
+        self.about = SimpleNamespace(title="Midnight City", artist="M83", album_artist="", album_title="Hurry Up")
+
+    def get_playback_info(self):
+        return self.info
+
+    def get_timeline_properties(self):
+        return self.line
+
+    async def try_get_media_properties_async(self):
+        return self.about
+
+    def __getattr__(self, name):
+        async def done(*given):
+            self.did.append((name, *given))
+            return True
+        return done
+
+
+async def test_music_is_steered_through_windows_itself(monkeypatch):
+    spotify, film = Player(playing=False), Player("chrome.exe")
+
+    async def there():
+        return [film, spotify]
+
+    monkeypatch.setattr(winmusic, "_sessions", there)
+    monkeypatch.setattr(winmusic, "_volume", lambda level=None: 0.4)
+    monkeypatch.setattr(winmusic, "_running", lambda: True)
+    monkeypatch.setattr(music, "WINDOWS", True)
+    now = await music.now_playing()
+    assert now == {"playing": False, "title": "Midnight City", "artist": "M83", "album": "Hurry Up", "artwork": None, "position": 30.0, "duration": 200.0, "volume": 40, "shuffling": False, "repeating": False}
+    await music.control("next")
+    await music.control("shuffle")
+    await music.adjust("seek", 12.5)
+    assert spotify.did == [("try_skip_next_async",), ("try_change_shuffle_active_async", True), ("try_change_playback_position_async", 125_000_000)] and film.did == []
+    start = datetime(2027, 1, 2, tzinfo=UTC)
+    assert winmusic.where(timedelta(seconds=30), start, True, timedelta(seconds=200), start + timedelta(seconds=7)) == 37
+    assert winmusic.where(timedelta(seconds=30), start, True, timedelta(seconds=200), start + timedelta(hours=1)) == 200
+    assert winmusic.where(timedelta(seconds=30), datetime(1601, 1, 1, tzinfo=UTC), True, timedelta(0), start) == 30
+
+    async def nothing():
+        return [film]
+
+    monkeypatch.setattr(winmusic, "_sessions", nothing)
+    assert await music.now_playing() is None
+    with pytest.raises(music.MusicError, match="nothing to play"):
+        await music.control("pause")
+
+
+@only_windows
+async def test_windows_says_what_plays_and_runs():
+    assert await winmusic.now_playing() is None and not winmusic._running() and not windows.seen("spotify.exe")
+    assert os.getpid() in windows.processes("python.exe") and windows.knows("http") and not windows.knows("eevee-never")

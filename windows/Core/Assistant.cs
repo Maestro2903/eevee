@@ -12,7 +12,7 @@ public abstract record Place
 }
 
 [Flags]
-public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, All = 8191 }
+public enum Part { None = 0, Setup = 1, Place = 2, Chat = 4, Cards = 8, Phase = 16, Talks = 32, Model = 64, Notice = 128, Memory = 256, Spending = 512, Found = 1024, Given = 2048, Voice = 4096, Phones = 8192, All = 16383 }
 
 public sealed record Fact(int Id, string Text);
 
@@ -28,7 +28,7 @@ public sealed partial class Assistant
     private int count;
     private int? mine, hers;
     private string before = "";
-    private bool writing, launching;
+    private bool writing, launching, unheard;
     private int restarts, launches;
     private int? asksOlder;
     private (int Id, int Turns, int Mark)? joining;
@@ -99,12 +99,14 @@ public sealed partial class Assistant
             config["learn"] = Learns;
             config["effort"] = prefs.Text("effort", "low");
             config["mac_name"] = Environment.MachineName;
+            AddPhoneKeys(config);
             await brain.Start(config);
             if (mine != launches) return;
             speaksWith = voice;
             Setup = Setup.Ready;
             brain.Send("check_keys");
             brain.Send("skills");
+            brain.Send("phones");
             SendSpeech();
             later(TimeSpan.FromMinutes(1), () => { if (mine == launches) restarts = 0; });
         }
@@ -119,7 +121,7 @@ public sealed partial class Assistant
 
     private async Task Again()
     {
-        (writing, Phase) = (false, Phase.Asleep);
+        (writing, unheard, Phase) = (false, false, Phase.Asleep);
         if (line is not null) Ended();
         if (restarts++ < 3) { await Launch(true); return; }
         (Setup, Why) = (Setup.Failed, "Eevee’s brain keeps stopping. Try again, or look at the log.");
@@ -193,9 +195,14 @@ public sealed partial class Assistant
 
     private void Write()
     {
-        if (writing || Talking) return;
+        if (writing || Talking) { unheard = writing; return; }
         writing = true;
-        brain.Write(OnNewPage ? "new" : CurrentTalk?.ToString() ?? "", () => { writing = false; Phase = Phase.Asleep; Say(Part.Phase); });
+        brain.Write(OnNewPage ? "new" : CurrentTalk?.ToString() ?? "", () =>
+        {
+            (writing, Phase) = (false, Phase.Asleep);
+            if (unheard && Setup == Setup.Ready) { unheard = false; Write(); }
+            Say(Part.Phase);
+        });
     }
 
     public void Interrupt() => brain.Send("interrupt");
@@ -317,13 +324,14 @@ public sealed partial class Assistant
     {
         var type = e.Text("type");
         if (answers.ContainsKey(type)) { _ = Reply(type, e); return; }
+        if (FromPhones(e)) return;
         switch (type)
         {
             case "state":
                 if (!Enum.TryParse<Phase>(e.Text("state"), true, out var next)) break;
                 if (next == Phase.Asleep && Talking) break;
                 Phase = next;
-                if (next == Phase.Thinking) hers = null;
+                if (next == Phase.Thinking) (hers, unheard) = (null, false);
                 if (next == Phase.Listening) Caption = "";
                 Say(Part.Phase);
                 break;

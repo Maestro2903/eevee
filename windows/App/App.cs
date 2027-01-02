@@ -80,6 +80,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
         it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
         if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), new Ear(Path.Combine(AppContext.BaseDirectory, "Ear")));
+        it.Use(safe, t => new RelaySetup(t, Path.Combine(Folder, "cloud.json"), () => File.Exists(RelayCode) ? File.ReadAllBytes(RelayCode) : null), Hello.Asks);
         it.Copies += Copy;
         it.Opens += Show;
         window = new MainWindow(it, prefs);
@@ -129,6 +130,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     }
 
     public void Front() => main?.TryEnqueue(() => window?.Front());
+    private static string RelayCode => Path.Combine(AppContext.BaseDirectory, "relay.js");
+    public static Task<bool> Sure(string title, string text, string yes) => ((App)Current).window is { } w ? w.Sure(title, text, yes) : Task.FromResult(false);
     public static nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current).window);
 
     public static void Copy(string text)

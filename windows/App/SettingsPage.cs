@@ -58,6 +58,7 @@ internal sealed partial class SettingsPage : UserControl
             Head("Voice"), Row("Voice provider", "", speech), Row("Voice", "", voice),
             Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
             Row("Shortcut to talk", "", shortcut), Keys(Service.Speakers),
+            Head("Phone"), new PhonePart(it),
             Head("Memory"), Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 6, 16, 6)),
             Head("Usage"), Look.Boxed("Card", Look.Stack(14, sum, used), Look.All(16)),
             Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays),

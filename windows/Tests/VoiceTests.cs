@@ -132,6 +132,24 @@ public class VoiceTests
     }
 
     [Fact]
+    public async Task AQuestionTypedWhileTheOldChatClosesIsStillAnswered()
+    {
+        var (it, brain, _, _) = await Ready();
+        it.Type("one");
+        var first = brain.Closes!;
+        brain.Say("""{"type":"state","state":"thinking"}""");
+        it.NewChat();
+        it.Type("two");
+        Assert.Same(first, brain.Closes);
+        first();
+        Assert.NotSame(first, brain.Closes);
+        var second = brain.Closes!;
+        brain.Say("""{"type":"state","state":"thinking"}""");
+        second();
+        Assert.Same(second, brain.Closes);
+    }
+
+    [Fact]
     public async Task TypingWhileTalkingGoesIntoTheSameTalk()
     {
         var (it, brain, _, _) = await Ready();

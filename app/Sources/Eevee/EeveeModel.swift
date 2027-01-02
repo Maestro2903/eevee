@@ -489,6 +489,7 @@ final class EeveeModel {
     var calling: Bool { voice != nil }
     var writing: Bool { voice == nil && [.thinking, .working].contains(phase) }
     @ObservationIgnored private var pen: URLSessionWebSocketTask?
+    @ObservationIgnored private var unheard = false
     private(set) var reading: String?
     @ObservationIgnored private var readingID = ""
     @ObservationIgnored private var aloud: [NSSound] = []
@@ -1421,14 +1422,16 @@ final class EeveeModel {
         stopReading()
         overlaid = overScreen
         if overScreen { clearing?.cancel(); overlay?.show() }
-        guard pen == nil else { return }
+        guard pen == nil else { unheard = true; return }
         let socket = brain.openVoice(written: true, talk: shows)
         pen = socket
+        unheard = false
         Task { [weak self] in
             while (try? await socket.receive()) != nil {}
             guard let self, self.pen === socket else { return }
             self.pen = nil
-            if self.voice == nil { self.wrote() }
+            guard self.voice == nil else { return }
+            if self.unheard, self.setup == .ready { self.write(overScreen: self.overlaid) } else { self.wrote() }
         }
     }
 
@@ -2131,7 +2134,7 @@ final class EeveeModel {
             if let next = Phase(rawValue: e["state"] as? String ?? "") {
                 if next == .asleep, voice == nil { wrote() } else if next != .asleep, voice != nil || next == .thinking || next == .working { phase = next }
                 if next == .thinking, voice != nil { Task { try? await audio.converse() } }
-                if next == .thinking { liveEevee = nil }
+                if next == .thinking { (liveEevee, unheard) = (nil, false) }
                 if next == .thinking || next == .speaking { asking = nil }
                 if next == .listening && !typing { caption = overlaid ? asking : nil }
             }

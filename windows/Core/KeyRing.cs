@@ -41,6 +41,7 @@ public sealed class KeyRing
     public (Service Service, string Model)? Work => Service.Of(prefs.Text("workMind")) is { } s && Works(s) ? (s, prefs.Text("workModel")) : null;
 
     public KeyState State(Service s) => state[s];
+    public string Key(Service s) => safe.Read(s.Id);
     public bool Works(Service s) => state[s] is KeyState.Works;
     public bool Enough => Works(Mind) && Works(Speech);
     public bool CanWrite => Works(Mind);

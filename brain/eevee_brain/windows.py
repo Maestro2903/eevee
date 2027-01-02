@@ -65,6 +65,57 @@ def recycle(path: Path) -> None:
         raise OSError(failed, "The Recycle Bin didn't take it.")
 
 
+def processes(name: str) -> set[int]:
+    import win32com.client
+    import pythoncom
+
+    pythoncom.CoInitialize()
+    try:
+        there = win32com.client.GetObject("winmgmts:")
+        return {int(p.Properties_("ProcessId").Value) for p in there.ExecQuery(f"SELECT ProcessId FROM Win32_Process WHERE Name = '{name}'")}
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _shown(name: str) -> list[int]:
+    import win32gui
+    import win32process
+
+    mine, found = processes(name), []
+
+    def look(window: int, _) -> bool:
+        if win32gui.IsWindowVisible(window) and win32gui.GetWindowText(window) and win32process.GetWindowThreadProcessId(window)[1] in mine:
+            found.append(window)
+        return True
+
+    win32gui.EnumWindows(look, None)
+    return found
+
+
+def seen(name: str) -> bool:
+    import win32gui
+
+    return any(not win32gui.IsIconic(w) for w in _shown(name))
+
+
+def tuck(name: str) -> None:
+    import win32gui
+
+    for window in _shown(name):
+        if not win32gui.IsIconic(window):
+            win32gui.ShowWindow(window, 7)
+
+
+def knows(scheme: str) -> bool:
+    import winreg
+
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, scheme))
+    except OSError:
+        return False
+    return True
+
+
 def terminal() -> tuple[str, dict[str, str], str]:
     import win32api
     import win32con
@@ -80,7 +131,6 @@ def terminal() -> tuple[str, dict[str, str], str]:
 def _index(question: str, most: int) -> list[str]:
     import pythoncom
     import win32com.client
-
     pythoncom.CoInitialize()
     try:
         link = win32com.client.Dispatch("ADODB.Connection")

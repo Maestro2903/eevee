@@ -1,5 +1,6 @@
 import asyncio
 
+from . import winmusic
 from .here import WINDOWS
 from .spotify import URI
 
@@ -47,8 +48,6 @@ class MusicError(Exception):
 
 
 async def _osascript(script: str, timeout: float = 10) -> str:
-    if WINDOWS:
-        raise MusicError("Eevee can't play music on Windows by itself yet.")
     proc = await asyncio.create_subprocess_exec(
         "/usr/bin/osascript", "-e", script,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -95,10 +94,14 @@ def parse_now_playing(text: str) -> dict | None:
 
 
 async def now_playing() -> dict | None:
-    return parse_now_playing(await _osascript(_NOW_PLAYING))
+    return await winmusic.now_playing() if WINDOWS else parse_now_playing(await _osascript(_NOW_PLAYING))
 
 
 async def ready() -> None:
+    if WINDOWS:
+        if not await winmusic.ready():
+            raise MusicError("Spotify isn't installed on this PC, or didn't start.")
+        return
     for _ in range(20):
         if await _osascript(_READY, timeout=30) == "on":
             return
@@ -112,7 +115,7 @@ async def ready() -> None:
 async def play_uri(uri: str) -> dict | None:
     if not URI.fullmatch(uri):
         raise MusicError("That isn't something Spotify can play.")
-    await _osascript(_PLAY % uri, timeout=60)
+    await (winmusic.play(uri) if WINDOWS else _osascript(_PLAY % uri, timeout=60))
     return await started()
 
 
@@ -127,6 +130,10 @@ async def started() -> dict | None:
 
 
 async def adjust(what: str, value: float) -> dict | None:
+    if WINDOWS:
+        if not await (winmusic.seek(value) if what == "seek" else winmusic.volume(value)):
+            raise MusicError("Spotify isn't open, or plays nothing.")
+        return await now_playing()
     if await _osascript(_NOW_PLAYING) == "off":
         raise MusicError("Spotify isn't open.")
     if what == "seek":
@@ -139,6 +146,13 @@ async def adjust(what: str, value: float) -> dict | None:
 async def control(action: str) -> dict | None:
     if action not in _ACTIONS:
         raise MusicError(f"Unknown action: {action}")
+    if WINDOWS:
+        if action == "play":
+            await ready()
+        if not await winmusic.act(action):
+            raise MusicError("Spotify has nothing to play right now.")
+        await asyncio.sleep(0.35)
+        return await now_playing()
     if action != "play" and await _osascript(_NOW_PLAYING) == "off":
         raise MusicError("Spotify isn't open.")
     if action == "play":

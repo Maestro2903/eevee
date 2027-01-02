@@ -11,13 +11,13 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
 {
     private readonly List<string> said = [];
 
-    private async Task Picture(string name)
+    private async Task Picture(string name, bool outside = false)
     {
         await Task.Delay(700);
         Directory.CreateDirectory(folder);
-        window.Front();
-        var (w, h) = (window.AppWindow.Size.Width, window.AppWindow.Size.Height);
-        var pixels = Screen(window.AppWindow.Position.X, window.AppWindow.Position.Y, w, h);
+        var (x, y, w, h) = (window.AppWindow.Position.X, window.AppWindow.Position.Y, window.AppWindow.Size.Width, window.AppWindow.Size.Height);
+        if (outside) { var all = Microsoft.UI.Windowing.DisplayArea.Primary.OuterBounds; (x, y, w, h) = (all.X, all.Y, all.Width, all.Height); } else window.Front();
+        var pixels = Screen(x, y, w, h);
         using var to = new InMemoryRandomAccessStream();
         var made = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, to);
         made.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
@@ -96,7 +96,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             window.AppWindow.Hide();
             it.Type("tidy my desktop");
             await Until("the card outside", () => it.Floating.Any(f => it.Cards[f].Waits));
-            await Picture("2c floating");
+            await Picture("2c floating", true);
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
@@ -126,6 +126,8 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Picture("7 settings");
             ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 620, null, true);
             await Picture("8 keys");
+            ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 1500, null, true);
+            await Picture("8b voice and phone");
             ((SettingsPage)window.Settings!).Scroll.ChangeView(null, 5000, null, true);
             await Picture("9 usage");
             window.Theme("dark");
