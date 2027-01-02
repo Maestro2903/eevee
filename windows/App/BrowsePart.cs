@@ -31,7 +31,7 @@ internal sealed partial class BrowsePart : UserControl
     private void Draw()
     {
         if (place is null) return;
-        all.Children.Clear();
+        Look.Empty(all, runs, key);
         all.Children.Add(Parts.Head("Browser"));
         if (runs.SelectedIndex != (place.Cloud ? 1 : 0)) runs.SelectedIndex = place.Cloud ? 1 : 0;
         all.Children.Add(Parts.Row("Runs on", place.Cloud ? "Pages, and what’s typed into them, go through Browserbase." : "", Look.Detached(runs)));

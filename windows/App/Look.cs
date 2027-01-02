@@ -33,6 +33,8 @@ internal static class Look
 
     public static StackPanel Sheet(double gap, params UIElement?[] all) { var s = Stack(gap, all); (s.MaxWidth, s.Padding, s.Tag) = (Column, Page, "sheet"); return s; }
 
+    public static void Empty(Panel all, params IEnumerable<FrameworkElement> keeps) { foreach (var e in keeps) Detached(e); all.Children.Clear(); }
+
     public static T Detached<T>(T e) where T : FrameworkElement
     {
         switch (e.Parent ?? VisualTreeHelper.GetParent(e)) { case Panel p: p.Children.Remove(e); break; case Border b: b.Child = null; break; case ContentControl c: c.Content = null; break; }

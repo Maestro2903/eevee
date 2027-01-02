@@ -63,7 +63,7 @@ internal sealed partial class PhonePart : UserControl
         var now = $"{it.Phones} {string.Join("|", it.Phones.Items)} {string.Join("|", it.Phones.Leaving)} {it.PhoneCode} {it.Relay} {it.KeepsToken} {it.HasToken} {it.AgentsBusy} {it.AgentsProblem} {adding} {it.Google is null} {string.Join(",", it.Lent)} {it.RelayIsOld}";
         if (now == drawn) return;
         drawn = now;
-        all.Children.Clear();
+        Look.Empty(all, token);
         foreach (var phone in it.Phones.Items)
         {
             var (p, risks) = (phone, new List<string>());

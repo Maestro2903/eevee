@@ -193,6 +193,7 @@ internal sealed class Dictating
     {
         if (On) { Announce(why); return; }
         var mine = ++notes;
+        Look.Detached(said);
         pill?.Close();
         said.Text = why;
         var inside = Look.Stack(0, Look.Detached(said));

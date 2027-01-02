@@ -102,7 +102,7 @@ jobs:
           Stop-Process $fake
           Get-ChildItem "$env:RUNNER_TEMP\place1\Logs", "$env:RUNNER_TEMP\place2\Logs" -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 30 }
           Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2} -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Eevee' } | ForEach-Object { $_.Message.Substring(0, [Math]::Min(1500, $_.Message.Length)) }
-          if ((Get-Content "$look\tour2.txt" -TotalCount 1 -ErrorAction SilentlyContinue) -ne 'ok') { exit 1 }
+          foreach ($n in 1, 2) { if ((Get-Content "$look\tour$n.txt" -TotalCount 1 -ErrorAction SilentlyContinue) -ne 'ok') { exit 1 } }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

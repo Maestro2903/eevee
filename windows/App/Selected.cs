@@ -121,6 +121,7 @@ internal sealed class Selected
     {
         var old = panel;
         (panel, asking) = (null, "");
+        Look.Detached(body);
         old?.Close();
     }
 

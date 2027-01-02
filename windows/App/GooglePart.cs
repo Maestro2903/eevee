@@ -30,7 +30,7 @@ internal sealed partial class GooglePart : UserControl
         var now = $"{it.Google} {it.GoogleState} {it.Phones.Ready} {open}";
         if (now == drawn) return;
         drawn = now;
-        all.Children.Clear();
+        Look.Empty(all, client, secret);
         var act = it.Google is not null ? Look.Press("Disconnect", () => App.Try(async () => { if (await App.Sure("Disconnect Google?", "Eevee can’t read your mail and calendar until you connect it again.", "Disconnect")) await it.DisconnectGoogle(); })) : open ? Look.Press("Cancel", () => { it.StopSignIn(); open = false; Draw(Part.Google); }) : Look.Press("Connect", () => { open = true; Draw(Part.Google); });
         AutomationProperties.SetName(act, $"{act.Content} Google");
         var head = Look.Spread(16, (Look.Stack(1, Look.Text("Google"), Look.Text(it.Google is { Address.Length: > 0 } g ? g.Address : "Gmail and calendar", "Small")), true), (act, false));

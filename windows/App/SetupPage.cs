@@ -65,7 +65,7 @@ internal sealed partial class SetupPage : UserControl
         if (now == drawn) return;
         drawn = now;
         Steps();
-        body.Children.Clear();
+        Look.Empty(body, [flower, token, google, .. boxes.Values]);
         if (At == SetupStep.Cloud) body.Children.Add(Look.Detached(flower));
         var title = Look.Text(Words[(int)At].Title, "Title");
         AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
