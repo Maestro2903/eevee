@@ -108,7 +108,7 @@ internal sealed partial class RoutineEditor : UserControl
         var kind = new ComboBox { MinWidth = 160 };
         foreach (var (id, label) in Routine.Kinds) kind.Items.Add(new ComboBoxItem { Content = label, Tag = id });
         AutomationProperties.SetName(kind, "How often");
-        var time = new TimePicker { CornerRadius = new CornerRadius(17), MinHeight = 34, Time = new TimeSpan(start.Hour, start.Minute, 0) };
+        var time = new TimePicker { VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(17), MinHeight = 34, Time = new TimeSpan(start.Hour, start.Minute, 0) };
         AutomationProperties.SetName(time, "Time");
         time.TimeChanged += (_, e) => Set(now with { Hour = e.NewTime.Hours, Minute = e.NewTime.Minutes });
         ComboBox Numbers(string label, IEnumerable<int> from, Func<int, string> names, int value, Action<int> act) { var c = new ComboBox(); AutomationProperties.SetName(c, label); foreach (var n in from) c.Items.Add(new ComboBoxItem { Content = names(n), Tag = n }); c.SelectedIndex = Math.Max(0, from.ToList().IndexOf(value)); c.SelectionChanged += (_, _) => act((int)((ComboBoxItem)c.SelectedItem).Tag); return c; }

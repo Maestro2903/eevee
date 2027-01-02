@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 
@@ -7,6 +8,7 @@ namespace Eevee;
 public sealed class Gate : IDisposable
 {
     private const int Most = 16_384;
+    public TimeSpan Lingers { get; init; } = TimeSpan.FromSeconds(8);
     private readonly TcpListener door = new(IPAddress.Loopback, 0);
     private readonly Func<string, Task<IPAddress[]>> finds;
     private readonly Func<Uri, Uri?> office;
@@ -15,17 +17,30 @@ public sealed class Gate : IDisposable
 
     public Gate(Func<Uri, Uri?>? office = null, Func<string, Task<IPAddress[]>>? finds = null, Func<IPAddress, bool>? inside = null)
     {
-        (this.office, this.finds, this.inside) = (office ?? (_ => null), finds ?? (h => Dns.GetHostAddressesAsync(h)), inside ?? (a => Rules.Inside(a.GetAddressBytes())));
+        (this.office, this.finds, this.inside) = (office ?? (_ => null), finds ?? (h => Dns.GetHostAddressesAsync(h)), inside ?? (a => Rules.Inside(a.GetAddressBytes()) || AtHome(a)));
         door.Start(200);
-        _ = Open();
+        _ = Task.Run(Open);
+    }
+
+    private static (DateTime At, List<byte[]> All) homes = (DateTime.MinValue, []);
+
+    private static bool AtHome(IPAddress a)
+    {
+        if (a.AddressFamily != AddressFamily.InterNetworkV6 || a.IsIPv4MappedToIPv6) return false;
+        if (DateTime.UtcNow - homes.At > TimeSpan.FromSeconds(20))
+            try { homes = (DateTime.UtcNow, [.. NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(u => u.Address.AddressFamily == AddressFamily.InterNetworkV6).Select(u => u.Address.GetAddressBytes()[..8])]); }
+            catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException) { }
+        return homes.All.Any(h => h.AsSpan().SequenceEqual(a.GetAddressBytes().AsSpan(0, 8)));
     }
 
     public int Port => ((IPEndPoint)door.LocalEndpoint).Port;
 
     private async Task Open()
     {
-        try { while (!shut.IsCancellationRequested) _ = Serve(await door.AcceptSocketAsync(shut.Token)); }
-        catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException) { }
+        while (!shut.IsCancellationRequested)
+            try { _ = Serve(await door.AcceptSocketAsync(shut.Token)); }
+            catch (SocketException) when (!shut.IsCancellationRequested) { await Task.Delay(50); }
+            catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException) { return; }
     }
 
     private async Task Serve(Socket from)
@@ -45,7 +60,9 @@ public sealed class Gate : IDisposable
             var far = got.Value.To;
             if (got.Value.Direct) await Say(near, "200 Connection established", patience.Token);
             if (rest.Length > 0) await far.SendAsync(rest, patience.Token);
-            await Task.WhenAll(Pour(near, far), Pour(far, near));
+            Task up = Pour(near, far), down = Pour(far, near);
+            await Task.WhenAny(up, down);
+            await Task.WhenAny(Task.WhenAll(up, down), Task.Delay(Lingers, shut.Token));
         }
         catch (Exception e) when (e is SocketException or IOException or OperationCanceledException or ObjectDisposedException) { }
         finally { got?.To.Dispose(); }

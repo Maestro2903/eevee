@@ -185,7 +185,8 @@ public class PlanTests
     {
         private readonly Memory inside = new();
         public bool Refuses { get; set; }
-        public string Read(string name) => inside.Read(name);
+        public bool Shut { get; set; }
+        public string Read(string name) => Shut ? "" : inside.Read(name);
         public bool Write(string name, string value) => !Refuses && inside.Write(name, value);
     }
 
@@ -213,6 +214,19 @@ public class PlanTests
         ring.SavePlan();
         Assert.Equal("refresh-signed in again", ring.Plan!.Refresh);
         safe.Write("chatgpt", "");
+        Assert.Null(ring.Plan);
+        Assert.True(ring.TakePlan(Plan("5")));
+        (safe.Refuses, safe.Shut) = (true, true);
+        Assert.True(ring.TakePlan(Plan("6"), true));
+        ring.SavePlan();
+        Assert.Equal("refresh-6", ring.Plan!.Refresh);
+        (safe.Refuses, safe.Shut) = (false, false);
+        ring.SavePlan();
+        Assert.Equal("refresh-6", ChatGPTPlan.Of(safe.Read("chatgpt"))!.Refresh);
+        safe.Refuses = true;
+        ring.TakePlan(Plan("7"), true);
+        safe.Refuses = false;
+        ring.Forget(Service.ChatGPT);
         Assert.Null(ring.Plan);
     }
 

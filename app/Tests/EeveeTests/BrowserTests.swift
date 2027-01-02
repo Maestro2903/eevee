@@ -14,6 +14,7 @@ import WebKit
     @Test func knowsWhatIsInsideAHome() async {
         for bad in ["http://localhost.:3000", "http://printer.local./", "https://router.lan.", "https://fritz.box", "https://a.routerlogin.net", "https://nas.localdomain", "https://127.0.0.1.nip.io", "https://localtest.me", "https://1.2.3", "https://100.100.1.1"] { #expect(!Browser.openable(URL(string: bad)!), "\(bad)") }
         for ok in ["https://notlocal.com", "https://homes.com", "https://lan.example.com", "https://10.example.com"] { #expect(Browser.openable(URL(string: ok)!), "\(ok)") }
+        #expect(Browser.inside([0x20, 0x02, 192, 168, 0, 1] + [UInt8](repeating: 0, count: 10)) && !Browser.inside([0x20, 0x02, 93, 184, 215, 14] + [UInt8](repeating: 0, count: 10)))
         #expect(Browser.inside([192, 168, 0, 1]) && Browser.inside([100, 64, 0, 1]) && !Browser.inside([1, 1, 1, 1]) && Browser.inside([1, 2]))
         var six = [UInt8](repeating: 0, count: 16); six[15] = 1
         #expect(Browser.inside(six))

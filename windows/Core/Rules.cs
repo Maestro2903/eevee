@@ -51,6 +51,7 @@ public static partial class Rules
         {
             if (b[..10].All(x => x == 0) && b[10] == b[11] && b[10] is 0 or 0xff) return b[10] == 0 && b[12..15].All(x => x == 0) || Inside(b[12..]);
             if (b[0] == 0 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b) return Inside(b[12..]);
+            if (b[0] == 0x20 && b[1] == 0x02) return Inside(b[2..6]);
             return (b[0] & 0xfe) == 0xfc || b[0] == 0xfe && (b[1] & 0xc0) is 0x80 or 0xc0 || b[0] == 0xff;
         }
         if (b.Length != 4) return true;

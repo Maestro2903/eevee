@@ -20,6 +20,8 @@ internal sealed partial class Clear : SystemBackdrop
     [DllImport("comctl32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool RemoveWindowSubclass(nint window, Proc proc, nuint id);
     [DllImport("comctl32.dll")] private static extern nint DefSubclassProc(nint window, uint message, nint a, nint b);
     [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetClientRect(nint window, out Box box);
+    [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(nint window, out Box box);
+    [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool ClientToScreen(nint window, ref PointInt32 at);
     [DllImport("user32.dll")] private static extern int FillRect(nint dc, ref Box box, nint brush);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(nint window, nint region, [MarshalAs(UnmanagedType.Bool)] bool draw);
     [DllImport("gdi32.dll")] private static extern nint GetStockObject(int which);
@@ -72,15 +74,27 @@ internal sealed partial class Clear : SystemBackdrop
         return DefSubclassProc(window, message, a, b);
     }
 
+    public static void Rounded(nint window)
+    {
+        var round = 2;
+        _ = DwmSetWindowAttribute(window, 33, ref round, 4);
+    }
+
     public static void Only(nint window, IEnumerable<(RectInt32 At, int Round)> parts)
     {
+        var at = new PointInt32();
+        if (!GetWindowRect(window, out var whole) || !GetClientRect(window, out var inside) || !ClientToScreen(window, ref at)) return;
+        var (x, y) = (at.X - whole.Left, at.Y - whole.Top);
         var all = CreateRectRgn(0, 0, 0, 0);
         foreach (var (r, round) in parts)
         {
-            var one = CreateRoundRectRgn(r.X, r.Y, r.X + r.Width + 1, r.Y + r.Height + 1, round * 2, round * 2);
+            var one = CreateRoundRectRgn(r.X + x, r.Y + y, r.X + x + r.Width + 1, r.Y + y + r.Height + 1, round * 2, round * 2);
             _ = CombineRgn(all, all, one, 2);
             DeleteObject(one);
         }
+        var seen = CreateRectRgn(x, y, x + inside.Right, y + inside.Bottom);
+        _ = CombineRgn(all, all, seen, 1);
+        DeleteObject(seen);
         if (SetWindowRgn(window, all, true) == 0) DeleteObject(all);
     }
 }

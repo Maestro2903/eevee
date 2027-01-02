@@ -11,6 +11,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - **It updates itself,** and only takes versions that Eevee's own key has signed.
 
 **Fixed**
+- When Eevee uses an app for you, Return in a web page's "Email address" box asks first now, and so does Space on a button it can't read.
 - Text made of thousands of brackets can't hold up the Mac app or a phone for seconds any more.
 - Giving a coding agent a project is quicker on a Mac with Xcode, and Eevee finds Git again when Xcode was moved.
 

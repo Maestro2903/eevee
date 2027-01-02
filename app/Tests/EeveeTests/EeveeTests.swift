@@ -105,6 +105,11 @@ import Testing
     #expect(key("Return", .init(role: "AXTextField", label: "Search or enter address")) == .go)
     #expect(key("Return", .init(role: "AXTextField", label: "Card holder")) == ask && key("Return", .init()) == ask)
     #expect(key("space", .init(role: "AXButton", label: "Pay")) == .ask("“Pay”"))
+    let chrome = "com.google.Chrome"
+    #expect(key("Return", .init(role: "AXTextField", label: "Address bar"), in: chrome) == .go)
+    for label in ["Email address", "Delivery address line 1"] { #expect(key("Return", .init(role: "AXTextField", label: label, page: true), in: chrome) == ask && key("Return", .init(role: "AXTextField", label: label), in: "com.apple.mail") == ask, "\(label)") }
+    for blind in [Hands.Thing(), .init(role: "AXButton"), .init(role: "AXButton", label: "发送")] { #expect(key("space", blind) == .ask("Space, where Eevee can’t see what it presses")) }
+    #expect(key("space", .init(role: "AXCheckBox", label: "Dark mode")) == .go && key("space", .init(role: "AXWebArea"), in: chrome) == .go && key("space") == .go)
     #expect(key("cmd+BackSpace") == .ask("Delete") && key("BackSpace") == .go && key("cmd+q") == .ask("Quit"))
     for out in ["cmd+Tab", "cmd+space", "ctrl+Up", "cmd+alt+Escape", "ctrl+cmd+q"] { #expect(key(out) == .no("That leaves the app."), "\(out)") }
     for sends in ["cmd+shift+d", "cmd+d", "cmd+p", "ctrl+Return", "cmd+alt+s", "ctrl+d"] { guard case .ask = key(sends, in: "com.apple.mail") else { Issue.record("\(sends) went through"); continue } }

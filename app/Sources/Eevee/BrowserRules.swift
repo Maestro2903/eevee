@@ -22,6 +22,7 @@ extension Browser {
         if b.count == 16 {
             if b.prefix(10).allSatisfy({ $0 == 0 }), b[10] == b[11], [0, 0xff].contains(b[10]) { return b[10] == 0 && b[12...].prefix(3).allSatisfy { $0 == 0 } || inside(Array(b[12...])) }
             if b.starts(with: [0, 0x64, 0xff, 0x9b]) { return inside(Array(b[12...])) }
+            if b.starts(with: [0x20, 0x02]) { return inside(Array(b[2..<6])) }
             return b[0] & 0xfe == 0xfc || b[0] == 0xfe && b[1] & 0xc0 == 0x80 || b[0] == 0xfe && b[1] & 0xc0 == 0xc0 || b[0] == 0xff
         }
         guard b.count == 4 else { return true }

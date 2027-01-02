@@ -48,15 +48,21 @@ public sealed class KeyRing
     public bool HearsHere { get; set { field = value; state[Service.ThisPC] = value ? new KeyState.Works("") : new KeyState.None(); } }
     public KeyState State(Service s) => state[s];
     public string Key(Service s) => s == Service.ChatGPT ? Plan?.Access ?? "" : s.TakesKey ? safe.Read(s.Id) : "";
-    private (string Instead, ChatGPTPlan Plan)? unsaved;
-    public ChatGPTPlan? Plan => ChatGPTPlan.Of(safe.Read("chatgpt")) is not { } kept ? null : unsaved is { } u && u.Instead == kept.Refresh ? u.Plan : kept;
-    public void SavePlan() { if (unsaved is { } u && (ChatGPTPlan.Of(safe.Read("chatgpt"))?.Refresh != u.Instead || safe.Write("chatgpt", u.Plan.Kept()))) unsaved = null; }
+    private (string? Instead, ChatGPTPlan Plan)? unsaved;
+    public ChatGPTPlan? Plan => ChatGPTPlan.Of(safe.Read("chatgpt")) is not { } kept ? unsaved?.Plan : unsaved is { } u && (u.Instead ?? kept.Refresh) == kept.Refresh ? u.Plan : kept;
+
+    public void SavePlan()
+    {
+        if (unsaved is not { } u) return;
+        var kept = ChatGPTPlan.Of(safe.Read("chatgpt"))?.Refresh;
+        if (kept is not null && u.Instead is not null && kept != u.Instead || safe.Write("chatgpt", u.Plan.Kept())) unsaved = null;
+    }
 
     public bool TakePlan(ChatGPTPlan plan, bool renewed = false)
     {
         var was = ChatGPTPlan.Of(safe.Read("chatgpt"))?.Refresh;
         if (safe.Write("chatgpt", plan.Kept())) unsaved = null;
-        else if (renewed && was is not null) unsaved = (was, plan);
+        else if (renewed) unsaved = (was ?? unsaved?.Instead, plan);
         else return false;
         shelf.Remove(Service.ChatGPT);
         if (!Works(Mind)) Mind = Service.ChatGPT;
@@ -133,6 +139,7 @@ public sealed class KeyRing
     {
         if (s == Service.ThisPC) return;
         safe.Write(s.Id, "");
+        if (s == Service.ChatGPT) unsaved = null;
         waiting.Remove(s);
         shelf.Remove(s);
         if (s == Service.Own) { prefs.Set("ownAddress", null); prefs.Set("model.own", null); }

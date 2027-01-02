@@ -27,11 +27,13 @@ internal sealed partial class FloatingWindow : Window
     private readonly ScrollViewer scroll;
     private readonly Dictionary<string, (Card Of, CardView View, Border Held)> drawn = [];
     private PointInt32? pressed;
+    private (double X, double Y) spot;
     private bool on, near, moved, types, waits;
 
     public FloatingWindow(Assistant it, Prefs prefs, Action open)
     {
         (this.it, this.prefs) = (it, prefs);
+        spot = (prefs.Number("orbX", 1), prefs.Number("orbY", 0));
         Title = "Eevee";
         SystemBackdrop = new Clear();
         var p = OverlappedPresenter.Create();
@@ -44,7 +46,7 @@ internal sealed partial class FloatingWindow : Window
         orb.Click += (_, _) => { if (moved) return; if (it.Phase == Phase.Speaking) it.Interrupt(); else it.Toggle(); };
         orb.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => { if (GetCursorPos(out var at)) (pressed, moved) = (at, false); }), true);
         orb.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, _) => Drag()), true);
-        orb.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => pressed = null), true);
+        orb.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Dropped()), true);
         player = Small("music_note_2", "Open Music", () => { it.Go(new Place.Music()); open(); });
         side = Look.Side(8, Small("chat", "Type to Eevee", () => Types(!types)), player, Small("window", "Open Eevee’s window", open), Small("dismiss", "Close", Leave));
         (side.VerticalAlignment, side.Opacity, side.OpacityTransition) = (VerticalAlignment.Center, 0, new ScalarTransition { Duration = TimeSpan.FromMilliseconds(150) });
@@ -119,14 +121,21 @@ internal sealed partial class FloatingWindow : Window
         Cut();
     }
 
+    private void Dropped()
+    {
+        pressed = null;
+        if (!moved) return;
+        prefs.Set("orbX", spot.X);
+        prefs.Set("orbY", spot.Y);
+    }
+
     private void Drag()
     {
         if (pressed is not { } from || !GetCursorPos(out var at)) return;
         if (!moved && Math.Abs(at.X - from.X) + Math.Abs(at.Y - from.Y) < 6 * Scale) return;
         moved = true;
         var area = DisplayArea.GetFromPoint(at, DisplayAreaFallback.Nearest).WorkArea;
-        prefs.Set("orbX", Math.Clamp((at.X - area.X) / (double)Math.Max(1, area.Width), 0, 1));
-        prefs.Set("orbY", Math.Clamp((at.Y - area.Y) / (double)Math.Max(1, area.Height), 0, 1));
+        spot = (Math.Clamp((at.X - area.X) / (double)Math.Max(1, area.Width), 0, 1), Math.Clamp((at.Y - area.Y) / (double)Math.Max(1, area.Height), 0, 1));
         Place(area);
     }
 
@@ -157,6 +166,7 @@ internal sealed partial class FloatingWindow : Window
     private void Cards()
     {
         var want = it.Floating.Where(it.Cards.ContainsKey).ToList();
+        if (!want.ToHashSet().SetEquals(drawn.Keys)) ApprovalView.Moved();
         foreach (var gone in drawn.Keys.Except(want).ToList()) { cards.Children.Remove(drawn[gone].Held); drawn.Remove(gone); }
         for (var i = 0; i < want.Count; i++)
         {
@@ -198,8 +208,8 @@ internal sealed partial class FloatingWindow : Window
     {
         var (scale, present) = (Scale, Present);
         var half = Space / 2 * scale;
-        var x = area.X + Math.Clamp(prefs.Number("orbX", 1) * area.Width, half, area.Width - half);
-        var y = area.Y + Math.Clamp(prefs.Number("orbY", 0) * area.Height, half, area.Height - half);
+        var x = area.X + Math.Clamp(spot.X * area.Width, half, area.Width - half);
+        var y = area.Y + Math.Clamp(spot.Y * area.Height, half, area.Height - half);
         var w = Math.Min(Wide * scale, area.Width);
         var left = Math.Clamp(x - w / 2, area.X, Math.Max(area.X, area.X + area.Width - w));
         var (at, below) = ((x - left) / scale, y < area.Y + area.Height / 2.0);
@@ -219,7 +229,8 @@ internal sealed partial class FloatingWindow : Window
         room.Measure(new Size(Wide, double.PositiveInfinity));
         var h = Math.Min(area.Height, Math.Max(40, room.DesiredSize.Height) * scale);
         var top = below ? y - half + (present ? 0 : 8 * scale) : y + half - h;
-        AppWindow.MoveAndResize(new RectInt32((int)Math.Round(left), (int)Math.Round(Math.Clamp(top, area.Y, Math.Max(area.Y, area.Y + area.Height - h))), (int)Math.Ceiling(w), (int)Math.Ceiling(h)));
+        var (wider, higher) = (AppWindow.Size.Width - AppWindow.ClientSize.Width, AppWindow.Size.Height - AppWindow.ClientSize.Height);
+        AppWindow.MoveAndResize(new RectInt32((int)Math.Round(left) - wider / 2, (int)Math.Round(Math.Clamp(top, area.Y, Math.Max(area.Y, area.Y + area.Height - h))) - higher, (int)Math.Ceiling(w) + wider, (int)Math.Ceiling(h) + higher));
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Cut);
     }
 

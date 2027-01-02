@@ -11,6 +11,8 @@ public class UpdateTests
     {
         public byte[]? Sends { get; set; }
         public string? Signs { get; set; }
+        public Stream? Stops { get; set; }
+        public string Maker => Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
         public string At { get; set; } = Release.Place;
         private string Sha => Convert.ToHexStringLower(SHA256.HashData(file));
 
@@ -21,7 +23,7 @@ public class UpdateTests
             {
                 ["tag_name"] = "v" + version,
                 ["assets"] = new JsonArray(new JsonObject { ["name"] = name, ["digest"] = "sha256:" + Sha, ["browser_download_url"] = $"{At}v{version}/{name}" }, new JsonObject { ["name"] = name + ".sig", ["browser_download_url"] = $"{At}v{version}/{name}.sig" }),
-            }.ToJsonString()) : at.EndsWith(".sig") ? new StringContent(Convert.ToBase64String(key.SignData(Release.Says(Signs ?? version, Sha), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))) : new ByteArrayContent(Sends ?? file);
+            }.ToJsonString()) : at.EndsWith(".sig") ? new StringContent(Convert.ToBase64String(key.SignData(Release.Says(Signs ?? version, Sha), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))) : Stops is not null ? new StreamContent(Stops) : new ByteArrayContent(Sends ?? file);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body });
         }
     }
@@ -88,5 +90,48 @@ public class UpdateTests
         await Made("0.33.0").It.Check();
         Assert.True(Release.Newer("0.10.0", "0.9.9") && !Release.Newer("0.33", "0.33.0") && !Release.Newer("x", "0.1"));
         Assert.Null(Release.Of(new JsonObject { ["tag_name"] = "v1.0.0/../x" }, "x64"));
+    }
+
+    private sealed class Stuck : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken until = default) { await Task.Delay(Timeout.Infinite, until); return 0; }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task ALineThatStallsEndsTheUpdate()
+    {
+        var (_, hub, ran) = Made();
+        hub.Stops = new Stuck();
+        var it = new Updates("0.33.0", "x64", Path.Combine(Path.GetTempPath(), "eevee-" + Guid.NewGuid().ToString("N")), new Prefs(), ran.Add, hub, hub.Maker, _ => long.MaxValue) { Stalls = TimeSpan.FromMilliseconds(300) };
+        await it.Check();
+        await it.Install().WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True(ran.Count == 0 && it.State is UpdateState.Failed);
+    }
+
+    [Fact]
+    public async Task AnUpdateThatFailedIsNotTriedAgainByItselfTheSameDay()
+    {
+        var (_, hub, ran) = Made();
+        var prefs = new Prefs();
+        Updates Opened() => new("0.33.0", "x64", Path.Combine(Path.GetTempPath(), "eevee-" + Guid.NewGuid().ToString("N")), prefs, ran.Add, hub, hub.Maker, _ => long.MaxValue);
+        await Opened().Tick(() => true);
+        var again = Opened();
+        await again.Tick(() => true);
+        Assert.True(ran.Count == 1 && again.State is UpdateState.Found);
+        await again.Install();
+        Assert.Equal(2, ran.Count);
+        prefs.Set("updateTriedAt", (double)DateTimeOffset.UtcNow.AddDays(-2).ToUnixTimeSeconds());
+        await Opened().Tick(() => true);
+        Assert.Equal(3, ran.Count);
     }
 }

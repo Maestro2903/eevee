@@ -13,6 +13,7 @@ final class Hands {
     struct Thing: Equatable {
         var role = "", kind = "", label = ""
         var id = ""
+        var page = false
         var secret: Bool { kind == "AXSecureTextField" }
         var writes: Bool { ["AXTextField", "AXTextArea", "AXComboBox"].contains(role) }
     }
@@ -265,6 +266,8 @@ final class Hands {
 
     private static let writers: Set<String> = ["com.apple.TextEdit", "com.apple.Notes", "com.apple.iWork.Pages", "com.microsoft.Word", "com.apple.dt.Xcode"]
 
+    private static let browsers: Set<String> = ["com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "com.google.Chrome.beta", "com.microsoft.edgemac", "org.mozilla.firefox", "com.brave.Browser", "company.thebrowser.Browser", "company.thebrowser.dia", "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "app.zen-browser.zen", "com.duckduckgo.macos.browser", "com.kagi.kagimacOS", "org.chromium.Chromium"]
+
     static func judge(key code: Int, _ flags: CGEventFlags, on thing: Thing, in bundle: String) -> Verdict {
         let command = flags.contains(.maskCommand), control = flags.contains(.maskControl)
         if command && [kVK_Tab, kVK_Space, kVK_Escape].contains(code) || control && [kVK_UpArrow, kVK_DownArrow, kVK_LeftArrow, kVK_RightArrow, kVK_Space].contains(code) || command && control && code == kVK_ANSI_Q {
@@ -274,12 +277,15 @@ final class Hands {
         switch code {
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if !command {
-                let finds = thing.kind == "AXSearchField" || thing.role != "AXTextArea" && thing.writes && thing.label.range(of: #"search|address|find|url|filter"#, options: [.regularExpression, .caseInsensitive]) != nil
+                let finds = thing.kind == "AXSearchField" || thing.role != "AXTextArea" && thing.writes && thing.label.range(of: thing.page || !browsers.contains(bundle) ? "search|find|filter" : "search|address|find|url|filter", options: [.regularExpression, .caseInsensitive]) != nil
                 if finds || thing.role == "AXTextArea" && writers.contains(bundle) { return .go }
             }
             return .ask("Return, which may send or submit it")
         case kVK_Delete, kVK_ForwardDelete: return command ? .ask("Delete") : thing.writes || thing.role == "AXWebArea" ? .go : .ask("Delete")
-        case kVK_Space: return thing.writes || !serious(thing.label) && !serious(thing.id) ? .go : .ask("“\((thing.label.isEmpty ? thing.id : thing.label).prefix(60))”")
+        case kVK_Space:
+            if thing.writes || thing.role == "AXWebArea" { return .go }
+            if serious(thing.label) || serious(thing.id) { return .ask("“\((thing.label.isEmpty ? thing.id : thing.label).prefix(60))”") }
+            return !thing.role.isEmpty && thing.label.contains(where: { $0.isASCII && $0.isLetter || $0.isNumber }) ? .go : .ask("Space, where Eevee can’t see what it presses")
         case kVK_ANSI_Q where command: return .ask("Quit")
         case kVK_Tab, kVK_Escape, kVK_UpArrow, kVK_DownArrow, kVK_LeftArrow, kVK_RightArrow, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown: return .go
         default:
@@ -392,7 +398,23 @@ final class Hands {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.6)
         guard let e = attribute(root, kAXFocusedUIElementAttribute), CFGetTypeID(e) == AXUIElementGetTypeID() else { return Thing() }
-        return read(e as! AXUIElement)
+        var thing = read(e as! AXUIElement)
+        if thing.writes { thing.page = onPage(e as! AXUIElement) }
+        return thing
+    }
+
+    private static func onPage(_ e: AXUIElement) -> Bool {
+        var one = e
+        for _ in 0..<80 {
+            guard let up = attribute(one, kAXParentAttribute), CFGetTypeID(up) == AXUIElementGetTypeID() else { return true }
+            one = up as! AXUIElement
+            switch attribute(one, kAXRoleAttribute) as? String {
+            case "AXWebArea": return true
+            case "AXWindow", "AXApplication", "AXSheet": return false
+            default: continue
+            }
+        }
+        return true
     }
 
     private static func read(_ e: AXUIElement) -> Thing {

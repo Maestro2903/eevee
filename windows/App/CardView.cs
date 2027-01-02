@@ -248,6 +248,8 @@ internal sealed partial class ApprovalView : UserControl
 {
     private readonly Assistant it;
     private readonly Dictionary<string, TextBox> boxes = [];
+    private static long moved;
+    public static void Moved() => moved = Environment.TickCount64;
     private readonly DispatcherTimer telling = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private Card card;
 
@@ -256,6 +258,7 @@ internal sealed partial class ApprovalView : UserControl
         (this.it, this.card) = (it, card);
         telling.Tick += (_, _) => { telling.Stop(); if (this.card.Waits) it.Edited(this.card.Id, Fields()); };
         Unloaded += (_, _) => telling.Stop();
+        Loaded += (_, _) => Moved();
         Draw();
     }
 
@@ -315,7 +318,7 @@ internal sealed partial class ApprovalView : UserControl
         }
         if (open)
         {
-            var yes = Look.Press(Asking.Action(verb), () => { telling.Stop(); it.Approve(card.Id, Fields()); }, true);
+            var yes = Look.Press(Asking.Action(verb), () => { if (Environment.TickCount64 - moved < 500) return; telling.Stop(); it.Approve(card.Id, Fields()); }, true);
             var row = Look.Side(8, Look.Press("Cancel", () => it.Dismiss(card.Id)), yes);
             row.HorizontalAlignment = HorizontalAlignment.Right;
             all.Children.Add(row);

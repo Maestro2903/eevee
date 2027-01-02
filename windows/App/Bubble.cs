@@ -32,6 +32,7 @@ internal sealed partial class Bubble : Window
         (p.IsAlwaysOnTop, p.IsResizable, p.IsMaximizable, p.IsMinimizable) = (true, false, false, false);
         AppWindow.SetPresenter(p);
         AppWindow.IsShownInSwitchers = false;
+        Clear.Rounded(Handle);
         inside.Width = wide;
         Content = new Grid { Children = { inside }, RequestedTheme = theme };
         area = (GetCursorPos(out mouse) ? DisplayArea.GetFromPoint(mouse, DisplayAreaFallback.Nearest) : DisplayArea.Primary).WorkArea;

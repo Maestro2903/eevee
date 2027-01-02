@@ -278,8 +278,18 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         var ask = await hands.Act("key", new JsonObject { ["text"] = "ctrl+p" }, null);
         var all = await hands.Act("key", new JsonObject { ["text"] = "ctrl+a" }, null);
         said.Add($"typed {typed.ToJsonString()}, print {ask.ToJsonString()}, all {all.ToJsonString()}, {seen.Width}x{seen.Height}");
+        await hands.Act("key", new JsonObject { ["text"] = "ctrl+s" }, null);
+        await Task.Delay(2500);
+        await Picture("2d saving", true);
+        seen = await hands.See(null);
+        JsonArray middle = [seen.Width / 2, seen.Height / 2];
+        var enter = await hands.Act("key", new JsonObject { ["text"] = "Return" }, null);
+        var menu = await hands.Act("right_click", new JsonObject { ["coordinate"] = middle.DeepClone() }, null);
+        var twice = await hands.Act("double_click", new JsonObject { ["coordinate"] = middle.DeepClone() }, null);
+        said.Add($"in the Save dialog: Return {enter.ToJsonString()}, right-click {menu.ToJsonString()}, double-click {twice.ToJsonString()}");
         hands.End();
         foreach (var p in Process.GetProcessesByName("notepad")) using (p) p.Kill();
+        if (!enter.Has("confirm") || !menu.Has("problem") || twice.Yes("done")) throw new InvalidOperationException("The Save dialog lets things through.");
         if (!typed.Yes("done") || !ask.Has("confirm") || !all.Yes("done")) throw new InvalidOperationException("Notepad couldn't be used.");
     }
 

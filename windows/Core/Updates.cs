@@ -70,7 +70,7 @@ public sealed class Updates(string version, string kind, string folder, Prefs pr
     {
         if (State is UpdateState.Getting or UpdateState.Checking) return;
         if (DateTime.UtcNow - asked > TimeSpan.FromHours(12)) await Check();
-        if (Itself && State is UpdateState.Found && idle()) await Install(idle);
+        if (Itself && State is UpdateState.Found f && !(prefs.Text("updateTried") == f.Release.Version && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - prefs.Number("updateTriedAt", 0) is >= 0 and < 86_400) && idle()) await Install(idle);
     }
 
     public async Task Check()
@@ -89,6 +89,22 @@ public sealed class Updates(string version, string kind, string folder, Prefs pr
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { Be(new UpdateState.Failed("GitHub couldn’t be reached. Eevee tries again later.")); }
     }
 
+    public TimeSpan Stalls { get; init; } = TimeSpan.FromSeconds(90);
+
+    private async Task Copy(HttpResponseMessage reply, Stream to, long most, CancellationTokenSource patience)
+    {
+        var (room, sum) = (new byte[1 << 17], 0L);
+        await using var from = await reply.Content.ReadAsStreamAsync(patience.Token);
+        for (var size = reply.Content.Headers.ContentLength ?? 0; ;)
+        {
+            patience.CancelAfter(Stalls);
+            var n = size > most ? 0 : await from.ReadAsync(room, patience.Token);
+            if (size > most || (sum += n) > most) throw new SignInProblem("The update is too big, so it wasn’t used.");
+            if (n == 0) return;
+            await to.WriteAsync(room.AsMemory(0, n), patience.Token);
+        }
+    }
+
     public async Task Install(Func<bool>? still = null)
     {
         if (State is not UpdateState.Found { Release: { } release }) return;
@@ -98,21 +114,28 @@ public sealed class Updates(string version, string kind, string folder, Prefs pr
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
+            using var small = new MemoryStream();
             if (room(folder) < Needs) throw new SignInProblem("The update needs 1.6 GB of free space on this PC.");
-            var signature = await web.GetStringAsync(release.Signature);
+            using var patience = new CancellationTokenSource(Stalls);
+            using (var signed = await web.GetAsync(release.Signature, HttpCompletionOption.ResponseHeadersRead, patience.Token))
+            {
+                signed.EnsureSuccessStatusCode();
+                await Copy(signed, small, 10_000, patience);
+            }
+            var signature = Encoding.ASCII.GetString(small.ToArray());
             if (!Release.Made(release.Version, release.Sha, signature, maker ?? Release.Key)) throw new SignInProblem("The update isn’t signed by the people who made this copy, so it wasn’t used.");
-            using (var reply = await web.GetAsync(release.Installer, HttpCompletionOption.ResponseHeadersRead))
+            using (var reply = await web.GetAsync(release.Installer, HttpCompletionOption.ResponseHeadersRead, patience.Token))
             {
                 reply.EnsureSuccessStatusCode();
-                if (reply.Content.Headers.ContentLength > Most) throw new SignInProblem("The update is too big, so it wasn’t used.");
-                await using var from = await reply.Content.ReadAsStreamAsync();
                 await using var to = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                await from.CopyToAsync(to);
+                await Copy(reply, to, Most, patience);
             }
             string sha;
             await using (var read = File.OpenRead(file)) sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(read));
             if (sha != release.Sha) throw new SignInProblem("The update was damaged on the way, so it wasn’t used.");
             if (still?.Invoke() == false) { File.Delete(file); Be(new UpdateState.Found(release)); return; }
+            prefs.Set("updateTried", release.Version);
+            prefs.Set("updateTriedAt", (double)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             run(file);
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or SignInProblem or System.ComponentModel.Win32Exception)

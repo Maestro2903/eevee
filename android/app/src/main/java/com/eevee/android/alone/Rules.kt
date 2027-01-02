@@ -42,6 +42,7 @@ object Rules {
         if (b.size == 16) {
             if (b.take(10).all { it == 0 } && b[10] == b[11] && b[10] in setOf(0, 0xff)) return b[10] == 0 && b.subList(12, 15).all { it == 0 } || inside(raw.copyOfRange(12, 16))
             if (b.take(4) == listOf(0, 0x64, 0xff, 0x9b)) return inside(raw.copyOfRange(12, 16))
+            if (b[0] == 0x20 && b[1] == 0x02) return inside(raw.copyOfRange(2, 6))
             return b[0] and 0xfe == 0xfc || b[0] == 0xfe && (b[1] and 0xc0 == 0x80 || b[1] and 0xc0 == 0xc0) || b[0] == 0xff
         }
         if (b.size != 4) return true

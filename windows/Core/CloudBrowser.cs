@@ -101,8 +101,9 @@ public sealed class CloudBrowser(string key, Uri? at = null) : IPage, IDisposabl
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
+            var held = begun == mine && id == its;
             if (begun == mine) await End();
-            else { way?.Dispose(); await Release(its); }
+            if (!held) { way?.Dispose(); await Release(its); }
             throw e as SignInProblem ?? new SignInProblem("Browserbase’s browser didn’t answer.");
         }
     }

@@ -69,4 +69,26 @@ public class GateTests
         Assert.StartsWith("HTTP/1.1 200 OK", await Reads(s));
         desk.Stop();
     }
+
+    [Fact]
+    public async Task AClosedPageLetsGoOfItsServer()
+    {
+        var there = Door(out var port);
+        using var gate = new Gate(finds: _ => Task.FromResult(new[] { IPAddress.Loopback }), inside: _ => false) { Lingers = TimeSpan.FromMilliseconds(200) };
+        var (_, s) = await Asks(gate, $"CONNECT shop.example.com:{port} HTTP/1.1");
+        using var far = await there.AcceptSocketAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        s.Dispose();
+        Assert.Equal("", await Reads(far));
+        var gone = false;
+        for (var i = 0; i < 200 && !gone; i++) { try { await far.SendAsync("more"u8.ToArray()); await Task.Delay(25); } catch (SocketException) { gone = true; } }
+        Assert.True(gone);
+        there.Stop();
+    }
+
+    [Fact]
+    public void AHomeAddressInAnotherCoatIsStillAtHome()
+    {
+        foreach (var at in new[] { "2002:c0a8:0101::1", "2002:7f00:0001::", "::ffff:10.0.0.1", "64:ff9b::192.168.0.1" }) Assert.True(Rules.Inside(IPAddress.Parse(at).GetAddressBytes()), at);
+        Assert.False(Rules.Inside(IPAddress.Parse("2002:5db8:d822::1").GetAddressBytes()) || Rules.Inside(IPAddress.Parse("2606:4700::1111").GetAddressBytes()));
+    }
 }

@@ -61,6 +61,7 @@ Type: filesandordirs; Name: "{app}\old"
 [Code]
 var
   Moved, Copying, Finished: Boolean;
+  Place: String;
 
 function Reopens: Boolean;
 begin
@@ -111,15 +112,19 @@ begin
   Old := Here + '\old';
   if CurStep = ssInstall then
   begin
-    if FileExists(Here + '\Eevee.exe') then
+    Place := Here;
+    if FileExists(Old + '\Eevee.exe') then
+    begin
+      Moved := True;
+      Shift(Here, '');
+    end
+    else if FileExists(Here + '\Eevee.exe') then
     begin
       DelTree(Old, True, True, True);
       ForceDirectories(Old);
       Moved := True;
       if Shift(Here, Old) > 0 then RaiseException('Eevee is still open. Close it and try again.');
-    end
-    else
-      Moved := FileExists(Old + '\Eevee.exe');
+    end;
     Copying := True;
   end;
   if CurStep = ssPostInstall then
@@ -133,18 +138,22 @@ procedure DeinitializeSetup;
 var
   Here: String;
   Code, Tries: Integer;
+  Back: Boolean;
 begin
   if Finished then exit;
-  Here := ExpandConstant('{userpf}\Eevee');
+  Here := Place;
+  if Here = '' then Here := ExpandConstant('{userpf}\Eevee');
+  Back := False;
   if Moved then
   begin
     if Copying then Shift(Here, '');
     for Tries := 1 to 40 do
     begin
-      if Shift(Here + '\old', Here) = 0 then break;
+      Back := Shift(Here + '\old', Here) = 0;
+      if Back then break;
       Sleep(500);
     end;
-    if Tries <= 40 then DelTree(Here + '\old', True, True, True) else Log('The old copy could not be put back.');
+    if Back then DelTree(Here + '\old', True, True, True) else Log('The old copy could not be put back.');
   end;
   if (ExpandConstant('{param:reopen|no}') = 'yes') and FileExists(Here + '\Eevee.exe') then
     Exec(Here + '\Eevee.exe', '--quiet', Here, SW_SHOWNORMAL, ewNoWait, Code);

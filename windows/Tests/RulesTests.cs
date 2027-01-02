@@ -68,7 +68,7 @@ public class RulesTests
         Assert.Equal((new Verdict.Ask("Delete"), Go, new Verdict.Ask("Quit"), new Verdict.Ask("Close")), (Key("ctrl+BackSpace"), Key("BackSpace"), Key("ctrl+q"), Key("alt+F4")));
         foreach (var away in new[] { "alt+Tab", "win+r", "cmd+c", "ctrl+Escape", "ctrl+shift+Escape", "ctrl+alt+Delete", "ctrl+alt+t", "alt+space", "super+l" }) Assert.IsType<Verdict.No>(Key(away));
         foreach (var sends in new[] { "ctrl+shift+d", "ctrl+d", "ctrl+p", "ctrl+Return", "alt+s", "ctrl+h", "shift+Delete", "F8", "ctrl+shift+Delete" }) Assert.IsType<Verdict.Ask>(Key(sends, app: "OUTLOOK"));
-        foreach (var fine in new[] { "ctrl+c", "ctrl+v", "ctrl+z", "ctrl+shift+z", "ctrl+a", "ctrl+f", "ctrl+s", "Up", "shift+Right", "ctrl+Left", "a", "ctrl++", "F5", "+" }) Assert.Equal(Go, Key(fine));
+        foreach (var fine in new[] { "ctrl+c", "ctrl+v", "ctrl+z", "ctrl+shift+z", "ctrl+a", "ctrl+f", "ctrl+s", "Up", "shift+Right", "ctrl+Left", "a", "ctrl++", "+" }) Assert.Equal(Go, Key(fine));
         Assert.IsType<Verdict.No>(Key("a", new("Edit", Secret: true)));
         Assert.Equal(Go, Key("Tab", new("Edit", Secret: true)));
         Assert.True(HandRules.Key("ctrl+S") is { Name: "S", With: With.Ctrl | With.Shift } && HandRules.Key("nonsense") is null && HandRules.Key("hyper+a") is null && HandRules.Key("") is null);
@@ -98,10 +98,66 @@ public class RulesTests
     public void OnlyTheAppThatWasNamedIsUsed()
     {
         const string word = @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", whats = @"C:\Program Files\WindowsApps\5319275A.WhatsAppDesktop_2.1_x64__cv1g1gvanyjgm\WhatsApp.Root.exe";
-        Assert.True(HandRules.Named(word, "Microsoft Word", "Document1 - Word", "Word") && HandRules.Named(edge, "Microsoft Edge", "News", "edge") && HandRules.Named(whats, "", "WhatsApp", "WhatsApp"));
-        Assert.False(HandRules.Named(@"C:\Windows\explorer.exe", "Windows Explorer", "WhatsApp", "WhatsApp") || HandRules.Named(edge, "Microsoft Edge", "Gmail", "Gmail") || HandRules.Named(edge, "Microsoft Edge", "Inbox - Outlook", "Outlook"));
+        Assert.True(HandRules.Named(word, "Microsoft Word", "Word") && HandRules.Named(edge, "Microsoft Edge", "edge") && HandRules.Named(whats, "WhatsApp", "WhatsApp"));
+        Assert.False(HandRules.Named(@"C:\Windows\explorer.exe", "Windows Explorer", "WhatsApp") || HandRules.Named(edge, "Microsoft Edge", "Gmail") || HandRules.Named(edge, "Microsoft Edge", "Outlook"));
         Assert.True(HandRules.Belongs(word, "Microsoft.Office.WINWORD.EXE.15") && HandRules.Belongs(edge, "MSEdge") && HandRules.Belongs(whats, "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App") && HandRules.Belongs(@"C:\Windows\System32\notepad.exe", @"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe"));
         Assert.False(HandRules.Belongs(@"C:\Program Files\Outlook\OUTLOOK.EXE", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App") || HandRules.Belongs("", "MSEdge") || HandRules.Belongs(edge, "Microsoft.Office.WINWORD.EXE.15"));
+    }
+
+    [Fact]
+    public void AnotherAppWithTheSameFileNameOrTitleIsNotIt()
+    {
+        const string chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        Assert.False(HandRules.Belongs(chrome, "Chrome._crx_fmgjjmmmlfnkbppncabfkddbjimcfncm"));
+        Assert.True(HandRules.Belongs(chrome, "Chrome") && HandRules.Belongs(@"C:\Games\One\launcher.exe", @"C:\Games\One\launcher.exe") && HandRules.Belongs(@"C:\Program Files\One\launcher.exe", @"{6D809377-6AF0-444B-8957-A3773F02200E}\One\launcher.exe"));
+        Assert.False(HandRules.Belongs(@"C:\Games\Two\launcher.exe", @"C:\Games\One\launcher.exe") || HandRules.Belongs(@"C:\Program Files\Two\launcher.exe", @"{6D809377-6AF0-444B-8957-A3773F02200E}\One\launcher.exe"));
+        Assert.False(HandRules.Named(@"C:\Program Files\WindowsApps\Telegram_1_x64__a\Telegram.exe", "Telegram Desktop", "Slack"));
+        Assert.True(HandRules.Console("ConsoleWindowClass") && !HandRules.Console("Notepad"));
+    }
+
+    [Fact]
+    public void AFileDialogCantStartAProgram()
+    {
+        static Verdict In(string label, string role, string how = "left_click") => HandRules.Click(new(role, label, Box: true), "notepad++", how);
+        foreach (var label in new[] { "Save", "Open", "OK", "Yes" }) Assert.IsType<Verdict.Ask>(In(label, "Button"));
+        Assert.Equal((Go, Go, Go), (In("Cancel", "Button"), In("x.bat", "ListItem"), In("File name:", "Edit")));
+        Assert.IsType<Verdict.No>(In("x.bat", "ListItem", "right_click"));
+        Assert.IsType<Verdict.Ask>(In("x.bat", "ListItem", "double_click"));
+        Assert.IsType<Verdict.Ask>(In("x.bat", "ListItem", "left_click_drag"));
+        Assert.IsType<Verdict.Ask>(HandRules.Press("Return", With.None, new("Edit", "File name:", Box: true), "notepad++"));
+        Assert.Equal(Go, HandRules.Press("Return", With.None, new("Edit", "Text"), "notepad++"));
+        Assert.Equal(Go, HandRules.Click(new("Button", "Bold"), "WINWORD", "right_click"));
+    }
+
+    [Fact]
+    public void RunningCodeAsks()
+    {
+        foreach (var label in new[] { "Run", "Run Module", "Debug", "Execute query", "Install" }) Assert.IsType<Verdict.Ask>(HandRules.Click(new("MenuItem", label), "idle"));
+        Assert.Equal(Go, HandRules.Click(new("ListItem", "Nachos: going for a run"), "WhatsApp"));
+        Assert.Equal(Go, HandRules.Press("F5", With.None, new("Document"), "chrome"));
+        Assert.IsType<Verdict.Ask>(HandRules.Press("F5", With.None, new("Edit"), "Code"));
+    }
+
+    [Fact]
+    public void ReturnInAPagesAddressFieldAsks()
+    {
+        foreach (var label in new[] { "Email address", "Delivery address line 1" }) Assert.IsType<Verdict.Ask>(HandRules.Press("Return", With.None, new("Edit", label, Page: true), "chrome"));
+        Assert.Equal(Go, HandRules.Press("Return", With.None, new("Edit", "Address and search bar"), "chrome"));
+    }
+
+    [Fact]
+    public void SpaceNeverPressesWhatCantBeRead()
+    {
+        foreach (var on in new Control?[] { null, new("Button"), new("Button", "发送"), new("Pane", "Telegram"), new("Button", "Save", Box: true), new("MenuItem", "Run") }) Assert.IsType<Verdict.Ask>(HandRules.Press("Space", With.None, on, "Telegram"));
+        foreach (var on in new Control[] { new("Edit", "Message"), new("CheckBox", "Dark mode"), new("Button", "Bold") }) Assert.Equal(Go, HandRules.Press("Space", With.None, on, "Telegram"));
+        Assert.Equal(Go, HandRules.Press("Space", With.None, new("Document", "News"), "chrome"));
+    }
+
+    [Fact]
+    public void AYesForTypingSaysWhenItPressesReturn()
+    {
+        Assert.NotEqual(HandRules.Type(null), HandRules.Type(null, true));
+        Assert.Contains("Return", ((Verdict.Ask)HandRules.Type(null, true)).Label);
     }
 
     [Fact]

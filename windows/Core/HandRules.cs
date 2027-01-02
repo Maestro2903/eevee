@@ -4,7 +4,7 @@ namespace Eevee;
 
 [Flags] public enum With { None = 0, Ctrl = 1, Alt = 2, Shift = 4, Win = 8 }
 
-public sealed record Control(string Role = "", string Label = "", string Id = "", bool Secret = false, bool Searches = false)
+public sealed record Control(string Role = "", string Label = "", string Id = "", bool Secret = false, bool Searches = false, bool Page = false, bool Box = false)
 {
     public bool Writes => Role is "Edit" or "ComboBox";
     public bool Pages => Role == "Document";
@@ -22,21 +22,25 @@ public static partial class HandRules
     [GeneratedRegex("address|url", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Addresses();
     private static readonly HashSet<string> Browsers = new(["msedge", "chrome", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "librewolf", "duckduckgo"], StringComparer.OrdinalIgnoreCase);
 
+    [GeneratedRegex(@"\b(run|runs|execute|debug|launch|install|uninstall|macro|script)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Runs();
+    [GeneratedRegex(@"\A(cancel|close|no|help|back)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Leaves();
+    private static bool Starts(Control t) => t.Role is "Button" or "SplitButton" or "MenuItem" && Runs().IsMatch(t.Label);
+    public static bool Console(string kind) => kind is "ConsoleWindowClass" or "CASCADIA_HOSTING_WINDOW_CLASS" or "PseudoConsoleWindow" or "VirtualConsoleClass" or "mintty" or "PuTTY";
+
     private static string Leaf(string path) { var last = path.Split('\\', '/')[^1]; return last.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? last[..^4] : last; }
 
-    public static bool Named(string exe, string about, string title, string wanted)
+    public static bool Named(string exe, string about, string wanted)
     {
         bool Ends(string text, string end) => text.EndsWith(end, StringComparison.OrdinalIgnoreCase);
-        var store = exe.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) || exe.Contains("\\SystemApps\\", StringComparison.OrdinalIgnoreCase);
-        return wanted.Length > 0 && (about.Equals(wanted, StringComparison.OrdinalIgnoreCase) || Ends(about, " " + wanted) || Leaf(exe).Equals(wanted, StringComparison.OrdinalIgnoreCase) || store && (title.Equals(wanted, StringComparison.OrdinalIgnoreCase) || Ends(title, " - " + wanted)));
+        return wanted.Length > 0 && (about.Equals(wanted, StringComparison.OrdinalIgnoreCase) || Ends(about, " " + wanted) || Leaf(exe).Equals(wanted, StringComparison.OrdinalIgnoreCase));
     }
 
     public static bool Belongs(string exe, string app)
     {
         var leaf = Leaf(exe);
-        if (leaf.Length == 0) return false;
+        if (leaf.Length == 0 || app.Contains("_crx_", StringComparison.OrdinalIgnoreCase)) return false;
         if (app.Contains('!')) return exe.Contains($"\\{app.Split('!')[0].Split('_')[0]}_", StringComparison.OrdinalIgnoreCase);
-        if (app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && app.Contains('\\')) return Leaf(app).Equals(leaf, StringComparison.OrdinalIgnoreCase);
+        if (app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && app.Contains('\\')) return app.StartsWith('{') ? exe.EndsWith(app[(app.IndexOf('}') + 1)..], StringComparison.OrdinalIgnoreCase) : exe.Equals(app, StringComparison.OrdinalIgnoreCase);
         return app.Split('.', ' ', '_', '-').Contains(leaf, StringComparer.OrdinalIgnoreCase) || leaf.Length > 4 && app.Contains(leaf, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -84,20 +88,22 @@ public static partial class HandRules
 
     private static string Short(string text) => text.Length <= 60 ? text : text[..(char.IsHighSurrogate(text[59]) ? 59 : 60)];
 
-    public static Verdict Click(Control t, string process = "")
+    public static Verdict Click(Control t, string process = "", string how = "left_click")
     {
+        if (how == "right_click") return t.Box ? new Verdict.No("That menu could start a file. Use the window's own buttons.") : t.Secret ? new Verdict.No("That's a password field. Eevee never uses one.") : new Verdict.Go();
+        if (t.Box && !t.Secret && !t.Writes && (how != "left_click" || t.Role is "Button" or "SplitButton" && !Leaves().IsMatch(t.Label.Trim()))) return new Verdict.Ask(t.Label.Trim().Length == 0 ? "a button without a name" : $"“{Short(t.Label.Trim())}”");
         if (t.Secret) return new Verdict.No("That's a password field. Eevee never uses one.");
         if (t.Writes || t.Searches) return new Verdict.Go();
         var label = t.Label.Trim();
         if (Rules.Serious(t.Id) && !Rules.Serious(label)) return new Verdict.Ask($"“{Short(label.Length == 0 ? t.Id : label)}”");
         if (t.Role is "Window" or "Pane" or "Document" && !(t.Pages && Writers.Contains(process))) return new Verdict.Unsure();
         if (!label.Any(c => char.IsAsciiLetter(c) || char.IsNumber(c))) return new Verdict.Unsure();
-        return Rules.Serious(label) ? new Verdict.Ask($"“{Short(label)}”") : new Verdict.Go();
+        return Rules.Serious(label) || Starts(t) ? new Verdict.Ask($"“{Short(label)}”") : new Verdict.Go();
     }
 
     private const string Blind = "typing where Eevee can’t see what the box is for";
 
-    public static Verdict Type(Control? on) => on is null ? new Verdict.Ask(Blind) : on.Secret ? new Verdict.No("That's a password field. Eevee never types in one.") : new Verdict.Go();
+    public static Verdict Type(Control? on, bool returns = false) => on is null ? new Verdict.Ask(returns ? Blind + ", and pressing Return" : Blind) : on.Secret ? new Verdict.No("That's a password field. Eevee never types in one.") : new Verdict.Go();
 
     public static Verdict Press(string key, With with, Control? where, string process)
     {
@@ -109,13 +115,17 @@ public static partial class HandRules
         if (on.Secret && !ctrl && key is not ("Tab" or "Escape")) return new Verdict.No("That's a password field. Eevee never types in one.");
         switch (key)
         {
-            case "Return": return !ctrl && !alt && ((on.Searches || on.Writes && (Finds().IsMatch(on.Label) || Browsers.Contains(process) && Addresses().IsMatch(on.Label))) || (on.Writes || on.Pages) && Writers.Contains(process)) ? new Verdict.Go() : new Verdict.Ask("Return, which may send or submit it");
+            case "Return": return !ctrl && !alt && !on.Box && ((on.Searches || on.Writes && (Finds().IsMatch(on.Label) || !on.Page && Browsers.Contains(process) && Addresses().IsMatch(on.Label))) || (on.Writes || on.Pages) && Writers.Contains(process)) ? new Verdict.Go() : new Verdict.Ask("Return, which may send or submit it");
             case "Back" or "Delete": return ctrl || alt || shift || !(on.Writes || on.Pages) ? new Verdict.Ask("Delete") : new Verdict.Go();
-            case "Space": return on.Writes || !Rules.Serious(on.Label) && !Rules.Serious(on.Id) ? new Verdict.Go() : new Verdict.Ask($"“{Short(on.Label.Length == 0 ? on.Id : on.Label)}”");
+            case "Space":
+                if (on.Writes || on.Pages && (Writers.Contains(process) || Browsers.Contains(process))) return new Verdict.Go();
+                if (Rules.Serious(on.Label) || Rules.Serious(on.Id) || Starts(on)) return new Verdict.Ask($"“{Short(on.Label.Length == 0 ? on.Id : on.Label)}”");
+                return !on.Box && on.Role is not ("" or "Window" or "Pane" or "Document") && on.Label.Any(c => char.IsAsciiLetter(c) || char.IsNumber(c)) ? new Verdict.Go() : new Verdict.Ask("Space, where Eevee can’t see what it presses");
             case "F4" when alt || ctrl: return new Verdict.Ask("Close");
             case "Q" when ctrl: return new Verdict.Ask("Quit");
             case "Tab" or "Escape" or "Up" or "Down" or "Left" or "Right" or "Home" or "End" or "PageUp" or "PageDown" when !alt: return new Verdict.Go();
-            case "F2" or "F3" or "F5" or "F6" or "F11" when with == With.None: return new Verdict.Go();
+            case "F5" when with == With.None && Browsers.Contains(process):
+            case "F2" or "F3" or "F6" or "F11" when with == With.None: return new Verdict.Go();
         }
         if (key.Length == 1 && !ctrl && !alt) return new Verdict.Go();
         if (ctrl && !alt && (shift ? key is "Z" or "G" or "=" or "+" or "[" or "]" : key is "A" or "B" or "C" or "F" or "G" or "I" or "K" or "L" or "N" or "O" or "R" or "S" or "T" or "U" or "V" or "W" or "X" or "Y" or "Z" or "=" or "+" or "-" or "[" or "]" or "," || key.Length == 1 && char.IsAsciiDigit(key[0]))) return new Verdict.Go();

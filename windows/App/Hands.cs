@@ -73,16 +73,17 @@ internal sealed class Hands(Action stopped)
         finally { CloseHandle(held); }
     }
 
+    private static string Kind(nint w) { var type = new StringBuilder(64); _ = GetClassNameW(w, type, 64); return type.ToString(); }
+
     public static int Owner(nint w)
     {
-        var type = new StringBuilder(64);
-        _ = GetClassNameW(w, type, 64);
+        var type = Kind(w);
         _ = GetWindowThreadProcessId(w, out var id);
-        if (type.ToString() == "ApplicationFrameWindow") { id = 0; if (FindWindowExW(w, 0, "Windows.UI.Core.CoreWindow", null) is not 0 and var inside) _ = GetWindowThreadProcessId(inside, out id); }
+        if (type == "ApplicationFrameWindow") { id = 0; if (FindWindowExW(w, 0, "Windows.UI.Core.CoreWindow", null) is not 0 and var inside) _ = GetWindowThreadProcessId(inside, out id); }
         return id;
     }
 
-    private bool Its(nint w) => Exe(Owner(w)) is { Length: > 0 } its && its.Equals(exe, StringComparison.OrdinalIgnoreCase);
+    private bool Its(nint w) => Exe(Owner(w)) is { Length: > 0 } its && !HandRules.Console(Kind(w)) && its.Equals(exe, StringComparison.OrdinalIgnoreCase);
     private static string Title(nint w) { var said = new StringBuilder(300); _ = GetWindowTextW(w, said, 300); return said.ToString(); }
 
     public static string About(string path)
@@ -93,7 +94,7 @@ internal sealed class Hands(Action stopped)
     private static nint Open(string wanted, string? app = null) => Eyes.Windows(w => Title(w).Length > 0).FirstOrDefault(w =>
     {
         var path = Exe(Owner(w));
-        return HandRules.Named(path, About(path), Title(w), wanted) || app is not null && HandRules.Belongs(path, app);
+        return HandRules.Named(path, About(path), wanted) || app is not null && HandRules.Belongs(path, app);
     });
 
     private static (string Name, string Path)? Installed(string wanted)
@@ -130,13 +131,15 @@ internal sealed class Hands(Action stopped)
         {
             if (Installed(wanted) is not { } app) throw new SignInProblem($"There's no app called {wanted}.");
             if (HandRules.Blocked(Leaf(app.Path), app.Name) || HandRules.Blocked(app.Name, app.Name)) throw No(app.Name);
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"shell:AppsFolder\\{app.Path}") { UseShellExecute = false })?.Dispose();
+            if (app.Path.Contains("_crx_", StringComparison.OrdinalIgnoreCase)) throw new SignInProblem($"{app.Name} is a page in a browser. Use the browser for it.");
+            found = Open(app.Name, app.Path);
+            if (found == 0) Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"shell:AppsFolder\\{app.Path}") { UseShellExecute = false })?.Dispose();
             for (var i = 0; i < 100 && found == 0; i++) { await Task.Delay(100); Mine(); found = Open(app.Name, app.Path); }
             if (found == 0) throw new SignInProblem($"{app.Name} didn't open a window.");
         }
         var id = Owner(found);
         var path = Exe(id);
-        if (path.Length == 0 || HandRules.Blocked(Leaf(path), About(path)) || id == Environment.ProcessId) throw No(wanted);
+        if (path.Length == 0 || HandRules.Console(Kind(found)) || HandRules.Blocked(Leaf(path), About(path)) || id == Environment.ProcessId) throw No(wanted);
         if (Raised(id) && !Raised(Environment.ProcessId)) throw new SignInProblem($"{wanted} runs as an administrator, so Windows keeps Eevee out of it.");
         (exe, name, window) = (path, About(path) is { Length: > 0 } said && !path.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase) ? said : wanted, found);
         var came = await Front();
@@ -252,10 +255,11 @@ internal sealed class Hands(Action stopped)
         foreach (var p in new[] { from, to }.OfType<PointInt32>()) if (!Its(GetAncestor(WindowFromPoint(p), 2))) return No($"Another app is there. Only {name} can be used.");
         if (HandRules.Flags(input.Text("text")) is not { } with) return No("Those aren't modifier keys.");
         if (with.HasFlag(With.Win)) return No("On Windows, use ctrl.");
-        if (action is "left_click" or "double_click" or "triple_click" or "left_click_drag")
+        if (action is not ("mouse_move" or "scroll" or "left_click" or "right_click" or "double_click" or "triple_click" or "left_click_drag")) return No($"Eevee can't do {action} here.");
+        if (action is not ("mouse_move" or "scroll"))
         {
             var spot = from ?? to;
-            if (await Answer(HandRules.Click(await Task.Run(() => At(spot)), Leaf(exe)), sure, spot) is { } reply) return reply;
+            if (await Answer(HandRules.Click(await Task.Run(() => At(spot)) with { Box = Asks(WindowFromPoint(spot)) }, Leaf(exe), action), sure, spot) is { } reply) return reply;
         }
         switch (action)
         {
@@ -296,7 +300,7 @@ internal sealed class Hands(Action stopped)
     {
         var (text, times) = (input.Text("text"), Math.Clamp(input.Whole("repeat") ?? 1, 1, 50));
         if (HandRules.Key(text) is not { } key) return No($"There's no key called {text}.");
-        if (await Answer(HandRules.Press(key.Name, key.With, await Task.Run(Focused), Leaf(exe)), sure) is { } reply) return reply;
+        if (await Answer(HandRules.Press(key.Name, key.With, await Task.Run(() => Focused(true)), Leaf(exe)), sure) is { } reply) return reply;
         var (code, with) = (key.Code, key.With);
         if (code == 0)
         {
@@ -318,15 +322,15 @@ internal sealed class Hands(Action stopped)
 
     private async Task<JsonObject> Write(string text, string? sure)
     {
-        var focus = await Task.Run(Focused);
-        if (await Answer(HandRules.Type(focus), sure) is { } no) return no;
+        var focus = await Task.Run(() => Focused(true));
+        if (await Answer(HandRules.Type(focus, text.Contains('\n') || text.Contains('\r')), sure) is { } no) return no;
         if (text.Length > 5000) return No("That's too much to type at once.");
         text = text.Replace("\r\n", "\n").Replace('\r', '\n');
         if (text.Contains('\n') && focus is not null && await Answer(HandRules.Press("Return", With.None, focus, Leaf(exe)), sure) is { } reply) return reply;
         for (var i = 0; i < text.Length; i += 16)
         {
             if (stops) return new() { ["stopped"] = true };
-            if (!Its(GetForegroundWindow()) || (await Task.Run(Focused) is { } on ? on.Secret : focus is not null)) return No("The keyboard went somewhere else, so only part of it was typed.");
+            if (!Its(GetForegroundWindow()) || (await Task.Run(() => Focused()) is { } on ? on.Secret : focus is not null)) return No("The keyboard went somewhere else, so only part of it was typed.");
             var all = new List<Input>();
             foreach (var c in text[i..Math.Min(text.Length, i + 16)])
                 foreach (var up in new[] { 0u, 2u })
@@ -399,9 +403,28 @@ internal sealed class Hands(Action stopped)
         catch (Exception e) when (e is COMException or InvalidCastException or TimeoutException) { return new Control(); }
     }
 
-    private Control? Focused()
+    private static bool Asks(nint w) => Kind(GetAncestor(w, 2)) == "#32770";
+
+    private static bool OnPage(IUIAutomation all, IUIAutomationElement e)
     {
-        for (var i = 0; i < 2; i++) try { var all = Automation(); if (all.GetFocusedElement() is { } e) return Read(all, e); } catch (Exception e) when (e is COMException or InvalidCastException or TimeoutException) { }
+        try
+        {
+            var walk = all.ControlViewWalker;
+            var up = walk.GetParentElement(e);
+            for (var i = 0; i < 60; i++)
+            {
+                if (up is null) return false;
+                if (up.CurrentControlType == 50030) return true;
+                up = walk.GetParentElement(up);
+            }
+        }
+        catch (Exception x) when (x is COMException or InvalidCastException or TimeoutException) { }
+        return true;
+    }
+
+    private Control? Focused(bool whole = false)
+    {
+        for (var i = 0; i < 2; i++) try { var all = Automation(); if (all.GetFocusedElement() is { } e) return whole ? Read(all, e) with { Page = OnPage(all, e), Box = Asks(GetForegroundWindow()) } : Read(all, e); } catch (Exception e) when (e is COMException or InvalidCastException or TimeoutException) { }
         return null;
     }
 

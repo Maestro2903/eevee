@@ -227,6 +227,7 @@ class AccountsTest {
         assertTrue(Rules.fill(Rules.Thing("box", secret = true), false) is Rules.Verdict.No && Rules.click(Rules.Thing("button", "Kaufen", "Jetzt kaufen")) is Rules.Verdict.Ask && Rules.click(Rules.Thing("button", "Next page", "Next page")) == Rules.Verdict.Go)
         for (inner in listOf("http://192.168.1.1/", "http://127.0.0.1", "http://[::1]/", "http://printer.local/", "http://2130706433/", "http://0x7f.1/", "http://localhost/", "https://10.0.0.1.nip.io/", "http://router/", "https://a:b@shop.example/")) assertFalse(inner, Rules.openable(inner))
         assertTrue(Rules.openable("https://shop.example/a?q=x|y") && Rules.openable("https://8.8.8.8/") && Rules.familiar("Next page") && !Rules.familiar("Xqzptl"))
+        assertTrue(Rules.inside(java.net.InetAddress.getByName("2002:c0a8:101::1").address) && !Rules.inside(java.net.InetAddress.getByName("2002:5db8:d822::1").address))
         assertTrue(Rules.inside(java.net.InetAddress.getByName("::ffff:10.0.0.1").address) && Rules.inside(java.net.InetAddress.getByName("fd00::1").address) && !Rules.inside(java.net.InetAddress.getByName("8.8.8.8").address))
         assertEquals(CloudBrowser.Decision.Secure("https://shop.example/a?b"), CloudBrowser.decide("http://shop.example/a?b", "GET", true))
         assertTrue(CloudBrowser.decide("http://shop.example/", "POST", true) is CloudBrowser.Decision.No && CloudBrowser.decide("http://shop.example:8080/", "GET", true) is CloudBrowser.Decision.No && CloudBrowser.decide("file:///etc/passwd", "GET", true) is CloudBrowser.Decision.No)
