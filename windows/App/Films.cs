@@ -201,7 +201,14 @@ internal sealed class Cutter
                 }
                 if (done) break;
             }
-            end = Math.Max(Math.Min(end, seen + 1), seen + 500.0 / scale);
+            for (var far = 2.0; last is null && begins > 0; far *= 4)
+            {
+                var back = Math.Max(0, begins * Length - far);
+                reader.Seek((long)(back * 1e7));
+                while (true) { var (one, _, done) = reader.Read(Film); if (one is not null) using (one) { last?.Dispose(); last = one.Whole(); } if (done) break; }
+                if (back == 0) break;
+            }
+            end = Math.Max(end, seen + 500.0 / scale);
             while (last is not null && At(next) < end - 1e-3) if (!Show(last)) return;
             codes.Tell(1);
             Take();
@@ -237,7 +244,7 @@ internal sealed class Cutter
         using (var now = reader.Now(Sound)) (hz, channels) = (now.Int(Mf.Hertz) ?? Hz, now.Int(Mf.Channels) ?? 2);
         var from = begins * Length;
         if (begins > 0) reader.Seek((long)(from * 1e7));
-        var (told, done, place) = (false, false, 0.0);
+        var (told, done, place, ends) = (false, false, 0.0, reader.Seconds());
 
         float[]? More()
         {
@@ -291,7 +298,7 @@ internal sealed class Cutter
         while (true)
         {
             var n = flow.Read(room);
-            if (n == 0) break;
+            if (n == 0 && from + (double)sent / Hz >= ends - 0.02) break;
             if (!MayGoOn(begins + (int)(sent / (PerPiece * Frame)))) return;
             room.AsSpan(n).Clear();
             var bytes = new byte[room.Length * 2];

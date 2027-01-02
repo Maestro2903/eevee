@@ -16,13 +16,13 @@ from typing import Any
 
 from loguru import logger
 
-from . import computer, store
+from . import computer, handover, store
 from .approvals import ActionError, Approvals
 from .here import WINDOWS
 from .hub import Hub, Place, its_talk, within
 from .plugs import path, spelled
 from .redact import redact
-from .workshop import NEEDED, Alone, Workshop, calm_git, environment, gh_token, straight
+from .workshop import NEEDED, TALKS, Alone, Workshop, environment, gh_token, straight
 
 AGENTS = {"codex": "Codex", "agy": "Antigravity", "opencode": "OpenCode", "copilot": "Copilot"}
 GET = {"codex": "https://developers.openai.com/codex/cli", "agy": "https://antigravity.google", "opencode": "https://opencode.ai", "copilot": "https://github.com/features/copilot/cli"}
@@ -30,7 +30,7 @@ LOGIN = {"codex": "codex login", "agy": "agy login", "opencode": "opencode auth 
 LONGEST = 3600.0
 STARTING = 90.0
 ANSWERING = 900.0
-AT_ONCE = 2
+AT_ONCE = 1 if WINDOWS else 2
 LINE = 16 * 1024 * 1024
 SAID = 20_000
 ASKED = 10_000
@@ -56,8 +56,6 @@ HIDDEN = (
     "Library/Messages", "Library/Mail", "Library/Cookies", "Library/Safari", "Library/Containers", "Library/Group Containers",
     *(f"Library/Application Support/{n}" for n in ("Eevee", "Evie", "Eevee Release", "Google/Chrome", "Firefox", "Arc", "BraveSoftware", "Microsoft Edge", "1Password", "Bitwarden", "com.apple.TCC", "gcloud")),
 )
-PC_OWN = {"codex": (".codex",)}
-PC_FIXED = {"codex": tuple(f".codex/{n}" for n in ("config.toml", "AGENTS.md", "AGENTS.override.md", "hooks", "hooks.json", "rules", "skills", "plugins", "prompts", "bin", "packages", "managed_config.toml"))}
 STORES = {"npm_config_cache": "npm", "UV_CACHE_DIR": "uv", "PIP_CACHE_DIR": "pip", "YARN_CACHE_FOLDER": "yarn", "GOCACHE": "go", "PRE_COMMIT_HOME": "pre-commit", "BUN_INSTALL_CACHE_DIR": "bun",
           "GOPATH": "go-path", "CARGO_HOME": "cargo", "COPILOT_CACHE_HOME": "copilot"}
 TEMP = not WINDOWS and os.confstr(65537) or "/private/tmp/eevee-none"
@@ -137,10 +135,10 @@ def places(call: dict, folder: Path) -> list[Path]:
         return [Path("/")]
 
 
-def judged(call: dict, folder: Path) -> str:
+def judged(call: dict, folder: Path, real: Path | None = None) -> str:
     kind, where = str(call.get("kind")), places(call, folder)
     inside = bool(where) and all(p == folder or p.is_relative_to(folder) for p in where)
-    private = any(computer.is_private(p) or any(part.casefold() == ".git" for part in p.parts) for p in where)
+    private = any(computer.is_private(real / p.relative_to(folder) if real and p.is_relative_to(folder) else p) or any(part.casefold() == ".git" for part in p.parts) for p in where)
     if kind == "switch_mode" or private and kind in ("edit", "delete", "move"):
         return "no"
     if kind == "think" or inside and not private and kind in ("read", "search", "edit"):
@@ -345,6 +343,17 @@ def _alive(pid: int) -> bool:
     return True
 
 
+def _named(name: str) -> str:
+    return os.fsencode(name).decode("utf-8", "replace").replace("`", "").replace("\n", " ")
+
+
+def _listed(changed: list[str]) -> tuple[str, str]:
+    if not changed:
+        return "", ""
+    return (f" It changed {len(changed)} file{'s' if len(changed) != 1 else ''}, not committed.",
+            "\n\n**Changed, not committed**\n" + "\n".join(f"- `{_named(c)}`" for c in changed[:40]) + (f"\n- and {len(changed) - 40} more" if len(changed) > 40 else ""))
+
+
 async def _surely(work: Any) -> Any:
     task, stopped = asyncio.ensure_future(work), False
     while not task.done():
@@ -444,14 +453,14 @@ class Coders:
     async def _changes(self, folder: Path) -> dict[str, Any] | None:
         if WINDOWS:
             try:
-                git = [*await asyncio.to_thread(calm_git, folder), "-C", str(folder), "status", "--ignore-submodules=dirty"]
-            except (OSError, subprocess.SubprocessError):
+                out = await asyncio.to_thread(handover.git, folder, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty")
+            except (ActionError, OSError, subprocess.SubprocessError):
                 return None
-        else:
-            git = [*quiet_wall(), await self._git(), "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.required=false", "-C", str(folder), "status"]
+            return {name: None for part in out.decode("utf-8", "surrogateescape").split("\0") if (name := part[3:])}
+        git = [*quiet_wall(), await self._git(), "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.required=false", "-C", str(folder), "status"]
         run = await asyncio.create_subprocess_exec(
             *git, "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **_OWN_GROUP)
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
         out = None
         try:
             async with asyncio.timeout(20):
@@ -460,7 +469,7 @@ class Coders:
             pass
         finally:
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                run.kill() if WINDOWS else os.killpg(run.pid, signal.SIGKILL)
+                os.killpg(run.pid, signal.SIGKILL)
         if out is None or run.returncode:
             return None
         return await asyncio.to_thread(lambda: {name: _mark(folder / name) for part in os.fsdecode(out).split("\0") if (name := part[3:])})
@@ -481,7 +490,13 @@ class Coders:
         shown = spelled({"task": task, "project": str(where)})
         if shown is None:
             raise ActionError("That's too long to show the user first. Make the task shorter.")
-        shown += "\n\n" + ("It changes files and runs commands there by itself, without internet." if agent == "codex" and not WINDOWS else "It changes files and runs commands there by itself, and can use the internet. It can't read your other files." if agent == "codex" else "It changes files there by itself. It asks you before commands that could change something, unless you once told it to always allow them.") + (
+        if WINDOWS:
+            about = "It gets a copy of the project without the files Git ignores, and can use the internet. What it changes is put into your project when it's done. " + (
+                "It runs commands in the copy by itself." if agent == "codex" else "It asks you before commands that could change something, unless you once told it to always allow them.") + (
+                " It gets your GitHub sign-in from gh." if agent == "copilot" else "")
+        else:
+            about = "It changes files and runs commands there by itself, without internet." if agent == "codex" else "It changes files there by itself. It asks you before commands that could change something, unless you once told it to always allow them."
+        shown += "\n\n" + about + (
             f"\n{loose} file{'s have' if loose != 1 else ' has'} changes that aren't committed yet." if loose else "")
 
         async def go(_: dict) -> str:
@@ -497,7 +512,7 @@ class Coders:
 
     def _room(self, where: Path) -> None:
         if len(self._going) >= AT_ONCE:
-            raise ActionError("Two coding jobs are running already. Stop one, or wait for it.")
+            raise ActionError("A coding job is running already. Stop it, or wait for it." if AT_ONCE == 1 else "Two coding jobs are running already. Stop one, or wait for it.")
         jobs = self._jobs()
         if any(jobs.get(i, {}).get("folder") == str(where) for i in self._going):
             raise ActionError("One is already working in that project.")
@@ -512,7 +527,7 @@ class Coders:
         agent, folder = job["agent"], Path(job["folder"])
         program = self.program(agent)
         if WINDOWS:
-            return self._command_here(agent, program, folder, box, job)
+            return self._command_here(agent, program, box, job)
         env = {k: v for k, v in os.environ.items() if k in ("HOME", "USER", "LOGNAME", "LANG", "SHELL")} | {"PATH": path(), "TMPDIR": f"{box}/", "NO_COLOR": "1"} | {k: str(box / v) for k, v in STORES.items()} | {"GOFLAGS": "-modcacherw"}
         if agent == "codex":
             again = ["resume", job["session"]] if job.get("session") else []
@@ -522,23 +537,15 @@ class Coders:
         args = {"agy": ["acp"], "opencode": ["acp"], "copilot": ["--acp", "--no-auto-update", "--disable-builtin-mcps", "--deny-tool", "shell(git push)", "--deny-tool", "shell(git commit)"]}[agent]
         return [*wall(agent, folder, box), program, *args], env
 
-    def _command_here(self, agent: str, program: str, folder: Path, box: Path, job: dict) -> tuple[list[str], dict[str, str]]:
-        env = environment(box, path()) | {"NO_COLOR": "1"} | {k: str(box / v) for k, v in STORES.items()} | {"GOFLAGS": "-modcacherw"}
+    def _command_here(self, agent: str, program: str, work: Path, job: dict) -> tuple[list[str], dict[str, str]]:
+        temp = self._shop.box / "temp"
+        env = environment(self._shop.box, HOME, path()) | {k: str(temp / v) for k, v in STORES.items()} | {"NUGET_PACKAGES": str(temp / "nuget"), "DOTNET_CLI_HOME": str(temp / "dotnet"), "GOFLAGS": "-modcacherw"}
         args = {"agy": ["acp"], "opencode": ["acp"], "copilot": ["--acp", "--no-auto-update", "--disable-builtin-mcps", "--deny-tool", "shell(git push)", "--deny-tool", "shell(git commit)"]}.get(agent)
         if args is None:
-            args = ["exec", "--json", "--color", "never", "--ignore-rules", "-c", 'approval_policy="never"', "-c", 'sandbox_mode="danger-full-access"', "-C", str(folder), *(["resume", job["session"]] if job.get("session") else []), "-"]
+            args = ["exec", "--json", "--color", "never", "--ignore-rules", "-c", 'approval_policy="never"', "-c", 'sandbox_mode="danger-full-access"', "-C", str(work), *(["resume", job["session"]] if job.get("session") else []), "-"]
         if agent == "opencode":
             env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"snapshots": False, "permissions": ASKS, "agents": {a: {"permissions": ASKS} for a in ("build", "general", "explore")}})
         return self._shop.command([*straight(program), *args]), env
-
-    async def _opens(self, job: dict, folder: Path, box: Path, env: dict[str, str]) -> None:
-        agent = job["agent"]
-        jobs = self._jobs()
-        going = {jobs[i]["folder"] for i in self._going if i in jobs}
-        own, fixed = PC_OWN.get(agent) or OWN[agent], PC_FIXED.get(agent) or FIXED[agent]
-        await self._shop.open(folder, box, [HOME / p for p in own], [HOME / p for p in fixed], env["PATH"], going)
-        if agent == "copilot" and (token := await gh_token()):
-            env["COPILOT_GITHUB_TOKEN"] = token
 
     async def _show(self, id_: str, job: dict, **data: Any) -> None:
         await self._hub.card(id_, "task", **{"title": job["title"], "status": "working", "step": "Starting", "helpers": [], "documents": [], **data})
@@ -546,21 +553,28 @@ class Coders:
     async def _work(self, id_: str, job: dict) -> None:
         words, wrong, closing = "", "", False
         process = kin = before = None
-        folder, box = Path(job["folder"]), Path(tempfile.mkdtemp(prefix="eevee-code-")).resolve()
+        folder = Path(job["folder"])
+        box = here = self._shop.work(folder) if WINDOWS else Path(tempfile.mkdtemp(prefix="eevee-code-")).resolve()
+        if WINDOWS and job["agent"] not in TALKS:
+            job = {**job, "session": ""}
         try:
             await self._show(id_, job)
-            before = await self._changes(folder)
             command, env = self._command(job, box)
             if WINDOWS:
-                await self._show(id_, job, step="Opening the project for it")
-                await self._opens(job, folder, box, env)
-            process = await asyncio.create_subprocess_exec(*command, cwd=folder, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=LINE, **_OWN_GROUP)
+                await self._show(id_, job, step="Copying the project for it")
+                await self._shop.open(job["agent"], folder, env["PATH"])
+                before = {}
+                if job["agent"] == "copilot" and (token := await gh_token()):
+                    env["COPILOT_GITHUB_TOKEN"] = token
+            else:
+                before, here = await self._changes(folder), folder
+            process = await asyncio.create_subprocess_exec(*command, cwd=here, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=LINE, **_OWN_GROUP)
             kin = (Alone if WINDOWS else Kin)(process, box)
             async with asyncio.timeout(LONGEST):
-                words = await (self._codex if job["agent"] == "codex" else self._acp)(id_, job, process)
+                words = await (self._codex(id_, job, process) if job["agent"] == "codex" else self._acp(id_, job, process, here))
         except asyncio.CancelledError:
             closing = id_ not in self._stopped
-            wrong = "Stopped. What it had changed is still there."
+            wrong = "Stopped. Your project is as it was." if WINDOWS else "Stopped. What it had changed is still there."
         except TimeoutError:
             wrong = "It took longer than an hour, so it was stopped."
         except (Broken, ActionError) as e:
@@ -577,29 +591,15 @@ class Coders:
                 await kin.end()
         except Exception:
             logger.exception("a coding agent wouldn't end")
-        await asyncio.to_thread(_clear, box)
         if WINDOWS:
-            await self._shop.close(box)
+            count, list_ = await self._taken(id_, job, folder, bool(kin) and id_ not in self._stopped and not closing)
+        else:
+            await asyncio.to_thread(_clear, box)
         if closing:
             return
-        after = None
-        if before is not None:
-            try:
-                after = await self._changes(folder)
-            except Exception:
-                logger.exception("what a coding agent changed couldn't be read")
-        words, wrong, list_ = whole(words).strip()[:SAID], whole(wrong)[:600], ""
-        changed: list[str] = []
-        if after is None:
-            count = " Eevee couldn't check which files changed."
-            list_ = "\n\nGit couldn't say which files changed."
-        else:
-            gone = {c: _mark(folder / c) for c in before.keys() - after.keys()}
-            changed = sorted(c for c in before.keys() | after.keys() if before.get(c, "") != (after | gone)[c])
-            count = f" It changed {len(changed)} file{'s' if len(changed) != 1 else ''}, not committed." if changed else ""
-            if changed:
-                shown = [os.fsencode(c).decode("utf-8", "replace").replace("`", "").replace("\n", " ") for c in changed[:40]]
-                list_ = "\n\n**Changed, not committed**\n" + "\n".join(f"- `{c}`" for c in shown) + (f"\n- and {len(changed) - 40} more" if len(changed) > 40 else "")
+        words, wrong = whole(words).strip()[:SAID], whole(wrong)[:600]
+        if not WINDOWS:
+            count, list_ = await self._differs(folder, before)
         summary = redact(wrong or words.split("\n\n")[0] or "Done.")[:600]
         try:
             self._note(id_, status="failed" if wrong else "done")
@@ -608,6 +608,45 @@ class Coders:
         await self._show(id_, job, status="failed" if wrong else "done", step="", summary=summary, body=(redact(words)[:8000] + list_).strip())
         if id_ not in self._stopped:
             await self._done(job["title"], f"{'It failed: ' if wrong else ''}{summary}{count}")
+
+    async def _taken(self, id_: str, job: dict, folder: Path, take: bool) -> tuple[str, str]:
+        back, count = None, ""
+        try:
+            if take:
+                back = await self._shop.back(folder, HOME / "Eevee" / "Coding" / id_)
+        except Exception:
+            logger.exception("what a coding agent changed couldn't be taken over")
+            count = " Eevee couldn't take its changes over."
+        try:
+            await self._shop.close(job["agent"], folder)
+        except Exception:
+            logger.exception("a coding agent's copy couldn't be cleared away")
+        if back is None:
+            return count, ""
+        if back.left:
+            some = [f"- `{_named(n)}`: {why}" for n, why in list(back.left.items())[:20]] + ([f"- and {len(back.left) - 20} more"] if len(back.left) > 20 else [])
+            count = " One thing it did wasn't taken over, and the card says why." if len(back.left) == 1 else f" {len(back.left)} things it did weren't taken over, and the card says why."
+            left = "\n\n**Not taken over**\n" + "\n".join(some) + (f"\n\nIts versions are in `~/Eevee/Coding/{id_}`." if back.aside else "")
+        else:
+            left = ""
+        if back.before:
+            left += f"\n\nWhat you hadn't committed in the files it changed is kept in `~/Eevee/Coding/{id_}/before`."
+        if self._shop.hidden:
+            left += "\n\n**It didn't get**\n" + "\n".join(f"- `{_named(n)}`" for n in self._shop.hidden[:10]) + (f"\n- and {len(self._shop.hidden) - 10} more" if len(self._shop.hidden) > 10 else "")
+        said, list_ = _listed(back.changed)
+        return said + count, list_ + left
+
+    async def _differs(self, folder: Path, before: dict | None) -> tuple[str, str]:
+        after = None
+        if before is not None:
+            try:
+                after = await self._changes(folder)
+            except Exception:
+                logger.exception("what a coding agent changed couldn't be read")
+        if after is None:
+            return " Eevee couldn't check which files changed.", "\n\nGit couldn't say which files changed."
+        gone = {c: _mark(folder / c) for c in before.keys() - after.keys()}
+        return _listed(sorted(c for c in before.keys() | after.keys() if before.get(c, "") != (after | gone)[c]))
 
     async def _codex(self, id_: str, job: dict, process: Any) -> str:
         words = wrong = ""
@@ -634,8 +673,8 @@ class Coders:
             raise Broken("SIGN IN" if re.search(r"\b401\b|log ?in|sign ?in|unauthori[sz]ed", wrong, re.IGNORECASE) else wrong[:400] or "It stopped before it was done.")
         return words
 
-    async def _acp(self, id_: str, job: dict, process: Any) -> str:
-        folder, calls, words = Path(job["folder"]), {}, []
+    async def _acp(self, id_: str, job: dict, process: Any, folder: Path) -> str:
+        calls, words = {}, []
         step = {"said": ""}
 
         async def heard(params: dict) -> None:
@@ -661,7 +700,7 @@ class Coders:
             call = {**calls.get(str(call.get("toolCallId")), {}), **{k: v for k, v in call.items() if v is not None}}
             options = params.get("options") if isinstance(params.get("options"), list) else []
             ways = {str(o.get("kind")): o.get("optionId") for o in options if isinstance(o, dict)}
-            verdict = judged(call, folder)
+            verdict = judged(call, folder, Path(job["folder"]) if WINDOWS else None)
             well = verdict == "yes" or verdict == "ask" and await self._let(id_, job, call)
             if (pick := ways.get("allow_once" if well else "reject_once")) is None:
                 return {"outcome": {"outcome": "cancelled"}}
@@ -777,4 +816,4 @@ class Coders:
             raise ActionError("No coding agent is working on that.")
         for i in going if which.strip().casefold() == "all" else going[-1:]:
             await self.cancel(i)
-        return "Stopped. What it had changed is still there."
+        return "Stopped. The project is as it was." if WINDOWS else "Stopped. What it had changed is still there."

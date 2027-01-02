@@ -17,6 +17,7 @@ internal sealed partial class InstagramWindow : Window
         Title = "www.instagram.com";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"));
         Eevee.Look.Size(this, 560, 820);
+        Clear.Rounded(WinRT.Interop.WindowNative.GetWindowHandle(this));
         Content = view;
         Closed += (_, _) => Finish(null);
         looks.Tick += (_, _) => _ = Look();

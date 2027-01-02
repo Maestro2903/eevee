@@ -94,7 +94,7 @@ struct MailPage: View {
                 HStack(spacing: 8) {
                     Button { model.draft = Draft(answering: letter) } label: { HStack(spacing: 8) { Icon("arrow_reply", size: 16); Text("Reply") } }
                         .buttonStyle(InkButton())
-                    Button("Ask Eevee to reply") { model.type("Draft a reply to the email from \(letter.from) about “\(letter.subject)”.") }
+                    Button("Ask Eevee to reply") { model.type("Draft a reply to the email I have open.", letter: letter.id) }
                         .buttonStyle(QuietButton())
                 }
                 .frame(maxWidth: LetterBody.column, alignment: .leading).padding(.horizontal, 28).padding(.top, 10).padding(.bottom, 18)

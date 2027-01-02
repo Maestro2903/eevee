@@ -67,6 +67,7 @@ internal sealed partial class MainWindow : Window
         notice.Closed += (_, _) => notice.IsOpen = false;
         Content = all;
         SetTitleBar(drag);
+        Clear.Rounded(WinRT.Interop.WindowNative.GetWindowHandle(this));
         Theme(prefs.Text("theme", "system"));
         Keys();
         Size();

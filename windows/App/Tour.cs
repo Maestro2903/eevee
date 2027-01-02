@@ -158,6 +158,19 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         await Picture("2a browser", true);
         await web.Act(new JsonObject { ["do"] = "end" });
         web.AppWindow.Hide();
+        await web.Act(new JsonObject { ["do"] = "begin", ["goal"] = "Looking at real pages" });
+        foreach (var at in new[] { "http://example.com/", "https://www.reddit.com/r/windows", "https://en.wikipedia.org/wiki/Lamp", "https://www.booking.com/", "https://www.bbc.com/news", "https://www.swiggy.com/" })
+        {
+            var clock = Stopwatch.StartNew();
+            var page = await web.Act(new JsonObject { ["do"] = "go", ["url"] = at });
+            said.Add($"{at}: {clock.Elapsed.TotalSeconds:0.0} s, {page.Inside("page")?.Text("url")}, {page.Inside("page")?.Text("text").Length} letters {page.Text("problem")}");
+        }
+        await Picture("2a live page", true);
+        _ = web.Act(new JsonObject { ["do"] = "hand_over", ["why"] = "Sign in to the shop" });
+        await Task.Delay(500);
+        await Picture("2a your turn", true);
+        await web.Act(new JsonObject { ["do"] = "end" });
+        web.AppWindow.Hide();
         foreach (var bad in new[] { "http://127.0.0.1:8791/", "http://localhost:8791/", "http://192.168.1.1/" }) if (!(await web.Act(new JsonObject { ["do"] = "go", ["url"] = bad })).Has("problem")) wrong.Add("opened " + bad);
         said.Add($"{wrong.Count} pages wrong");
         said.AddRange(wrong);

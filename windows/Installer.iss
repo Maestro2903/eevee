@@ -54,6 +54,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\Eevee.exe"; Description: "Open Eevee"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Eevee.exe"; Parameters: "--quiet"; Flags: nowait; Check: Reopens
 
+[UninstallRun]
+Filename: "{app}\Eevee.exe"; Parameters: "--lid-back"; Flags: runhidden; RunOnceId: "Lid"
+
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\brain"
 Type: filesandordirs; Name: "{app}\old"

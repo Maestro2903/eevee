@@ -390,7 +390,8 @@ def create_app(config: Config) -> FastAPI:
 
     async def open_mail(id_: str) -> None:
         try:
-            await hub.send("mail_letter", letter=await mail.read(id_))
+            letter = await mail.read(id_)
+            await hub.send("mail_letter", letter=letter)
         except ActionError as e:
             await hub.send("mail_letter", id=id_, problem=str(e))
 
@@ -897,6 +898,8 @@ def create_app(config: Config) -> FastAPI:
                 if text and n and time.time() - taken.get((new.who, n), 0) < TAKEN:
                     await hub.send("user_text", text=text, final=True, n=n)
                     return
+                if not from_phone.get() and isinstance(letter := message.get("letter"), str) and letter.isalnum() and len(letter) <= 64:
+                    kit.letter = letter
                 if before := str(message.get("instead_of", ""))[:4000]:
                     start(notice_correction(before, text))
                 if text and session and not session.stopping and not (session.written and session.who != new.who):

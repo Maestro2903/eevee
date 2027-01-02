@@ -7,7 +7,7 @@ $app = Join-Path $To "Eevee"
 dotnet publish windows/App/Eevee.csproj -c Release -r "win-$($Kind.ToLower())" "-p:Platform=$Kind" -p:DebugType=none -o $app
 
 $wanted = (Get-Content brain/.python-version).Trim()
-$system = if ($Kind -eq "ARM64") { "aarch64" } else { "x86_64" }
+$system = "x86_64"
 $name = "cpython-$wanted-windows-$system-none"
 uv python install $name
 $found = Split-Path (uv python find --managed-python --no-project $name)

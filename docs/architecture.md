@@ -386,12 +386,28 @@ sequenceDiagram
 - `git status`, which finds out what changed, runs in a sandbox too: a project's Git settings can name programs to run.
 - Stopping one ends everything it started, also what it put in the background.
 
-On Windows there's no such wall to ask for, so `fence.py` makes an account for the agents, as Codex and Anthropic's sandbox-runtime do. Windows asks for an administrator once. The account isn't on the sign-in screen, can't be used over the network, and can't run anything by itself later. Its password is made up, and locked with DPAPI for the user.
+On Windows there's no such wall to ask for, so `fence.py` makes an account for the agents, as Codex and Anthropic's sandbox-runtime do. Windows asks for an administrator once. The account isn't on the sign-in screen, and can't be used over the network or by the Task Scheduler. Its password is made up, and locked with DPAPI for the user.
 
-- **What it may open.** An account reads nothing of another one's folder unless it's let in. `workshop.py` lets it into the project, a temporary folder, the agent's own settings, and programs in the user's folder that are on the path. The last project is closed again before the next one is opened.
-- **What stays fixed.** `.git` and the agent's own configuration can't be changed. A rule can only be put on a file that exists, so a `.git` or a configuration file that's new afterwards is taken away.
-- **A second limit.** The account gets a token that leaves out the group of all signed-in users, because that group may write in many places outside the user's folder. What starts the agent can't be opened by it.
-- **Its own screen.** It has a window station of its own, so it can't see the user's windows or press keys in them. Everything it starts ends with it.
+```mermaid
+sequenceDiagram
+    participant P as Your project
+    participant E as Eevee's brain
+    participant C as The copy
+    participant A as The agent, in its own account
+    E->>C: Copies the files Git knows, and the history
+    E->>A: Starts it in the copy
+    A->>C: Changes files, runs commands
+    E->>A: Ends everything it started
+    E->>C: What's different?
+    E->>P: Puts in the changed files, one by one
+    E->>C: Deletes it
+```
+
+- **The project is never opened to the agent.** `handover.py` copies it, and looks at each file that comes back: only ordinary files, no links, no names that mean something else to Windows, nothing in a `.git`, nothing Git would ignore, and nothing where the user changed the file meanwhile. If most files are gone, none is deleted.
+- **What it may read.** An account reads nothing of another one's user folder. `workshop.py` opens the programs in there that are on the path. The agent's own folder is made up for the job, with only its sign-in in it. Codex gets one that can't be renewed.
+- **What it may write.** It runs with Windows' low trust level, as a web page in an old browser did, and the copy is the only folder marked for that. So places where every account may write, like `C:\ProgramData`, are closed too.
+- **Its own screen.** It has a window station of its own, so it can't see the user's windows or press keys in them. Everything it starts ends with it. What starts it can't be opened by it.
+- **One at a time.** Two agents would share the account, and could reach each other.
 
 ## The voice loop
 
@@ -717,7 +733,7 @@ The brain, in `brain/eevee_brain`:
 | `routines.py` | What runs by itself, and when |
 | `touchup.py` | Changing or explaining the selected text |
 | `coders.py` | Codex, Antigravity, OpenCode and Copilot, each kept in one project |
-| `fence.py`, `workshop.py` | The same on Windows: an account of its own for them, and which folders are open to it |
+| `fence.py`, `workshop.py`, `handover.py` | The same on Windows: an account of its own for them, what it gets for a job, and copying a project out and its changes back |
 | `near.py` | Hearing and speaking through the app, without a voice service |
 | `watches.py` | "Tell me when…": plain checks, no AI |
 | `texts.py` | Messages on this Mac: read only, sent after a yes |

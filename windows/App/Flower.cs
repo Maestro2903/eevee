@@ -27,13 +27,12 @@ internal sealed partial class Flower : Grid
     private static readonly bool Still = !new UISettings().AnimationsEnabled;
     private readonly RotateTransform turn = new();
     private readonly Path petals, eyes;
-    private readonly Stopwatch clock = new();
+    private readonly Stopwatch clock = new(), felt = new();
     private readonly double side;
     private double at, blinkAt = 3, think, drawn = -1;
     private bool running;
     private Phase phase;
     private Feeling? feels;
-    private double since;
     private readonly Shape? own;
     private readonly CompositeTransform lean = new();
 
@@ -55,7 +54,7 @@ internal sealed partial class Flower : Grid
 
     public Phase Phase { get => phase; set { if (phase == value) return; phase = value; clock.Restart(); at = 0; blinkAt = 2; if (IsLoaded) Run(true); } }
 
-    public Feeling? Feels { get => feels; set { if (feels == value) return; (feels, since) = (value, clock.Elapsed.TotalSeconds); drawn = -1; if (value is null) (lean.TranslateX, lean.TranslateY, lean.Rotation) = (0, 0, 0); if (IsLoaded) Run(true); Draw(1); } }
+    public Feeling? Feels { get => feels; set { if (feels == value) return; feels = value; felt.Restart(); drawn = -1; if (value is null) (lean.TranslateX, lean.TranslateY, lean.Rotation) = (0, 0, 0); if (IsLoaded) Run(true); Draw(1); } }
 
     private void Dress()
     {
@@ -89,10 +88,10 @@ internal sealed partial class Flower : Grid
         return new PathGeometry { Figures = { new PathFigure { StartPoint = Spot(0), IsClosed = true, Segments = { edge } } } };
     }
 
-    private void Lean(double now)
+    private void Lean()
     {
         if (feels is not { } f) return;
-        var t = now - since;
+        var t = felt.Elapsed.TotalSeconds;
         var (x, y, tilt) = f switch
         {
             Feeling.Happy => (0, 0.05 * Math.Sin(t * 9) * Math.Exp(-t * 1.2), 0),
@@ -123,7 +122,7 @@ internal sealed partial class Flower : Grid
         at = now;
         gone = Math.Min(gone, 0.1);
         if ((own ?? Body.Shape) is Shape.Flower or Shape.Round) turn.Angle = (turn.Angle + gone * 4) % 360;
-        Lean(now);
+        Lean();
         var wants = phase is Phase.Thinking or Phase.Working ? 1.0 : 0;
         think += (wants - think) * (1 - Math.Exp(-gone * 9));
         if (now > blinkAt + 0.13) blinkAt = now + 2.6 + Random.Shared.NextDouble() * 3;

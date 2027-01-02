@@ -129,6 +129,7 @@ internal sealed class Tray : IDisposable
         if (message == again && again != 0) Put(0);
         else if (message == 0x0312 && keys.TryGetValue((int)a, out var act)) act();
         else if (message == 0x0218) { if (a == 4) Slept?.Invoke(true); else if (a is 7 or 0x12) Slept?.Invoke(false); return 1; }
+        else if (message == 0x0016 && a != 0) Lid.Back();
         else if (message == Callback) switch ((uint)(b & 0xFFFF)) { case 0x0400 or 0x0401 or 0x0405: open(); break; case 0x007B: Menu(); break; }
         else return DefWindowProcW(w, message, a, b);
         return 0;

@@ -27,6 +27,9 @@ final class Browser: NSObject {
     @ObservationIgnored private var asked = ""
     @ObservationIgnored private var guarded = false
     @ObservationIgnored private var secured: Set<URL> = []
+    @ObservationIgnored private var heading: WKNavigation?
+    @ObservationIgnored private var arrived = true
+    @ObservationIgnored private var lost = ""
 
     var site: String { URL(string: address)?.host() ?? "" }
 
@@ -135,8 +138,7 @@ final class Browser: NSObject {
         case "end": (goal, turn) = ("", ""); waiting?.resume(returning: false); waiting = nil; await letGo(); return ["ok": true]
         case "go":
             guard let url = (e["url"] as? String).flatMap(URL.init(string:)), Self.openable(url) else { return ["problem": "That address can’t be opened here."] }
-            secured = []
-            if let cloud { await cloud.go(url) } else { made().load(URLRequest(url: url, timeoutInterval: 25)) }
+            if let cloud { await cloud.go(url) } else { await head(for: url) { open && !self.opened && !UserDefaults.demo } }
         case "back": if let cloud { await cloud.back() } else { made().goBack() }
         case "click", "fill":
             let filling = e["do"] as? String == "fill", enter = e["enter"] as? Bool == true, thing = await thing(n)
@@ -168,14 +170,31 @@ final class Browser: NSObject {
         return await page(from: e["from"] as? Int ?? 0)
     }
 
+    private func head(for url: URL, until over: () -> Bool) async {
+        let web = made()
+        for _ in 0..<2 {
+            web.stopLoading()
+            (secured, arrived, lost) = ([], false, "")
+            heading = web.load(URLRequest(url: url, timeoutInterval: 25))
+            let end = Date.now.addingTimeInterval(30)
+            var idle = 0
+            while !arrived, lost.isEmpty, failed.isEmpty, idle < 30, Date.now < end, !over() {
+                try? await Task.sleep(for: .milliseconds(50))
+                idle = web.isLoading ? 0 : idle + 1
+            }
+            if arrived || !failed.isEmpty || over() || web.url == url { arrived = true; return }
+        }
+        (arrived, failed) = (true, lost.isEmpty ? "The page didn’t load." : lost)
+    }
+
     private func settle(quick: Bool = false) async {
         try? await Task.sleep(for: .milliseconds(quick ? 40 : 250))
         let end = Date.now.addingTimeInterval(14)
         while cloud?.loading ?? web?.isLoading == true, Date.now < end { try? await Task.sleep(for: .milliseconds(120)) }
         var last = -1
-        for _ in 0..<8 {
+        for turn in 0..<32 {
             let now = await js("return document.body ? document.body.innerText.length : 0") as? Int ?? 0
-            if now == last, now > 0 { break }
+            if now > 0, now == last || turn > 6 { break }
             last = now
             try? await Task.sleep(for: .milliseconds(quick ? 40 : 250))
         }
@@ -251,7 +270,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
             var safe = URLComponents(url: url, resolvingAgainstBaseURL: false)
             safe?.scheme = "https"
             safe?.port = nil
-            if action.request.httpMethod ?? "GET" == "GET", url.port == nil || url.port == 80, let to = safe?.url, secured.insert(to).inserted { webView.load(URLRequest(url: to, timeoutInterval: 25)) } else { failed = "That page isn’t encrypted, so it can’t be opened here." }
+            if action.request.httpMethod ?? "GET" == "GET", url.port == nil || url.port == 80, let to = safe?.url, secured.insert(to).inserted { heading = webView.load(URLRequest(url: to, timeoutInterval: 25)) } else { failed = "That page isn’t encrypted, so it can’t be opened here." }
             return .cancel
         }
         return action.shouldPerformDownload ? .cancel : .allow
@@ -261,11 +280,17 @@ extension Browser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
         failed = "That’s a file to download, and Eevee’s browser doesn’t download."
         return .cancel
     }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { secured = []; commit(webView) }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { secured = []; if navigation === heading { arrived = true }; commit(webView) }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { commit(webView) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { note(error) }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { note(error) }
-    private func note(_ error: Error) { if (error as NSError).code != NSURLErrorCancelled, (error as NSError).code != 102 { failed = "The page didn’t load: \(error.localizedDescription)" } }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { note(error, navigation) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { note(error, navigation) }
+    private func note(_ error: Error, _ navigation: WKNavigation?) {
+        let code = (error as NSError).code, why = "The page didn’t load: \(error.localizedDescription)"
+        if !arrived {
+            guard navigation === heading else { return }
+            if code == NSURLErrorCancelled || code == NSURLErrorNetworkConnectionLost { lost = why } else if code != 102 { failed = why }
+        } else if code != NSURLErrorCancelled, code != 102 { failed = why }
+    }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url, Self.openable(url) { webView.load(action.request) }

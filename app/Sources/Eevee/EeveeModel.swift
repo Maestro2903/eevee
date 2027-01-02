@@ -1395,7 +1395,7 @@ final class EeveeModel {
         if voice == nil { write(overScreen: false) }
     }
 
-    func type(_ text: String, overScreen: Bool = false, tapped: Bool = false, with given: [URL] = []) {
+    func type(_ text: String, overScreen: Bool = false, tapped: Bool = false, with given: [URL] = [], letter: String = "") {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty, !given.isEmpty { text = given.allSatisfy(Self.isPicture) ? "Look at this." : "Look at this file." }
         guard !text.isEmpty, setup == .ready, !needsKeys() else { return }
@@ -1411,6 +1411,7 @@ final class EeveeModel {
         }
         var message: [String: Any] = ["text": text]
         if tapped { message["tapped"] = true } else if let correcting { message["instead_of"] = correcting }
+        if !letter.isEmpty { message["letter"] = letter }
         correcting = nil
         brain.send("text", message)
         if voice == nil { write(overScreen: overScreen) }

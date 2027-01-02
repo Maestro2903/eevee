@@ -47,13 +47,21 @@ Turning on Files, Terminal, Accounts or Keys for a phone asks for Windows Hello.
 
 ## Coding agents
 
-Codex, Antigravity, OpenCode and Copilot change files and run commands by themselves, so Eevee keeps them away from the rest of your PC. They run in a Windows account of their own, which can't read your files. Eevee opens the one project you chose for it, and closes it again when you give it another.
+Codex, Antigravity, OpenCode and Copilot change files and run commands by themselves, so Eevee keeps them away from the rest of your PC. They run in a Windows account of their own, which can't read your user folder, and they never touch your project itself:
+
+1. Eevee makes a copy of the project, without the files Git ignores, such as `node_modules` and `.env`.
+2. The agent works in the copy. It can install what it needs there.
+3. When it's done, Eevee puts the files it changed into your project, and deletes the copy. If you changed a file meanwhile, yours stays, and the agent's version goes to `Eevee\Coding` in your user folder. What you hadn't committed in the files it changed is kept there too.
+
+Files with names like `secrets.json` or `.env` aren't copied, and the card lists them. The project's Git history is, unless such a file is part of it.
+
+Press **Stop**, and your project is as it was. One agent works at a time.
 
 Set that account up once under **Settings > Connectors > Coding agents**. Windows asks for an administrator. **Remove** there takes the account away again, so do that before you uninstall Eevee.
 
-Each agent uses its own sign-in, made in PowerShell. Copilot uses the one of GitHub's `gh`: run `gh auth login`.
+Each agent gets its own sign-in and nothing else of its settings. Sign in once in PowerShell. Copilot uses GitHub's `gh`: run `gh auth login`. All four can use the internet.
 
-Git's own folder in a project can't be changed by an agent, so it can't commit. All four can use the internet.
+Files outside your user folder, such as on another drive, can be read by every account on a PC, and so by an agent too.
 
 ## Updating
 

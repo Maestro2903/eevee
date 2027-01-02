@@ -28,6 +28,8 @@ internal sealed partial class BrowserWindow : Window, IPage
     private int? world;
     private int begun, turns;
     private bool loading, opened, quits;
+    private ulong current;
+    private string heading = "";
     private Gate? gate;
 
     public string Goal { get; private set; } = "";
@@ -39,7 +41,9 @@ internal sealed partial class BrowserWindow : Window, IPage
     {
         (this.folder, this.stopped) = (folder, stopped);
         Title = "Eevee’s browser";
-        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.TitleBar.ButtonBackgroundColor = AppWindow.TitleBar.ButtonInactiveBackgroundColor = Look.Of(0);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"));
         Look.Size(this, 1180, 860);
         AutomationProperties.SetName(where, "Address");
@@ -48,14 +52,22 @@ internal sealed partial class BrowserWindow : Window, IPage
         reload = Look.Icon("arrow_clockwise", "Load again", () => { if (loading) core?.Stop(); else core?.Reload(); });
         where.KeyDown += (_, e) => { if (e.Key != Windows.System.VirtualKey.Enter) return; Go(where.Text); view.Focus(FocusState.Programmatic); };
         done = Look.Press("Done", Finish, true);
-        var top = Look.Spread(6, (back, false), (forward, false), (reload, false), (where, true));
-        top.Padding = new Thickness(10, 8, 10, 8);
+        var tools = Look.Side(2, back, forward, reload);
+        var drag = new Grid { Background = new SolidColorBrush(Look.Of(0)) };
+        var top = new Grid { Height = 48, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = new GridLength(190) } }, Children = { tools, where, drag } };
+        (tools.Margin, tools.VerticalAlignment, where.Margin, where.VerticalAlignment) = (new Thickness(8, 0, 8, 0), VerticalAlignment.Center, new Thickness(0), VerticalAlignment.Center);
+        Grid.SetColumn(where, 1);
+        Grid.SetColumn(drag, 2);
         var says = Look.Stack(1, doing, from);
         says.VerticalAlignment = VerticalAlignment.Center;
-        bar = new Border { Padding = new Thickness(16, 8, 16, 8), Style = Look.Style("Chip"), CornerRadius = new CornerRadius(0), Child = Look.Spread(12, (busy, false), (says, true), (done, false), (Look.Press("Stop", stopped), false)) };
+        bar = new Border { Padding = new Thickness(16, 8, 16, 8), Style = Look.Style("Chip"), Margin = new Thickness(8, 0, 8, 8), Child = Look.Spread(12, (busy, false), (says, true), (done, false), (Look.Press("Stop", stopped), false)) };
+        var sheet = new Border { Margin = new Thickness(8, 0, 8, 8), CornerRadius = new CornerRadius(10), Child = view };
         var all = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
-        foreach (var (e, row) in new (FrameworkElement, int)[] { (top, 0), (bar, 1), (view, 2) }) { Grid.SetRow(e, row); all.Children.Add(e); }
-        Content = all;
+        foreach (var (e, row) in new (FrameworkElement, int)[] { (top, 0), (bar, 1), (sheet, 2) }) { Grid.SetRow(e, row); all.Children.Add(e); }
+        Content = Look.Boxed("Side", all, new Thickness(0));
+        ((Border)Content).BorderThickness = new Thickness(0);
+        SetTitleBar(drag);
+        Clear.Rounded(WinRT.Interop.WindowNative.GetWindowHandle(this));
         AppWindow.Closing += (_, c) =>
         {
             if (quits) return;
@@ -110,8 +122,8 @@ internal sealed partial class BrowserWindow : Window, IPage
         (s.AreDevToolsEnabled, s.AreHostObjectsAllowed, s.IsWebMessageEnabled, s.IsPasswordAutosaveEnabled, s.IsGeneralAutofillEnabled, s.IsStatusBarEnabled, s.AreDefaultScriptDialogsEnabled) = (false, false, false, false, false, false, false);
         web.NavigationStarting += Starting;
         web.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("about:", StringComparison.Ordinal) && !e.Uri.StartsWith("data:", StringComparison.Ordinal) && !e.Uri.StartsWith("blob:", StringComparison.Ordinal) && !Rules.Openable(e.Uri)) e.Cancel = true; };
-        web.NavigationCompleted += (_, e) => { loading = false; if (!e.IsSuccess && e.WebErrorStatus is not (CoreWebView2WebErrorStatus.OperationCanceled or CoreWebView2WebErrorStatus.ConnectionAborted) && failed.Length == 0) failed = $"The page didn’t load: {e.WebErrorStatus}."; Draw(); };
-        web.ContentLoading += (_, _) => { world = null; secured.Clear(); };
+        web.NavigationCompleted += (_, e) => { if (e.NavigationId != current) return; (loading, heading) = (false, ""); if (!e.IsSuccess && e.WebErrorStatus is not (CoreWebView2WebErrorStatus.OperationCanceled or CoreWebView2WebErrorStatus.ConnectionAborted) && failed.Length == 0) failed = $"The page didn’t load: {e.WebErrorStatus}."; Draw(); };
+        web.ContentLoading += (_, _) => { (world, heading) = (null, ""); secured.Clear(); };
         web.SourceChanged += (_, _) => Draw();
         web.HistoryChanged += (_, _) => Draw();
         web.NewWindowRequested += (_, e) => { e.Handled = true; if (Rules.Openable(e.Uri)) web.Navigate(e.Uri); };
@@ -129,17 +141,20 @@ internal sealed partial class BrowserWindow : Window, IPage
 
     private void Starting(CoreWebView2 web, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (e.Uri == "about:blank") return;
-        if (!Rules.Openable(e.Uri)) { e.Cancel = true; failed = "That address can’t be opened here."; return; }
+        if (e.Uri == "about:blank") { current = e.NavigationId; return; }
+        void No(string why) { e.Cancel = true; (failed, loading, heading) = (why, false, ""); Draw(); }
+        if (heading.Length > 0 && !e.IsRedirected && (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var other) || other.IdnHost != heading)) { e.Cancel = true; return; }
+        if (!Rules.Openable(e.Uri)) { No("That address can’t be opened here."); return; }
         var url = new Uri(e.Uri);
         if (url.Scheme == "http")
         {
             e.Cancel = true;
+            current = 0;
             var to = new UriBuilder(url) { Scheme = "https", Port = -1 }.Uri.AbsoluteUri;
-            if (url.IsDefaultPort && !e.RequestHeaders.Contains("Content-Type") && secured.Add(to)) web.Navigate(to); else failed = "That page isn’t encrypted, so it can’t be opened here.";
+            if (url.IsDefaultPort && !e.RequestHeaders.Contains("Content-Type") && secured.Add(to)) web.Navigate(to); else No("That page isn’t encrypted, so it can’t be opened here.");
             return;
         }
-        (loading, world) = (true, null);
+        (loading, world, current) = (true, null, e.NavigationId);
         Draw();
     }
 
@@ -246,7 +261,9 @@ internal sealed partial class BrowserWindow : Window, IPage
     {
         var web = await Made();
         secured.Clear();
-        (laid, loading) = ("", true);
+        (laid, current, heading) = ("", 0, "");
+        web.Stop();
+        (loading, heading) = (true, new Uri(url).IdnHost);
         web.Navigate(url);
     }
 

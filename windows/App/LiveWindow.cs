@@ -21,6 +21,7 @@ internal sealed partial class LiveWindow : Window
         SystemBackdrop = new MicaBackdrop();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Eevee.ico"));
         Look.Size(this, 1180, 860);
+        Clear.Rounded(WinRT.Interop.WindowNative.GetWindowHandle(this));
         done = Look.Press("Done", () => page.Finish(page.Turns), true);
         doing.VerticalAlignment = VerticalAlignment.Center;
         var bar = Look.Spread(12, (doing, true), (done, false), (Look.Press("Stop", stop), false));

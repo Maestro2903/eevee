@@ -192,9 +192,9 @@ final class Browser {
         let end = Date.now.addingTimeInterval(14)
         while place.loading, Date.now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) }
         var last = -1
-        for _ in 0..<8 where !Task.isCancelled {
+        for turn in 0..<32 where !Task.isCancelled {
             let now = await js("return document.body ? document.body.innerText.length : 0", [:]) as? Int ?? 0
-            if now == last, now > 0 { break }
+            if now > 0, now == last || turn > 6 { break }
             last = now
             try? await Task.sleep(for: .milliseconds(quick ? 40 : 250))
         }

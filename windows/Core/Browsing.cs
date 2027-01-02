@@ -33,10 +33,10 @@ public sealed class Browsing(IPage page)
         await Task.Delay(quick ? 40 : 250);
         for (var i = 0; i < 115 && page.Loading; i++) await Task.Delay(120);
         double last = -1;
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < 32; i++)
         {
             var now = (await page.Js("return document.body ? document.body.innerText.length : 0") as JsonValue)?.TryGetValue<double>(out var n) == true ? n : 0;
-            if (now == last && now > 0) break;
+            if (now > 0 && (now == last || i > 6)) break;
             last = now;
             await Task.Delay(quick ? 40 : 250);
         }

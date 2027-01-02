@@ -10,6 +10,8 @@ internal static class Program
     private static void Main(string[] args)
     {
         if (args.Contains(Films.Argument)) { Films.Run(); return; }
+        if (args.Contains(Lid.Undo)) { Lid.Back(); return; }
+        if (args is [Lid.Guard, var parent]) { Lid.Watch(parent); return; }
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var demo = args.Contains("--demo");
         var first = AppInstance.FindOrRegisterForKey(demo ? "demo" : "main");

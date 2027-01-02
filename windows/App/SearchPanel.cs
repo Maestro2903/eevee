@@ -14,7 +14,8 @@ internal sealed partial class SearchPanel : Grid
     private readonly MainWindow window;
     private readonly TextBox box = new() { PlaceholderText = "Search or ask anything", BorderThickness = new Thickness(0), FontSize = 16 };
     private readonly StackPanel list = new();
-    private readonly List<(Line Row, Action Act)> rows = [];
+    private readonly List<(Line Row, string Key, Action Act)> rows = [];
+    private string chosen = "";
     private int at;
 
     public SearchPanel(Assistant it, MainWindow window)
@@ -36,7 +37,7 @@ internal sealed partial class SearchPanel : Grid
         Children.Add(card);
         SizeChanged += (_, e) => { card.Width = Math.Min(600, e.NewSize.Width - 32); scroll.MaxHeight = Math.Max(160, Math.Min(440, e.NewSize.Height - 170)); };
         Tapped += (_, e) => { if (ReferenceEquals(e.OriginalSource, this)) Close(); };
-        box.TextChanged += (_, _) => { it.FindAll(box.Text); Draw(); };
+        box.TextChanged += (_, _) => { chosen = ""; it.FindAll(box.Text); Draw(); };
         box.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape) Close();
@@ -66,6 +67,7 @@ internal sealed partial class SearchPanel : Grid
         rows[at].Row.On = false;
         at = (at + by + rows.Count) % rows.Count;
         rows[at].Row.On = true;
+        chosen = rows[at].Key;
         rows[at].Row.StartBringIntoView();
     }
 
@@ -104,7 +106,9 @@ internal sealed partial class SearchPanel : Grid
             Group("Chats", [.. named.Select(t => Chat(t, "")), .. it.Query == q ? it.Found.Where(f => named.All(n => n.Id != f.Talk.Id)).Take(4).Select(f => Chat(f.Talk, f.Text)) : []]);
             Group("Ask", [new($"Ask Eevee “{q}”", "", "chat", "", () => { it.Go(new Place.Chat()); it.Type(q); })]);
         }
-        if (rows.Count > 0) rows[0].Row.On = true;
+        if (rows.Count == 0) return;
+        at = Math.Max(0, rows.FindIndex(r => r.Key == chosen));
+        rows[at].Row.On = true;
     }
 
     private static string Short(string path) { var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); return path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? path[home.Length..].TrimStart('\\') is { Length: > 0 } rest ? rest : "Home" : path; }
@@ -117,7 +121,7 @@ internal sealed partial class SearchPanel : Grid
             if (first) { var head = Look.Text(name, "Small"); head.Margin = new Thickness(10, 8, 0, 4); list.Children.Add(head); first = false; }
             var words = e.Detail.Length > 0 ? Look.Stack(0, Look.Text(e.Title, "Body", 1), Look.Text(e.Detail, "Small", 1)) : (FrameworkElement)Look.Text(e.Title, "Body", 1);
             var row = new Line(Look.Spread(12, (Look.Glyph(e.Icon, 17), false), (words, true), (Look.Text(e.Keys, "Small", 1), false)), e.Title, () => { Close(); e.Act(); }) { Height = e.Detail.Length > 0 ? 50 : 38 };
-            rows.Add((row, e.Act));
+            rows.Add((row, $"{name}|{e.Title}|{e.Detail}", e.Act));
             list.Children.Add(row);
         }
     }

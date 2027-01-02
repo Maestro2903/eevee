@@ -200,7 +200,7 @@ public sealed partial class Assistant
     private int Add(What what) { moments.Add(new Moment(++count, what)); return count; }
     private int Last(int? id) => id is int i ? moments.FindLastIndex(m => m.Id == i) : -1;
 
-    public bool Type(string given, bool tapped = false)
+    public bool Type(string given, bool tapped = false, string letter = "")
     {
         var text = given.Trim();
         var with = Giving;
@@ -218,6 +218,7 @@ public sealed partial class Assistant
         }
         var message = new JsonObject { ["text"] = text };
         if (tapped) message["tapped"] = true; else if (Correcting is not null) message["instead_of"] = Correcting;
+        if (letter.Length > 0) message["letter"] = letter;
         Correcting = null;
         brain.Send("text", message);
         Write();

@@ -133,12 +133,12 @@ extension Browser {
     """#
 
     static let tools = #"""
-    const squash = t => (t || '').replace(/\s+/g, ' ').trim();
+    const squash = t => (t || '').replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFD}]/gu, ' ').replace(/\s+/g, ' ').trim();
     const field = e => ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.tagName);
     const pressed = e => e.tagName === 'INPUT' && ['submit', 'button', 'reset', 'image'].includes(e.type);
     const pointed = e => (e.getAttribute('aria-labelledby') || '').split(' ').map(i => i && document.getElementById(i)?.innerText || '').join(' ');
-    const named = e => squash((!field(e) && !e.isContentEditable && e.innerText) || (pressed(e) && (e.getAttribute('value') || e.alt)) || e.getAttribute('aria-label') || pointed(e)
-      || (e.labels && e.labels[0]?.innerText) || e.placeholder || e.title || e.querySelector?.('img[alt]')?.alt || e.getAttribute('name') || (pressed(e) && e.type === 'submit' && 'Submit') || '');
+    const named = e => squash((!field(e) && !e.isContentEditable && squash(e.innerText)) || (pressed(e) && (e.getAttribute('value') || e.alt)) || e.getAttribute('aria-label') || pointed(e)
+      || (e.labels && e.labels[0]?.innerText) || e.placeholder || e.title || e.querySelector?.('img[alt]')?.alt || e.querySelector?.('[aria-label]')?.getAttribute('aria-label') || e.querySelector?.('svg title')?.textContent || e.getAttribute('data-tooltip') || e.getAttribute('name') || (pressed(e) && e.type === 'submit' && 'Submit') || '');
     const labelled = e => named(e).slice(0, 120);
     const wordsOf = e => squash([!field(e) && !e.isContentEditable && e.innerText, !field(e) && !e.isContentEditable && e.textContent, pressed(e) && e.getAttribute('value'), e.getAttribute('aria-label'), pointed(e), e.title, e.alt, ...[...(e.querySelectorAll?.('img[alt], [aria-label], svg title') || [])].slice(0, 12).map(x => x.alt || x.getAttribute('aria-label') || x.textContent)].filter(Boolean).join(' ')).slice(0, 4000);
     const inner = 'a[href], button, input, select, textarea, [role=button], [onclick]';
@@ -212,11 +212,11 @@ extension Browser {
       if (e.tagName === 'LI') out += '- ';
       if (e.tagName === 'IMG' && e.alt) out += ` (picture: ${squash(e.alt).slice(0, 80)}) `;
       if (['TD', 'TH'].includes(e.tagName)) out += ' | ';
-      for (const c of (e.shadowRoot || e).childNodes) walk(c);
+      for (const c of e.tagName === 'SLOT' && e.assignedNodes().length ? e.assignedNodes({ flatten: true }) : (e.shadowRoot || e).childNodes) walk(c);
       if (block) out += '\n';
     };
     if (document.body) walk(document.body);
-    out = out.split('\n').map(l => l.replace(/ +/g, ' ').trim()).filter(Boolean).join('\n');
+    out = out.split('\n').map(l => l.replace(/[\u{E000}-\u{F8FF}]/gu, '').replace(/ +/g, ' ').replace(/\|(?: \|)+/g, '|').trim()).filter(l => /[^\s|-]/.test(l)).join('\n');
     const start = Math.max(0, from), end = start + 9000;
     const links = [...document.links].map(a => { try { const u = new URL(a.href), to = u.searchParams.get('uddg'); return to && /(^|\.)duckduckgo\.com$/.test(u.hostname) ? to : u.href; } catch { return ''; } }).filter(h => /^https?:/.test(h) && !/^https?:\/\/([^/]*\.)?duckduckgo\.com/.test(h)).slice(0, 80);
     return { url: location.href, title: document.title, text: out.slice(start, end), next: end < out.length ? end : 0, links, loaded: performance.timeOrigin };

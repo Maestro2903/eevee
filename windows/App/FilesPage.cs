@@ -71,7 +71,7 @@ internal sealed partial class FilesPage : Grid
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var all = new List<(string, string, string)> { ("Home", "home", home) };
         foreach (var (name, icon, of) in Usual) if (Environment.GetFolderPath(of) is { Length: > 0 } at && Directory.Exists(at)) all.Add((name, icon, at));
-        all.Insert(3, ("Downloads", "arrow_download", Path.Combine(home, "Downloads")));
+        all.Insert(Math.Min(3, all.Count), ("Downloads", "arrow_download", Path.Combine(home, "Downloads")));
         all.Add(("Eevee’s files", "star", Path.Combine(home, "Eevee")));
         return [.. all.Where(p => Directory.Exists(p.Item3))];
     }

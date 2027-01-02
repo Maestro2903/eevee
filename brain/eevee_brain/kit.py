@@ -56,6 +56,7 @@ class Kit:
     said: str = ""
     asked: Any = lambda: ""
     outside: bool = False
+    letter: str = ""
     tainted: bool = False
     words: list[dict] = field(default_factory=list)
     found: Found = field(default_factory=Found)

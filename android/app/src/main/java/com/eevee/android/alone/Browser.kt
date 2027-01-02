@@ -201,9 +201,9 @@ class Browser(goal: String, private val said: String, private val keys: OwnKeys,
         val end = Steady.secs() + 14
         while (place.loading && Steady.secs() < end) delay(120)
         var last = -1
-        repeat(8) {
+        repeat(32) { turn ->
             val now = (place.js("return document.body ? document.body.innerText.length : 0", emptyMap()) as? Number)?.toInt() ?: 0
-            if (now == last && now > 0) return
+            if (now > 0 && (now == last || turn > 6)) return
             last = now
             delay(wait)
         }

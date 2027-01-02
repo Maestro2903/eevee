@@ -25,7 +25,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         var app = (App)Current;
         if (app.left) return;
         app.left = true;
-        foreach (var end in new Action[] { () => app.it?.Stop(), () => app.tray?.Dispose(), () => { if (!Demo && app.prefs is { } p) Lid.Keep(p, false); }, () => app.dictating?.Quit(), () => app.selected?.Close(), () => app.reach?.Quit(), () => app.floats?.Quit(), () => app.window?.Close() })
+        foreach (var end in new Action[] { () => app.it?.Stop(), () => app.tray?.Dispose(), () => { if (!Demo) Lid.Back(); }, () => app.dictating?.Quit(), () => app.selected?.Close(), () => app.reach?.Quit(), () => app.floats?.Quit(), () => app.window?.Close() })
             try { end(); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { Note(e); }
         app.Exit();
     }
@@ -90,7 +90,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         if (Demo && !args.Contains("--new")) { foreach (var s in new[] { "claude", "deepgram", "mail" }) safe.Write(s, "good"); safe.Write("spotify", "refresh-0"); prefs.Set("mailAddress", "you@gmail.com"); }
         Body.Be((Shape)(int)Math.Clamp(prefs.Number("shape", 3), 0, 3), (int)prefs.Number("color", 1));
         Reading.Be((int)prefs.Number("textSize", 1), null);
-        Lid.Keep(prefs, false);
+        if (!Demo) Lid.Back();
         var ring = new KeyRing(safe, prefs, Demo ? new Nobody() : null);
         it = new Assistant(Mind(), ring, prefs, After, act => main.TryEnqueue(() => { try { act(); } catch (Exception e) { Note(e); } }));
         if (Demo) { var room = new Silence(); it.Use(room, room); } else it.Use(new Sound(), Ear);
@@ -184,7 +184,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         if (Current is not App { it: { } it, prefs: { } prefs }) return;
         var lid = prefs.Yes("lidAwake") && !Lid.Tired;
         Awake.Keep(lid || prefs.Yes("awake") && it.Setup == Setup.Ready && it.Phones.Items.Count > 0);
-        if (!Demo) Lid.Keep(prefs, lid);
+        if (!Demo) Lid.Keep(lid);
     }
 
     private Updates? updates;

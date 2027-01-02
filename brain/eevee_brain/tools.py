@@ -101,9 +101,11 @@ def build_tools(kit: Kit, end_conversation) -> list:
         """Read one email in full and show it.
 
         Args:
-            email_id: The id check_email gave.
+            email_id: The id check_email gave, or "open" for the email the user has open in Eevee.
         """
         try:
+            if email_id.strip().lower() == "open" and not (email_id := kit.letter):
+                raise ActionError("No email is open in Eevee.")
             letter = await show_mail(kit, email_id)
         except ActionError as e:
             await mail_problem(params, e)

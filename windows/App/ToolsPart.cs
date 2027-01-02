@@ -114,7 +114,7 @@ internal sealed partial class ToolsPart : UserControl
             var act = it.CodersWait ? new ProgressRing { Width = 18, Height = 18 } : (FrameworkElement)(it.CodersReady
                 ? Parts.Named(Look.Press("Remove", () => App.Try(async () => { if (await App.Sure("Remove the coding account?", "Coding agents stop working until you set it up again. Your projects stay.", "Remove")) it.SetUpCoders(false); })), "Remove the coding account")
                 : Look.Press("Set up", () => it.SetUpCoders(true), true));
-            coders.Children.Add(Parts.Row("Account for coding agents", it.CodersReady ? "They work in this Windows account, which can’t read your files. It only gets the project you choose." : "They work in a Windows account of their own, which can’t read your files. Windows asks you once.", act));
+            coders.Children.Add(Parts.Row("Account for coding agents", it.CodersReady ? "They work in this Windows account, on a copy of the project you choose. It can’t read your user folder." : "They work in a Windows account of their own, which can’t read your user folder. Windows asks you once.", act));
         }
         Parts.Gather(coders);
     }

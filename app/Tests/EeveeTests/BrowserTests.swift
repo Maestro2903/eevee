@@ -30,6 +30,13 @@ import WebKit
         for ok in ["https://example.com/192.168.1.1/", "https://10.example.com/", "https://172.217.0.1/", "https://local.example.com/", "https://1.1.1.1/"] { #expect(!blocks(ok), "\(ok)") }
     }
 
+    @Test func readsWhatIsPutInASlotAndNamesIconButtons() async {
+        let it = await load("<my-card><h2 slot=head>The title</h2><a href='/more'>Read more</a></my-card><button aria-label='Save this'>\u{E866}</button><button><svg><title>Zoom in</title></svg></button><ul><li></ul><script>customElements.define('my-card', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<slot name=head></slot><slot></slot>'; } })</script>")
+        let text = (await it.act(["do": "read"], checks: false)["page"] as? [String: Any])?["text"] as? String ?? ""
+        for wanted in ["# The title", "link: Read more]", "button: Save this]", "button: Zoom in]"] { #expect(text.contains(wanted), "\(text)") }
+        #expect(!text.contains("\u{E866}") && !text.split(separator: "\n").contains("-"))
+    }
+
     private func load(_ html: String) async -> Browser {
         let it = Browser()
         it.lay(html + "<p>ready</p>")
