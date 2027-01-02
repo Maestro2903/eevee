@@ -46,7 +46,7 @@ jobs:
       - run: uv sync --managed-python
         working-directory: brain
       - run: dotnet test windows/Tests/Eevee.Tests.csproj -v q
-      - run: dotnet publish windows/App/Eevee.csproj -c Release -r win-x64 -p:Platform=x64 -o out
+      - run: dotnet publish windows/App/Eevee.csproj -c Release -r win-x64 -p:Platform=x64 -o out; Get-ChildItem out -Filter *.pri; (Get-ChildItem out -Recurse | Measure-Object Length -Sum).Sum / 1MB
       - name: Look at every page
         run: |
           $look = "$env:RUNNER_TEMP\look"
