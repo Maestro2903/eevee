@@ -334,8 +334,6 @@ final class AwayTouch: Touching {
         XCTAssertTrue(app.buttons["Find “Midnight” in Spotify"].isHittable)
         app.buttons["Find “Midnight” in Spotify"].tap()
         has("Spotify isn’t on this iPhone")
-        usleep(500_000)
-        see("notice")
         press("Dismiss")
         usleep(700_000)
         hasNot("Spotify isn’t on this iPhone")
@@ -495,7 +493,9 @@ final class ShownTouch: Touching {
         slider.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5)).press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 1.05, dy: 0.5)))
         XCTAssertTrue(web.staticTexts["₹520"].waitForExistence(timeout: 4))
         see("card")
-        web.buttons.firstMatch.tap()
+        let asks = web.buttons.firstMatch
+        for _ in 0..<4 where asks.frame.maxY > app.buttons["Dictate"].frame.minY - 60 { app.swipeUp(velocity: .slow); usleep(600_000) }
+        asks.tap()
         let box = app.textFields.matching(NSPredicate(format: "value CONTAINS %@", "Is ten percent")).firstMatch, tall = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Is ten percent")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 4) || tall.exists)
         see("asked")
