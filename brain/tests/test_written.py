@@ -1,6 +1,5 @@
 import asyncio
 import json
-import time
 from types import SimpleNamespace
 
 from eevee_brain import older
@@ -171,10 +170,7 @@ async def test_a_spoken_question_that_fails_is_answered_out_loud(monkeypatch):
         await rig.say(HELLO)
         problem = (await rig.until(lambda e: e["type"] == "error", 20))["message"]
         assert "used up" in problem and "another model" in problem
-        end = time.monotonic() + 10
-        while "used up" not in " ".join(rig.fake.state.spoken) and time.monotonic() < end:
-            await asyncio.sleep(0.05)
-        assert "used up" in " ".join(rig.fake.state.spoken) and len(rig.audio) > 4000
+        await rig.until(lambda _: "used up" in " ".join(rig.fake.state.spoken) and len(rig.audio) > 4000, 10)
 
 
 def test_a_problem_says_what_it_is():
