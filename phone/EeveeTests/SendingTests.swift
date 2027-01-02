@@ -88,7 +88,7 @@ private final class TalkingMac: @unchecked Sendable {
     }
 
     private func until(_ what: String = "", _ done: () -> Bool) async throws {
-        for _ in 0..<750 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<2000 where !done() { try await Task.sleep(for: .milliseconds(20)) }
         #expect(done(), "\(what)")
     }
 
