@@ -11,4 +11,13 @@ import Testing
             print("LIVE \(at) \(String(format: "%.1f", Date.now.timeIntervalSince(start)))s problem=\(r["problem"] ?? "-") url=\(p?["url"] ?? "") length=\(text.count) next=\(p?["next"] ?? "") links=\((p?["links"] as? [String])?.count ?? 0)\n   \(text.prefix(500).replacingOccurrences(of: "\n", with: " / "))")
         }
     }
+
+    @Test func noPagePullsItBack() async {
+        for scheme in ["http", "https"] {
+            let it = Browser()
+            it.lay("<p>ready</p><script>setInterval(() => location = '\(scheme)://example.org/?' + Math.random(), 20)</script>")
+            try? await Task.sleep(for: .seconds(1))
+            #expect(((await it.act(["do": "go", "url": "https://example.net/"]))["page"] as? [String: Any])?["url"] as? String == "https://example.net/")
+        }
+    }
 }

@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -106,7 +107,10 @@ def _carry(from_: Path, to: Path, names: tuple[str, ...]) -> None:
     left = KEPT
     for name in names:
         at = handover._inside(from_, name)
-        if at is None or not at.exists():
+        try:
+            if at is None or not handover._plain(at.lstat()):
+                continue
+        except OSError:
             continue
         every = [(Path(e.path), e.stat(follow_symlinks=False).st_size) for e in handover._below(at)] if at.is_dir() else [(at, at.stat().st_size)]
         for one, size in every:
@@ -221,21 +225,37 @@ class Workshop:
     def command(self, program: list[str]) -> list[str]:
         return fence.command(self._key, program)
 
-    def _back(self, folder: Path, aside: Path) -> handover.Back:
+    def _true(self, at: Path) -> bool:
+        try:
+            return all(handover._plain(p.lstat()) and p.is_dir() for p in (at, *at.parents) if p == self.box or p.is_relative_to(self.box))
+        except OSError:
+            return False
+
+    def _back(self, folder: Path, aside: Path, begins: Callable[[], bool]) -> handover.Back | None:
         self._wipe()
+        if not self._true(self.work(folder)):
+            raise ActionError("The agent moved its copy away.")
+        if not begins():
+            return None
         return handover.bring_back(folder, self.work(folder), self._out, aside, self._room, windows.recycle)
 
-    async def back(self, folder: Path, aside: Path) -> handover.Back:
+    async def back(self, folder: Path, aside: Path, begins: Callable[[], bool] = lambda: True) -> handover.Back | None:
         async with self._one:
-            return await self._whole(self._back, folder, aside)
+            return await self._whole(self._back, folder, aside, begins)
+
+    async def rescue(self, folder: Path, aside: Path) -> handover.Back:
+        async with self._one:
+            return await self._whole(lambda: handover.rescue(self.work(folder), self._out, aside) if self._true(self.work(folder)) else handover.Back())
 
     def _shut(self, agent: str, folder: Path) -> None:
         if self._opened and (names := TALKS.get(agent)):
+            self._wipe()
             talks = self._talks(agent, folder)
             fresh = talks.with_suffix(".new")
             shutil.rmtree(fresh, ignore_errors=True)
             with contextlib.suppress(OSError):
-                _carry(self.box / "home", fresh, names)
+                if self._true(self.box / "home"):
+                    _carry(self.box / "home", fresh, names)
                 if fresh.exists():
                     shutil.rmtree(talks, ignore_errors=True)
                     fresh.rename(talks)

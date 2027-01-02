@@ -37,6 +37,14 @@ import WebKit
         #expect(!text.contains("\u{E866}") && !text.split(separator: "\n").contains("-"))
     }
 
+    @Test func judgesTheNameThatIsShown() async {
+        for html in ["<button data-tooltip='Delete forever'><span style='display:none'>More</span><i></i></button>", "<button>\(String(repeating: "<svg><title></title></svg>", count: 13))<i aria-label='Delete forever'></i></button>"] {
+            let it = await load(html)
+            _ = await it.act(["do": "read"], checks: false)
+            #expect(await it.act(["do": "click", "n": 0], checks: false)["confirm"] != nil, "\(html)")
+        }
+    }
+
     private func load(_ html: String) async -> Browser {
         let it = Browser()
         it.lay(html + "<p>ready</p>")

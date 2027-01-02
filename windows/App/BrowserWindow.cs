@@ -149,7 +149,7 @@ internal sealed partial class BrowserWindow : Window, IPage
         if (url.Scheme == "http")
         {
             e.Cancel = true;
-            current = 0;
+            (current, heading) = (0, heading.Length > 0 ? url.IdnHost : "");
             var to = new UriBuilder(url) { Scheme = "https", Port = -1 }.Uri.AbsoluteUri;
             if (url.IsDefaultPort && !e.RequestHeaders.Contains("Content-Type") && secured.Add(to)) web.Navigate(to); else No("That page isn’t encrypted, so it can’t be opened here.");
             return;

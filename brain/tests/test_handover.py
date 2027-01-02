@@ -40,7 +40,7 @@ def desk(tmp_path, monkeypatch):
 
 
 def git(at, *what):
-    return subprocess.run(["git", "-C", str(at), *what], check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["git", "-C", str(at), *what], check=True, capture_output=True, text=True, errors="replace").stdout
 
 
 def test_a_copy_goes_out_and_only_what_changed_comes_back(desk):
@@ -237,3 +237,78 @@ def test_a_hidden_project_cant_be_put_together_and_links_take_nothing_away(desk)
     assert {"docs/HEAD", "docs/commondir", "d/head"} <= back.left.keys() and (project / "docs/HEAD").read_text() == "A heading"
     if not WINDOWS:
         assert "a.txt" in back.left and (project / "a.txt").exists() and not back.changed
+
+
+def commit(at, words):
+    git(at, "add", "-A")
+    git(at, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", words)
+
+
+def test_what_was_once_committed_and_taken_out_again_isnt_handed_over(desk):
+    project, work, *_ = desk
+    (project / ".gitignore").write_text("")
+    commit(project, "oops")
+    git(project, "rm", "-q", "--cached", ".env")
+    (project / ".gitignore").write_text(".env\n")
+    commit(project, "out again")
+    out = handover.copy_out(project, work)
+    assert not out.hidden and "KEY=1" not in git(work, "cat-file", "--batch-all-objects", "--batch")
+
+
+def test_only_the_history_of_this_branch_goes_along(desk):
+    project, work, *_ = desk
+    (project / "a.txt").write_text("LEFTOVER")
+    git(project, "add", "-A")
+    (project / "a.txt").write_text("one, changed")
+    git(project, "branch", "other")
+    (project / ".git/logs/HEAD").write_text("https://me:token@example.com")
+    out = handover.copy_out(project, work)
+    assert out.kept and "first" in git(work, "log", "--oneline") and " M a.txt" in git(work, "status", "--porcelain")
+    every = git(work, "cat-file", "--batch-all-objects", "--batch")
+    assert "LEFTOVER" not in every
+    assert "other" not in git(work, "branch")
+    assert not any(b"me:token" in p.read_bytes() for p in (work / ".git").rglob("*") if p.is_file())
+
+
+def test_changes_git_was_told_not_to_see_are_kept_too(desk):
+    project, work, aside, room = desk
+    git(project, "checkout", "-q", "--", "a.txt")
+    git(project, "update-index", "--skip-worktree", "a.txt")
+    (project / "a.txt").write_text("only here")
+    out = handover.copy_out(project, work)
+    (work / "a.txt").write_text("done")
+    handover.bring_back(project, work, out, aside, room)
+    assert (aside / "before/a.txt").read_text() == "only here" and (project / "a.txt").read_text() == "done"
+
+
+def test_a_hash_with_words_after_it_is_still_a_head(desk):
+    project, work, aside, room = desk
+    out = handover.copy_out(project, work)
+    for name, text in {"docs/HEAD": "0" * 40 + " notes", "docs/config": "[core]\n\tfsmonitor = touch pwned\n\tworktree = .\n", "docs/objects/r.txt": "x", "docs/refs/r.txt": "x"}.items():
+        (work / name).parent.mkdir(parents=True, exist_ok=True)
+        (work / name).write_text(text)
+    back = handover.bring_back(project, work, out, aside, room)
+    assert {"docs/HEAD", "docs/config"} <= back.left.keys() and not (project / "docs/HEAD").exists() and not (project / "docs/config").exists()
+
+
+def test_what_isnt_taken_over_is_named_and_kept(desk):
+    project, work, aside, room = desk
+    (project / ".gitignore").write_text("*.local.json\ndist/\n*.log\n")
+    (project / ".env.example").write_text("KEY=")
+    (project / ".env").unlink()
+    out = handover.copy_out(project, work)
+    assert ".env.example" in out.kept and "first" in git(work, "log", "--oneline") if not out.hidden else True
+    (work / "app.local.json").write_text("{}")
+    (work / "dist").mkdir()
+    (work / "dist/x.js").write_text("x")
+    (work / "secrets.json").write_text("made")
+    back = handover.bring_back(project, work, out, aside, room)
+    assert set(back.left) == {"app.local.json", "secrets.json"} and (aside / "secrets.json").read_text() == "made" and not back.changed
+
+
+def test_the_agents_work_is_saved_when_putting_it_in_fails(desk):
+    project, work, aside, _ = desk
+    out = handover.copy_out(project, work)
+    (work / "a.txt").write_text("done")
+    back = handover.rescue(work, out, aside)
+    assert back.aside == aside and (aside / "a.txt").read_text() == "done" and not (aside / "src").exists() and not (aside / ".git").exists()

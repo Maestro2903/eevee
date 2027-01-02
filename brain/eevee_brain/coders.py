@@ -373,6 +373,7 @@ class Coders:
         self._hub, self._approvals, self._file, self._done, self._asks = hub, approvals, data / "coding.json", done, asks
         self._going: dict[str, asyncio.Task] = {}
         self._stopped: set[str] = set()
+        self._put: set[str] = set()
         self._one: dict[str, asyncio.Lock] = {}
         self._spoke: dict[str, float] = {}
         self._real: str | None = None
@@ -597,12 +598,14 @@ class Coders:
             await asyncio.to_thread(_clear, box)
         if closing:
             return
+        if WINDOWS and id_ in self._stopped and id_ not in self._put and not wrong:
+            wrong = "Stopped. Your project is as it was."
         words, wrong = whole(words).strip()[:SAID], whole(wrong)[:600]
         if not WINDOWS:
             count, list_ = await self._differs(folder, before)
         summary = redact(wrong or words.split("\n\n")[0] or "Done.")[:600]
         try:
-            self._note(id_, status="failed" if wrong else "done")
+            self._note(id_, status="failed" if wrong else "done", putting=False)
         except OSError:
             logger.exception("a coding job couldn't be written down")
         await self._show(id_, job, status="failed" if wrong else "done", step="", summary=summary, body=(redact(words)[:8000] + list_).strip())
@@ -610,13 +613,25 @@ class Coders:
             await self._done(job["title"], f"{'It failed: ' if wrong else ''}{summary}{count}")
 
     async def _taken(self, id_: str, job: dict, folder: Path, take: bool) -> tuple[str, str]:
-        back, count = None, ""
+        back, count, aside = None, "", HOME / "Eevee" / "Coding" / id_
+
+        def begins() -> bool:
+            if id_ in self._stopped:
+                return False
+            self._put.add(id_)
+            self._note(id_, putting=True)
+            return True
+
         try:
             if take:
-                back = await self._shop.back(folder, HOME / "Eevee" / "Coding" / id_)
+                await self._show(id_, job, step="Putting its changes into your project")
+                back = await self._shop.back(folder, aside, begins)
         except Exception:
             logger.exception("what a coding agent changed couldn't be taken over")
             count = " Eevee couldn't take its changes over."
+            with contextlib.suppress(Exception):
+                if (await self._shop.rescue(folder, aside)).aside:
+                    count += f" They're kept in ~/Eevee/Coding/{id_}."
         try:
             await self._shop.close(job["agent"], folder)
         except Exception:
@@ -783,7 +798,7 @@ class Coders:
         if id_ not in self._stopped:
             self._stopped.add(id_)
             task.cancel()
-        await asyncio.wait([task], timeout=40)
+        await asyncio.wait([task], timeout=150 if WINDOWS else 40)
         if (job := self._jobs().get(id_)) and job.get("status") == "working" and task.done():
             self._note(id_, status="failed")
             await self._show(id_, job, status="failed", step="", summary="Stopped.", body="")
@@ -800,7 +815,7 @@ class Coders:
 
     def shown(self) -> list[dict]:
         return [{"agent": AGENTS.get(j.get("agent", ""), ""), "project": Path(j.get("folder", "")).name, "task": j.get("task", "")[:200],
-                 "state": "working" if i in self._going else j.get("status") if j.get("status") != "working" else "stopped when Eevee closed"} for i, j in list(self._jobs().items())[:8]]
+                 "state": "working" if i in self._going else j.get("status") if j.get("status") != "working" else "stopped when Eevee closed, while its changes were being put in, so some may be there" if j.get("putting") else "stopped when Eevee closed"} for i, j in list(self._jobs().items())[:8]]
 
     def find(self, which: str) -> tuple[str, dict]:
         want = which.strip().casefold()
@@ -816,4 +831,6 @@ class Coders:
             raise ActionError("No coding agent is working on that.")
         for i in going if which.strip().casefold() == "all" else going[-1:]:
             await self.cancel(i)
+        if WINDOWS and any(i in self._put for i in (going if which.strip().casefold() == "all" else going[-1:])):
+            return "It was already done, so its changes are in the project. The card lists them."
         return "Stopped. The project is as it was." if WINDOWS else "Stopped. What it had changed is still there."

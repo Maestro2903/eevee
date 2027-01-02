@@ -53,7 +53,7 @@ Codex, Antigravity, OpenCode and Copilot change files and run commands by themse
 2. The agent works in the copy. It can install what it needs there.
 3. When it's done, Eevee puts the files it changed into your project, and deletes the copy. If you changed a file meanwhile, yours stays, and the agent's version goes to `Eevee\Coding` in your user folder. What you hadn't committed in the files it changed is kept there too.
 
-Files with names like `secrets.json` or `.env` aren't copied, and the card lists them. The project's Git history is, unless such a file is part of it.
+Files with names like `secrets.json` or `.env` aren't copied, and the card lists them. The history of the branch you're on is, unless such a file was ever part of it. Other branches, stashes and remote addresses stay out.
 
 Press **Stop**, and your project is as it was. One agent works at a time.
 

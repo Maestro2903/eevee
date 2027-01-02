@@ -389,6 +389,8 @@ def create_app(config: Config) -> FastAPI:
         await hub.send("card_removed", id="mail-connect")
 
     async def open_mail(id_: str) -> None:
+        if not from_phone.get():
+            kit.letter = id_ if id_.isalnum() and len(id_) <= 64 else ""
         try:
             letter = await mail.read(id_)
             await hub.send("mail_letter", letter=letter)

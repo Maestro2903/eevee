@@ -31,6 +31,8 @@ final class Browser: NSObject {
     @ObservationIgnored private var heading: WKNavigation?
     @ObservationIgnored private var arrived = true
     @ObservationIgnored private var lost = ""
+    @ObservationIgnored private var toward: URL?
+    @ObservationIgnored private var alone = true
 
     var site: String { URL(string: address)?.host() ?? "" }
 
@@ -175,11 +177,18 @@ final class Browser: NSObject {
         return await page(from: e["from"] as? Int ?? 0)
     }
 
+    private static func bare(_ url: URL?) -> String { let name = url?.host()?.lowercased() ?? ""; return name.hasPrefix("www.") ? String(name.dropFirst(4)) : name }
+
     private func head(for url: URL, until over: () -> Bool) async {
         let web = made()
-        for _ in 0..<2 {
+        for turn in 0..<2 {
             web.stopLoading()
-            (secured, arrived, lost) = ([], false, "")
+            (secured, arrived, lost, toward, alone) = ([], false, "", url, turn > 0 || web.url == nil)
+            if turn > 0 {
+                heading = web.load(URLRequest(url: URL(string: "about:blank")!))
+                for _ in 0..<40 where !arrived { try? await Task.sleep(for: .milliseconds(50)) }
+                (arrived, lost) = (false, "")
+            }
             heading = web.load(URLRequest(url: url, timeoutInterval: 25))
             let end = Date.now.addingTimeInterval(30)
             var idle = 0
@@ -272,6 +281,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
         if url.absoluteString == "about:blank" { return .allow }
         guard Self.openable(url), let host = url.host(), !(await Self.leadsInside(host)) else { failed = "That address can’t be opened here."; return .cancel }
         if url.scheme?.lowercased() == "http" {
+            if !arrived, !alone, Self.bare(url) != Self.bare(toward) { lost = "The page didn’t load."; return .cancel }
             var safe = URLComponents(url: url, resolvingAgainstBaseURL: false)
             safe?.scheme = "https"
             safe?.port = nil

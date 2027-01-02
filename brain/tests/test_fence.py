@@ -228,6 +228,7 @@ async def test_stopping_while_it_copies_waits_for_the_copy_to_end(tmp_path, monk
 def test_talks_stay_when_a_job_couldnt_start(tmp_path, monkeypatch):
     shop = workshop.Workshop(tmp_path / "data", tmp_path, ())
     monkeypatch.setattr(shop, "_clear", lambda: None)
+    monkeypatch.setattr(shop, "_wipe", lambda *_: None)
     talks = shop._talks("codex", tmp_path)
     (talks / ".codex/sessions").mkdir(parents=True)
     (talks / ".codex/sessions/one").write_text("x")
@@ -246,3 +247,21 @@ def test_an_old_sign_in_is_said_before_it_starts(tmp_path):
     (tmp_path / ".codex/auth.json").write_text(json.dumps({"tokens": {"access_token": f"a.{part}.c", "refresh_token": "x"}}))
     with pytest.raises(ActionError, match="opened once"):
         workshop.signed_in("codex", tmp_path, tmp_path / "to")
+
+
+@pytest.mark.skipif(WINDOWS, reason="links need a right of their own there")
+def test_talks_and_the_copy_never_follow_a_link(tmp_path, monkeypatch):
+    shop = workshop.Workshop(tmp_path / "data", tmp_path, ())
+    monkeypatch.setattr(shop, "_clear", lambda: None)
+    monkeypatch.setattr(shop, "_wipe", lambda *_: None)
+    (secret := tmp_path / "secret").mkdir()
+    (secret / "id").write_text("SECRET")
+    (shop.box / "home/.codex").mkdir(parents=True)
+    (shop.box / "home/.codex/sessions").symlink_to(secret)
+    shop._opened = True
+    shop._shut("codex", tmp_path)
+    assert not list(shop._talks("codex", tmp_path).rglob("id"))
+    (shop.box / "work").mkdir()
+    shop.work(tmp_path / "shop").symlink_to(secret)
+    with pytest.raises(ActionError, match="moved"):
+        shop._back(tmp_path / "shop", tmp_path / "aside", lambda: True)

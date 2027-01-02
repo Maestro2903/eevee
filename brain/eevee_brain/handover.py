@@ -18,16 +18,15 @@ MOST = 2_000_000_000
 MANY = 100_000
 NEW = 5_000
 BIG = 100_000_000
-HISTORY = 1_000_000_000
+HISTORY = 500_000_000
 LATE = 120
 FEW = 20
 QUIET = ("-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull if not WINDOWS else 'NUL'}", "-c", "protocol.allow=never", "-c", "core.untrackedCache=false")
 LONE = {"GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
 PILE = 1_000
-OF_GIT = {"head", "index", "packed-refs", "refs", "objects", "logs", "shallow", "info", "reftable", "orig_head", "merge_head", "merge_msg", "merge_mode"}
 CODE = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte", ".go", ".rs", ".cs", ".java", ".kt", ".kts", ".swift", ".rb", ".php", ".c", ".h", ".cc", ".cpp", ".hpp", ".m", ".mm", ".scala", ".dart", ".ex", ".exs", ".lua", ".css", ".scss", ".html"}
 POINTER = b"version https://git-lfs.github.com/spec/"
-_LEADS = re.compile(rb"\s*(?:ref:|[0-9a-f]{40}(?:[0-9a-f]{24})?\s*$)", re.IGNORECASE)
+_LEADS = re.compile(rb"\s*(?:ref:|[0-9a-f]{40})", re.IGNORECASE)
 _ODD = re.compile(r'[\x00-\x1f<>:"|?*\\]|[. ]$')
 _TAKEN = re.compile(r"(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(?:\..*)?", re.IGNORECASE)
 _HIDDEN = {"creationflags": 0x08000000} if WINDOWS else {}
@@ -93,7 +92,7 @@ def fine(name: str) -> bool:
 
 def hidden(name: str) -> bool:
     last = name.rsplit("/", 1)[-1]
-    return bool(computer._PRIVATE_NAMES.fullmatch(last)) and Path(last).suffix.lower() not in CODE
+    return bool(computer._PRIVATE_NAMES.fullmatch(last)) and Path(last).suffix.lower() not in CODE | {".example", ".sample", ".template"}
 
 
 def _print(path: Path) -> str:
@@ -151,7 +150,10 @@ def copy_out(project: Path, work: Path, over: Callable[[], bool] = lambda: False
         out.kept[name] = _print(to)
     changed = {n[3:] for n in _names(git(project, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all"))}
     out.dirty = changed & out.kept.keys()
-    _history(project, work, not any(hidden(n) for n in tracked), over)
+    for line in _names(git(project, "ls-files", "-v", "-z")):
+        if (line[0] == "S" or line[0].islower()) and line[2:] in out.kept:
+            out.dirty.add(line[2:])
+    _history(project, work, over)
     return out
 
 
@@ -161,35 +163,31 @@ def _said(project: Path, key: str) -> str:
     return said if re.fullmatch(r"[a-z0-9]{1,12}", said) else ""
 
 
-def _history(project: Path, work: Path, may: bool, over: Callable[[], bool]) -> None:
-    there, to = project / ".git", work / ".git"
-    extras = {k: v for k in ("objectformat", "refstorage") if (v := _said(project, f"extensions.{k}"))}
+def _history(project: Path, work: Path, over: Callable[[], bool]) -> None:
     shape = "".join(f"\t{k} = {v}\n" for k in ("autocrlf", "eol", "symlinks", "ignorecase") if (v := _said(project, f"core.{k}")))
+    kind = "sha256" if _said(project, "extensions.objectformat") == "sha256" else "sha1"
+    git(work.parent, "init", "-q", f"--object-format={kind}", str(work), quiet=False)
+    with (work / ".git/config").open("a") as f:
+        f.write(f"[core]\n{shape}" if shape else "")
+    with contextlib.suppress(OSError):
+        if _regular(at := project / ".git/info/exclude"):
+            (work / ".git/info").mkdir(exist_ok=True)
+            shutil.copyfile(at, work / ".git/info/exclude")
     try:
-        whole = may and there.is_dir() and _plain(there.lstat()) and sum(f.stat(follow_symlinks=False).st_size for f in _below(there)) < HISTORY
-    except OSError:
-        whole = False
-    if not whole:
-        git(work.parent, "init", "-q", str(work), quiet=False)
-        with (to / "config").open("a") as f:
-            f.write(f"[core]\n{shape}" if shape else "")
-        return
-    for f in _below(there):
+        newest = git(project, "rev-parse", "--verify", "-q", "HEAD^{commit}").decode().strip()
+        size = git(project, "rev-list", "--objects", "--disk-usage", "HEAD").strip()
+        if over() or int(size or 0) > HISTORY or any(hidden(line.partition(b" ")[2].decode("utf-8", "surrogateescape")) for line in git(project, "rev-list", "--objects", "HEAD").splitlines()):
+            return
+        pack = git(project, "pack-objects", "--revs", "--stdout", "-q", feed=b"HEAD\n")
         if over():
-            raise ActionError("It was stopped.")
-        rel = Path(f.path).relative_to(there)
-        top = rel.parts[0].casefold()
-        if top not in OF_GIT and not top.startswith("sharedindex.") or not _plain(f.stat(follow_symlinks=False)):
-            continue
-        at = to / rel
-        at.parent.mkdir(parents=True, exist_ok=True)
-        with contextlib.suppress(OSError):
-            shutil.copyfile(f.path, at, follow_symlinks=False)
-            at.chmod(0o644)
-    for needed in ("objects", "refs"):
-        (to / needed).mkdir(parents=True, exist_ok=True)
-    more = "[extensions]\n" + "".join(f"\t{k} = {v}\n" for k, v in extras.items()) if extras else ""
-    (to / "config").write_text(f"[core]\n\trepositoryformatversion = {int(bool(extras))}\n\tfilemode = false\n\tbare = false\n{shape}{more}")
+            return
+        git(work, "index-pack", "--stdin", feed=pack, quiet=False)
+        if _regular(at := project / ".git/shallow"):
+            shutil.copyfile(at, work / ".git/shallow")
+        git(work, "update-ref", "HEAD", newest, quiet=False)
+        git(work, "read-tree", "HEAD", quiet=False)
+    except (ActionError, OSError, ValueError, subprocess.SubprocessError):
+        return
 
 
 def _below(root: Path):
@@ -252,9 +250,12 @@ def _ignored(project: Path, work: Path, every: list[str], new: list[str], room: 
         return set(_names(git(rules, "check-ignore", "--no-index", "-z", "--stdin", feed=fed, quiet=False)))
 
 
-def _leads(name: str, data: bytes) -> bool:
-    last = name.rsplit("/", 1)[-1].casefold()
-    return last in ("commondir", "gitdir") or last == "head" and bool(_LEADS.match(data[:200]))
+def _leads(project: Path, work: Path, name: str, data: bytes) -> bool:
+    above, _, last = name.rpartition("/")
+    low = last.casefold()
+    if low == "config":
+        return any(n.casefold() == "head" for at in (project / above, work / above) if at.is_dir() for n in os.listdir(at))
+    return low in ("commondir", "gitdir") or low == "head" and bool(_LEADS.match(data[:200]))
 
 
 def _piles(new: list[str], kept: dict[str, str]) -> dict[str, list[str]]:
@@ -268,6 +269,22 @@ def _piles(new: list[str], kept: dict[str, str]) -> dict[str, list[str]]:
         if root:
             piles.setdefault(root, []).append(name)
     return {k: v for k, v in piles.items() if len(v) > PILE}
+
+
+def _loose(name: str, kept: dict[str, str]) -> bool:
+    above, _, last = name.rpartition("/")
+    return Path(last).suffix.lower() not in (".log", ".pyc", ".tmp") and last not in (".DS_Store", "Thumbs.db") and (not above or any(k.startswith(f"{above}/") for k in kept))
+
+
+def rescue(work: Path, out: Out, aside: Path) -> Back:
+    back = Back()
+    for name in _found(work)[0]:
+        if len(back.left) >= NEW:
+            break
+        with contextlib.suppress(OSError, ValueError):
+            if out.kept.get(name) != _print(work / name):
+                _keep(work, name, aside, back, "it couldn't be put in")
+    return back
 
 
 def _keep(work: Path, name: str, aside: Path, back: Back, why: str) -> None:
@@ -290,6 +307,8 @@ def bring_back(project: Path, work: Path, out: Out, aside: Path, room: Path, rec
     known = {n: n if n in kept else low[n.lower()] for n in every if n in kept or n.lower() in low}
     new = [n for n in every if n not in known]
     ignored = _ignored(project, work, every, [n for n in new if fine(n)], room)
+    for name in [n for n in new if n in ignored and _loose(n, kept)][:FEW]:
+        _keep(work, name, aside, back, "Git ignores it")
     new = [n for n in new if n not in ignored]
     for root, names in _piles(new, kept).items():
         back.left[f"{root}/"] = f"it holds {len(names)} new files, so it looks like something that was installed"
@@ -335,7 +354,7 @@ def _gone(project: Path, work: Path, name: str, was: str, back: Back, recycle: C
 
 def _one(project: Path, work: Path, name: str, old: str | None, out: Out, aside: Path, back: Back) -> None:
     if not fine(name) or old is None and hidden(name):
-        back.left[name] = "a file with that name isn't taken over"
+        _keep(work, name, aside, back, "a file with that name isn't taken over")
         return
     info = _regular(work / name)
     if info is None:
@@ -354,7 +373,7 @@ def _one(project: Path, work: Path, name: str, old: str | None, out: Out, aside:
         if old != name:
             back.left[name] = f"only its name changed, from {old}"
         return
-    if _leads(name, data):
+    if _leads(project, work, name, data):
         back.left[name] = "a file like that could start a hidden Git project"
         return
     at = _inside(project, old or name)
