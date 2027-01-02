@@ -245,7 +245,7 @@ With **Works without this Mac** on, `link.py` hands the phone the lock of its ke
 ```mermaid
 flowchart LR
     Mac["Mac<br/>makes both locks"] -->|"two sealed boxes"| Kept["Relay on your Cloudflare<br/>never sees a lock"]
-    Mac -->|"the lock of the AI box,<br/>over the encrypted link"| Phone["Phone<br/>until you turn it off"]
+    Mac -->|"the lock of the AI box,<br/>over the encrypted link"| Phone["Phone<br/>with the right to it"]
     Kept -->|"AI box"| Phone
     Kept -->|"both boxes"| Mac
 ```
@@ -322,7 +322,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     Mac["Mac<br/>makes the lock"] -->|"sealed sign-in"| Kept["Relay on your Cloudflare<br/>can't open it alone"]
-    Mac -->|"the key, over the<br/>encrypted link"| Phone["Phone<br/>until you turn it off"]
+    Mac -->|"the key, over the<br/>encrypted link"| Phone["Phone<br/>with the right to it"]
     Mac & Phone -->|"the key, with<br/>each request"| Kept
     Kept <--> Google["Gmail and Calendar"]
 ```
