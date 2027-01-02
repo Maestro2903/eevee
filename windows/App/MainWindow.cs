@@ -17,6 +17,7 @@ internal sealed partial class MainWindow : Window
     private readonly SearchPanel search;
     private readonly ContentControl page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock title = Look.Text("", "Medium", 1);
+    private readonly Grid titles;
     private readonly StackPanel corner, acts = Look.Side(2);
     private readonly Button fold, fresh;
     private readonly Grid drag = new() { Background = new SolidColorBrush(Look.Of(0)) };
@@ -47,7 +48,8 @@ internal sealed partial class MainWindow : Window
         corner = Look.Side(2, fold, fresh);
         (corner.Margin, corner.HorizontalAlignment, corner.VerticalAlignment) = (new Thickness(8, 7, 0, 0), HorizontalAlignment.Left, VerticalAlignment.Top);
         (title.VerticalAlignment, acts.VerticalAlignment) = (VerticalAlignment.Center, VerticalAlignment.Center);
-        var head = new Grid { Height = 48, Children = { Look.Spread(8, (title, false), (acts, false), (new Grid(), true)) } };
+        titles = Look.Spread(8, (title, false), (acts, false), (new Grid(), true));
+        var head = new Grid { Height = 48, Children = { titles } };
         var body = new Grid { RowDefinitions = { new RowDefinition { Height = new GridLength(48) }, new RowDefinition() } };
         Grid.SetRow(page, 1);
         body.Children.Add(head);
@@ -90,7 +92,7 @@ internal sealed partial class MainWindow : Window
         var open = split.IsPaneOpen && it.Setup == Setup.Ready;
         fresh.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         drag.Margin = new Thickness(open ? 50 : 86, 0, 0, 0);
-        ((FrameworkElement)title.Parent).Margin = new Thickness(open && !narrow ? 24 : 96, 0, 150, 0);
+        titles.Margin = new Thickness(open && !narrow ? 24 : 96, 0, 150, 0);
     }
 
     private void Head()
