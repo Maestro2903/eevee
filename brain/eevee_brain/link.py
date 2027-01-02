@@ -26,6 +26,7 @@ from .shell import Shell, opened
 HELLO, REPLY, SEALED, UNKNOWN = 1, 2, 3, 4
 WORDS, SOUND, SHELL, FILE = 0, 1, 2, 3
 GIVEN = ("shell", "files", "keys", "google", "chats", "logins")
+ALONE = ("keys", "google", "chats", "logins")
 PAIR_SECS = 300
 MOST_PHONES = 4
 _URL = re.compile(r"https://[a-z0-9.-]+\.[a-z]{2,}|http://127\.0\.0\.1:\d+")
@@ -237,11 +238,11 @@ class Link:
         await self._changed(ready=self.ready, connected=self._socket is not None, problem=self.problem,
                             items=[{"id": i, "name": p["name"], "kind": p["kind"], "on": i in on, **{g: p[g] for g in GIVEN}, "open": i in self._shells} for i, p in self._paired.items()], **saved)
 
-    async def pair(self) -> str:
+    async def pair(self, alone: bool = False) -> str:
         if not self.ready or len(self._paired) >= MOST_PHONES:
             return ""
         id_, key = secrets.token_hex(8), secrets.token_bytes(32)
-        self._pairing = {"id": id_, "key": key, "until": time.monotonic() + PAIR_SECS}
+        self._pairing = {"id": id_, "key": key, "until": time.monotonic() + PAIR_SECS, "alone": alone}
         if self._late:
             self._late.cancel()
         self._late = asyncio.create_task(self._forget_code(id_))
@@ -491,7 +492,7 @@ class Link:
     async def _settle(self, phone: Phone) -> None:
         made, self._pairing = self._pairing, None
         assert made
-        self._paired[made["id"]] = {"name": made["name"], "kind": made["kind"], "key": made["new"], **dict.fromkeys(GIVEN, False)}
+        self._paired[made["id"]] = {"name": made["name"], "kind": made["kind"], "key": made["new"], **{g: made["alone"] and g in ALONE for g in GIVEN}}
         await self.report(keep=True)
         await phone.say(ready=True, mac=self._named, given=self._given(phone.id))
         phone.begin()

@@ -120,7 +120,6 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         it.OthersListen = Calm.OthersListen;
         reach = new Reach(it, prefs, Folder);
         floats = new FloatingWindow(it, prefs, Front);
-        Eyes.Mine.Add(WinRT.Interop.WindowNative.GetWindowHandle(floats));
         Eyes.Mine.Add(Handle);
         floats.Theme(window.Root.RequestedTheme);
         ring.HearsHere = !Demo && Ear.Here;

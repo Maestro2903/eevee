@@ -179,6 +179,97 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         if (wrong.Count > 0) throw new InvalidOperationException("The browser's rules don't hold.");
     }
 
+    private static async Task<List<byte[]>> Film(Windows.Graphics.RectInt32 at, Func<Task> what, int rest)
+    {
+        var (all, goes) = (new List<byte[]>(), true);
+        var films = Task.Run(async () => { while (Volatile.Read(ref goes) && all.Count < 240) { all.Add(Screen(at.X, at.Y, at.Width, at.Height)); await Task.Delay(14); } });
+        await Task.Delay(60);
+        await what();
+        await Task.Delay(rest);
+        Volatile.Write(ref goes, false);
+        await films;
+        return all;
+    }
+
+    private async Task Floats()
+    {
+        it.EndTalk();
+        foreach (var f in it.Floating.ToList()) it.Dismiss(f);
+        await Until("nothing floats", () => !it.Shown, 30);
+        var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
+        var zoom = Eyes.Zoom(work);
+        var wrong = new List<string>();
+        using (new Behind())
+        {
+            await Task.Delay(300);
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                window.Theme(theme);
+                var (middle, half) = (new Windows.Graphics.PointInt32(work.X + work.Width / 2, work.Y + work.Height / 2), (int)(110 * zoom));
+                var one = new Orb(window.DispatcherQueue);
+                if (!one.Works) throw new InvalidOperationException("The character has no window.");
+                one.Be(Phase.Listening, null, "Eevee");
+                one.At(middle, zoom);
+                var seen = await Film(new(middle.X - half, middle.Y - half, half * 2, half * 2), () => { one.Show(true); return Task.CompletedTask; }, 900);
+                var (bad, body, reach) = (0, 0, Orb.Body / 2 * zoom + 2);
+                for (var n = 0; n < seen.Count; n++)
+                {
+                    var outside = false;
+                    for (var y = 0; y < half * 2; y++)
+                        for (var x = 0; x < half * 2; x++)
+                        {
+                            var i = (y * half * 2 + x) * 4;
+                            if (seen[n][i] > 250 && seen[n][i + 1] < 5 && seen[n][i + 2] > 250) continue;
+                            if ((x + 0.5 - half) * (x + 0.5 - half) + (y + 0.5 - half) * (y + 0.5 - half) > reach * reach) outside = true; else if (n == seen.Count - 1) body++;
+                        }
+                    if (outside) bad++;
+                }
+                said.Add($"{theme}: {seen.Count} frames of the character, {bad} with something round it, {body} pixels of it at the end");
+                if (bad > 0 || body < reach * reach * 2) wrong.Add($"the character in {theme}");
+                one.Quit();
+                await Task.Delay(200);
+            }
+            var side = new Windows.Graphics.RectInt32(work.X + work.Width - (int)(520 * zoom), work.Y, (int)(520 * zoom), Math.Min(work.Height, (int)(560 * zoom)));
+            var all = await Film(side, async () =>
+            {
+                it.Toggle();
+                await Until("a talk outside", () => it.Talking, 20);
+                it.Type("tidy my desktop");
+                await Until("the card outside", () => it.Floating.Any(f => it.Cards[f].Waits), 30);
+            }, 700);
+            var pale = all.Max(f => { var n = 0; for (var i = 0; i < f.Length; i += 4) if (f[i] > 244 && f[i + 1] > 244 && f[i + 2] > 244) n++; return n * 400.0 / f.Length; });
+            said.Add($"{all.Count} frames of the cards in dark, {pale:0.0}% white at most");
+            if (pale > 8) wrong.Add("a white flash");
+            await Picture("2c dark", true);
+            App.Floats!.Pose(true, false);
+            await Picture("2c dark hover", true);
+            App.Floats.Pose(false, false);
+            foreach (var f in it.Floating.ToList()) it.Dismiss(f);
+            var (gaps, clock, moves, mine) = (new List<double>(), Stopwatch.StartNew(), Slab.Moves, Process.GetCurrentProcess().TotalProcessorTime);
+            var (last, tick) = (0.0, window.DispatcherQueue.CreateTimer());
+            tick.Interval = TimeSpan.FromMilliseconds(10);
+            tick.Tick += (_, _) => { var t = clock.Elapsed.TotalMilliseconds; gaps.Add(t - last); last = t; };
+            tick.Start();
+            for (var i = 0; i < 2; i++) { it.Type("Are you there?"); await Task.Delay(2600); }
+            tick.Stop();
+            gaps.Sort();
+            var (usual, longest) = (gaps[(int)(gaps.Count * 0.95)], gaps[^1]);
+            said.Add($"talking for {clock.Elapsed.TotalSeconds:0.0} s: 95% of the gaps under {usual:0} ms, the longest {longest:0} ms, {Slab.Moves - moves} moves, {(Process.GetCurrentProcess().TotalProcessorTime - mine).TotalMilliseconds / clock.Elapsed.TotalMilliseconds:0%} of a processor");
+            if (usual > 200 || longest > 2000 || Slab.Moves - moves > 60) wrong.Add("talking isn't smooth");
+            it.EndTalk();
+            foreach (var f in it.Floating.ToList()) it.Dismiss(f);
+            await Until("nothing floats again", () => !it.Shown, 30);
+            await Task.Delay(1000);
+            (mine, clock) = (Process.GetCurrentProcess().TotalProcessorTime, Stopwatch.StartNew());
+            await Task.Delay(3000);
+            var idle = (Process.GetCurrentProcess().TotalProcessorTime - mine).TotalMilliseconds / clock.Elapsed.TotalMilliseconds;
+            said.Add($"hidden: {idle:0.0%} of a processor");
+            if (idle > 0.5) wrong.Add("busy while hidden");
+        }
+        window.Theme("light");
+        if (wrong.Count > 0) throw new InvalidOperationException(string.Join(", ", wrong));
+    }
+
     private async Task Draws()
     {
         var board = App.Reach!.Board!;
@@ -326,7 +417,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
     {
         try
         {
-            if (it.Setup == Setup.NeedsKeys) { await Picture("1 first run"); Done("ok"); return; }
+            if (it.Setup == Setup.NeedsKeys) { foreach (var s in Enum.GetValues<SetupStep>()) { it.Step = s; await Task.Delay(400); await Picture($"1{(char)('a' + (int)s)} first run"); } Done("ok"); return; }
             if (Does("parts")) await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
             it.LoadMail("");
@@ -356,6 +447,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
                 await Part("writing", Dictates);
                 await Part("sealed", Sealed);
                 await Part("marks", Draws);
+                await Part("floating", Floats);
             }
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
@@ -459,4 +551,30 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         _ = Task.Delay(8000).ContinueWith(_ => { File.WriteAllText(Path.Combine(folder, "quit.txt"), "Eevee didn't quit by itself"); Environment.Exit(3); }, TaskScheduler.Default);
         App.Quit();
     }
+}
+
+internal sealed class Behind : IDisposable
+{
+    private delegate nint Proc(nint window, uint message, nint a, nint b);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Class { public uint Size, Style; public nint Proc; public int A, B; public nint Instance, Icon, Cursor, Brush; public string? Menu; public string Name; public nint Small; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClassExW(ref Class c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint CreateWindowExW(uint ex, string name, string? title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint more);
+    [DllImport("user32.dll")] private static extern nint DefWindowProcW(nint window, uint message, nint a, nint b);
+    [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool DestroyWindow(nint window);
+    [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint how);
+    [DllImport("gdi32.dll")] private static extern nint CreateSolidBrush(uint colour);
+    private static readonly Proc Shared = DefWindowProcW;
+    private readonly nint window;
+
+    public Behind()
+    {
+        var c = new Class { Size = (uint)Marshal.SizeOf<Class>(), Proc = Marshal.GetFunctionPointerForDelegate(Shared), Brush = CreateSolidBrush(0xFF00FF), Name = "EeveeBehind" };
+        RegisterClassExW(ref c);
+        var all = Microsoft.UI.Windowing.DisplayArea.Primary.OuterBounds;
+        window = CreateWindowExW(0x08000080, c.Name, null, 0x80000000, all.X, all.Y, all.Width, all.Height, 0, 0, 0, 0);
+        SetWindowPos(window, -1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40);
+    }
+
+    public void Dispose() => DestroyWindow(window);
 }

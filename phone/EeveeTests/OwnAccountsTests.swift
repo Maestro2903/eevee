@@ -6,7 +6,7 @@ import Testing
 
 final class Shore: @unchecked Sendable {
     var turn = 0, held: [String: (sealed: String, turn: Int)] = [:], down = false, renewals = 0, refresh = "r0", access = "a0", heard: [[String: Any]] = [], refuses = false, open = false
-    var spotify: [String] = [], phone = true
+    var spotify: [String] = [], phone = true, faults: [Int] = []
     let key = KeptChat.lock(AloneTests.chatLock)!
 
     @MainActor func put(_ name: String, _ spec: [String: Any], _ kept: [String: String]) {
@@ -48,6 +48,7 @@ final class Shore: @unchecked Sendable {
         case "api.spotify.com":
             guard r.headers["Authorization"] == "Bearer \(access)" else { return say(401, [:]) }
             spotify.append(r.url.path + (r.url.query.map { "?" + $0 } ?? ""))
+            if r.url.path == "/v1/me/player/play", !faults.isEmpty { return say(faults.removeFirst(), ["error": ["message": "no"]]) }
             switch r.url.path {
             case "/v1/search": return say(200, ["tracks": ["items": [NSNull(), ["uri": "spotify:track:abc123", "name": "Midnight City", "artists": [["name": "M83"]]], ["uri": "javascript:x"]]]])
             case "/v1/me/player/devices": return say(200, ["devices": phone ? [["id": "d1", "type": "Smartphone"]] : [["id": "d2", "type": "Computer"]]])
@@ -207,6 +208,10 @@ extension AloneTests {
         #expect(kept?.refresh == "r1" && kept?.access == "a1" && kept?.busyUntil == nil)
         shore.access = "somewhere else"
         #expect(try await spotify.now()?["title"] as? String == "Midnight City" && shore.renewals == 2, "a pass that was refused is renewed once")
+        shore.faults = [502, 503]
+        #expect(try await spotify.play("Midnight City", "track")["playing"] as? String == "Midnight City" && shore.faults.isEmpty, "a fault of Spotify’s own is tried again")
+        shore.faults = [404]
+        await #expect(throws: OwnSpotify.Problem(errorDescription: OwnSpotify.asleep)) { try await spotify.play("Midnight City", "track") }
         shore.phone = false
         #expect(try await spotify.play("Midnight City", "track")["problem"] as? String == OwnSpotify.asleep)
         shore.refuses = true

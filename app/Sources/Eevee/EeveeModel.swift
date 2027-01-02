@@ -764,7 +764,11 @@ final class EeveeModel {
     var stayAwake = StayAwake(rawValue: UserDefaults.own.string(forKey: "stayAwake") ?? "") ?? .plugged {
         didSet { UserDefaults.own.set(stayAwake.rawValue, forKey: "stayAwake"); keepAwake() }
     }
-    var introducing = UserDefaults.own.bool(forKey: "introducing") { didSet { UserDefaults.own.set(introducing, forKey: "introducing") } }
+    var introducing = UserDefaults.own.bool(forKey: "introducing") { didSet { UserDefaults.own.set(introducing, forKey: "introducing"); if introducing, !oldValue { onStep = firstStep } } }
+    private var onStep: SetupStep?
+    var setupStep: SetupStep { get { onStep ?? firstStep } set { onStep = newValue } }
+    private var firstStep: SetupStep { .first(cloud: vault.on, mind: ring.works(ring.mind), voice: ring.works(ring.speech)) }
+    func endSetup() { (introducing, onStep) = (false, nil); UserDefaults.own.set(true, forKey: "askedCloud") }
     @ObservationIgnored private var takingBack: Task<Void, Never>?
     @ObservationIgnored private var mending: Task<Void, Never>?
     @ObservationIgnored private var changes = 0
@@ -839,7 +843,9 @@ final class EeveeModel {
                 return
             }
         }
+        if introducing, onStep == nil { onStep = firstStep }
         guard demo || ring.enough else { setup = .needsKeys; introducing = true; return }
+        if !demo, !vault.on, !vault.hasRelay, !introducing, !UserDefaults.own.bool(forKey: "askedCloud") { introducing = true }
         if !demo, ring.works(.chatgpt) { await renewPlan() }
         guard mine == launches else { return }
         if !again && !keysAway || setup != .ready { setup = .starting }
@@ -999,12 +1005,10 @@ final class EeveeModel {
 
     private func relayChanged() {
         vault.relayUpdated()
+        guard !introducing else { if ring.enough { Task { endVoice(); await launch(again: true) } }; return }
         Task {
             endVoice()
             await launch(again: true)
-            guard setup == .ready, phones.items.isEmpty else { return }
-            for _ in 0..<40 where !phones.ready { try? await Task.sleep(for: .seconds(0.25)) }
-            if phones.ready, phones.items.isEmpty, phoneCode.isEmpty { addPhone() }
         }
     }
 
@@ -1965,7 +1969,16 @@ final class EeveeModel {
         awake.update(stayAwake, paired: !phones.items.isEmpty, connected: phones.items.contains(where: \.on), lid: lidAwake)
     }
 
-    func addPhone() { brain.send("phone_pair") }
+    func addPhone() {
+        Task {
+            var alone = UserDefaults.demo
+            if !alone {
+                let context = LAContext()
+                do { alone = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "add a phone that can use your keys, chats and accounts, also while this Mac is off") } catch LAError.passcodeNotSet { alone = false } catch { return }
+            }
+            brain.send("phone_pair", ["alone": alone])
+        }
+    }
     func dropCode() {
         guard !phoneCode.isEmpty else { return }
         phoneCode = ""

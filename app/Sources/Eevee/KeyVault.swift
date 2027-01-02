@@ -65,7 +65,6 @@ final class KeyVault {
     @ObservationIgnored private var turns: [Keychain.Key.Box: Int] = [:]
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var again = false
-    @ObservationIgnored private var wanted = false
     @ObservationIgnored private let device: Device
     @ObservationIgnored private let store: UserDefaults
     @ObservationIgnored private let session: URLSession
@@ -80,7 +79,7 @@ final class KeyVault {
         values.changed = { [weak self] in Task { @MainActor in self?.changed() } }
     }
 
-    var hasRelay: Bool { relay().map { !$0.url.isEmpty } ?? false }
+    var hasRelay: Bool { UserDefaults.demo ? false : relay().map { !$0.url.isEmpty } ?? false }
     var lockForPhones: String { on ? locks["ai"] ?? "" : "" }
 
     private var locks: [String: String] { (try? JSONDecoder().decode([String: String].self, from: Data(device.read(.vault).utf8))) ?? [:] }
@@ -155,14 +154,12 @@ final class KeyVault {
     }
 
     func asWished() async {
-        guard !on, state != .busy, store.bool(forKey: "keysWanted"), relay() != nil else { return }
+        guard !on, state != .busy, hasRelay else { return }
         await turnOn()
     }
 
     func turnOn(replacing: Bool = false) async {
         guard !on, state != .busy else { return }
-        wanted = true
-        store.set(true, forKey: "keysWanted")
         state = .busy
         do {
             guard let there = await version() else { throw Trouble(words: "Your Cloudflare couldn’t be reached. Check your connection.") }
@@ -180,30 +177,11 @@ final class KeyVault {
             let now = waiting()
             values.set(on: true, mine.filter { sent[$0.key] == nil || now[$0.key] != nil }.merging(now) { $1 })
             store.set(true, forKey: "keysInCloud")
-            (on, isOpen, wanted) = (true, true, false)
+            (on, isOpen) = (true, true)
             gone = Set(sent.keys.filter { now[$0] == nil }.map(\.rawValue))
             for (key, value) in mine where device.read(key) == value { _ = device.write(key, "") }
             state = .still
             if !waiting().isEmpty { save() }
-            onMove?()
-        } catch { state = .failed(error.localizedDescription) }
-    }
-
-    func turnOff() async {
-        guard on, state != .busy else { return }
-        state = .busy
-        do {
-            if !isOpen { try await open() }
-            saving?.cancel()
-            await saving?.value
-            let all = values.all
-            for (key, value) in all { guard device.write(key, value), device.read(key) == value else { throw Trouble(words: "The keychain didn’t take every key. Unlock it, then try again.") } }
-            store.removeObject(forKey: "keysInCloud")
-            store.removeObject(forKey: "keysWanted")
-            values.set(on: false, [:])
-            (on, isOpen, gone, turns) = (false, false, [], [:])
-            state = .still
-            _ = try? await ask("DELETE", "")
             onMove?()
         } catch { state = .failed(error.localizedDescription) }
     }
@@ -225,7 +203,6 @@ final class KeyVault {
 
     func relayUpdated() {
         if on { if isOpen { fillAgain() }; return }
-        guard wanted || store.bool(forKey: "keysWanted") else { return }
         state = .busy
         Task {
             for _ in 0..<30 {
@@ -271,5 +248,6 @@ final class KeyVault {
         }
     }
 
+    func pretend() { (on, isOpen, state) = (true, true, .still) }
     func saved() async { await saving?.value }
 }

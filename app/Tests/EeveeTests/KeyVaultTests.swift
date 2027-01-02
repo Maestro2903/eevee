@@ -61,28 +61,35 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
         #expect(later.on && later.values.read(.anthropic) == "")
         try await later.open()
         #expect(later.values.read(.anthropic) == "made-up-claude" && later.values.read(.spotify) == "made-up-song")
-        await later.turnOff()
-        #expect(!later.on && k.kept[.anthropic] == "made-up-claude" && k.kept[.gmail] == "me@example.com\nword" && PretendVault.held.isEmpty)
     }
 
-    @Test func whoWantsThemThereGetsThatAsSoonAsItWorks() async throws {
+    @Test func keysLeftOnTheMacMoveAsSoonAsTheresAPlace() async throws {
         PretendVault.empty()
         let k = PretendKeychain()
         k.kept = [.anthropic: "made-up-claude"]
-        let never = made(k)
-        await never.asWished()
-        #expect(!never.on && PretendVault.held.isEmpty, "only if they chose it")
+        let nowhere = made(k, relay: nil)
+        await nowhere.asWished()
+        #expect(!nowhere.on && nowhere.state == .still && PretendVault.seen.isEmpty)
         PretendVault.down = true
-        await never.turnOn()
-        #expect(!never.on && k.kept[.anthropic] == "made-up-claude")
+        let away = made(k)
+        await away.asWished()
+        #expect(!away.on && k.kept[.anthropic] == "made-up-claude")
         PretendVault.down = false
         let next = made(k)
         await next.asWished()
         #expect(next.on && k.kept[.anthropic] == nil && next.values.read(.anthropic) == "made-up-claude", "the next start finishes it")
-        await next.turnOff()
-        let after = made(k)
-        await after.asWished()
-        #expect(!after.on, "and going back holds")
+    }
+
+    @Test func anEmptyMacStartsOnCloudflare() async throws {
+        PretendVault.empty()
+        let k = PretendKeychain(), v = made(k)
+        await v.turnOn()
+        #expect(v.on && v.isOpen && Set(k.kept.keys) == [.vault] && PretendVault.held.count == 2, "\(v.state)")
+        #expect(v.values.hold(.deepgram, "made-up-voice"))
+        try await until { k.kept[.deepgram] == nil }
+        let later = made(k)
+        try await later.open()
+        #expect(later.values.read(.deepgram) == "made-up-voice" && k.kept[.deepgram] == nil, "the first key goes straight there")
     }
 
     @Test func nothingIsLostWhenItDoesntWork() async throws {
@@ -184,19 +191,6 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
         #expect(second.on)
     }
 
-    @Test func goingBackWorksWhileCloudflareIsAway() async throws {
-        PretendVault.empty()
-        let k = PretendKeychain()
-        k.kept = [.anthropic: "made-up-claude"]
-        let v = made(k)
-        await v.turnOn()
-        PretendVault.down = true
-        #expect(v.values.hold(.groq, "made-up-groq"))
-        try await Task.sleep(for: .milliseconds(100))
-        await v.turnOff()
-        #expect(!v.on && k.kept[.anthropic] == "made-up-claude" && k.kept[.groq] == "made-up-groq")
-    }
-
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EEVEE_RELAY"] != nil)) func theRealRelayTakesThem() async throws {
         let k = PretendKeychain()
         k.kept = [.anthropic: "made-up-claude", .gmail: "made-up-mail"]
@@ -209,7 +203,5 @@ private final class PretendKeychain: @unchecked Sendable { var kept: [Keychain.K
         let later = made(k, relay: relay, session: .shared)
         try await later.open()
         #expect(later.values.read(.groq) == "made-up-groq" && later.values.read(.gmail) == "made-up-mail")
-        await later.turnOff()
-        #expect(k.kept[.groq] == "made-up-groq")
     }
 }

@@ -37,7 +37,7 @@ internal sealed partial class GooglePart : UserControl
         all.Children.Add(head);
         if (it.Google is not null) { open = false; return; }
         if (!open) return;
-        if (!it.Phones.Ready) { all.Children.Add(Look.Text("The sign-in is kept locked on your own Cloudflare. Connect that under Phone first.", "Quiet")); return; }
+        if (!it.Phones.Ready) { all.Children.Add(Look.Stack(10, Look.Text("The sign-in is kept locked on your own Cloudflare, so connect that first.", "Quiet"), Look.Press("Connect Cloudflare", it.Introduce, true))); return; }
         switch (it.GoogleState)
         {
             case GoogleState.Busy b:

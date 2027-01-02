@@ -114,6 +114,29 @@ private final class Cloudflare: @unchecked Sendable {
         #expect(steps?["old_tag"] as? String == "v1" && (steps?["steps"] as? [[String: [String]]]) == [["new_sqlite_classes": ["Jobs"]], ["new_sqlite_classes": ["Google"]], ["new_sqlite_classes": ["Keys"]], ["new_sqlite_classes": ["Chats"]]])
     }
 
+    @Test @MainActor func anotherMacIsNeverCutOffUnasked() async throws {
+        let there = Cloudflare()
+        let (first, kept) = setup(there)
+        try await first.run { _ in }
+        there.waits = 0
+        let (second, other) = setup(there), before = Pretend.asked.filter { $0.method == "PUT" }.count
+        await #expect(throws: RelaySetup.Failure.taken) { try await second.run { _ in } }
+        #expect(RelaySetup.read(other) == nil && Pretend.asked.filter { $0.method == "PUT" }.count == before)
+        let ring = KeyRing(reads: false, safe: ({ "" }, { _ in true }), make: { _ in second })
+        ring.setUp(there.token)
+        for _ in 0..<200 where ring.relay.busy { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ring.relay == .taken(nil))
+        ring.take(over: nil)
+        for _ in 0..<200 where ring.relay != .ready { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ring.relay == .ready && RelaySetup.read(other)?.mac != RelaySetup.read(kept)?.mac)
+    }
+
+    @Test func setupGoesOnWhereItIsNeeded() {
+        #expect(SetupStep.first(cloud: false, mind: true, voice: true) == .cloud && SetupStep.first(cloud: true, mind: false, voice: true) == .mind)
+        #expect(SetupStep.first(cloud: true, mind: true, voice: false) == .voice && SetupStep.first(cloud: true, mind: true, voice: true) == .more)
+        #expect(SetupStep.cloud.before == nil && SetupStep.cloud.after == .mind && SetupStep.more.after == nil)
+    }
+
     @Test func saysWhatIsWrongWithAToken() async {
         let there = Cloudflare()
         await #expect(throws: RelaySetup.Failure.refused) { try await self.setup(there, token: "cfut_wrong").0.run { _ in } }
@@ -131,7 +154,7 @@ private final class Cloudflare: @unchecked Sendable {
         try await setup(there).0.run(on: .init(id: "a1", name: "")) { _ in }
         there.waits = 0
         let (again, _) = setup(there)
-        try await again.run { _ in }
+        try await again.run(take: true) { _ in }
         #expect(Pretend.asked.first { $0.method == "PUT" }?.path.contains("/a1/") == true)
     }
 

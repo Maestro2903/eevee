@@ -48,8 +48,6 @@ public class VaultTests
         safe.Write("cloudflare", "token");
         var v = Made(safe, prefs, cloud);
         await v.AsWished();
-        Assert.False(v.On);
-        await v.TurnOn();
         Assert.True(v is { On: true, IsOpen: true, State: VaultState.Still }, v.Why);
         Assert.Equal(("", "", "token", "ai-key", "pw"), (safe.Read("claude"), safe.Read("mail"), safe.Read("cloudflare"), v.Read("claude"), v.Read("mail")));
         Assert.Equal("""{"anthropic":"ai-key"}""", new JsonObject(Sealing.Open(cloud.Boxes["ai"].Sealed, v.LockForPhones)!.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))).ToJsonString());
@@ -63,8 +61,7 @@ public class VaultTests
         Assert.Equal(("ai-key", "second", "pw"), (next.Read("claude"), next.Read("openai"), next.Read("mail")));
         next.Write("openai", "");
         await next.Saved();
-        await next.TurnOff();
-        Assert.True(!next.On && safe.Read("claude") == "ai-key" && safe.Read("openai") == "" && safe.Read("mail") == "pw" && cloud.Boxes.Count == 0);
+        Assert.Equal(("", ""), (next.Read("openai"), safe.Read("openai")));
     }
 
     [Fact]
@@ -140,5 +137,29 @@ public class VaultTests
         foreach (var act in later.ToList()) act();
         await CoreTests.Until(() => !it.KeysAway && brain.Started == 2, 5);
         Assert.True(it.Ring.CanWrite && brain.Config!.Text("vault_key").Length == 43);
+    }
+
+    [Fact]
+    public async Task SetupGoesOnWhereItIsNeeded()
+    {
+        Assert.Equal([SetupStep.Cloud, SetupStep.Mind, SetupStep.Voice, SetupStep.More], [Assistant.FirstStep(false, true, true), Assistant.FirstStep(true, false, true), Assistant.FirstStep(true, true, false), Assistant.FirstStep(true, true, true)]);
+        var (safe, prefs, cloud, brain) = (new Memory(), new Prefs(), new Cloud(), new Still());
+        var v = Made(safe, prefs, cloud);
+        var it = new Assistant(brain, new KeyRing(v, prefs, new Pretend(_ => (503, ""))), prefs, (_, _) => { }, act => act());
+        it.Use(v, t => new RelaySetup(t, "none", () => null), _ => Task.FromResult(true));
+        it.Use(v);
+        await it.Launch();
+        Assert.True(it is { Introducing: true, Setup: Setup.NeedsKeys, Step: SetupStep.Cloud } && brain.Started == 0);
+        await v.TurnOn();
+        Assert.True(it is { OnCloudflare: true, Step: SetupStep.Cloud } && cloud.Boxes.Count == 2, "an empty PC starts there, and the page waits for Continue");
+        it.Step = SetupStep.Mind;
+        v.Write("claude", "sk-ant-" + new string('a', 40));
+        await v.Saved();
+        it.Ring.Again();
+        await it.Launch();
+        Assert.True(it is { Introducing: true, Setup: Setup.Ready, Step: SetupStep.Mind } && safe.Read("claude") == "");
+        it.EndSetup();
+        await it.Launch();
+        Assert.True(it is { Introducing: false, Setup: Setup.Ready });
     }
 }

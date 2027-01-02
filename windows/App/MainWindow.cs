@@ -195,12 +195,13 @@ internal sealed partial class MainWindow : Window
     private void Stage()
     {
         shown = it.Setup;
-        var ready = it.Setup == Setup.Ready;
+        var asks = it.Introducing && it.Vault is not { On: true, IsOpen: false };
+        var ready = it.Setup == Setup.Ready && !asks;
         (split.Visibility, corner.Visibility) = (ready ? Visibility.Visible : Visibility.Collapsed, ready ? Visibility.Visible : Visibility.Collapsed);
         Corner();
         over.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         if (ready) { over.Content = null; chat.Focus(); return; }
-        if (it.Setup == Setup.NeedsKeys) { if (over.Content is not SetupPage) over.Content = new SetupPage(it); return; }
+        if (asks || it.Setup == Setup.NeedsKeys) { if (over.Content is not SetupPage) over.Content = new SetupPage(it); return; }
         var flower = new Flower(96) { Phase = it.Setup == Setup.Starting ? Phase.Thinking : Phase.Asleep };
         var said = it.Setup == Setup.Failed ? Look.Stack(20, flower, Middle(Look.Text(it.Why)), Middle(Look.Press("Try again", () => _ = it.Retry(), true)), it.Vault is { On: true, IsOpen: false } v ? Middle(Look.Press("Paste keys on this PC", () => App.Try(async () => { if (await Sure("Paste every key again?", "Eevee stops using the keys on your Cloudflare, and asks for each one on this PC.", "Stop using Cloudflare")) v.StartAgain(); }))) : null) : Look.Stack(20, flower);
         (said.HorizontalAlignment, said.VerticalAlignment, said.MaxWidth) = (HorizontalAlignment.Center, VerticalAlignment.Center, 440);

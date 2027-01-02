@@ -36,7 +36,8 @@ struct OwnSpotify {
 
     private func call(_ method: String, _ path: String, _ query: [String: String] = [:], _ body: [String: Any]? = nil) async throws -> [String: Any] {
         var access = try await pass()
-        for attempt in 0..<2 {
+        var refused = false, waits = method == "POST" ? [] : [300, 900]
+        while true {
             var c = URLComponents(string: "https://api.spotify.com\(path)")!
             if !query.isEmpty { c.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
             var r = URLRequest(url: c.url!, timeoutInterval: 15)
@@ -46,18 +47,20 @@ struct OwnSpotify {
             let data: Data, reply: URLResponse
             do { (data, reply) = try await session.data(for: r) } catch is CancellationError { throw CancellationError() } catch { throw Problem(errorDescription: "Eevee can’t reach Spotify right now.") }
             let status = (reply as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 401, attempt == 0 { access = try await pass(refused: access); continue }
+            if status == 401, !refused { refused = true; access = try await pass(refused: access); continue }
+            if status >= 500, !waits.isEmpty { try await Task.sleep(for: .milliseconds(waits.removeFirst())); continue }
             switch status {
             case 200..<300: return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            case 404 where path.hasSuffix("/player/play") && query["device_id"] != nil: throw Problem(errorDescription: Self.asleep)
             case 404 where path.contains("/player"): throw Problem(errorDescription: "Nothing is playing in Spotify.")
             case 401, 403:
                 let why = String(decoding: data, as: UTF8.self).lowercased()
                 throw Problem(errorDescription: why.contains("scope") ? "Connect Spotify again in Eevee’s Settings on your Mac." : why.contains("volume") ? "This device doesn’t let Spotify change its volume. Its own buttons do." : why.contains("premium") ? "Spotify refused. This needs Spotify Premium." : "Spotify refused that.")
             case 429: throw Problem(errorDescription: "Spotify is asking Eevee to slow down. Try again in a minute.")
+            case 500...: throw Problem(errorDescription: "Spotify’s own service is having trouble. Try again in a moment.")
             default: throw Problem(errorDescription: "Spotify couldn’t do that.")
             }
         }
-        throw Problem(errorDescription: "Spotify couldn’t do that.")
     }
 
     static func tidy(_ items: Any?) -> [[String: Any]] {

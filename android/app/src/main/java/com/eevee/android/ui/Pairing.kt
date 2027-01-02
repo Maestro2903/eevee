@@ -87,9 +87,9 @@ fun PairingPage(pair: (String) -> Boolean, notice: (String) -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp), Arrangement.spacedBy(28.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Flower(Phase.Listening, Modifier.size(132.dp))
-            Text("Connect to your Mac", style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+            Text("Connect to your computer", style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
             Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                for ((n, step) in listOf("Install Eevee on your Mac from github.com/Maestro2903/eevee", "On your Mac, open Eevee’s Settings, then Phone", "Press Add phone there, and scan it with this phone").withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                for ((n, step) in listOf("Open Eevee on your Mac or PC. It’s at github.com/Maestro2903/eevee", "Go to Settings, then Phone", "Scan the code it shows").withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) { Text("${n + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(step, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 }
@@ -152,7 +152,7 @@ private fun Scanner(close: () -> Unit, found: (String) -> Boolean) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
             FilledTonalIconButton(onClick = close, Modifier.align(Alignment.TopStart)) { Icon(painterResource(R.drawable.ic_close), "Close") }
             Surface(Modifier.align(Alignment.BottomCenter), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(if (wrong) "That isn’t a code from Eevee" else "Point at the code on your Mac", Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
+                Text(if (wrong) "That isn’t a code from Eevee" else "Point at the code on your computer", Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
             }
         }
     }

@@ -7,7 +7,7 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if model.introducing { SetupView(model: model).transition(.fluid) } else {
+            if model.introducing, !model.vault.on || model.vault.isOpen { SetupView(model: model).transition(.fluid) } else {
             switch model.setup {
             case .starting: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .needsKeys: SetupView(model: model)

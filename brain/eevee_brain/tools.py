@@ -30,7 +30,7 @@ from .skills import plainly, taught
 from .pocket import NOT_GIVEN
 from .spending import paying_for
 from .spotify import NotConnected, SpotifyError
-from .tunes import Asleep
+from .tunes import Asleep, NotStarted
 from .watches import clean as watched_clean
 from .watches import said as watched
 
@@ -207,12 +207,13 @@ def build_tools(kit: Kit, end_conversation) -> list:
         return bool(phone := whose()) and not kit.pocket.may(phone, "files")
 
     @tool_options(timeout_secs=40)
-    async def find_on_mac(params: FunctionCallParams, query: str, kind: Literal["any", "folder", "file"] = "any"):
+    async def find_on_mac(params: FunctionCallParams, query: str, kind: Literal["any", "folder", "file"] = "any", on_the_mac: bool = False):
         """Find files and folders anywhere on this Mac, by name or by what they contain. With kind "folder", a clear match opens at once: use it whenever they say unlock, open, launch, pull up or show me something that could be one of their folders or projects.
 
         Args:
             query: The name, or a few words from it or its contents, without words like "folder".
             kind: "folder" when they want a folder, "file" for a document.
+            on_the_mac: True when they're on their phone and want the folder on the Mac's screen, as in "open it on my Mac". It then opens only there.
         """
         if no_files():
             await params.result_callback({"error": NOT_GIVEN})
@@ -221,7 +222,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         if kind == "folder" and found and found[0]["sure"]:
             if from_phone.get():
                 try:
-                    shown = await kit.pocket.show(found[0]["path"])
+                    shown = await on_the_macs_screen({"shown_on_the_mac": found[0]["name"]}, path=found[0]["path"]) if on_the_mac else await kit.pocket.show(found[0]["path"])
                 except ActionError as e:
                     shown = {"error": str(e)}
                 await params.result_callback({**shown, "found": found[0], "others": [f["path"] for f in found[1:4]]})
@@ -966,6 +967,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
         kind: Literal["track", "album", "artist", "playlist"] = "track",
         action: Literal["play", "queue", "show"] = "play",
         open_app: bool = False,
+        on: Literal["", "mac", "phone"] = "",
     ):
         """Find music on Spotify and play it, add it to the queue, or only show the matches. It plays on their Mac, or on their iPhone when they ask from it and chose that there. Spotify stays in the background.
 
@@ -976,6 +978,7 @@ def build_tools(kit: Kit, end_conversation) -> list:
             kind: What sort of thing it is. Use "track" for a particular song.
             action: "play" at once, "queue" a song for next, or "show" matches to choose from.
             open_app: True only when they ask to see or open it in the Spotify app itself.
+            on: "mac" or "phone" only when they say where, now or just before, as in "on my Mac". Otherwise leave it empty: it then plays where they chose.
         """
         try:
             found = await spotify.search(query, kind)
@@ -996,14 +999,17 @@ def build_tools(kit: Kit, end_conversation) -> list:
                 await spotify.queue(best["uri"])
                 await params.result_callback({"queued": best["title"], "by": best["by"]}, properties=unsaid(heard=True))
             else:
-                track = await kit.tunes.play(best["uri"], open_app)
-                if open_app and not kit.tunes.on_phone:
+                track = await kit.tunes.play(best["uri"], open_app, on)
+                if open_app and not kit.tunes.away:
                     await (windows.open_app("Spotify") if WINDOWS else _opened("Spotify"))
                 await show_music(hub, track, card=True)
                 await params.result_callback({**result, "playing": best["title"], "by": best["by"], **({"on": "their phone"} if kit.tunes.away else {})}, properties=unsaid(heard=True))
         except Asleep:
             await params.result_callback({"error": "Spotify is asleep on their phone, and nobody can start it there without opening it.", "found": {"title": best["title"], "by": best["by"]},
                                          "note": "Don't open it. Put the song in the chat with find_videos instead, which plays right there, and say in a few words that Spotify was asleep. Open Spotify only if they ask, with open_app."})
+        except NotStarted as e:
+            await params.result_callback({"error": f"Spotify didn't start it on their phone. {e}", "found": {"title": best["title"], "by": best["by"]},
+                                         "note": "The song was found and Spotify is connected, so blame neither the song, their region nor the sign-in. Say it in a few words and offer their Mac, which is this tool with on \"mac\"."})
         except (SpotifyError, music.MusicError) as e:
             await explain(params, e)
 

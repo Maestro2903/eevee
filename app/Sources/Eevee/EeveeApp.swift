@@ -296,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     }
                 }
                 model.introducing = place == "setup"
+                if let step = env["EEVEE_DEMO_STEP"].flatMap(SetupStep.init) { if step != .cloud || look == "joined" { model.vault.pretend() }; model.setupStep = step }
             }
             if place == "mail" && env["EEVEE_DEMO_KEYS"] == nil { Task { try? await Task.sleep(for: .seconds(3)); if let first = model.letters.first { model.read(first) } } }
             if env["EEVEE_DEMO_CIRCLE"] == "1" {

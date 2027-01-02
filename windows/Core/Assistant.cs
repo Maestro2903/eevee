@@ -116,6 +116,7 @@ public sealed partial class Assistant
         var mine = ++launches;
         if (vault is { On: true, IsOpen: false } && !await OpenVault(mine)) return;
         if (mine != launches) return;
+        Invites();
         if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; brain.Stop(); Say(Part.Setup); return; }
         KeysAway = false;
         launching = true;
@@ -473,7 +474,7 @@ public sealed partial class Assistant
             case "job_done": if (Place is Place.Past q && e.Whole("talk") == q.Id) brain.Send("talk", new JsonObject { ["id"] = q.Id }); break;
             case "keys":
                 if (e.Text("speech") == "rejected") Ring.Refused(Ring.Speech);
-                if (e.Text("thinking") == "rejected") { Ring.Refused(Service.Of(thinks.Company) ?? Ring.Mind); if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; Say(Part.Setup); } }
+                if (e.Text("thinking") == "rejected") { Ring.Refused(Service.Of(thinks.Company) ?? Ring.Mind); if (!Ring.CanWrite) { Setup = Setup.NeedsKeys; Introduce(); Say(Part.Setup); } }
                 break;
             case "error":
                 var why = e.Text("message") is { Length: > 0 } m ? m : "Something went wrong.";

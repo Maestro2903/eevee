@@ -35,12 +35,15 @@ public class PhonesTests
     [Fact]
     public async Task OneTokenPutsTheRelayThereAndShowsTheCode()
     {
-        var (it, brain, safe, _, _) = await Ready();
+        var (it, brain, safe, _, asked) = await Ready();
         Assert.Equal(1, brain.Started);
         it.TakeToken("sk-ant-" + new string('a', 40));
         Assert.Contains("Claude", Assert.IsType<RelayState.Failed>(it.Relay).Why);
         it.TakeToken(Token);
-        await CoreTests.Until(() => it.Relay is RelayState.Ready && brain.Last("phone_pair") is not null, 5);
+        await CoreTests.Until(() => it.Relay is RelayState.Ready && brain.Started == 2, 5);
+        Assert.True(brain.Last("phone_pair") is null && asked.Count == 0, "no code shows unasked");
+        await it.AddPhone();
+        Assert.True(brain.Last("phone_pair")!.Yes("alone") && asked is [var why] && why.Contains("also while this PC is off"));
         Assert.True(it.KeepsToken && safe.Read("cloudflare") == Token && brain.Started == 2);
         brain.Say("""{"type":"phone_code","code":"eevee-abc"}""");
         Assert.Equal("eevee-abc", it.PhoneCode);
@@ -54,6 +57,9 @@ public class PhonesTests
     public async Task ARightIsGivenOnlyAfterWindowsHello()
     {
         var (it, brain, _, _, asked) = await Ready(false);
+        await it.AddPhone();
+        Assert.Null(brain.Last("phone_pair"));
+        asked.Clear();
         brain.Say("""{"type":"phones","ready":true,"items":[{"id":"p","name":"Pixel"}]}""");
         await it.Give(it.Phones.Items[0], "shell", true);
         Assert.True(brain.Last("phone_give") is null && asked is ["Let Pixel run commands on this PC"]);

@@ -25,18 +25,9 @@ internal sealed partial class VaultPart : UserControl
         if (now == drawn) return;
         drawn = now;
         var (on, can) = (v?.On == true, v is not null && (v.HasRelay || v.On));
-        FrameworkElement act;
-        if (v?.State == VaultState.Busy) act = new ProgressRing { Width = 18, Height = 18 };
-        else
-        {
-            var where = new ComboBox { MinWidth = 180, IsEnabled = can };
-            foreach (var name in new[] { "This PC", "Your Cloudflare" }) where.Items.Add(new ComboBoxItem { Content = name });
-            where.SelectedIndex = on ? 1 : 0;
-            where.SelectionChanged += (_, _) => { if (v is not null && where.SelectedIndex == 1 != v.On) App.Try(() => v.On ? v.TurnOff() : v.TurnOn()); };
-            AutomationProperties.SetName(where, "Where your keys are kept");
-            act = where;
-        }
-        var about = on ? "Locked. Only this PC can open them, and phones you allow open the AI and voice keys." : can ? "" : "Connect Cloudflare under Phone to keep them there.";
+        FrameworkElement act = v?.State == VaultState.Busy ? new ProgressRing { Width = 18, Height = 18 }
+            : on ? Look.Text("Connected", "Quiet") : can ? Look.Press("Move them", () => App.Try(() => v!.TurnOn()), true) : Look.Press("Connect Cloudflare", it.Introduce, true);
+        var about = on ? "Locked on your Cloudflare. Only this PC and the phones you add can open them." : can ? "" : "Still on this PC. Connect your Cloudflare, so your phone works without it.";
         var row = Look.Spread(16, (Look.Stack(1, Look.Text("All keys and sign-ins"), about.Length > 0 ? Look.Text(about, "Small") : null), true), (act, false));
         row.MinHeight = 36;
         var more = v is null ? null : v.State switch

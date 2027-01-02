@@ -199,7 +199,7 @@ _SKIP = {"node_modules", "Library", "venv", "__pycache__", "site-packages", "Der
 
 
 def _terms(query: str) -> tuple[list[str], bool]:
-    words = [w.strip(".-") if len(w.strip(".-")) > 2 else w for w in re.findall(r"[\w.\-]+", query.lower())]
+    words = [w.strip(".-") if len(w.strip(".-")) > 2 else w for w in re.findall(r"[\w.\-]+", re.sub(r"\b(folders?|directory)(?=\d)", r"\1 ", query.lower()))]
     words = [w for w in words if w]
     kept = [w for w in words if w not in _FILLER]
     return kept or [w for w in words if w not in _FOLDER_WORDS] or words, bool(_FOLDER_WORDS & set(words))

@@ -3,11 +3,11 @@ import Foundation
 struct RelaySetup: Sendable {
     enum Step: Int, CaseIterable, Sendable {
         case account, upload, start
-        var name: String { switch self { case .account: "Finding your account"; case .upload: "Putting the relay there"; case .start: "Waiting for it to answer" } }
+        var name: String { switch self { case .account: "Finding your account"; case .upload: "Putting Eevee’s part there"; case .start: "Waiting for it to answer" } }
     }
     struct Account: Equatable, Identifiable, Sendable { let id, name: String }
     enum Failure: LocalizedError, Equatable {
-        case refused, cantSee, cantChange, silent, incomplete, left
+        case refused, cantSee, cantChange, silent, incomplete, left, taken
         case several([Account])
         case said(String)
 
@@ -18,6 +18,7 @@ struct RelaySetup: Sendable {
             case .cantChange: "This token isn’t allowed to put anything on your account. Make it with the button, which fills in what’s needed."
             case .silent: "The relay is there, but doesn’t answer yet. A new address can take a few minutes. Try again soon."
             case .left: "It’s switched, but your Claude key may still be on Cloudflare. Turn cloud agents off and on again to take it away."
+            case .taken: "Another Mac already uses Eevee on this Cloudflare account."
             case .incomplete: "This copy of Eevee came without the relay. Download it again."
             case .several: "This token can see more than one account. Choose where the relay goes."
             case .said(let text): "Cloudflare said: \(text)"
@@ -49,16 +50,17 @@ struct RelaySetup: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
     }
 
-    func run(on chosen: Account? = nil, progress: @escaping @Sendable (Step) async -> Void) async throws {
+    func run(on chosen: Account? = nil, take: Bool = false, progress: @escaping @Sendable (Step) async -> Void) async throws {
         guard let code = code() else { throw Failure.incomplete }
         await progress(.account)
         let place = try await account(chosen)
         let subdomain = try await address(place)
         await progress(.upload)
-        var relay = Self.read(kept) ?? Relay(url: "", key: "", mac: "", agents: false)
+        let there = try await scripts(place), mine = Self.read(kept)
+        if !take, mine == nil, there[Self.script] != nil { throw Failure.taken }
+        var relay = mine ?? Relay(url: "", key: "", mac: "", agents: false)
         if relay.key.count < 32 { relay.key = Self.fresh() }
         if relay.mac.count < 32 || relay.mac == relay.key { relay.mac = Self.fresh() }
-        let there = try await scripts(place)
         try await upload(code, to: place, tag: there[Self.script], relay)
         _ = try await call("POST", "accounts/\(place)/workers/scripts/\(Self.script)/subdomain", ["enabled": true, "previews_enabled": false])
         relay.url = "https://\(Self.script).\(subdomain).workers.dev"

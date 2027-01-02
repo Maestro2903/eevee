@@ -11,6 +11,10 @@ class Asleep(music.MusicError):
     pass
 
 
+class NotStarted(music.MusicError):
+    pass
+
+
 ASLEEP = "Spotify is asleep on this phone. Open it once, and songs start from here."
 
 
@@ -41,8 +45,8 @@ class Tunes:
                 self._from_afar = False
         return await music.play_uri(uri)
 
-    async def play(self, uri: str, opens: bool = False) -> dict | None:
-        if not self.on_phone:
+    async def play(self, uri: str, opens: bool = False, on: str = "") -> dict | None:
+        if on == "mac" or not (on == "phone" or self.on_phone):
             if self.away:
                 with contextlib.suppress(SpotifyError):
                     await self._spotify.steer("pause")
@@ -58,10 +62,10 @@ class Tunes:
         except NeedsAgain:
             if opens:
                 await self._open(uri)
-            raise music.MusicError(ASK_AGAIN) from None
+            raise music.MusicError(ASK_AGAIN + (" For now the song is open in Spotify there." if opens else "")) from None
         except SpotifyError as e:
             if not opens:
-                raise music.MusicError(str(e)) from None
+                raise NotStarted(str(e)) from None
             await self._open(uri)
             raise music.MusicError(f"{e} The song is open in Spotify on the phone, so it can be started there.") from None
         if not opens:

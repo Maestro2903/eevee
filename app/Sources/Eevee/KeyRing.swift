@@ -9,7 +9,7 @@ final class KeyRing {
         case problem(String, billing: Bool)
     }
     enum Relay: Equatable {
-        case idle, setting(RelaySetup.Step), choosing([RelaySetup.Account]), ready, failed(String)
+        case idle, setting(RelaySetup.Step), choosing([RelaySetup.Account]), taken(RelaySetup.Account?), ready, failed(String)
         var busy: Bool { if case .setting = self { true } else { false } }
         var failed: Bool { if case .failed = self { true } else { false } }
     }
@@ -262,20 +262,20 @@ final class KeyRing {
 
     func signedOut(_ service: Service) { saved[service] = nil; state[service] = .problem("You’ve been signed out. Sign in again to go on.", billing: false) }
 
-    func setUp(_ key: String, on account: RelaySetup.Account? = nil) {
+    func setUp(_ key: String, on account: RelaySetup.Account? = nil, take: Bool = false) {
         guard !relay.busy else { return }
         token = key
         relay = .setting(.account)
         Task {
             let its = make(key), before = RelaySetup.read(its.kept)
             do {
-                try await its.run(on: account) { step in await MainActor.run { withAnimation(.fluid) { self.relay = .setting(step) } } }
+                try await its.run(on: account, take: take) { step in await MainActor.run { withAnimation(.fluid) { self.relay = .setting(step) } } }
                 keepToken(key)
                 relay = .ready
                 let anew = untold || before != RelaySetup.read(its.kept)
                 untold = false
                 onRelay?(anew)
-            } catch RelaySetup.Failure.several(let all) { relay = .choosing(all) } catch {
+            } catch RelaySetup.Failure.several(let all) { relay = .choosing(all) } catch RelaySetup.Failure.taken { relay = .taken(account) } catch {
                 untold = untold || before != RelaySetup.read(its.kept)
                 await failed(error, key)
                 relay = .failed(error.localizedDescription)
@@ -284,6 +284,8 @@ final class KeyRing {
     }
 
     func choose(_ account: RelaySetup.Account) { if let token { relay = .idle; setUp(token, on: account) } }
+
+    func take(over account: RelaySetup.Account?) { if let token { setUp(token, on: account, take: true) } }
 
     var agentMinds: [Service] { Service.agents.filter(works) }
     var agentMind: Service? {

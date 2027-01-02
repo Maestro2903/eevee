@@ -5,6 +5,8 @@ import hmac
 import json
 import subprocess
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -761,6 +763,16 @@ async def test_a_chat_goes_on_between_the_phone_alone_and_the_mac():
         assert memory.talk is None and "12B" in memory.opening()[0]["content"], "a new chat knows the one before"
 
 
+async def test_a_new_phone_works_alone_only_if_the_mac_said_so():
+    async with paired([HELLO]) as rig:
+        await rig.control.send(json.dumps({"type": "phone_pair", "alone": True}))
+        code = (await rig.until(lambda e: e["type"] == "phone_code" and e["code"] != rig.code))["code"]
+        async with Pocket.scan(code) as phone:
+            assert (await phone.until(ready))["given"] == ["keys", "google", "chats", "logins"]
+            saved = json.loads((await rig.until(lambda e: e["type"] == "phones" and e.get("saved")))["saved"])[0]
+            assert saved["keys"] and saved["chats"] and "shell" not in saved and "files" not in saved, "the Mac itself is never given by pairing"
+
+
 async def test_asked_on_the_phone_it_comes_up_on_the_mac(monkeypatch, tmp_path):
     home = (tmp_path / "home").resolve()
     (home / "12B").mkdir(parents=True)
@@ -790,7 +802,20 @@ async def test_asked_on_the_phone_it_comes_up_on_the_mac(monkeypatch, tmp_path):
             await phone.until(lambda w: w.get("given") == ["files"])
             _, asked = await asyncio.gather(tools["open_on_mac"](Asked(), str(home / "12B"), True), mac(0, shown=True))
             assert asked["path"] == str(home / "12B") and given[-1] == {"shown_on_the_mac": "12B"}
-            _, asked = await asyncio.gather(tools["open_eevee"](Asked(), "mail"), mac(1, locked=True))
+            @dataclass
+            class Heard:
+                result_callback: Callable
+
+            async def found(*_, **__):
+                return [{"name": "12B", "path": str(home / "12B"), "kind": "folder", "folder": "~", "sure": True}]
+
+            before = len(phone.words)
+            with monkeypatch.context() as m:
+                m.setattr("eevee_brain.computer.find", found)
+                _, asked = await asyncio.gather(tools["find_on_mac"](Heard(Asked().result_callback), query="12B", kind="folder", on_the_mac=True), mac(1, shown=True))
+            assert asked["path"] == str(home / "12B") and given[-1]["shown_on_the_mac"] == "12B"
+            assert not any(e.get("type") == "show_file" or e.get("event", {}).get("kind") == "place" for e in phone.words[before:]), "on my Mac means there alone"
+            _, asked = await asyncio.gather(tools["open_eevee"](Asked(), "mail"), mac(2, locked=True))
             assert asked["part"] == "mail" and "locked" in given[-1]["note"]
             await tools["open_eevee"](Asked(), "what_you_showed")
             assert "error" in given[-1]
@@ -798,7 +823,7 @@ async def test_asked_on_the_phone_it_comes_up_on_the_mac(monkeypatch, tmp_path):
             rig.kit.knowledge.add_turn(talk, "User", "Lighthouse")
             rig.kit.knowledge.show(talk, "shown-7", "show", {"title": "A lighthouse", "blocks": []})
             rig.kit.talk = lambda: talk
-            _, asked = await asyncio.gather(tools["open_eevee"](Asked(), "what_you_showed"), mac(2, shown=True))
+            _, asked = await asyncio.gather(tools["open_eevee"](Asked(), "what_you_showed"), mac(3, shown=True))
             assert asked["card"] == {"id": "shown-7", "kind": "show", "data": {"title": "A lighthouse", "blocks": []}} and given[-1] == {"shown_on_the_mac": "what_you_showed"}
             async def there(**reply):
                 asked = await phone.until(lambda e: e.get("type") == "close_shown" and e["id"] not in seen)

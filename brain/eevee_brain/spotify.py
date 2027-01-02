@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
+from loguru import logger
 
 from .config import Config
 from .logins import Away, Logins
@@ -30,10 +31,15 @@ class SpotifyError(Exception):
     ...
 
 
-ASK_AGAIN = "Connect Spotify again in Eevee's Settings on your Mac, under Accounts. It then may start songs on your phone. For now the song is open in Spotify there."
+ASK_AGAIN = "Connect Spotify again in Eevee's Settings on your Mac, under Accounts. It then may start songs on your phone."
+_WAITS = (0.3, 0.9)
 
 
 class NeedsAgain(SpotifyError):
+    ...
+
+
+class NobodyThere(SpotifyError):
     ...
 
 
@@ -248,7 +254,8 @@ class Spotify:
                 await self._on_token(new)
 
     async def _call(self, method: str, path: str, body: dict | None = None, **params) -> dict:
-        for attempt in range(2):
+        refused, waits = False, list(_WAITS) if method != "POST" else []
+        while True:
             task = asyncio.create_task(self._pass())
             self._at_work.add(task)
             task.add_done_callback(self._done)
@@ -260,12 +267,17 @@ class Spotify:
                 )
             except httpx.HTTPError:
                 raise SpotifyError("Eevee can't reach Spotify right now.") from None
-            if r.status_code == 401 and attempt == 0:
-                self._refused, self._access = access, ""
+            if r.status_code == 401 and not refused:
+                refused, self._refused, self._access = True, access, ""
+                continue
+            if r.status_code >= 500 and waits:
+                await asyncio.sleep(waits.pop(0))
                 continue
             break
+        if r.status_code >= 400:
+            logger.warning(f"Spotify answered {r.status_code} to {method} {re.sub(r'/[A-Za-z0-9]{15,}', '/…', path)}: {_why(r)}")
         if r.status_code == 404 and "/player" in path:
-            raise SpotifyError("Nothing is playing in Spotify yet, so there's no queue to add to.")
+            raise NobodyThere("Nothing is playing in Spotify yet, so there's no queue to add to." if path.endswith("/queue") else "Nothing is playing in Spotify.")
         if r.status_code in (401, 403) and "scope" in r.text.lower():
             raise NeedsAgain(ASK_AGAIN)
         if r.status_code == 403 and "volume" in r.text.lower():
@@ -274,6 +286,8 @@ class Spotify:
             raise SpotifyError("Spotify refused. This needs Spotify Premium." if "premium" in r.text.lower() else "Spotify refused that.")
         if r.status_code == 429:
             raise SpotifyError("Spotify is asking Eevee to slow down. Try again in a minute.")
+        if r.status_code >= 500:
+            raise SpotifyError("Spotify's own service is having trouble.")
         if r.status_code >= 400:
             raise SpotifyError("Spotify couldn't do that.")
         return r.json() if r.content and "json" in r.headers.get("content-type", "") else {}
@@ -317,7 +331,10 @@ class Spotify:
         device = fit[0]["id"] if fit else None
         if not device:
             return False
-        await self._call("PUT", "/v1/me/player/play", {"uris": [uri]} if uri.startswith("spotify:track:") else {"context_uri": uri}, device_id=device)
+        try:
+            await self._call("PUT", "/v1/me/player/play", {"uris": [uri]} if uri.startswith("spotify:track:") else {"context_uri": uri}, device_id=device)
+        except NobodyThere:
+            return False
         return True
 
     async def playing(self) -> dict | None:
@@ -355,6 +372,14 @@ class Spotify:
 
     async def queue(self, uri: str) -> None:
         await self._call("POST", "/v1/me/player/queue", uri=uri)
+
+
+def _why(r: httpx.Response) -> str:
+    try:
+        said = r.json()["error"]
+        return str(said.get("reason") or said.get("message") or "")[:120] if isinstance(said, dict) else str(said)[:120]
+    except (ValueError, KeyError, TypeError):
+        return ""
 
 
 def _read(tokens: str | None) -> dict:

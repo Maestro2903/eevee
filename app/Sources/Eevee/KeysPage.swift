@@ -1,47 +1,5 @@
 import SwiftUI
 
-struct SetupView: View {
-    let model: EeveeModel
-    private var ring: KeyRing { model.ring }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).padding(.leading, -6).accessibilityHidden(true)
-                    Text("Make Eevee yours").font(.ui(30, .semibold)).tracking(-0.4)
-                    Text("Your keys stay in this Mac’s keychain. You pay the companies directly.")
-                        .foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-                }
-                Minds(ring: ring)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("On your phone too").font(.ui(17, .semibold))
-                    Text("You can also do this later, in Settings.").foregroundStyle(.secondary)
-                    KeyPanel { PhoneSetup(model: model) }.padding(.top, 4).opacity(ring.enough ? 1 : 0.45).disabled(!ring.enough)
-                }
-                if ring.enough, model.setup == .ready {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Coming from another Mac").font(.ui(17, .semibold))
-                        KeyPanel { BackupForm(it: model.backup, bringsOnly: true).padding(15) }.padding(.top, 4)
-                    }
-                    .transition(.fluid)
-                }
-                HStack(spacing: 14) {
-                    Button("Start using Eevee") { withAnimation(.fluid) { model.introducing = false } }.buttonStyle(InkButton()).disabled(!ring.enough || model.setup != .ready)
-                    if ring.enough, model.setup == .starting { ProgressView().controlSize(.small) }
-                    if case .failed(let why) = model.setup { Button("Try again") { model.retry() }.buttonStyle(QuietButton()); Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
-                }
-            }
-            .frame(maxWidth: 560, alignment: .leading).padding(.horizontal, 28).padding(.vertical, 56).frame(maxWidth: .infinity)
-        }
-        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center, for: .alignment)
-        .animation(.fluid, value: ring.state).animation(.fluid, value: ring.relay).animation(.fluid, value: model.phoneCode).animation(.fluid, value: ring.moved)
-        .overlay(alignment: .bottom) {
-            if let moved = ring.moved { Text(moved).padding(.horizontal, 18).frame(height: 42).glassEffect(.regular, in: .capsule).padding(.bottom, 20).transition(.fluid(from: 0.94, anchor: .bottom)) }
-        }
-    }
-}
-
 struct KeyPanel<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
@@ -133,7 +91,7 @@ struct Minds: View {
     }
 }
 
-private struct NearRow: View {
+struct NearRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 13) {
             Icon("desktop", size: 20).foregroundStyle(.secondary).frame(width: 20)
@@ -245,33 +203,19 @@ struct PhoneSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 13) {
-                KeyTile(logo: "cloudflare")
+                Icon("phone", size: 20).foregroundStyle(.secondary).frame(width: 20)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(model.phones.ready ? connected?.name ?? "Your relay is ready" : "Cloudflare").fontWeight(.medium)
+                    Text(connected?.name ?? "Your phone").fontWeight(.medium)
                     Text(detail).font(.ui(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 if connected != nil { Works(text: "Added").frame(height: 34) }
             }
             Group {
-                switch ring.relay {
-                case .setting(let now): steps(now)
-                case .choosing(let all): choose(all)
-                case .failed(let why):
-                    Text(why).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                    if ring.hasToken { Button("Try again") { ring.again(.cloudflare) }.buttonStyle(QuietButton()) }
-                    KeyField(service: .cloudflare, get: "Get a token", action: "Set it up") { ring.take($0, for: .cloudflare) }
-                case .idle, .ready:
-                    if !model.phones.ready {
-                        if ring.relay == .ready { HStack(spacing: 9) { ProgressView().controlSize(.small); Text("Getting the code").foregroundStyle(.secondary) } } else {
-                            if ring.hasToken { Button("Set it up") { ring.again(.cloudflare) }.buttonStyle(InkButton()) } else {
-                            Text(Service.cloudflare.steps).font(.ui(13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                            KeyField(service: .cloudflare, get: "Get a token", action: "Set it up") { ring.take($0, for: .cloudflare) }
-                            }
-                        }
-                    } else if !model.phoneCode.isEmpty { PairCode(code: model.phoneCode) { model.dropCode() } } else if connected == nil {
-                        Button("Show the code") { model.addPhone() }.buttonStyle(InkButton())
-                    }
+                if !model.phones.ready {
+                    if ring.relay == .ready || ring.relay == .idle && model.vault.hasRelay { HStack(spacing: 9) { ProgressView().controlSize(.small); Text("Getting ready").foregroundStyle(.secondary) } } else { CloudForm(ring: ring) }
+                } else if !model.phoneCode.isEmpty { PairCode(code: model.phoneCode) { model.dropCode() } } else if connected == nil {
+                    Button("Show the code") { model.addPhone() }.buttonStyle(InkButton())
                 }
             }
             .padding(.leading, model.phoneCode.isEmpty ? 33 : 0).transition(.opacity)
@@ -282,30 +226,7 @@ struct PhoneSetup: View {
     private var detail: String {
         if connected != nil { return "Connected" }
         if model.phones.ready { return model.phoneCode.isEmpty ? "Open Eevee on your phone and scan the code." : "Scan this with Eevee on your phone." }
-        return Service.cloudflare.about + " Cloudflare can’t read what you say."
-    }
-
-    private func steps(_ now: RelaySetup.Step) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ForEach(RelaySetup.Step.allCases, id: \.self) { step in
-                HStack(spacing: 10) {
-                    ZStack {
-                        if step.rawValue < now.rawValue { Icon("checkmark", size: 14).foregroundStyle(Color.allowed).transition(.fluid(from: 0.5)) }
-                        else if step == now { ProgressView().controlSize(.small) }
-                        else { Circle().fill(.primary.opacity(0.18)).frame(width: 6, height: 6) }
-                    }
-                    .frame(width: 18, height: 18)
-                    Text(step.name).foregroundStyle(step.rawValue <= now.rawValue ? .primary : .secondary)
-                }
-            }
-        }
-    }
-
-    private func choose(_ all: [RelaySetup.Account]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("This token can see more than one account. Where should the relay go?")
-            ForEach(all) { one in Button(one.name) { ring.choose(one) }.buttonStyle(QuietButton()) }
-        }
+        return "Your phone and this Mac meet on your Cloudflare, which can’t read what you say."
     }
 }
 
@@ -330,8 +251,6 @@ struct PairCode: View {
 struct KeysPart<Group: View>: View {
     let model: EeveeModel
     let group: (_ title: String, _ note: String, _ content: AnyView) -> Group
-    @State private var spotify = SpotifyID.read()
-    @State private var wrong = false
 
     var body: some View {
         group("Key storage", "", AnyView(VaultRow(model: model)))
@@ -344,15 +263,7 @@ struct KeysPart<Group: View>: View {
                 if model.mailAddress.isEmpty { Button("Add") { model.place = .mail }.buttonStyle(QuietButton()) } else { Works() }
             }
             Line()
-            row("spotify", "Spotify", wrong ? "That isn’t a Client ID. It’s 32 letters and numbers, on your app’s page." : spotify.isEmpty ? "The Client ID of an app you make there. Its Redirect URI is http://127.0.0.1:8765/callback" : "Your Client ID ends in \(Service.hint(spotify))", lit: model.spotifyConnected, wrong: wrong) {
-                if model.spotifyConnected { Works() } else {
-                    HStack(spacing: 8) {
-                        Button { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } label: { HStack(spacing: 5) { Text("Get one"); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton())
-                        Button(spotify.isEmpty ? "Paste" : "Paste another") { pasteSpotify() }.buttonStyle(QuietButton())
-                        if !spotify.isEmpty { Button("Connect") { model.connectSpotify() }.buttonStyle(InkButton()) }
-                    }
-                }
-            }
+            SpotifyRow(model: model)
         }))
     }
 
@@ -365,11 +276,29 @@ struct KeysPart<Group: View>: View {
         }
         .padding(.horizontal, 15).padding(.vertical, 11)
     }
+}
 
-    private func pasteSpotify() {
-        let id = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        wrong = !SpotifyID.write(id)
-        if !wrong { spotify = id; Task { await model.launch(again: true) } }
+struct SpotifyRow: View {
+    let model: EeveeModel
+    @State private var id = SpotifyID.read()
+    @State private var wrong = false
+
+    var body: some View {
+        Setting(title: "Spotify", detail: model.spotifyConnected ? "" : wrong ? "That isn’t a Client ID. It’s 32 letters and numbers, on your app’s page." : id.isEmpty ? "Needs a Client ID. Give the app you make there this Redirect URI: http://127.0.0.1:8765/callback" : "Your Client ID ends in \(Service.hint(id))", logo: "spotify") {
+            if model.spotifyConnected { Works() } else {
+                HStack(spacing: 8) {
+                    if id.isEmpty { Button { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } label: { HStack(spacing: 5) { Text("Get one"); Icon("arrow_up_right", size: 14) } }.buttonStyle(QuietButton()) }
+                    Button(id.isEmpty ? "Paste" : "Paste another", action: paste).buttonStyle(QuietButton())
+                    if !id.isEmpty { Button("Connect") { model.connectSpotify() }.buttonStyle(InkButton()) }
+                }
+            }
+        }
+    }
+
+    private func paste() {
+        let new = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        wrong = !SpotifyID.write(new)
+        if !wrong { id = new; Task { await model.launch(again: true) } }
     }
 }
 
@@ -389,17 +318,15 @@ private struct VaultRow: View {
     private var vault: KeyVault { model.vault }
 
     private var detail: String {
-        if vault.on { return "Locked. Only this Mac can open them, and phones you allow open the AI and voice keys." }
-        return vault.hasRelay ? "" : "Set up Cloudflare below to keep them there."
+        vault.on ? "Locked on your Cloudflare. Only this Mac and the phones you add can open them." : vault.hasRelay ? "" : "Still on this Mac. Connect your Cloudflare, so your phone works without it."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Setting(title: "All keys and sign-ins", detail: detail, icon: "lock_closed", lit: vault.on) {
-                if vault.state == .busy { ProgressView().controlSize(.small) } else {
-                    Choice("Where your keys are kept", .init(get: { vault.on }, set: { on in Task { if on { await vault.turnOn() } else { await vault.turnOff() } } }), [(false, "This Mac"), (true, "Your Cloudflare")]).disabled(!vault.hasRelay && !vault.on)
-                }
+                if vault.state == .busy { ProgressView().controlSize(.small) } else if !vault.on, vault.hasRelay, vault.state == .still { Button("Move them") { Task { await vault.turnOn() } }.buttonStyle(InkButton()) }
             }
+            if !vault.on, !vault.hasRelay { CloudForm(ring: model.ring, action: "Connect").padding(.leading, 49).padding(.trailing, 15).padding(.bottom, 15) }
             switch vault.state {
             case .old:
                 VStack(alignment: .leading, spacing: 10) {

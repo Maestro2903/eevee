@@ -1163,7 +1163,7 @@ def create_app(config: Config) -> FastAPI:
             case "phones":
                 await link.report()
             case "phone_pair":
-                await hub.send("phone_code", code=await link.pair())
+                await hub.send("phone_code", code=await link.pair(alone=message.get("alone") is True))
             case "mac_sleeps":
                 start(link.sleeps())
             case "mac_wakes":

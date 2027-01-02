@@ -562,7 +562,7 @@ private struct Unofficial: View {
     }
 }
 
-private struct GoogleRow: View {
+struct GoogleRow: View {
     let model: EeveeModel
     @State private var open = UserDefaults.demo && ProcessInfo.processInfo.environment["EEVEE_DEMO_GOOGLE"] != nil
     @State private var client = ""
@@ -619,8 +619,8 @@ private struct GoogleRow: View {
 
     @ViewBuilder private var relay: some View {
         if !hasRelay {
-            Text("The sign-in is kept on your own Cloudflare account, so this needs your relay there first.").foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-            Button("Set up the relay") { model.settingsPart = .phone }.buttonStyle(InkButton())
+            Text("The sign-in is kept on your own Cloudflare account, so connect that first.").foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            Button("Connect Cloudflare") { if model.introducing { model.setupStep = .cloud } else { model.settingsPart = .keys } }.buttonStyle(InkButton())
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text("First, update your relay").fontWeight(.medium)

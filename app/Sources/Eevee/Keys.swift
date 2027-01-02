@@ -49,7 +49,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .deepgram: "Hears you, and gives Eevee its voice."
         case .elevenlabs: "Hears you, and speaks in any voice from your ElevenLabs account."
         case .mac: "Hears you and speaks without a key. Free, and the sound never leaves your Mac."
-        case .cloudflare: "Joins your phone to this Mac, wherever you are. Free."
+        case .cloudflare: "Keeps your keys, locked, and joins your phone to this Mac. Free."
         }
     }
 

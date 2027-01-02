@@ -80,10 +80,10 @@ internal sealed partial class PhonePart : UserControl
                 risks.Count > 0 ? Look.Text(string.Join(" ", risks), "Small") : null)));
         }
         foreach (var why in it.Phones.Leaving) all.Children.Add(Look.Text(why, "Wrong"));
-        if (it.PhoneCode.Length > 0) all.Children.Add(Card(Code(it.PhoneCode)));
+        if (it.PhoneCode.Length > 0) all.Children.Add(Card(Code(it.PhoneCode, it.DropCode)));
         else if (it.Phones.Ready)
         {
-            all.Children.Add(Card(Row(it.Phones.Items.Count == 0 ? "Talk to Eevee from anywhere" : "Add another phone", it.Phones.Problem.Length > 0 ? it.Phones.Problem : it.Phones.Items.Count == 0 ? "Open Eevee on your phone, then scan the code." : "", Look.Press("Add phone", it.AddPhone, it.Phones.Items.Count == 0))));
+            all.Children.Add(Card(Row(it.Phones.Items.Count == 0 ? "Talk to Eevee from anywhere" : "Add another phone", it.Phones.Problem.Length > 0 ? it.Phones.Problem : it.Phones.Items.Count == 0 ? "Open Eevee on your phone, then scan the code." : "", Look.Press("Add phone", () => App.Try(it.AddPhone), it.Phones.Items.Count == 0))));
             all.Children.Add(Card(Agents()));
             if (it.Phones.Items.Count > 0) all.Children.Add(Card(Row("Keep this PC awake", "So your phone can reach it. The screen still turns off. With the lid closed, Windows decides.", App.Stay())));
         }
@@ -145,11 +145,11 @@ internal sealed partial class PhonePart : UserControl
         return sheet;
     }
 
-    private StackPanel Code(string code)
+    public static StackPanel Code(string code, Action cancel)
     {
         var sheet = Square(code, 240, "Code for your phone");
         sheet.HorizontalAlignment = HorizontalAlignment.Center;
-        var stop = Look.Press("Cancel", it.DropCode);
+        var stop = Look.Press("Cancel", cancel);
         stop.HorizontalAlignment = HorizontalAlignment.Center;
         var say = Look.Text("Open Eevee on your phone, then scan the code.", "Quiet");
         say.HorizontalAlignment = HorizontalAlignment.Center;

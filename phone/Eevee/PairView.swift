@@ -11,9 +11,9 @@ struct PairView: View {
         Tall { VStack(spacing: 0) {
             Spacer(minLength: 12)
             Orb(phase: .listening, audio: model.audio, resting: true).frame(width: 168, height: 168)
-            Text("Eevee, wherever you are").font(.ui(30, .semibold)).multilineTextAlignment(.center).padding(.top, 26)
+            Text("Connect to your computer").font(.ui(30, .semibold)).multilineTextAlignment(.center).padding(.top, 26)
             VStack(alignment: .leading, spacing: 18) {
-                step(1, "Open Eevee on your Mac")
+                step(1, "Open Eevee on your Mac or PC")
                 step(2, "Go to Settings, then Phone")
                 step(3, "Scan the code it shows")
             }
@@ -21,7 +21,7 @@ struct PairView: View {
             Spacer(minLength: 24)
             Button("Scan the code") { Task { if await AVCaptureDevice.requestAccess(for: .video) { scanning = true } else { refused = true } } }
                 .buttonStyle(InkButton()).padding(.bottom, 14)
-            SwiftUI.Link("Get Eevee for your Mac", destination: URL(string: "https://github.com/Maestro2903/eevee")!).font(.ui(15, .medium)).foregroundStyle(.secondary).frame(minHeight: 44).padding(.bottom, 10)
+            SwiftUI.Link("Get Eevee for your computer", destination: URL(string: "https://github.com/Maestro2903/eevee")!).font(.ui(15, .medium)).foregroundStyle(.secondary).frame(minHeight: 44).padding(.bottom, 10)
         }
         .padding(.horizontal, 24).frame(maxWidth: .infinity) }
         .fullScreenCover(isPresented: $scanning) {
@@ -34,7 +34,7 @@ struct PairView: View {
                 VStack {
                     HStack { Spacer(); RoundButton("dismiss", "Close") { scanning = false } }
                     Spacer()
-                    Text(wrong ? "That isn’t Eevee’s code. It’s in Eevee’s Settings on your Mac, under Phone." : "Point it at the code on your Mac")
+                    Text(wrong ? "That isn’t Eevee’s code. It’s in Eevee’s Settings on your computer, under Phone." : "Point it at the code on your computer")
                         .font(.ui(16, .medium)).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 14).floating(.rect(cornerRadius: 22))
                 }
                 .padding(20)
@@ -44,7 +44,7 @@ struct PairView: View {
         .alert("Eevee can’t use the camera", isPresented: $refused) {
             Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
             Button("Not now", role: .cancel) {}
-        } message: { Text("It’s only needed to scan the code on your Mac.") }
+        } message: { Text("It’s only needed to scan the code on your computer.") }
     }
 
     private func step(_ n: Int, _ text: String) -> some View {

@@ -1981,6 +1981,7 @@ async def test_finding_folders_and_files(monkeypatch, tmp_path):
 
     assert await first("scripts folder") == "Developer/E.V./scripts"
     assert await first("open my downloads folder") == "Downloads"
+    assert computer._terms("folder17") == (["17"], True) and computer._terms("folders") == (["folders"], True)
     assert await first("find the E.V. project folder") == "Developer/E.V."
     assert await first("tax folder") == "Documents/Tax 2025"
     assert await first("my projects folder") == "Projects"

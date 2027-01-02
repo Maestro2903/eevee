@@ -14,7 +14,7 @@ SONG = "spotify:track:abc123"
 def spotify() -> FastAPI:
     app = FastAPI()
     s = app.state
-    s.did, s.awake, s.scope, s.playing, s.mac, s.premium = [], True, True, True, False, True
+    s.did, s.awake, s.scope, s.playing, s.mac, s.premium, s.faults, s.gone = [], True, True, True, False, True, 0, False
 
     @app.post("/api/token")
     async def token():
@@ -30,6 +30,11 @@ def spotify() -> FastAPI:
     async def play(request: Request, device_id: str = ""):
         if not s.premium:
             return JSONResponse({"error": {"status": 403, "message": "Premium required"}}, 403)
+        if s.faults:
+            s.faults -= 1
+            return JSONResponse({"error": {"status": 502, "message": "Bad gateway."}}, 502)
+        if s.gone:
+            return JSONResponse({"error": {"status": 404, "message": "Device not found", "reason": "NO_ACTIVE_DEVICE"}}, 404)
         s.did.append(("play", device_id, await request.json() if await request.body() else None))
         s.playing = True
         return Response(status_code=204)
@@ -99,6 +104,20 @@ async def test_a_song_asked_for_on_the_phone_plays_there(monkeypatch):
         await t.control("previous")
         await t.adjust("seek", 12)
         assert app.state.did[1:] == [("pause", {}), ("previous", {}), ("seek", {"position_ms": "12000"})] and len(mac) == 2
+        app.state.faults, before = 2, len(app.state.did)
+        await t.play(SONG)
+        assert app.state.did[before:] == [("play", "ph", {"uris": [SONG]})] and not app.state.faults, "a fault of Spotify's own is tried again"
+        app.state.faults = 9
+        with pytest.raises(tunes.NotStarted, match="having trouble"):
+            await t.play(SONG)
+        assert len(mac) == 2
+        await t.play(SONG, on="mac")
+        assert mac == [SONG] * 3, "on my Mac means the Mac, whatever the phone chose"
+        app.state.faults, app.state.gone = 0, True
+        with pytest.raises(tunes.Asleep):
+            await t.play(SONG)
+        app.state.gone = False
+        await t.play(SONG)
         app.state.awake = False
         with pytest.raises(tunes.Asleep):
             await t.play("spotify:playlist:gym1")

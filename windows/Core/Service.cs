@@ -18,7 +18,7 @@ public sealed partial record Service(string Id, string Name, string About, strin
     public static readonly Service Deepgram = new("deepgram", "Deepgram", "Hears you, and gives Eevee its voice.", "Sign up, choose Create a New API Key, and copy it. New accounts come with free credit.", "https://console.deepgram.com/project/default/keys", "https://console.deepgram.com/project/default/billing", "", "");
     public static readonly Service ElevenLabs = new("elevenlabs", "ElevenLabs", "Hears you, and speaks in any voice from your ElevenLabs account.", "Sign up, choose Create Key, and copy it. Allow Text to Speech, Speech to Text and reading Voices.", "https://elevenlabs.io/app/settings/api-keys", "https://elevenlabs.io/app/subscription", "", "");
     public static readonly Service ThisPC = new("mac", "This PC", "Hears you in English and speaks without a key. Free, and the sound never leaves your PC.", "", "https://support.microsoft.com/windows", null, "", "");
-    public static readonly Service Cloudflare = new("cloudflare", "Cloudflare", "Joins your phone to this PC, wherever you are. Free.", "Everything is filled in already. Choose Continue to summary, then Create Token, and copy it.", Token, null, "", "");
+    public static readonly Service Cloudflare = new("cloudflare", "Cloudflare", "Keeps your keys, locked, and joins your phone to this PC. Free.", "Everything is filled in already. Choose Continue to summary, then Create Token, and copy it.", Token, null, "", "");
 
     public static readonly IReadOnlyList<Service> Minds = [Claude, OpenRouter, ChatGPT, OpenAI, Gemini, Nvidia, Groq, OpenCode, Own];
     public static readonly IReadOnlyList<Service> Speakers = [Deepgram, ElevenLabs, ThisPC];

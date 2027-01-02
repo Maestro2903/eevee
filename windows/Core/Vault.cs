@@ -134,7 +134,7 @@ public sealed class Vault : ISafe, IDisposable
     {
         var (status, said) = await Ask(HttpMethod.Get, box);
         if (status == (int)HttpStatusCode.NotFound) { turns[box] = 0; return null; }
-        if (status != 200 || said.Text("sealed").Length == 0 || said.Whole("turn") is not { } turn) throw new VaultTrouble(status == 401 ? "Your Cloudflare didn’t accept this PC. Connect it again under Phone." : "Your Cloudflare couldn’t give the keys. Try again in a moment.", status != 401);
+        if (status != 200 || said.Text("sealed").Length == 0 || said.Whole("turn") is not { } turn) throw new VaultTrouble(status == 401 ? "Your Cloudflare didn’t accept this PC. Connect it again, in Settings under Keys." : "Your Cloudflare couldn’t give the keys. Try again in a moment.", status != 401);
         turns[box] = turn;
         var inside = Sealing.Open(said.Text("sealed"), locks.GetValueOrDefault(box, "")) ?? throw new Locked();
         return inside.Select(p => (Name: Inside(p.Key), p.Value)).Where(p => Box.GetValueOrDefault(p.Name) == box).ToDictionary(p => p.Name, p => p.Value);
@@ -174,16 +174,15 @@ public sealed class Vault : ISafe, IDisposable
         if (more.Count > 0) Save();
     }
 
-    public Task AsWished() => !On && State != VaultState.Busy && HasRelay && prefs.Yes("keysWanted") ? TurnOn() : Task.CompletedTask;
+    public Task AsWished() => !On && State != VaultState.Busy && HasRelay ? TurnOn() : Task.CompletedTask;
 
     public async Task TurnOn(bool replacing = false)
     {
         if (On || State == VaultState.Busy) return;
-        prefs.Set("keysWanted", true);
         Be(VaultState.Busy);
         try
         {
-            if ((await Version() ?? throw new VaultTrouble("Your Cloudflare couldn’t be reached. Check your connection.", true)) < Needs) { Be(VaultState.Old, "Your Cloudflare needs an update first. Connect it again under Phone."); return; }
+            if ((await Version() ?? throw new VaultTrouble("Your Cloudflare couldn’t be reached. Check your connection.", true)) < Needs) { Be(VaultState.Old, "Your Cloudflare needs an update first. Connect it again, in Settings under Keys."); return; }
             var locks = MadeLocks();
             var sent = Full(Waiting());
             var mine = new Dictionary<string, string>(sent);
@@ -211,26 +210,6 @@ public sealed class Vault : ISafe, IDisposable
         catch (Exception e) when (e is VaultTrouble or Locked) { Be(VaultState.Failed, e.Message); }
     }
 
-    public async Task TurnOff()
-    {
-        if (!On || State == VaultState.Busy) return;
-        Be(VaultState.Busy);
-        try
-        {
-            if (!IsOpen) { await Open(); Be(VaultState.Busy); }
-            await saving.WaitAsync(TimeSpan.FromSeconds(30)).ContinueWith(_ => { }, TaskScheduler.Default);
-            lock (gate)
-            {
-                foreach (var (k, v) in values) if (!device.Write(k, v) || device.Read(k) != v) throw new VaultTrouble("Windows didn’t keep every key. Try again.");
-                Leave();
-            }
-            prefs.Set("keysWanted", false);
-            try { await Ask(HttpMethod.Delete, ""); } catch (VaultTrouble) { }
-            Moved?.Invoke();
-        }
-        catch (Exception e) when (e is VaultTrouble or Locked) { Be(VaultState.Failed, e.Message); }
-    }
-
     private void Leave()
     {
         lock (gate)
@@ -243,7 +222,7 @@ public sealed class Vault : ISafe, IDisposable
         Be(VaultState.Still);
     }
 
-    public void StartAgain() { Leave(); prefs.Set("keysWanted", false); Moved?.Invoke(); }
+    public void StartAgain() { Leave(); Moved?.Invoke(); }
 
     public async Task RelayChanged()
     {

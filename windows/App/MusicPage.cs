@@ -23,6 +23,7 @@ internal sealed partial class MusicPage : UserControl
     {
         this.it = it;
         foreach (var (e, name) in new (DependencyObject, string)[] { (find, "Search Spotify"), (place, "Where in the song"), (loud, "Volume") }) AutomationProperties.SetName(e, name);
+        foreach (var s in new[] { place, loud }) s.Resources["SliderThumbBorderBrush"] = new Microsoft.UI.Xaml.Media.SolidColorBrush(Look.Of(0));
         find.QuerySubmitted += (_, _) => it.FindSongs(find.Text);
         place.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => moving = true), true);
         place.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { if (!moving) return; moving = false; it.Music("seek", place.Value); }), true);

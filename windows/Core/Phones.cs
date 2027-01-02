@@ -112,7 +112,11 @@ public sealed partial class Assistant
     }
 
     public void AskPhones() => brain.Send("phones");
-    public void AddPhone() => brain.Send("phone_pair");
+    public async Task AddPhone()
+    {
+        if (await sure("Add a phone that can use your keys, chats and accounts, also while this PC is off")) brain.Send("phone_pair", new JsonObject { ["alone"] = true });
+    }
+
     public void DropCode() { if (PhoneCode.Length == 0) return; PhoneCode = ""; brain.Send("phone_pair_end"); Say(Part.Phones); }
     public void RemovePhone(Phone phone) => brain.Send("phone_remove", new JsonObject { ["id"] = phone.Id });
 
@@ -228,7 +232,6 @@ public sealed partial class Assistant
     {
         if (line is not null) Ended();
         await Launch(true);
-        if (Setup == Setup.Ready && Phones.Items.Count == 0) AddPhone();
     }
 
     public IReadOnlyList<Service> AgentMinds => [.. Service.Minds.Where(s => s.Id is "claude" or "openrouter" or "openai" or "gemini" or "groq").Where(Ring.Works)];
