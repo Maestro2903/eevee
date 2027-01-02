@@ -7,7 +7,7 @@ namespace Eevee;
 internal sealed partial class MailPage : Grid
 {
     private readonly Assistant it;
-    private readonly AutoSuggestBox find = new() { PlaceholderText = "Search mail", QueryIcon = new SymbolIcon(Symbol.Find) };
+    private readonly AutoSuggestBox find = new() { PlaceholderText = "Search mail", QueryIcon = Look.Glyph("search", 16), CornerRadius = new CornerRadius(17), MinHeight = 34 };
     private readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Single };
     private readonly ContentControl side = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }, state = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly Button write;
@@ -112,7 +112,7 @@ internal sealed partial class MailPage : Grid
 
     private ScrollViewer Letter(Letter l)
     {
-        var head = Look.Spread(8, (Back(), false), (Look.Chosen(l.Subject.Length > 0 ? l.Subject : "No subject", "Title"), true));
+        var head = Look.Spread(0, (Back(), false), (Look.Chosen(l.Subject.Length > 0 ? l.Subject : "No subject", "Title"), true));
         var who = Look.Chosen($"{l.From}{(l.Address.Length > 0 && l.Address != l.From ? $", {l.Address}" : "")}", "Quiet");
         var date = l.Date is { } at ? Look.Text(at.LocalDateTime.ToString("f"), "Small") : null;
         var files = l.Attachments.Count > 0 ? Look.Text("Attached: " + string.Join(", ", l.Attachments), "Small") : null;
@@ -157,7 +157,7 @@ internal sealed partial class DraftView : UserControl
         body = new TextBox { Header = "Message", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 220, Text = start.Body.Replace("\n", "\r") };
         send = Look.Press("Send", () => it.SendMail(Typed()), true);
         foreach (var b in new[] { to, cc, bcc, subject, body }) b.TextChanged += (_, _) => send.IsEnabled = Typed().Ready;
-        var head = Look.Spread(8, (back, false), (Look.Text(start.Answers is null ? "New email" : "Reply", "Title"), true));
+        var head = Look.Spread(0, (back, false), (Look.Text(start.Answers is null ? "New email" : "Reply", "Title"), true));
         var all = Look.Sheet(12, head, to, cc, bcc, subject, body, files, said, Look.Side(8, send, Look.Press("Attach", () => App.Try(Attach)), Look.Press("Discard", () => it.Write(null))));
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Content = Look.Scroll(all);

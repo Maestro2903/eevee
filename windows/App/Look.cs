@@ -70,6 +70,15 @@ internal static class Look
               <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#E66E4FC6"/>
               <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#CC6E4FC6"/>
               <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#14211F26"/>
+              <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#65636D"/>
+              <SolidColorBrush x:Key="SliderTrackFill" Color="#24211F26"/>
+              <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#24211F26"/>
+              <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#24211F26"/>
+              <SolidColorBrush x:Key="ProgressBarBackground" Color="#24211F26"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#266E4FC6"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#266E4FC6"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#266E4FC6"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#12211F26"/>
               <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
               <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
               <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
@@ -140,6 +149,15 @@ internal static class Look
               <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#E6CDB4F2"/>
               <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#CCCDB4F2"/>
               <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#14EEEEF0"/>
+              <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#B5B2BC"/>
+              <SolidColorBrush x:Key="SliderTrackFill" Color="#24EEEEF0"/>
+              <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#24EEEEF0"/>
+              <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#24EEEEF0"/>
+              <SolidColorBrush x:Key="ProgressBarBackground" Color="#24EEEEF0"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#26CDB4F2"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#26CDB4F2"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#26CDB4F2"/>
+              <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#12EEEEF0"/>
               <SolidColorBrush x:Key="AccentButtonForeground" Color="#1A1326"/>
               <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#1A1326"/>
               <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#1A1326"/>
@@ -205,13 +223,20 @@ internal static class Look
           <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Fonts/Geist.ttf#Geist</FontFamily>
           <FontFamily x:Key="EeveeIcons">ms-appx:///Fonts/Icons.ttf#Eevee Icons</FontFamily>
           <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+          <CornerRadius x:Key="ListViewItemCornerRadius">10</CornerRadius>
+          <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+          <Thickness x:Key="ExpanderHeaderBorderThickness">0</Thickness>
+          <Thickness x:Key="ExpanderContentDownBorderThickness">0</Thickness>
+          <x:Double x:Key="ProgressBarMinHeight">4</x:Double>
+          <x:Double x:Key="ProgressBarTrackHeight">4</x:Double>
+          <CornerRadius x:Key="ProgressBarCornerRadius">2</CornerRadius>
           <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
           <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="14,0,0,0"/></Style>
           <Style TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}"><Setter Property="CornerRadius" Value="10"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="12,7,10,7"/></Style>
           <Style TargetType="PasswordBox" BasedOn="{StaticResource DefaultPasswordBoxStyle}"><Setter Property="CornerRadius" Value="10"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="12,7,10,7"/></Style>
-          <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="15,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
-          <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="18,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
-          <Style x:Key="Round" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="CornerRadius" Value="18"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="0"/></Style>
+          <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="15,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
+          <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="17"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="18,0"/><Setter Property="FontWeight" Value="Medium"/></Style>
+          <Style x:Key="Round" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="18"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="0"/></Style>
           <Style x:Key="Body" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="Foreground" Value="{ThemeResource InkBrush}"/><Setter Property="FontSize" Value="14"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
           <Style x:Key="Plain" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Geist}"/><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="FontSize" Value="14"/></Style>
           <Style x:Key="Quiet" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="Foreground" Value="{ThemeResource QuietBrush}"/></Style>

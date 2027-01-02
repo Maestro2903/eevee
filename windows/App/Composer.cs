@@ -89,13 +89,13 @@ internal sealed partial class Composer : UserControl
         if ((what & (Part.Model | Part.Chat | Part.Setup)) != 0)
         {
             model.Content = Look.Text(it.Thinks.Label, "Small", 1);
-            model.Visibility = it.Thinks.Model.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            model.Visibility = it.Thinks.Model.Length > 0 && !it.Talking ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(model, "Model, " + it.Thinks.Label);
         }
         if ((what & (Part.Voice | Part.Setup | Part.Model)) != 0)
         {
             talking.Visibility = it.Talking ? Visibility.Visible : Visibility.Collapsed;
-            if (it.Talking) model.Visibility = Visibility.Collapsed; else model.Visibility = it.Thinks.Model.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            model.Visibility = it.Thinks.Model.Length > 0 && !it.Talking ? Visibility.Visible : Visibility.Collapsed;
         }
         if ((what & (Part.Voice | Part.Phase | Part.Setup)) != 0)
         {

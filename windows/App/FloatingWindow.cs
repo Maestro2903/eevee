@@ -234,7 +234,7 @@ internal sealed partial class FloatingWindow : Window
             var at = e.TransformToVisual(room).TransformPoint(new Point(0, 0));
             parts.Add((new RectInt32((int)Math.Floor((at.X - more) * scale), (int)Math.Floor((at.Y - more) * scale), (int)Math.Ceiling((e.ActualWidth + 2 * more) * scale), (int)Math.Ceiling((e.ActualHeight + 2 * more) * scale)), (int)Math.Ceiling((round + more) * scale)));
         }
-        if (presence.Visibility == Visibility.Visible) { Add(orb, Body / 2, 3); if (near) { Add(presence, 24); } }
+        if (presence.Visibility == Visibility.Visible) { Add(orb, Body / 2, 3); if (near) Add(side, 24, 6); }
         foreach (var e in new Border[] { said, use, teach }) Add(e, e.CornerRadius.TopLeft);
         Add(typing, 24);
         if (cards.Visibility == Visibility.Visible) foreach (var c in cards.Children.OfType<Border>()) Add(c, 24);

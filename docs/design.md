@@ -94,6 +94,8 @@ Dividers start at the text and end where the content ends. They never touch the 
 
 In the sidebar, a thin line separates the chats from Settings. No fade, box or shadow there.
 
+On Windows the sizes, colours, type and icons are the Mac's (`windows/App/Look.cs`). Only the window's own buttons, menus and dialogs are Windows' own.
+
 ## Movement
 
 Things move with the springs in `Motion.swift` and `ChatMotion.swift`. A new message rises into the chat. A chat that is opened again appears at its end, without moving. With Reduce Motion on, things fade.

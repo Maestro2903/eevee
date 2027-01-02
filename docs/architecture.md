@@ -747,10 +747,12 @@ The Windows app, in `windows/`. C# and WinUI 3, with the brain from `brain/` pac
 | `Core/Tidy.cs`, `App/Dictating.cs`, `Selected.cs`, `Typing.cs`, `Clip.cs`, `Bubble.cs` | Dictation, the selected text, and giving the clipboard back |
 | `Core/Updates.cs`, `Installer.iss` | Updates signed with Eevee's own key, and the installer |
 | `Core/Words.cs`, `Said.cs`, `Asking.cs` | Text with its marks, chats and models, and what a card asks |
-| `App/App.cs`, `MainWindow.cs`, `ChatPage.cs`, `Composer.cs`, `CardView.cs`, `SettingsPage.cs`, `…Part.cs`, `…Page.cs` | The window and its pages |
-| `App/FloatingWindow.cs`, `TalkBar.cs`, `Tray.cs`, `Flower.cs` | Eevee over other apps, the icon by the clock and the shortcuts, and the character |
+| `App/App.cs`, `MainWindow.cs`, `Sidebar.cs`, `SearchPanel.cs`, `HomeView.cs`, `MiniPlayer.cs` | The window, the sidebar, searching, the home page and the small player |
+| `App/ChatPage.cs`, `Composer.cs`, `CardView.cs`, `SettingsPage.cs`, `…Part.cs`, `…Page.cs` | The chat, its message bar, the cards and the other pages |
+| `App/FloatingWindow.cs`, `Clear.cs`, `Tray.cs`, `Flower.cs` | Eevee over other apps in a window that can't be seen, the icon by the clock and the shortcuts, and the character |
+| `Core/Gate.cs` | The only way out for Eevee's own browser. It refuses this PC and the home network |
 | `App/Sound.cs`, `Ear.cs`, `Near.cs`, `Calm.cs` | Microphone and speaker, recognising speech on the PC, and staying quiet when the PC is locked or another app listens |
-| `App/Look.cs`, `WordsView.cs` | Type, colours and buttons |
+| `App/Look.cs`, `WordsView.cs`, `Icons.cs`, `Fonts/` | Type, colours and buttons. `scripts/icons.py` makes the icon font from the Mac's icons |
 | `App/Tour.cs` | Clicks through the app on GitHub's Windows and takes pictures |
 | `Tests/` | The tests of `Core/` |
 

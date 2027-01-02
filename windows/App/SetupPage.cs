@@ -24,6 +24,6 @@ internal sealed partial class SetupPage : UserControl
         which.SelectedIndex = Service.Minds.ToList().IndexOf(it.Ring.Mind);
         var all = Look.Stack(24, flower, Look.Stack(6, Look.Text("Hi, I’m Eevee", "Title"), Look.Text("Choose the AI I think with. Your key is locked on this PC, and the company bills you directly.", "Quiet")), Look.Stack(8, which, about), key);
         (all.MaxWidth, all.Padding, all.VerticalAlignment) = (560, new Thickness(24), VerticalAlignment.Center);
-        Content = Look.Scroll(all);
+        Content = Look.Boxed("Page", Look.Scroll(all));
     }
 }

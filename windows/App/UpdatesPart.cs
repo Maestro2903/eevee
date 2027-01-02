@@ -26,9 +26,10 @@ internal sealed partial class UpdatesPart : UserControl
             UpdateState.Found f => ($"Version {f.Release.Version} is out", App.CanUpdate ? Look.Press("Update now", () => App.Try(() => u.Install()), true) : Look.Press("Get it", () => App.Web("https://github.com/Maestro2903/eevee/releases/latest"), true)),
             UpdateState.Failed f => (f.Why, Look.Press("Try again", () => App.Try(u.Check))),
             UpdateState.Newest => ("This is the newest version", Look.Press("Check", () => App.Try(u.Check))),
-            _ => ("Version " + u.Version, Look.Press("Check", () => App.Try(u.Check))),
+            _ => ("", Look.Press("Check", () => App.Try(u.Check))),
         };
-        all.Children.Add(Parts.Row("Eevee", said, act));
+        all.Children.Add(Parts.Row("Eevee " + u.Version, said, act));
         if (App.CanUpdate) all.Children.Add(Parts.Row("Update by itself", "While you aren’t using it.", Parts.Switch("Update by itself", u.Itself, on => u.Itself = on)));
+        Parts.Gather(all);
     }
 }

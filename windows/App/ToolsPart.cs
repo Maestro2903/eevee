@@ -16,6 +16,13 @@ internal static class Parts
         return new Expander { Header = sheet, Content = inside, IsExpanded = open, CornerRadius = new CornerRadius(16), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     }
 
+    public static FrameworkElement Names(string title, string about)
+    {
+        FrameworkElement all = about.Length == 0 ? Look.Text(title) : Look.Stack(1, Look.Text(title), Look.Text(about, "Small", 3));
+        all.VerticalAlignment = VerticalAlignment.Center;
+        return all;
+    }
+
     public static Border Row(string title, string about, FrameworkElement control) => Row(title, about.Length == 0 ? null : Look.Text(about, "Small"), control);
 
     public static Border Row(string title, TextBlock? about, FrameworkElement control)
@@ -91,6 +98,7 @@ internal sealed partial class ToolsPart : UserControl
         var left = Plug.Known.Where(k => it.Plugs.All(p => p.Name != k.Name)).ToList();
         if (left.Count > 0) popular.Children.Add(Parts.Head("Popular"));
         foreach (var (name, url) in left) popular.Children.Add(Parts.Row(name, "", Parts.Named(Look.Press("Add", () => App.Try(() => Add([Plug.At(name, url)]))), "Add " + name)));
+        Parts.Gather(popular);
     }
 
     private Expander Card(Plug p)
@@ -182,6 +190,7 @@ internal sealed partial class SkillsPart : UserControl
         if (ideas.Count > 0) all.Children.Add(Parts.Head("Ideas"));
         foreach (var i in ideas) all.Children.Add(Parts.Row(i.Name, i.About, Parts.Named(Look.Press("View", () => it.Shape(i)), "View " + i.Name)));
         all.Children.Add(Parts.Head("Import from GitHub"));
+        Parts.Gather(all);
         var link = new TextBox { PlaceholderText = "https://github.com/…" };
         AutomationProperties.SetName(link, "Link to a folder with a SKILL.md");
         all.Children.Add(Parts.Card(Look.Spread(8, (link, true), (Look.Press("Import", () => { if (link.Text.Trim().Length > 0) it.FetchSkill(link.Text); }), false))));
@@ -230,8 +239,8 @@ internal sealed partial class MessagesPart : UserControl
         if (now == drawn) return;
         drawn = now;
         chats.Children.Clear();
-        chats.Children.Add(Parts.Card(WhatsApp()));
-        chats.Children.Add(Parts.Card(Instagram()));
+        foreach (var one in new[] { Parts.Card(WhatsApp()), Parts.Card(Instagram()) }) { one.Tag = "row"; chats.Children.Add(one); }
+        Parts.Gather(chats);
         news.Children.Clear();
         var how = new ComboBox { MinWidth = Look.Control };
         foreach (var (id, name) in Assistant.NewsKinds) how.Items.Add(new ComboBoxItem { Content = name, Tag = id });
@@ -245,6 +254,7 @@ internal sealed partial class MessagesPart : UserControl
             if (it.Instagram.Connected) news.Children.Add(Parts.Row("Check Instagram too", "Every 15 to 20 minutes. Riskier for your account.", Parts.Switch("Check Instagram too", it.NewsInstagram, on => it.NewsInstagram = on)));
         }
         news.Children.Add(Parts.Row("Explicit replies", "Adds a mood that swears.", Parts.Switch("Explicit replies", it.Explicit, on => it.Explicit = on)));
+        Parts.Gather(news);
     }
 
     private bool warnedInstagram;
@@ -254,7 +264,7 @@ internal sealed partial class MessagesPart : UserControl
         var i = it.Instagram;
         var act = i.Connected ? Look.Press("Disconnect", () => App.Try(async () => { if (await App.Sure("Disconnect Instagram?", "Eevee can’t read or send messages there until you sign in again.", "Disconnect")) it.DisconnectInstagram(); }))
             : it.InstagramBusy ? new ProgressRing { Width = 18, Height = 18 } : warnedInstagram ? Look.Press("Cancel", () => { warnedInstagram = false; Draw(Part.Tools); }) : (FrameworkElement)Look.Press("Connect", () => { warnedInstagram = true; Draw(Part.Tools); });
-        var head = Look.Spread(16, (Look.Stack(1, Look.Text("Instagram"), Look.Text(i.Connected && i.Name.Length > 0 ? "@" + i.Name : i.Problem, "Small", 3)), true), (act, false));
+        var head = Look.Spread(16, (Parts.Names("Instagram", i.Connected && i.Name.Length > 0 ? "@" + i.Name : i.Problem), true), (act, false));
         return i.Connected || !warnedInstagram ? Look.Stack(0, head) : Look.Stack(12, head, Look.Text("This isn’t an official Instagram app. Instagram can lock or ban accounts that use one, and Eevee can’t undo that. You sign in on Instagram’s own page, so Eevee never sees your password.", "Quiet"),
             Look.Side(0, Look.Press("I understand, sign in", () => { warnedInstagram = false; new InstagramWindow(it.ConnectInstagram).Activate(); Draw(Part.Tools); }, true)));
     }
@@ -265,7 +275,7 @@ internal sealed partial class MessagesPart : UserControl
         var waits = w.Asked || w.Code.Length > 0;
         var act = w.Connected || w.Linked && w.Problem.Length == 0 ? Look.Press("Disconnect", () => App.Try(async () => { if (await App.Sure("Disconnect WhatsApp?", "To connect again, you’d scan the code with your phone again.", "Disconnect")) it.DisconnectWhatsApp(); }))
             : warned || waits ? Look.Press("Cancel", () => { warned = false; it.DisconnectWhatsApp(); Draw(Part.Tools); }) : Look.Press("Connect", () => { warned = true; Draw(Part.Tools); });
-        var head = Look.Spread(16, (Look.Stack(1, Look.Text("WhatsApp"), Look.Text(w.Connected ? w.Name : w.Linked && w.Problem.Length == 0 ? "Connecting" : w.Problem, "Small", 3)), true), (act, false));
+        var head = Look.Spread(16, (Parts.Names("WhatsApp", w.Connected ? w.Name : w.Linked && w.Problem.Length == 0 ? "Connecting" : w.Problem), true), (act, false));
         if (w.Connected || w.Linked && w.Problem.Length == 0) return Look.Stack(0, head);
         if (w.Code.Length > 0) return Look.Stack(16, head, Look.Side(20, PhonePart.Square(w.Code, 190, "Code to scan with WhatsApp on your phone"), Look.Stack(8, Look.Text("On your phone", "Strong"), Look.Text("1. Open WhatsApp\n2. Go to Settings, Linked devices\n3. Choose Link a device\n4. Point it at this code"))));
         if (w.Asked && w.Problem.Length == 0) return Look.Stack(12, head, Look.Side(10, new ProgressRing { Width = 18, Height = 18 }, Look.Text("Asking WhatsApp for a code", "Quiet")));

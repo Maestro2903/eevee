@@ -35,7 +35,7 @@ Turning on Files, Terminal, Accounts or Keys for a phone asks for Windows Hello.
 
 ## What's different from the Mac
 
-- Eevee floats at the top of the screen and has an icon by the clock. There's no notch.
+- Eevee floats over your apps, where you drag it, and has an icon by the clock. There's no notch.
 - The terminal and commands use PowerShell.
 - Reading texts in Messages isn't there, because Windows has no such app.
 - Coding agents (Codex, Antigravity, OpenCode and Copilot) don't work on Windows yet.

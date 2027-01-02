@@ -30,7 +30,7 @@ internal sealed partial class SettingsPage : UserControl
     private void Fill(string id)
     {
         var (_, title, _, make) = parts.First(p => p.Id == id);
-        if (!made.TryGetValue(id, out var page)) { made[id] = page = Look.Stack(10, make()); Parts.Gather(page); Draw(Part.All); }
+        if (!made.TryGetValue(id, out var page)) { made[id] = page = Look.Stack(10, make()); Parts.Gather(page); foreach (var t in page.Children.OfType<TextBlock>()) t.Margin = new Thickness(0, 20, 0, 0); Draw(Part.All); }
         foreach (var (at, line) in lines) line.On = at == id;
         heading.Text = title;
         sheet.Children.Clear();
@@ -78,7 +78,7 @@ internal sealed partial class SettingsPage : UserControl
         parts =
         [
             ("general", "General", "settings", () => [Row("Name", "", name), Row("What Eevee calls you", "", calls), Row("Your English", "So names and words are spelled your way.", english),
-                new UpdatesPart(), Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays), Row("Eevee", "Version " + (typeof(SettingsPage).Assembly.GetName().Version?.ToString(3) ?? ""), Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee"))))]),
+                new UpdatesPart(), Head("App"), Row("Theme", "", theme), Row("Start with Windows", "", starts), Row("Keep running when closed", "So it can hear its name. Quit from the icon by the clock.", stays), Row("Help", "", Look.Side(8, Look.Press("Log", () => App.Show(Path.Combine(App.Folder, "Logs"))), Look.Press("GitHub", () => App.Web("https://github.com/Maestro2903/eevee"))))]),
             ("keys", "Models and keys", "key", () => [Row("AI provider", "", mind), Row("Default model", main, change), Row("Background tasks", work, Look.Side(8, usual, longer)), Head("AI providers"), Keys(Service.Minds), Head("Where keys are kept"), new VaultPart(it)]),
             ("voice", "Voice", "device_eq", () => [Row("Voice provider", "", speech), Row("Voice", "", voice), Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud),
                 Row("Shortcut to talk", "", shortcut), Head("In any app"), Row("Write what I say", "Hold it while you speak, or press it once to start and once to stop. In English, heard on this PC.", writing), Row("Tidy it with AI", "Your words are sent to your AI provider, and appear about a second later.", tidies), Row("Change or explain the selected text", "", selecting), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), new VocabularyPart(it)]),
@@ -135,7 +135,7 @@ internal sealed partial class SettingsPage : UserControl
 
     private StackPanel Keys(IReadOnlyList<Service> services) => Look.Stack(4, [.. services.Select(s =>
     {
-        if (!s.TakesKey) return (UIElement)Row(s.Name, s.About, Look.Text(""));
+        if (s == Service.ThisPC) return (UIElement)Row(s.Name, s.About, Look.Text(""));
         states[s] = Look.Text("", "Quiet", 1);
         var head = Look.Spread(14, (Look.Logo(s), false), (Look.Stack(1, Look.Text(s.Name), Look.Text(s.About, "Small", 2)), true), (states[s], false));
         return (UIElement)Parts.Opens(head, new KeyBox(it.Ring, s, s == Service.OpenRouter ? it.SignInToOpenRouter : s == Service.ChatGPT ? it.SignInToChatGPT : null));

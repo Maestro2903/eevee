@@ -9,7 +9,7 @@ namespace Eevee;
 internal sealed partial class MusicPage : UserControl
 {
     private readonly Assistant it;
-    private readonly AutoSuggestBox find = new() { PlaceholderText = "Search Spotify", QueryIcon = new SymbolIcon(Symbol.Find) };
+    private readonly AutoSuggestBox find = new() { PlaceholderText = "Search Spotify", QueryIcon = Look.Glyph("search", 16), CornerRadius = new CornerRadius(17), MinHeight = 34 };
     private readonly StackPanel songs = new() { Spacing = 0 }, all;
     private readonly ContentControl now = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly Slider place = new() { Minimum = 0, StepFrequency = 1, IsThumbToolTipEnabled = false }, loud = new() { Minimum = 0, Maximum = 100, Width = 110 };
