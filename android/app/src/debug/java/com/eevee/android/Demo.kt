@@ -114,7 +114,7 @@ object Demo {
         val at = File(app.filesDir, "ai").takeIf { it.exists() }?.readText()?.trim()?.toHttpUrlOrNull() ?: return Straight.client
         return Straight.client.newBuilder().addInterceptor { chain ->
             val asked = chain.request()
-            val moved = setOf("api.anthropic.com", "api.deepgram.com")
+            val moved = setOf("api.anthropic.com", "api.deepgram.com", "api.github.com", "github.com")
             try { chain.proceed(if (asked.url.host in moved) asked.newBuilder().url(asked.url.newBuilder().scheme("http").host(at.host).port(at.port).build()).build() else asked) } catch (e: java.io.IOException) { android.util.Log.i("eevee does", "${asked.url.host}: $e"); throw e }
         }.build()
     }

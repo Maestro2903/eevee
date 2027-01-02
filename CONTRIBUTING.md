@@ -4,7 +4,7 @@ Bug reports, ideas and pull requests are welcome.
 
 ## Set up
 
-You need a Mac with Apple silicon, macOS 26, Xcode 26, [uv](https://docs.astral.sh/uv/) and, for the relay, Node 22. `./scripts/setup.sh --check` says what's missing.
+You need a Mac with Apple silicon, macOS 26, Xcode 26, [uv](https://docs.astral.sh/uv/) and, for the relay, Node 22. For the Windows app alone you need [what Windows needs](docs/windows.md#building-it-yourself). `./scripts/setup.sh --check` says what's missing.
 
 ```bash
 ./scripts/build.sh
@@ -27,7 +27,7 @@ None of them needs keys, a microphone or a Cloudflare account. For the iPhone ap
 
 ## Make a release
 
-`./scripts/release.sh` fills `dist/` with a self-contained Mac app, as a `.dmg` and a `.zip`, and an unsigned `.ipa` for the iPhone. It stops if a build mentions your home folder, if the versions differ, or if `CHANGELOG.md` has no entry for it.
+`./scripts/release.sh` fills `dist/` with a self-contained Mac app, as a `.dmg` and a `.zip`, an unsigned `.ipa` for the iPhone, and an `.apk` for Android. `./scripts/windows-release.sh` adds the Windows installers that GitHub built, and signs them. It stops if a build mentions your home folder, if the versions differ, or if `CHANGELOG.md` has no entry for it.
 
 After changing `cloud/src`, run `npm run bundle` in `cloud`, which makes the `relay.js` that ships in the app. CI checks that they match.
 

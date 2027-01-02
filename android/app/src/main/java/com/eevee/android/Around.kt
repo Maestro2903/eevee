@@ -32,7 +32,8 @@ object Goes {
     const val MAIL = "com.eevee.android.MAIL"
     const val MUSIC = "com.eevee.android.MUSIC"
     const val WAITING = "com.eevee.android.WAITING"
-    val all = setOf(TALK, TYPE, MAIL, MUSIC, WAITING)
+    const val UPDATE = "com.eevee.android.UPDATE"
+    val all = setOf(TALK, TYPE, MAIL, MUSIC, WAITING, UPDATE)
 
     fun to(context: Context, what: String): PendingIntent = PendingIntent.getActivity(context, what.hashCode(), Intent(context, Door::class.java).setAction(what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
@@ -41,6 +42,7 @@ class Door : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent.action?.takeIf { it in Goes.all }?.let { (application as EeveeApp).eevee.goes = it }
+        if (intent.action == Goes.UPDATE) (application as EeveeApp).renew.now()
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }
@@ -62,6 +64,7 @@ object Notes {
     const val TALKING = 1
     const val WORKING = 3
     private const val WAITING = 2
+    private const val UPDATED = 4
 
     fun ready(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(
@@ -84,9 +87,15 @@ object Notes {
     fun working(context: Context) = NotificationCompat.Builder(context, TALKS).setSmallIcon(R.drawable.ic_note).setContentTitle("Working on your answer").setOngoing(true).setSilent(true).setShowWhen(false)
         .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
 
+    private fun may(context: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun ready(context: Context, version: String) {
+        if (may(context)) context.getSystemService(NotificationManager::class.java).notify(UPDATED, NotificationCompat.Builder(context, ASKS).setSmallIcon(R.drawable.ic_note).setContentTitle("Eevee $version is ready").setContentText("Tap to install it").setSilent(true).setAutoCancel(true).setContentIntent(Goes.to(context, Goes.UPDATE)).build())
+    }
+
     fun waits(context: Context, count: Int) {
         val all = context.getSystemService(NotificationManager::class.java)
-        if (count == 0 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && Build.VERSION.SDK_INT >= 33) { all.cancel(WAITING); return }
+        if (count == 0 || !may(context)) { all.cancel(WAITING); return }
         all.notify(WAITING, NotificationCompat.Builder(context, ASKS).setSmallIcon(R.drawable.ic_note).setContentTitle(if (count == 1) "One thing is waiting for you" else "$count things are waiting for you").setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(Goes.to(context, Goes.WAITING)).build())
     }
 }

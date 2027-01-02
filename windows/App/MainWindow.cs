@@ -169,6 +169,7 @@ internal sealed partial class MainWindow : Window
         On(VirtualKey.N, VirtualKeyModifiers.Control, Fresh);
         On(VirtualKey.K, VirtualKeyModifiers.Control, Search);
         On((VirtualKey)188, VirtualKeyModifiers.Control, () => it.Go(new Place.Settings()));
+        it.AsksSpotify = () => { if (!it.Introducing) Parts("accounts"); };
         On(VirtualKey.B, VirtualKeyModifiers.Control, Fold);
         On(VirtualKey.T, VirtualKeyModifiers.Control, it.Toggle);
         On((VirtualKey)190, VirtualKeyModifiers.Control, it.Interrupt);

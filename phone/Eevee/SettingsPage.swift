@@ -236,7 +236,7 @@ private struct LicencesPage: View {
 
 private struct PrivacyPage: View {
     private let lines: [(icon: String, title: String, text: String)] = [
-        ("desktop", "The work is done on your Mac", "Your keys and accounts stay there. This iPhone shows what your Mac sends it."),
+        ("desktop", "The work is done on your Mac", "This iPhone shows what your Mac sends it. While your Mac is off, this iPhone does the work itself."),
         ("lock_closed", "Encrypted on the way", "What you say and see is sealed here and opened on your Mac. The relay on your Cloudflare account can’t read it."),
         ("mic", "The microphone", "It’s on while you talk, and while Eevee listens for its name. The orange dot at the top says so. What it hears stays on this iPhone until it hears “Eevee”. Choose when it listens in Settings, under Answer to “Eevee”."),
         ("image", "Pictures and files", "Only the ones you choose go to your Mac, which keeps them in Eevee’s folder, under From iPhone. What you have copied here is in the Files app until you delete it."),

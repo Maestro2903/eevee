@@ -1,12 +1,12 @@
 # On your iPhone
 
-The iPhone app is a second place to talk to the Eevee on your Mac. The work is done on the Mac, so your accounts and files stay there. While the Mac sleeps, the phone can also [work on its own](#while-your-mac-is-asleep), if you let it.
+The iPhone app is a second place to talk to the Eevee on your Mac or PC. The work is done there, with your files. While the computer is off, the phone [works on its own](#while-your-mac-is-asleep). This page says Mac, and a PC does the same.
 
 <img src="phone-more.webp" width="100%" alt="Eevee on an iPhone: in the Dynamic Island over the home screen, a folder of photos that are on the Mac, and a terminal" />
 
 ## What you need
 
-- Eevee set up on your Mac, with something to think with and something to speak with
+- Eevee set up on your Mac or PC, with something to think with and something to speak with
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account
 - An iPhone with iOS 18 or later
 
@@ -119,7 +119,7 @@ A phone you add can do this from the start. For one you added before 0.33.0, tur
 
 ### Your accounts
 
-Turn on **Settings > Phone > Accounts** on the Mac, next to **Works without this Mac**. The phone can then use these by itself, with the sign-ins you made on the Mac:
+A phone you add has this from the start. For one you added before 0.33.0, turn on **Settings > Phone > Accounts** on the Mac. The phone can use these by itself, with the sign-ins you made on the Mac:
 
 - **Spotify.** Play, pause, skip, queue and ask what's playing, without the app opening. iOS puts Spotify to sleep, so it has to have been opened once. Eevee asks before it opens it.
 - **Browserbase.** Eevee uses websites in a browser in the cloud. You watch it live in the chat, and take over when a page needs you to sign in.
@@ -148,7 +148,7 @@ With **Accounts** and **Works without this Mac** turned on for this iPhone, **Ro
 
 ### Your chats
 
-Turn on **Settings > Phone > Chats** on the Mac. Your chats are then on the phone too while the Mac is off: open one, read it, and go on with it if the phone works on its own. What you add there is in the same chat on the Mac when it's back, and a chat deleted on one is deleted on both.
+A phone you add has this from the start. For one you added before 0.33.0, turn on **Settings > Phone > Chats** on the Mac. Your chats are on the phone too while the Mac is off: open one, read it, and go on with it if the phone works on its own. What you add there is in the same chat on the Mac when it's back, and a chat deleted on one is deleted on both.
 
 - They're kept on your own Cloudflare account, locked on your device first. Cloudflare can't read them.
 - The words and what was shown go along. Cards with files on them stay on the Mac. If you or Eevee said a file's name, it's in the words.
@@ -178,6 +178,6 @@ The relay fits in Cloudflare's free plan, which allows 100,000 requests a day. W
 ## Take it away
 
 - One phone: **Settings > Phone > Remove** on the Mac.
-- The relay itself, and with it every phone: delete **eevee-link** under **Workers** in Cloudflare's dashboard, and `cloud.json` in `~/Library/Application Support/Eevee`.
+- The relay itself, and with it every phone: delete **eevee-link**, or **eevee-pc** for a PC, under **Workers** in Cloudflare's dashboard, and `cloud.json` in `~/Library/Application Support/Eevee`.
 
 If you have the project, `scripts/cloud.sh` does from a terminal what Settings does, and `--new-key` shuts out every phone at once.

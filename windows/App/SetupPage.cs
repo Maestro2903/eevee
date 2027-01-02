@@ -22,6 +22,7 @@ internal sealed partial class SetupPage : UserControl
     private readonly PasswordBox token = new() { PlaceholderText = "Paste the token" };
     private readonly Dictionary<Service, KeyBox> boxes = [];
     private readonly GooglePart google;
+    private readonly SpotifyPart spotify;
     private readonly ScrollViewer scroll;
     private Service mind, speech;
     private SetupStep shown = (SetupStep)(-1);
@@ -33,6 +34,7 @@ internal sealed partial class SetupPage : UserControl
         this.it = it;
         (mind, speech) = (it.Ring.Mind, it.Ring.Speech);
         google = new GooglePart(it);
+        spotify = new SpotifyPart(it);
         AutomationProperties.SetName(token, "Cloudflare token");
         token.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Connect(); } };
         scroll = Look.Scroll(body);
@@ -65,7 +67,7 @@ internal sealed partial class SetupPage : UserControl
         if (now == drawn) return;
         drawn = now;
         Steps();
-        Look.Empty(body, [flower, token, google, .. boxes.Values]);
+        Look.Empty(body, [flower, token, google, spotify, .. boxes.Values]);
         if (At == SetupStep.Cloud) body.Children.Add(Look.Detached(flower));
         var title = Look.Text(Words[(int)At].Title, "Title");
         AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
@@ -195,8 +197,8 @@ internal sealed partial class SetupPage : UserControl
             : Parts.Row(phone?.Name ?? "Your phone", phone is not null ? "" : it.Phones.Problem.Length > 0 ? it.Phones.Problem : "Open Eevee on it, then scan the code.",
                 phone is not null ? Look.Text("Added", "Quiet") : it.Phones.Ready ? Look.Press("Show the code", () => App.Try(it.AddPhone), true) : it.OnCloudflare ? new ProgressRing { Width = 18, Height = 18 } : new Grid());
         yield return Look.Detached(google);
+        yield return Look.Detached(spotify);
         var list = new StackPanel { Spacing = 4 };
-        list.Children.Add(Parts.Row("Spotify", "", it.HasSpotify ? Look.Text("Connected", "Quiet") : Parts.Named(Look.Press("Connect", it.ConnectSpotify), "Connect Spotify")));
         foreach (var (name, url) in Plug.Known)
         {
             var mine = it.Plugs.FirstOrDefault(p => p.Name == name);

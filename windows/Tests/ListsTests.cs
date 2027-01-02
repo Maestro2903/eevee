@@ -75,6 +75,27 @@ public class ListsTests
     }
 
     [Fact]
+    public async Task SpotifyIsConnectedWithAnIdOfYourOwn()
+    {
+        var (it, brain, _) = await Ready();
+        var asked = 0;
+        it.AsksSpotify = () => asked++;
+        it.ConnectSpotify();
+        Assert.True(it.SpotifyOpen && asked == 1 && brain.Last("spotify_connect") is null);
+        it.ConnectSpotify("https://developer.spotify.com");
+        Assert.True(it.SpotifyProblem is not null && brain.Last("spotify_connect") is null);
+        var id = new string('a', 30) + "07";
+        it.ConnectSpotify($" {id}\n");
+        Assert.True(it.SpotifyProblem is null && brain.Last("spotify_connect")!.Text("client") == id);
+        brain.Say("""{"type":"spotify","connected":true,"token":"made-up"}""");
+        Assert.True(it.HasSpotify && !it.SpotifyOpen);
+        await it.Launch();
+        brain.Say("""{"type":"spotify","connected":false,"token":""}""");
+        it.ConnectSpotify();
+        Assert.True(asked == 1 && it.SpotifyOpen && it.SpotifyId == id, "a wrong id can be changed");
+    }
+
+    [Fact]
     public async Task MusicFollowsWhatPlays()
     {
         var (it, brain, safe) = await Ready();

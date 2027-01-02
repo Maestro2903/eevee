@@ -1,8 +1,8 @@
 # Troubleshooting
 
-For an Android phone, see also [On your Android phone](android.md#if-something-doesnt-work).
+For an Android phone, see also [On your Android phone](android.md#if-something-doesnt-work). For a PC, see [On your Windows PC](windows.md).
 
-The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can contain what you said.
+The log is at `~/Library/Logs/Eevee.log`, and on a PC in `%LOCALAPPDATA%\Eevee\Logs`. Read it before sharing it: it can contain what you said.
 
 **Setup stops before it builds.** It lists what your Mac still needs. Fix those, then run `./scripts/setup.sh` again. It's safe to run as often as you like. If the iPhone app doesn't build because iOS isn't installed in Xcode, get it in **Xcode > Settings > Components**.
 
@@ -22,7 +22,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **A key is right, but Eevee says it has no credit.** API keys are paid for separately from any subscription you have, such as ChatGPT Plus or Claude Pro. Choose **Add credit**, then **Check again**.
 
-**Cloudflare's token isn't accepted.** Make it with **Get a token**, which fills in what it may do, and copy the whole of it. The Global API Key doesn't work, and Eevee refuses it because it can do anything on your account. If the relay "doesn't answer yet", wait a few minutes and choose **Try again**: a new address takes a while to spread.
+**Cloudflare's token isn't accepted.** Make it with **Create a token**, or **Get a token** in Settings, which fills in what it may do, and copy the whole of it. The Global API Key doesn't work, and Eevee refuses it because it can do anything on your account. If the relay "doesn't answer yet", wait a few minutes and choose **Try again**: a new address takes a while to spread.
 
 **It looks up and goes back to sleep.** It heard a "hey" or something like its name, and then wasn't called. If you did call it, say "Eevee" by itself, or leave a tiny gap after "hey".
 
@@ -108,7 +108,7 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **It takes its own voice for mine.** Eevee compares what it hears with what it's saying, and lets its own words go, also when they're misheard. While it speaks, one unclear word doesn't interrupt it. Say "stop", "wait" or its name, or a few words. A very loud speaker close to the microphone makes it harder, so turn it down a little or use headphones.
 
-**"Your keys are on your Cloudflare, and it couldn't be reached."** Eevee needs the internet when it opens. It tries again by itself. If that account is gone, choose **Settings > Models and keys > Paste them again on this Mac**.
+**"Your keys are on your Cloudflare, and it couldn't be reached."** Eevee needs the internet when it opens. It tries again by itself. If that account is gone, choose **Settings > Models and keys > Paste them again on this Mac** (**on this PC** on Windows).
 
 **It answers before I've finished.** A sentence that sounds finished is answered at once. When it doesn't, Eevee waits about two seconds for the rest.
 
@@ -128,6 +128,6 @@ The log is at `~/Library/Logs/Eevee.log`. Read it before sharing it: it can cont
 
 **macOS keeps asking for the same permissions after each build.** Without an Apple Development certificate, each build is signed as a new app. Add a free Apple ID in Xcode under **Settings > Accounts**, then build again.
 
-**Today is empty, but I have events.** Allow Calendars and Reminders in **Settings > This Mac**. Only today's events and the reminders due today are shown.
+**Today is empty, but I have events.** Turn on **Calendar** in **Settings > This Mac**. Only today's events and the reminders due today are shown.
 
 **It stopped working after I moved the folder.** Run `./scripts/install.sh` again.

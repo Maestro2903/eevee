@@ -1,21 +1,20 @@
 # On your Android phone
 
-Eevee for Android talks to the Eevee on your Mac, from anywhere, and goes on by itself while the Mac is off. You need a Mac with Eevee, and an Android phone. No iPhone is needed.
+Eevee for Android talks to the Eevee on your Mac or PC, from anywhere, and goes on by itself while the computer is off. You need a Mac or a Windows 11 PC with Eevee, and an Android phone. No iPhone is needed.
 
 <img src="android.webp" width="100%" alt="Eevee on an Android phone: an email waiting for a yes, a spoken answer in the chat, a small page to split a bill, and the mail page" />
 
 ## What you need
 
-- Eevee set up on your Mac, with something to think with and something to speak with
+- Eevee set up on your Mac or PC, with something to think with and something to speak with
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account
 - A phone with Android 12 or later
 
 ## Set it up
 
-1. In Eevee on your Mac, open **Settings > Phone**. Choose **Get a token**. Cloudflare opens with everything filled in: choose **Continue to summary**, **Create Token**, and copy it.
-2. Paste it in the box and choose **Set it up**. Eevee puts a small relay on your own Cloudflare account, which takes about a minute.
-3. On the phone, download the `.apk` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. Android asks if your browser may install apps: allow it once.
-4. On the Mac, choose **Add phone**. Open Eevee on the phone, choose **Scan the code**, and point it at the Mac.
+1. Connect Cloudflare, if you haven't yet. It's the [first step](getting-started.md#the-first-time) when you open Eevee on your computer.
+2. On the phone, download the `.apk` from the [latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. Android asks if your browser may install apps: allow it once.
+3. On the Mac, choose **Settings > Phone > Add phone**, and confirm with Touch ID or your password. On a PC it's Windows Hello. Open Eevee on the phone, choose **Scan the code**, and point it at the Mac.
 
 The code works once, for five minutes. Up to four phones can use one Mac, iPhones and Android phones together.
 
@@ -68,6 +67,12 @@ With [Android Studio](https://developer.android.com/studio) installed and the ph
 cd android
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew installDebug
 ```
+
+## Updating
+
+Eevee looks for a new version twice a day and installs it on Wi-Fi while you aren't using it. Version 0.33.0 is the first that can, so install that one by hand.
+
+Android wants you to allow it once. Press **Install updates by itself** in **Settings**, and turn on **Allow from this source**. Until then, Eevee shows a notification when a new version is ready, and Android asks before it installs it. Android only accepts an update that was signed with the same key as the app you have.
 
 ## If something doesn't work
 

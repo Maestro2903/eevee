@@ -129,6 +129,7 @@ class Eevee(
     val handedOver get() = turn?.url ?: own?.turn
     val canType get() = canTalk || own?.inCloud == true
     val inFront get() = leftAt == null
+    val rests get() = leftAt != null && !talking && !busy && copying == 0
     val listed: List<Talk> get() = if (ready) talks else own?.listed?.ifEmpty { null } ?: talks
     val shelves: List<Company> get() = if (alone) own!!.companies else companies
     fun isHere(talk: Talk) = if (talk.kept) hereOwn?.replace("-", "")?.lowercase() == talk.uid else talk.id == here

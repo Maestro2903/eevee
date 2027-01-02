@@ -60,7 +60,7 @@ class Keep(context: Context) {
     }
 }
 
-class Prefs(private val place: SharedPreferences) : Own.Choices {
+class Prefs(private val place: SharedPreferences) : Own.Choices, Updates.Memory {
     enum class Look { System, Light, Dark }
     enum class Check(val title: String) { Never("Never"), Commands("For commands"), Always("Always");
         fun covers(verb: String) = this == Always || this == Commands && verb in setOf("run", "control", "press", "tool")
@@ -83,6 +83,9 @@ class Prefs(private val place: SharedPreferences) : Own.Choices {
     var readsAloud by kept("readsAloud", false)
     var startsListening by kept("startsListening", false)
     var staysTalking by kept("staysTalking", false)
+    override var itself by kept("updatesItself", true)
+    override fun read(name: String) = place.getString(name, null)
+    override fun write(name: String, value: String) = place.edit { putString(name, value) }
     private var _check by mutableStateOf(runCatching { Check.valueOf(place.getString("check", "")!!) }.getOrDefault(Check.Commands))
     var check: Check
         get() = _check

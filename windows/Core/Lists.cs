@@ -138,7 +138,28 @@ public sealed partial class Assistant
     public bool Seeking { get; private set; }
     public string? MusicProblem { get; private set; }
 
-    public void ConnectSpotify() => brain.Send("spotify_connect");
+    public const string SpotifyBack = "http://127.0.0.1:8765/callback";
+    public string SpotifyId => prefs.Text("spotifyId");
+    public bool SpotifyOpen { get; private set; }
+    public string? SpotifyProblem { get; private set; }
+    public Action? AsksSpotify { get; set; }
+
+    public void ConnectSpotify()
+    {
+        SpotifyOpen = true;
+        Say(Part.Music);
+        if (SpotifyId.Length > 0) brain.Send("spotify_connect", new JsonObject { ["client"] = SpotifyId }); else AsksSpotify?.Invoke();
+    }
+
+    public void ConnectSpotify(string id)
+    {
+        id = id.Trim();
+        SpotifyProblem = id.Length == 32 && id.All(char.IsAsciiHexDigitLower) ? null : "That isn’t a Client ID. It’s 32 letters and numbers, on your app’s page.";
+        if (SpotifyProblem is null) { prefs.Set("spotifyId", id); brain.Send("spotify_connect", new JsonObject { ["client"] = id }); }
+        Say(Part.Music);
+    }
+
+    public void CloseSpotify() { (SpotifyOpen, SpotifyProblem) = (false, null); Say(Part.Music); }
     public void DisconnectSpotify() => brain.Send("spotify_disconnect");
     public void Music(string action, double value = 0) => brain.Send("music", new JsonObject { ["action"] = action, ["value"] = value });
     public void Play(Song s) => brain.Send("play", new JsonObject { ["uri"] = s.Uri });
@@ -167,6 +188,7 @@ public sealed partial class Assistant
         if (safe is null) return;
         (config["mail_address"], config["mail_password"], config["spotify_token"]) = (prefs.Text("mailAddress"), safe.Read("mail"), safe.Read("spotify"));
         MailAddress = prefs.Text("mailAddress");
+        if (SpotifyId.Length > 0) config["spotify_client_id"] = SpotifyId;
         (config["google_key"], config["google_address"]) = (Google?.Lock ?? "", Google?.Address ?? "");
         HasMail = Google is not null || MailAddress.Length > 0 && safe.Read("mail").Length > 0;
         if (Google is { Address.Length: > 0 }) MailAddress = Google.Address;
@@ -217,6 +239,7 @@ public sealed partial class Assistant
             case "spotify":
                 safe?.Write("spotify", e.Text("token"));
                 HasSpotify = e.Yes("connected");
+                if (HasSpotify) (SpotifyOpen, SpotifyProblem) = (false, null);
                 if (HasSpotify) { MusicProblem = null; brain.Send("music_find", new JsonObject { ["query"] = "" }); Music("refresh"); } else (Songs, Playlists, Track) = ([], [], null);
                 Say(Part.Music);
                 return true;

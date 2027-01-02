@@ -114,7 +114,7 @@ private fun Inside(eevee: Eevee, prefs: Prefs, start: String) {
     LaunchedEffect(eevee.goes) {
         val what = eevee.goes ?: return@LaunchedEffect
         drawer.snapTo(DrawerValue.Closed)
-        page = when (what) { Goes.MAIL -> "mail"; Goes.MUSIC -> "music"; Goes.WAITING -> if (eevee.waiting.isEmpty()) "chat" else "waiting"; else -> "chat" }
+        page = when (what) { Goes.MAIL -> "mail"; Goes.MUSIC -> "music"; Goes.WAITING -> if (eevee.waiting.isEmpty()) "chat" else "waiting"; Goes.UPDATE -> "settings"; else -> "chat" }
         if (what == Goes.TALK && !eevee.talking) {
             withTimeoutOrNull(12.seconds) { snapshotFlow { eevee.canTalk }.first { it } }
             talk()

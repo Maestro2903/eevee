@@ -2,7 +2,7 @@
 
 Eevee is two processes on one computer: an app that owns the screen, sound and permissions, and a Python brain the app starts and stops. On the Mac the app is SwiftUI, and on a PC it's WinUI 3. What's said here about the Mac holds for the PC too, unless it says otherwise. An iPhone app and an Android app are a second way in to the same brain.
 
-They're split because each is good at different things. The app needs macOS: on-device speech, echo cancellation, Liquid Glass, the keychain. The brain needs the voice and agent libraries, which live in Python.
+They're split because each is good at different things. The app needs what only the system gives: on-device speech, echo cancellation, its own look, and a safe place for keys. The brain needs the voice and agent libraries, which live in Python.
 
 ## The system
 
@@ -12,17 +12,17 @@ They're split because each is good at different things. The app needs macOS: on-
 | Windows app | `windows/`, C# | The same for a PC, with the same brain. Part of it, `windows/Core`, holds everything that isn't Windows itself, so it's tested on any computer |
 | Brain | `brain/`, Python | The conversation, the tools, approvals, memory, routines and every AI |
 | Relay | `cloud/`, TypeScript | One Worker on your own Cloudflare account. It joins the phone and the Mac, and keeps what you chose to lock there |
-| iPhone app | `phone/`, Swift | The same chat and cards. It does without the Mac, if you let it |
+| iPhone app | `phone/`, Swift | The same chat and cards. It also works while the Mac is off |
 | Android app | `android/`, Kotlin | The same as the iPhone app, made for Android |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="architecture-dark.webp" />
-<img src="architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the phone reaches your AI, your voice service, Google and connected services by itself, if you let it." />
+<img src="architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the computer, a Mac or a PC, each connect to a relay on your own Cloudflare account, encrypted. Keys, sign-ins and chats are kept there, locked on your devices first. On the computer, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the computer off, the phone reaches your AI, your voice service, Google and connected services by itself." />
 </picture>
 
 The drawing is an Excalidraw file, [architecture.excalidraw](architecture.excalidraw). Open it on [excalidraw.com](https://excalidraw.com) to change it.
 
-While the Mac is off, the phone does without it. Each line is there only if you turned it on. Research in the cloud is for every paired phone, the rest for each phone by itself:
+While the Mac is off, the phone does without it. A new phone may do this from the moment it's added, and you can turn each part off for each phone. Research in the cloud is off until you turn it on, and is then for every paired phone:
 
 ```mermaid
 flowchart LR
@@ -58,6 +58,7 @@ flowchart LR
     Gate -->|"you say yes"| Run["Run a command,<br/>here or over SSH"]
     Gate -->|"you say yes"| Short["Run a shortcut<br/>on the iPhone"]
     Gate -->|"you say yes"| Use["Click and type in one app"]
+    Gate -->|"you say yes"| Code["Have a coding agent work<br/>on one project"]
     Use -->|"before Send, Buy or Delete"| Gate
     Tools -->|"straight away"| Web["Look through sites, in Eevee's own<br/>browser or Browserbase"]
     Web -->|"before Send, Buy or Delete"| Gate
@@ -112,8 +113,8 @@ sequenceDiagram
     participant Relay as Relay on<br/>Cloudflare
     participant Mac as Brain on the Mac
 
-    Mac->>Relay: Connects out, with the relay's key
-    Phone->>Relay: Connects out, with the relay's key
+    Mac->>Relay: Connects out, with the Mac's key
+    Phone->>Relay: Connects out, with the phones' key
     Relay-->>Phone: The Mac is here
     Phone->>Mac: A new public key, and proof of the pairing secret
     Mac->>Phone: A new public key, and proof too
@@ -130,7 +131,7 @@ When it connects, a phone says its name and what kind it is, so Eevee knows what
 
 There's one conversation, in one place at a time. When the user talks or types on the phone, a conversation on the Mac ends and goes on there, because the phone is the one in their hand. If the phone only thinks it heard its name, it leaves the Mac alone.
 
-With **Answer out loud** off, Eevee does visible things on the Mac without a word. Someone on their phone can't see that screen, so `quiet()` in `tools.py` always lets Eevee speak there, and files open on the phone.
+With **Answer out loud** off, Eevee does visible things on the Mac without a word. Someone on their phone can't see that screen, so `quiet()` in `tools.py` always lets Eevee speak there, and files open on the phone, unless they ask for the Mac's screen.
 
 ### Files and the terminal
 
@@ -196,9 +197,13 @@ The other way, the phone sends a file in pieces and `take()` in `reach.py` puts 
 
 `Setup.swift` is the first run, in four steps: Cloudflare, AI, voice, accounts. Where it goes on is worked out from what works, not from a saved step. `KeysPage.swift` is **Settings > Models and keys**. `KeyRing.swift` holds what's shown there. `Keys.swift` knows each service: how its keys are written, where to get one, and the smallest real request that shows whether one works. Only asking whether a key exists isn't enough, because a key without credit exists too.
 
+Cloudflare has to be done first. Only someone whose keys were on the computer before this step existed can choose **Not now**. The computer's own voice needs no key.
+
 `RelaySetup.swift` puts the relay on the user's Cloudflare account through Cloudflare's own API: find the account, upload the Worker with its two keys, turn on its address, wait until it answers. The Worker is `cloud/relay.js`, which is `cloud/src` packed into one file by `npm run bundle`. CI packs it again and compares, so what ships is what's in the source. An update keeps the keys that are there, so paired phones stay paired. `scripts/cloud.sh` does the same from a terminal.
 
-The code the phone scans carries the relay's address, the key that lets phones in there, and a secret for pairing. Your AI and voice keys aren't in it.
+If a relay is already on the account, the app asks it whether it accepts this computer's key (`isMine`). If it doesn't, the app asks you before it takes the relay over, because the other computer's phones and keys would stop working. A Mac's relay is called `eevee-link` and a PC's `eevee-pc`, so the two can share an account, each with keys of its own.
+
+The code the phone scans carries the relay's address, the key that lets phones in there, and a secret for pairing. Your AI and voice keys aren't in it. Before it's shown, the Mac asks for Touch ID and a PC for Windows Hello. The new phone then has **Works without this Mac**, **Google**, **Chats** and **Accounts** at once (`ALONE` in `link.py`). **Files** and **Terminal** have to be turned on by themselves.
 
 `SignIn.swift` signs in with OpenRouter or a ChatGPT plan. The browser comes back to a listener on `127.0.0.1` that takes one answer at one unguessable path. PKCE makes the code in it useless to anyone else.
 
@@ -218,20 +223,21 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 
 ```mermaid
 flowchart LR
-    Mac["Mac<br/>keychain"] -->|"sealed, when it connects,<br/>after Touch ID once"| Keys["iPhone keychain or<br/>Android Keystore"]
+    Mac["Mac"] -->|"the lock, sealed,<br/>each time it connects"| Keys["iPhone keychain or<br/>Android Keystore"]
+    Kept["Relay on your Cloudflare"] -->|"the locked keys"| Alone
     Keys --> Alone["Alone.swift<br/>or Alone.kt"]
     Alone <-->|"TLS"| AI["Your AI"]
     Alone <-->|"TLS"| Voice["Your voice service"]
     Alone -->|"what was said,<br/>when the Mac wakes"| Mac
 ```
 
-With **Works without this Mac** on, `link.py` hands the phone the chosen keys, model, voice and a prompt (`alone_prompt` in `persona.py`) each time it connects. When the Mac can't be reached, `PhoneModel` sends what it would have told the Mac to `Alone.swift`, which answers with the same events. So the screen, the Dynamic Island and the wake word work as before.
+With **Works without this Mac** on, `link.py` hands the phone the lock of its keys, the chosen model and voice, and a prompt (`alone_prompt` in `persona.py`) each time it connects. The phone fetches the locked keys from your Cloudflare itself. Only where the keys haven't moved there yet does it get them over the link. When the Mac can't be reached, `PhoneModel` sends what it would have told the Mac to `Alone.swift`, which answers with the same events. So the screen, the Dynamic Island and the wake word work as before.
 
 - `Thinker.swift` speaks the three formats. `Speech.swift` listens over a WebSocket, decides when a turn is over, and has each sentence spoken as soon as it's written.
-- `OwnKeys.swift` keeps the keys (`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`). The companies' addresses are built in, so nothing the phone is told can send a key elsewhere, and redirects aren't followed.
-- The phone keeps the keys only as long as each connection says it may.
-- On Android the same parts are in `alone/`. `Own.kt` is the one door between them and the rest of the app, and `Eevee.kt` gets the same events from it as from the Mac. The keys are locked by the Keystore, only kept while the phone has a screen lock, and gone when it's turned off.
-- The rules on addresses, buttons, echoes and joining routines exist in Python, Swift and Kotlin. `brain/tests/alike` and the tests named after them hold examples that all three have to pass.
+- `OwnKeys.swift` keeps the lock (`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`) and fetches the keys. They're only in memory, and fetched again when they're over an hour old. The companies' addresses are built in, so nothing the phone is told can send a key elsewhere, and redirects aren't followed.
+- The phone keeps the lock only as long as each connection says it may.
+- On Android the same parts are in `alone/`. `Own.kt` is the one door between them and the rest of the app, and `Eevee.kt` gets the same events from it as from the Mac. The lock is kept by the Keystore, only while the phone has a screen lock, and gone when it's turned off.
+- The rules on addresses, echoes and joining routines exist in Python, Swift and Kotlin. `brain/tests/alike` and the tests named after them hold examples that all three have to pass. What may be pressed on a page is in `BrowserRules.swift`, `Rules.kt` and `Rules.cs`, and tests compare the page scripts of the other two with the Mac's.
 - It has `show_in_chat` too, without pictures, videos and links. The Mac checks those cards again when it takes the conversation over.
 
 ## Keys on Cloudflare
@@ -239,18 +245,19 @@ With **Works without this Mac** on, `link.py` hands the phone the chosen keys, m
 ```mermaid
 flowchart LR
     Mac["Mac<br/>makes both locks"] -->|"two sealed boxes"| Kept["Relay on your Cloudflare<br/>never sees a lock"]
-    Mac -->|"the lock of the AI box,<br/>over the encrypted link"| Phone["Phone<br/>if you allow it"]
+    Mac -->|"the lock of the AI box,<br/>over the encrypted link"| Phone["Phone<br/>until you turn it off"]
     Kept -->|"AI box"| Phone
     Kept -->|"both boxes"| Mac
 ```
 
 `KeyVault.swift` moves the keys and sign-ins in the keychain into two boxes, `ai` and `mac`, each with a lock of its own. `cloud/src/keys.ts` stores them in a Durable Object. Unlike Google's sign-in, nothing is opened there: the devices fetch a box, open it in memory, and call the companies themselves. So a voice conversation isn't slower, and the relay holds nothing it could read.
 
-- **What stays on the Mac:** the locks themselves, the pairing with each phone, and the Cloudflare token.
+- **What stays on the Mac:** the locks themselves, the pairing with each phone, the relay's two keys (`cloud.json`) and the Cloudflare token.
 - **One door:** every part of the app reads keys with `Keychain.read`. With the vault on, that answers from memory.
 - **The only place:** there's no switch. Keys left on a Mac move as soon as Cloudflare is connected, and every new one goes there. If it can't be reached at that moment, the next start finishes the move.
 - **Never lost:** the Mac's copies are deleted only after the boxes were read back and compared. A new key waits in the keychain until it's saved.
 - **In turn:** each save says which version it changes. If that isn't the newest, the relay refuses, and the Mac fetches and joins them first.
+- **When the relay changes:** if the boxes are gone after the relay was set up again, the keys go back into the keychain first and are then moved again, so they're never only in memory. Keys that this computer can't open are only replaced after you say so.
 - **Who gets in:** the Mac to both boxes. A phone needs its pass and **Works without this Mac**, and only gets `ai`.
 
 ## Accounts on both devices
@@ -302,7 +309,7 @@ sequenceDiagram
     P->>R: chat 7 with more in it, "I had change 42"
 ```
 
-- **Off until a phone is given `chats`** on the Mac with Touch ID. Until then nothing is sent. When a phone loses it, the relay shuts it out, the Mac fetches what's there, wipes the relay and starts again under a new lock, which the other phones get over the sealed link. Each step is written down first, so it's finished after a restart too.
+- **Off until a phone has `chats`.** A new phone has it at once, because Touch ID comes before its code. Until then nothing is sent. When a phone loses it, the relay shuts it out, the Mac fetches what's there, wipes the relay and starts again under a new lock, which the other phones get over the sealed link. Each step is written down first, so it's finished after a restart too.
 - **The relay holds sealed text and a number for each change.** AES-256-GCM with the chat's own id bound in, so a chat can't be passed off as another. A count inside the seal means an older copy is never taken for a newer one.
 - **A write says which change it is based on.** If there's a newer one, the device fetches it, joins the two by the ids of their messages, and writes again. So both can add at once and nothing is lost.
 - **Deleting wins, and is sealed too.** A device deletes a chat only when the lock proves that another of the user's devices did. The relay's word isn't enough.
@@ -315,7 +322,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     Mac["Mac<br/>makes the lock"] -->|"sealed sign-in"| Kept["Relay on your Cloudflare<br/>can't open it alone"]
-    Mac -->|"the key, over the<br/>encrypted link"| Phone["Phone<br/>if you allow it"]
+    Mac -->|"the key, over the<br/>encrypted link"| Phone["Phone<br/>until you turn it off"]
     Mac & Phone -->|"the key, with<br/>each request"| Kept
     Kept <--> Google["Gmail and Calendar"]
 ```
@@ -394,7 +401,7 @@ sequenceDiagram
     participant E as Eevee's brain
     participant C as The copy
     participant A as The agent, in its own account
-    E->>C: Copies the files Git knows, and the history
+    E->>C: Copies the files Git knows, and<br/>the history of this branch
     E->>A: Starts it in the copy
     A->>C: Changes files, runs commands
     E->>A: Ends everything it started
@@ -408,6 +415,27 @@ sequenceDiagram
 - **What it may write.** It runs with Windows' low trust level, as a web page in an old browser did, and the copy is the only folder marked for that. So places where every account may write, like `C:\ProgramData`, are closed too.
 - **Its own screen.** It has a window station of its own, so it can't see the user's windows or press keys in them. Everything it starts ends with it. What starts it can't be opened by it.
 - **One at a time.** Two agents would share the account, and could reach each other.
+
+## On a PC
+
+- Where this page says keychain, a PC has files locked with Windows' own protection for the account (DPAPI). Data is in `%LOCALAPPDATA%\Eevee`.
+- Speech without a voice service is recognised by sherpa-onnx (`Ear.cs`), and spoken with Windows' own voices (`Near.cs`).
+- The floating character is a small see-through window on a thread of its own (`Orb.cs`), so it stays smooth while the rest is busy. Cards are solid windows beside it.
+- Staying awake with the lid closed is a setting of the power plan (`Lid.cs`). A second process puts your own back.
+- The terminal uses pywinpty and PowerShell.
+
+## Updates
+
+Each app asks GitHub for the newest release twice a day, and replaces itself while you aren't using it. What it downloads has to match the checksum in the release, and the signature decides:
+
+| | Who checks it | What's asked of you |
+| --- | --- | --- |
+| Mac | `Updates.swift`: the same certificate as the copy that runs | Nothing |
+| Windows | `Updates.cs`: a signature by Eevee's own key, over the version and the checksum. `Installer.iss` puts the old copy back if anything fails | Nothing |
+| Android | Android itself: the same key as the installed app, and never an older version. `Renew.kt` hands it over | To allow it once |
+| iPhone | | Installing the new `.ipa` by hand. Apple doesn't let an app outside its store update itself |
+
+GitHub builds the Windows installers and tries them: installing, updating over an old copy, a broken update, removing. `scripts/windows-release.sh` takes only those of the released commit, and signs them on the Mac that holds the key.
 
 ## The voice loop
 
@@ -471,7 +499,7 @@ A lesson is a loop in the brain: look, give one step, wait for a click or **Next
 
 ## Its own browser
 
-`Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first, and again at the moment it clicks, so a page can't swap a button in between. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
+`Browser.swift` is a window with WebKit, the engine macOS already has, so it adds nothing to the download. On a PC it's WebView2, and `Gate.cs` is its only way out. A packed Chrome would add hundreds of megabytes, and a headless browser would leave you nothing to see or take over. `browser.py` runs the loop: the page as text with a number for each link, box and button, then Claude's next step. The window makes each step and checks it first, and again at the moment it clicks, so a page can't swap a button in between. It opens only addresses you gave, a search found or a page linked to, or the home page of a site you named.
 
 With Browserbase, `CloudBrowser.swift` drives Chrome there over its DevTools protocol, in place of the window's WebKit. `Browser.swift` runs the same scripts and the same checks on it, and each address is looked at before it's requested. The Mac's brain only gets the key to lock it for an iPhone with **Accounts**. When it's the user's turn, the window shows Browserbase's live view, and an iPhone with **Terminal** can be given its address. The page's picture on the chat's card comes from Chrome's screencast or a snapshot of the window. The iPhone asks for the next one when it has shown the last, so a slow line only makes it change less often.
 
@@ -481,7 +509,7 @@ The brain is told which browser it has (`browses`), so Eevee can say so and use 
 
 ## Connected services
 
-`plugs.py` speaks MCP with the official SDK. The conversation sees one tool, `use_service`. A second, smaller conversation with only that service's tools does the work, so a hundred tools don't slow down every answer, and what one service returns can't reach another. An allowed tool is remembered by a fingerprint of its whole description, so a changed one asks again. The specs and sign-ins are in the Mac's keychain.
+`plugs.py` speaks MCP with the official SDK. The conversation sees one tool, `use_service`. A second, smaller conversation with only that service's tools does the work, so a hundred tools don't slow down every answer, and what one service returns can't reach another. An allowed tool is remembered by a fingerprint of its whole description, so a changed one asks again. The specs and sign-ins are in the locked `mac` box on your Cloudflare, like every other sign-in.
 
 ## Routines and skills
 
@@ -514,6 +542,10 @@ sequenceDiagram
 - **Removed stays removed.** The time of removal is kept for 90 days, so an older copy can't bring one back.
 
 `skills.py` reads `SKILL.md` files. Only their names are in each conversation, and the steps are read when one is used. A skill is text, so it can't give Eevee a tool or a permission.
+
+## Music
+
+`tunes.py` decides where a song plays: on the computer, or on the phone that asked. On the Mac, Eevee first asks Spotify's web API, so the app stays in the background. If that fails it uses AppleScript. When Spotify's own service fails, `spotify.py` tries twice more, after 0.3 and 0.9 seconds, but never for adding to the queue, which could happen twice. If Spotify was connected before it could start songs on a phone, a card asks you to connect it again.
 
 ## Messages
 
@@ -637,7 +669,7 @@ A picture or link has to come from a search. `Found` in `shown.py` gives each on
 
 ## Approvals
 
-`brain/eevee_brain/approvals.py`. The model can only propose: an email, a message, taking a message back, an invitation, changing or deleting an event, a command, a shortcut on the iPhone, using an app, a press on a website that sends or buys, or a change in a connected service. Approval comes from the app's button, or from your own transcribed words matched in code. No tool can approve anything, so text in an email or web page can't talk Eevee into acting.
+`brain/eevee_brain/approvals.py`. The model can only propose: an email, a message, taking a message back, an invitation, changing or deleting an event, a command, a shortcut on the iPhone, using an app, starting a coding agent and what it asks for, a press on a website that sends or buys, or a change in a connected service. Approval comes from the app's button, or from your own transcribed words matched in code. No tool can approve anything, so text in an email or web page can't talk Eevee into acting.
 
 A yes counts only for a card that has been up for a moment, so an answer to something else can't land on it. On the Mac a bare "yes" is never enough: say "go ahead" or "send it". After two minutes "go ahead" no longer counts either, and you have to name it, as in "send it". Once Eevee has asked you something newer, loose words such as "go ahead" are an answer to that and no longer approve the older card. A phone on its own goes by the same rules, and also takes a bare "yes" for an email or an event, until you've talked about something else. A card that takes guests off an event names them. A command, a click in an app or a press on a website is dropped after half an hour.
 
@@ -752,7 +784,7 @@ The brain, in `brain/eevee_brain`:
 | `computer.py` | Finding files, and the places it never reads |
 | `redact.py` | Taking keys and passwords out of text before it goes to Claude |
 | `mail.py`, `google.py` | Gmail with an app password, or through the relay with Google's sign-in |
-| `spotify.py`, `music.py`, `tunes.py` | Searching Spotify, controlling its Mac app, and whether music plays on the Mac or the iPhone |
+| `spotify.py`, `music.py`, `tunes.py` | Searching Spotify, controlling its Mac app, and whether music plays on the Mac or the phone that asked, with a second try when Spotify's service fails |
 | `search.py`, `github.py` | The web, and GitHub. Both only read |
 | `moving.py` | Brings data over from when Eevee was called Evie |
 
@@ -761,6 +793,12 @@ The Windows app, in `windows/`. C# and WinUI 3, with the brain from `brain/` pac
 | File | What's there |
 | --- | --- |
 | `Core/Assistant.cs`, `Voice.cs`, `Lists.cs`, `Tools.cs`, `Planner.cs`, `Extras.cs` | The app's state, and every message from the brain: chats, talking, mail and music, connected services, the calendar, reading aloud and backups |
+| `Core/Introducing.cs`, `App/SetupPage.cs`, `VaultPart.cs`, `KeyBox.cs` | The first run in four steps, moving keys to Cloudflare, and the box for a key |
+| `App/Safe.cs` | What opens the keys, locked with Windows' own protection (DPAPI) |
+| `App/Reach.cs`, `Apps.cs`, `Spelling.cs` | Answering what the brain asks of the screen, an app or the browser, closing apps, and Windows' spell checker |
+| `App/BrowserWindow.cs`, `LiveWindow.cs`, `InstagramWindow.cs` | Eevee's own browser, Browserbase's live page, and Instagram's sign-in |
+| `App/Program.cs`, `Starts.cs`, `Awake.cs` | Launch, starting with Windows, and keeping the PC awake |
+| `App/ModelPicker.cs` | The list of models |
 | `Core/Brain.cs`, `Kept.cs`, `Json.cs` | Starting the brain and the two sockets to it, and the settings |
 | `Core/KeyRing.cs`, `KeyCheck.cs`, `Service.cs`, `Vault.cs`, `Signing.cs` | Keys and trying them, the locked boxes on Cloudflare, and the sign-ins of OpenRouter, ChatGPT and Google |
 | `Core/Phones.cs`, `Relay.cs` | Phones and their rights, and the relay on the user's Cloudflare |
@@ -792,6 +830,7 @@ The Android app, in `android/app/src/main/java/com/eevee/android`. Kotlin, Jetpa
 | `Around.kt` | The tile, the widget, the notifications, and the two services that go on while another app is in front |
 | `core/Eevee.kt` | The app's state, and every message from the Mac |
 | `core/Link.kt`, `core/Seal.kt`, `core/Pairing.kt` | The encrypted way to the Mac, and the code that's scanned |
+| `core/Updates.kt`, `Renew.kt` | Looks for a new version on GitHub twice a day, checks it, and has Android put it in place |
 | `core/Keep.kt` | The pairing, locked with Android's Keystore, and the settings |
 | `core/Mail.kt`, `core/Music.kt`, `core/Routines.kt`, `core/Spending.kt`, with the pages in `ui/` (usage is `ui/Usage.kt`) | Mail, music, routines and usage |
 | `core/PhoneApps.kt` | Opening apps, timers and directions, and getting a call or message ready |
@@ -822,7 +861,7 @@ The Android app, in `android/app/src/main/java/com/eevee/android`. Kotlin, Jetpa
 | `ui/Theme.kt`, `ui/Colors.kt` | Type, and colours made from Eevee's violet |
 | `src/debug/…/Demo.kt` | Made-up data, to look at every page without a Mac |
 
-The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the character, the wake word, the voice's stream, the system's own voice, how long a command is, the chat's motion, what's shown in the chat, interactive cards, the list of models, routines, music's colours, Browserbase with its rules, and the spending figures.
+The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the character, the wake word, the voice's stream, the system's own voice, dictation, how long a command is, the chat's motion, what's shown in the chat, interactive cards, the list of models, routines, music's colours, Browserbase with its rules, and the spending figures.
 
 | File | What's there |
 | --- | --- |
@@ -850,7 +889,7 @@ The iPhone app, in `phone/Eevee`. These come from the Mac app's folder: the char
 | `Attached.swift`, `Levels.swift` | Photos and files for the message box, and the bars that move while you speak |
 | `Outbox.swift` | Messages on their way to the Mac, kept until it has them |
 | `Prefs.swift` | Choices kept on the phone, haptics and Face ID |
-| `Look.swift`, `Page.swift`, `Rows.swift`, `SidebarPan.swift` | Type, colours and buttons, the frame of every page, rows of settings, and swiping the sidebar |
+| `Shared/Look.swift`, `Page.swift`, `Rows.swift`, `SidebarPan.swift` | Type, colours and buttons, the frame of every page, rows of settings, and swiping the sidebar |
 | `Demo.swift` | Made-up data for tests and pictures, in debug builds only |
 | `EeveeApp.swift` | Launch, Siri and the Action button |
 
@@ -868,3 +907,14 @@ The relay, in `cloud/src`:
 The names in brackets are Durable Objects, which are small databases with code of their own.
 
 `brain/tests/standins.py` has a local stand-in for every outside service. The tests and the demo run on those. The demo keeps its own settings and data, and never opens the keychain.
+
+The scripts, in `scripts/`:
+
+| File | What's there |
+| --- | --- |
+| `setup.sh` | What a Mac needs for building, then builds and installs |
+| `build.sh`, `install.sh`, `phone.sh`, `apk.sh`, `windows.ps1` | Building for each system, and installing it on the Mac and the iPhone |
+| `demo.sh` | The whole app on stand-ins, without keys |
+| `cloud.sh` | The relay, from a terminal |
+| `release.sh`, `dmg.sh`, `ipa.sh`, `release-key.sh`, `windows-release.sh` | Releases and signing |
+| `icons.py` | The icon font for Windows |

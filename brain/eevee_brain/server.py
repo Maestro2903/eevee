@@ -969,6 +969,8 @@ def create_app(config: Config) -> FastAPI:
             case "whatsapp_disconnect":
                 start(leave(whatsapp))
             case "spotify_connect":
+                if isinstance(client := message.get("client"), str) and re.fullmatch(r"[0-9a-f]{32}", client):
+                    config.spotify_client_id = client
                 start(connect_spotify())
             case "spotify_disconnect":
                 await spotify.disconnect()

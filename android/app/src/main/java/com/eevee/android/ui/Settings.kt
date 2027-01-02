@@ -36,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
@@ -45,6 +44,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
@@ -61,12 +61,14 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.eevee.android.BuildConfig
+import com.eevee.android.EeveeApp
 import com.eevee.android.R
 import com.eevee.android.core.Eevee
 import com.eevee.android.sound.NameEar
 import com.eevee.android.sound.hearsItself
 import com.eevee.android.core.Line.Status
 import com.eevee.android.core.Prefs
+import com.eevee.android.core.Update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -103,11 +105,15 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit, go: (String) -> U
             }
             Listed({ s -> Entry(s, R.drawable.ic_bar_chart, "Usage") { go("usage") } })
             val context = LocalContext.current
+            val app = context.applicationContext as EeveeApp
+            val scope = app.scope
+            var renews by remember { mutableStateOf(app.renew.allowed) }
             var notes by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
             var assists by remember { mutableStateOf(context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)) }
             val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notes = it }
             fun allow() { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                renews = app.renew.allowed
                 notes = NotificationManagerCompat.from(context).areNotificationsEnabled()
                 assists = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
             }
@@ -124,11 +130,27 @@ fun SettingsPage(eevee: Eevee, prefs: Prefs, back: () -> Unit, go: (String) -> U
                 { s -> Switched(s, R.drawable.ic_smartphone, "Keep the screen on", prefs.staysOn) { prefs.staysOn = it } },
             )
             if (!notes) Listed({ s -> Entry(s, R.drawable.ic_notifications, "Notifications", "Allow them, to hear when something waits for you") { allow() } })
-            val scope = rememberCoroutineScope()
+            val new = app.renew.updates
             Group("Screen lock", { s -> Picked(s, R.drawable.ic_shield, "Ask for approvals", prefs.check, Prefs.Check.entries.map { it to it.title }) { how -> if (how < prefs.check) scope.launch { if (eevee.confirm("Ask less often")) prefs.check = how } else prefs.check = how } })
             Group(
                 "About",
-                { s -> Entry(s, R.drawable.ic_info, "Version", BuildConfig.VERSION_NAME) },
+                { s ->
+                    Entry(
+                        s, R.drawable.ic_info, "Version ${BuildConfig.VERSION_NAME}",
+                        when (val now = new.state) {
+                            Update.Resting -> "Look for a new one"
+                            Update.Checking -> "Looking for a new one"
+                            Update.Newest -> "This is the newest"
+                            is Update.Found -> "${now.release.version} is out. Tap to install it."
+                            is Update.Getting -> "Getting ${now.version}. Eevee closes when it’s in."
+                            is Update.Failed -> now.why
+                        },
+                    ) { scope.launch { if (new.state is Update.Found) new.install(true) else new.check() } }
+                },
+                { s ->
+                    if (prefs.itself && !renews) Entry(s, R.drawable.ic_download, "Install updates by itself", "Tap to allow it once in Android’s settings") { runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())) } }
+                    else Switched(s, R.drawable.ic_download, "Install updates by itself", prefs.itself, "On Wi-Fi, while you aren’t using it") { prefs.itself = it }
+                },
                 { s -> Entry(s, R.drawable.ic_code, "Source code", "github.com/Maestro2903/eevee") { runCatching { web.openUri("https://github.com/Maestro2903/eevee") } } },
                 { s -> Entry(s, R.drawable.ic_description, "Licences") { licences = true } },
             )

@@ -12,6 +12,7 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - **Coding agents** work there too: Codex, Antigravity, OpenCode and Copilot, in a Windows account of their own, on a copy of your project.
 - **Films play on your iPhone** in the quality the line can carry.
 - **For ARM PCs too.**
+- **Spotify** with an app of your own there, connected in **Settings > Accounts**.
 - **It updates itself,** and only takes versions that Eevee's own key has signed.
 
 **Setting up, on every device**
@@ -19,6 +20,9 @@ The newest version is at [the releases](https://github.com/Maestro2903/eevee/rel
 - **Every key is kept on your own Cloudflare, locked.** They used to stay on the computer unless you moved them. If yours are still on your Mac, Eevee asks once, and moves them when you've connected.
 - **A new phone works while your computer is off,** from the moment you add it. Your computer asks for Touch ID, your password or Windows Hello before it shows the code. Files and Terminal still have to be turned on.
 - **A second computer asks** before it takes over a Cloudflare account that another one uses. It used to cut that one off.
+
+**Updates**
+- **Eevee for Android updates itself,** on Wi-Fi, while you aren't using it. Android wants you to allow that once: **Settings > Install updates by itself**. The Mac and Windows apps do it too. This version is the last you have to install by hand on Android.
 
 **Fixed**
 - Eevee's browser reads the page it was sent to. An old page could pull it back, and pages that draw slowly looked empty. Reddit can be read now, and buttons that are only an icon have a name. Its window is calmer too, with the page on a card of its own.

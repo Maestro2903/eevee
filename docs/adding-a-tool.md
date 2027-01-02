@@ -22,10 +22,10 @@ Define it beside the others and add it to one of the three lists at the end of `
 
 ## Speak or stay quiet
 
-The result goes back to Claude, which says something about it. If the user can already see what happened, pass `properties=quiet()` and Eevee stays silent:
+The result goes back to Claude, which says something about it. If the user can already see what happened, pass `properties=unsaid()` and Eevee stays silent:
 
 ```python
-await params.result_callback({"done": True}, properties=quiet())
+await params.result_callback({"done": True}, properties=unsaid())
 ```
 
 On the iPhone nobody can see the Mac's screen, so there `quiet()` lets Eevee say what happened. Don't pass `QUIET` itself.
@@ -38,7 +38,7 @@ Every tool works from the iPhone too, unless you say otherwise in `voice.py`: pu
 
 If a table, chart, list or map will do, there's nothing to add: Eevee has `show_in_chat`. For a card of its own:
 
-Send a card with `hub.card(...)`, and draw it in `app/Sources/Eevee/Cards.swift` and, for the iPhone, `phone/Eevee/CardView.swift`. Look at how `web_search` does it.
+Send a card with `hub.card(...)`, and draw it in `app/Sources/Eevee/Cards.swift`, `phone/Eevee/CardView.swift` for the iPhone, `windows/App/CardView.cs` for Windows, and the Android app's `Card.kt` and `Cards.kt`. Look at how `web_search` does it.
 
 ## Ask first
 

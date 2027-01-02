@@ -60,6 +60,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class EeveeApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val prefs by lazy { Prefs(getSharedPreferences("prefs", MODE_PRIVATE)) }
+    val renew by lazy { Renew(this, prefs) }
     private var ending: Job? = null
     private var front = false
     var activity: MainActivity? = null
@@ -161,6 +162,7 @@ class EeveeApp : Application() {
         super.onCreate()
         Notes.ready(this)
         watch()
+        renew.plan()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 ending?.cancel()
@@ -179,6 +181,7 @@ class EeveeApp : Application() {
                     withTimeoutOrNull(150.seconds) { snapshotFlow { eevee.byItself && eevee.busy }.first { !it } }
                     if (eevee.byItself && eevee.busy && !(eevee.talking && prefs.staysTalking)) eevee.cutShort()
                     eevee.sleeps()
+                    renew.tick()
                 }
             }
         })
@@ -247,6 +250,7 @@ class MainActivity : ComponentActivity() {
         eevee.prove = { why -> isOwner(why) }
         shown = eevee
         app.activity = this
+        if (demo == null) app.renew.updates.welcome()?.let { eevee.notice = it }
         if (demo == null && savedInstanceState == null) take(intent)
         setContent { EeveeTheme(app.prefs) { Root(eevee, app.prefs, demo ?: "chat") } }
     }

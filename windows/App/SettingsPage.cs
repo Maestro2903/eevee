@@ -90,7 +90,7 @@ internal sealed partial class SettingsPage : UserControl
             ("voice", "Voice", "device_eq", () => [Row("Voice provider", "", speech), Row("Voice", "", voice), Row("Answer to “Eevee”", "The name is heard on this PC. What you say after it goes to your voice provider.", wakes), Row("Answer out loud", "To its name, and when something is done.", aloud), Row("Show what’s said on screen", "", captions), Row("Leave the microphone to other apps", "While another app listens, Eevee doesn’t hear its name.", shares),
                 Head("Writing what you say"), Row("Tidy it with AI", "Your words are sent to your AI provider, and appear about a second later.", tidies), Head("Voice providers"), Keys(Service.Speakers), Head("Names and words"), Row("Expect names I use", "People you message, music you play, and your folders. Sent to your providers while you talk.", expects), new VocabularyPart(it)]),
             ("phone", "Phone", "phone", () => [new PhonePart(it)]),
-            ("accounts", "Accounts", "account", () => [new GooglePart(it), accounts, new MessagesPart(it)]),
+            ("accounts", "Accounts", "account", () => [new GooglePart(it), accounts, new SpotifyPart(it), new MessagesPart(it)]),
             ("tools", "Connectors", "plug_connected", () => [new ToolsPart(it), Head("Other computers"), new ComputersPart(it)]),
             ("skills", "Skills", "skill", () => [new SkillsPart(it)]),
             ("memory", "Memory", "brain", () => [Row("Learn from chats", "", learns), Look.Boxed("Card", facts, new Thickness(16, 8, 8, 8)), Head("Files"), new FilesPart(it), Head("Backup"), new BackupPart(it)]),
@@ -167,7 +167,6 @@ internal sealed partial class SettingsPage : UserControl
         {
             accounts.Children.Clear();
             if (it.Google is null) accounts.Children.Add(Row("Gmail only", it.HasMail ? it.MailAddress : "", it.HasMail ? Look.Press("Disconnect", it.DisconnectMail) : Look.Press("Connect", () => it.Go(new Place.Mail()))));
-            accounts.Children.Add(Row("Spotify", it.HasSpotify ? "Connected" : "", it.HasSpotify ? Look.Press("Disconnect", it.DisconnectSpotify) : Look.Press("Connect", it.ConnectSpotify)));
             Parts.Gather(accounts);
         }
         if (what.HasFlag(Part.Memory))

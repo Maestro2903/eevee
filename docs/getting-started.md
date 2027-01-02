@@ -19,6 +19,8 @@ That checks what your Mac needs, offers to install [uv](https://docs.astral.sh/u
 - **Downloaded, 0.20.0 or later:** Eevee looks for a new version twice a day and installs it when you aren't using it. To choose the moment yourself, turn off **Install updates by itself** in **Settings > About**. It takes a new version only if it was signed with the same key as the one you have.
 - **Downloaded before that:** quit Eevee, replace it in Applications with the [latest version](https://github.com/Maestro2903/eevee/releases/latest), and choose **Open Anyway** again. macOS may ask for its permissions again too, this once.
 - **Built from source:** `git pull`, then `./scripts/setup.sh`.
+- **On Windows and Android:** Eevee updates itself there too. [Windows](windows.md#updating), [Android](android.md#updating)
+- **On an iPhone:** Apple doesn't let an app outside its store update itself. Install the new `.ipa` the way you installed the first.
 
 Your chats, memories, settings and keys are kept outside the app, so they stay. If you used Eevee when it was called Evie, they move across the first time you open it, and you can delete the old app.
 
@@ -51,7 +53,7 @@ In **Settings > Models and keys** you can add as many companies to think with as
 | ChatGPT plan | Sign in | Uses the plan you already pay for. New at OpenAI, so it may change. Not for the iPhone on its own |
 | [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey) | Paste a key | Paid by use. Gemini has a free tier |
 | [NVIDIA](https://build.nvidia.com/settings/api-keys) | Paste a key | Open models, free to try. Can't search the web |
-| [Groq](https://console.groq.com/keys) | Paste a key | Open models, very fast. Can't see pictures or your screen |
+| [Groq](https://console.groq.com/keys) | Paste a key | Open models, very fast. Its free plan is too small for Eevee. Can't see pictures or your screen |
 | [OpenCode](https://opencode.ai/console) | Paste a key | GPT, Claude, Gemini and open models on one bill. Can't search the web. A key for their Go plan doesn't work here |
 | Your own address | Type it | Ollama, LM Studio, or anything that speaks OpenAI's format. Can't search the web. Plain `http` only on your Mac or your own network. In Ollama, set **Settings > Context length** to 32k or more: most Macs start at 4k, which is too little |
 
@@ -59,8 +61,9 @@ In **Settings > Models and keys** you can add as many companies to think with as
 | --- | --- |
 | [Deepgram](https://console.deepgram.com) | New accounts come with free credit |
 | [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) | Any voice in your account. Choose it in **Settings > Voice** |
+| This Mac, or This PC | Free, and needs no key. The sound stays on your computer |
 
-**Get a key** opens the right page. Copy the key, paste it in the box and choose **Check**. Eevee uses it once, for a tiny fraction of a cent, to see that it really works, and says what's wrong if it doesn't. A key pasted in another's place goes where it belongs. Eevee picks good models by itself. Under **Model** you can choose any other the company has.
+**Get a key** opens the right page. Copy the key, paste it in the box and choose **Check**. Eevee uses it once, for a tiny fraction of a cent, to see that it really works, and says what's wrong if it doesn't. A key pasted in another's place goes where it belongs. Eevee picks good models by itself. Under **Default model** you can choose any other the company has.
 
 A Claude Pro or Max plan can't be used. [Anthropic doesn't allow it](https://code.claude.com/docs/en/legal-and-compliance) in other apps, so Eevee needs an API key.
 
@@ -77,7 +80,7 @@ macOS asks for each of these when it's first needed. **Settings > This Mac** sho
 | Microphone, Speech Recognition | To hear its name on your Mac, then what you say |
 | Files and folders | To find and open what you ask for. Full Disk Access is optional |
 | Screen Recording | To look when you ask about your screen, and during a lesson. Reopen Eevee after allowing it |
-| Accessibility | Optional. To point at the exact button, and not just near it |
+| Accessibility | Optional. To click and type in an app for you, to change selected text, and to point at the exact button |
 | Calendars, Reminders | To show today and add to it |
 | Automation | To control Spotify, and other apps through commands you approve |
 
@@ -89,7 +92,7 @@ This gives Eevee your Gmail and calendar, on the Mac, and from your [iPhone](iph
 2. Choose **Open Google's page**. Google calls this *Personal mode*: a connection that only your own account can use, with nothing for Google to review. Choose **Desktop app** and create it.
 3. Choose **Turn them on**, pick the same project, and enable Gmail and Calendar.
 4. Bring the Client ID and Client secret to Eevee: paste them, drop the file Google gave you, or choose it. Then **Sign in with Google**, and allow what it asks for: reading and sending email, and calendar events.
-5. For your phone, turn on **Settings > Phone > Google**.
+5. A phone you add can use it at once. For one you added before 0.33.0, turn on **Settings > Phone > Google**.
 
 On the Mac, Eevee then shows Google Calendar together with the Mac's own, and puts new events in Google. A new event has **Undo**.
 
@@ -220,7 +223,7 @@ The full list is in **Settings > Shortcuts**. The ones that work from anywhere c
 
 ## Remove Eevee
 
-1. If your keys are on your Cloudflare, choose **This Mac** in **Settings > Models and keys** first, or they go with the relay.
+1. Your keys are on your Cloudflare and go with the relay. Make sure you can get new ones.
 2. Disconnect the accounts you connected, in **Settings > Accounts**, and [take away the relay](iphone.md#take-it-away) if you have one.
 3. Quit Eevee and put it in the Bin.
 4. Its data is in `~/Library/Application Support/Eevee` and its log in `~/Library/Logs`. `~/Eevee` holds your files and what Eevee wrote for you, so look there before you delete it.

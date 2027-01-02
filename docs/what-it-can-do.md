@@ -1,6 +1,6 @@
 # What Eevee can do
 
-Say it or type it, on the Mac or the iPhone. You don't need these exact words.
+Say it or type it, on your Mac, PC or phone. You don't need these exact words.
 
 | Say | What happens |
 | --- | --- |
@@ -61,10 +61,10 @@ Say it or type it, on the Mac or the iPhone. You don't need these exact words.
 - **Talk over it.** It stops speaking, and carries on looking things up. Say "stop" to end everything.
 - **Chats carry on.** Open an old one, in the window or over the screen, and go on where you stopped. Rename, pin and search them.
 - **Files open the Mac's way.** Quick Look for anything, and a filmstrip through a folder's pictures.
-- **Your phone works without the Mac too,** iPhone or Android, if you let it. While the Mac sleeps, Eevee answers from the phone itself, with your own keys and any of your models.
+- **Your phone works without the Mac too,** iPhone or Android. While the Mac sleeps, Eevee answers from the phone itself, with your own keys and any of your models.
 - **Spotify, websites and your connected services too.** Your phone uses a browser in the cloud and works in Notion or Todoist while the Mac is off, and an iPhone plays songs too, with the sign-ins you made on the Mac. It asks before it changes anything.
 - **Your routines on both.** With the Mac off, your phone runs what's due when you open Eevee. An iPhone also reminds you at the time.
-- **Your keys can live on your own Cloudflare.** They're locked on your Mac first, so Cloudflare can't read them, and your iPhone can use them while the Mac is off.
+- **Your keys live on your own Cloudflare.** They're locked on your computer first, so Cloudflare can't read them, and your iPhone can use them while the Mac is off.
 - **Watch it on the web.** When Eevee uses a website you see the page live in the chat, on the Mac and the iPhone. It browses on your Mac, or in the cloud with your own [Browserbase](https://www.browserbase.com) key.
 - **It answers when you call.** Say "Eevee" from across the room and it says "Yeah, boss?", and tells you in a few words when something is done. You choose what it calls you, or turn it off.
 - **It stays awake when you shut the Mac,** if you want it to, so music, downloads and your iPhone go on. One switch in the menu bar, no password.

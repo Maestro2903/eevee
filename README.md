@@ -41,7 +41,7 @@ On a Mac you need Apple silicon and macOS 26 or later. On a PC, see [Windows](#w
 | For | Choose one | Cost |
 | --- | --- | --- |
 | Keeping your keys, and your phone | A [Cloudflare](https://dash.cloudflare.com/sign-up) token | Free |
-| Thinking | [Claude](https://platform.claude.com/settings/keys), [OpenRouter](https://openrouter.ai), a ChatGPT plan, [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [NVIDIA](https://build.nvidia.com/settings/api-keys), [Groq](https://console.groq.com/keys), or your own address | You pay that company for what you use. OpenRouter and NVIDIA have free models |
+| Thinking | [Claude](https://platform.claude.com/settings/keys), [OpenRouter](https://openrouter.ai), a ChatGPT plan, [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [NVIDIA](https://build.nvidia.com/settings/api-keys), [Groq](https://console.groq.com/keys), [OpenCode](https://opencode.ai/console), or your own address | You pay that company for what you use. OpenRouter and NVIDIA have free models |
 | Hearing and speaking | This Mac, with no key, or [Deepgram](https://console.deepgram.com) or [ElevenLabs](https://elevenlabs.io) for a better voice | Free with this Mac. Otherwise you pay that company, and Deepgram starts with free credit |
 
 **Settings > Usage** shows what you've spent, by day, by model and for what.
@@ -52,7 +52,9 @@ On a Mac you need Apple silicon and macOS 26 or later. On a PC, see [Windows](#w
 
 ### Windows
 
-For Windows 11, version 22H2 or later. Download `Eevee-…-Windows-x64.exe` from [the latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. Windows warns that it doesn't know the app: choose **More info**, then **Run anyway**. It needs one key, for the AI, because it can hear and speak by itself. [On your Windows PC](docs/windows.md) says what's different from the Mac.
+For Windows 11, version 22H2 or later. Download `Eevee-…-Windows-x64.exe` from [the latest release](https://github.com/Maestro2903/eevee/releases/latest) and open it. Windows warns that it doesn't know the app: choose **More info**, then **Run anyway**. It needs a free Cloudflare account and one key, for the AI. It can hear and speak by itself. [On your Windows PC](docs/windows.md) says what's different from the Mac.
+
+<img src="docs/windows.webp" width="100%" alt="Eevee on Windows 11: the home page with mail, the day, the current song and recent folders, and a chat where a command waits for a yes" />
 
 ### Build it from source
 
@@ -126,7 +128,7 @@ The same Eevee in your pocket: the same chats, cards and approvals, on any netwo
 
 <img src="docs/phone.webp" width="100%" alt="Eevee on an iPhone: the home screen, a song playing in the chat, and the sidebar with past chats" />
 
-It also works while your Mac is off, if you let it:
+It also works while your Mac is off:
 
 | | Mac on | Mac off |
 | --- | :---: | :---: |
@@ -139,7 +141,7 @@ It also works while your Mac is off, if you let it:
 | WhatsApp and Instagram | ✓ | |
 | Your Mac's files, apps and terminal | ✓ | |
 
-To set it up, paste one Cloudflare token on the Mac and scan a code with the phone. Eevee puts a small relay on your own free Cloudflare account. It needs iOS 18, or iOS 26 to answer to its name. [On your iPhone](docs/iphone.md) has each step, and how to install the `.ipa`.
+To set it up, scan a code on your computer with the phone. They meet on the Cloudflare account you connected in the first step. It needs iOS 18, or iOS 26 to answer to its name. [On your iPhone](docs/iphone.md) has each step, and how to install the `.ipa`.
 
 ### Android
 
@@ -151,7 +153,7 @@ The same on Android 12 or later, with the Mac on or off: say "Eevee" while it's 
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.webp" />
-<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the Mac each connect to a relay on your own Cloudflare account, encrypted. On the Mac, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the Mac off, the phone reaches your AI, your voice service, Google and connected services by itself, if you let it." />
+<img src="docs/architecture.webp" width="100%" alt="Hand-drawn diagram. The phone and the computer, a Mac or a PC, each connect to a relay on your own Cloudflare account, encrypted. Keys, sign-ins and chats are kept there, locked on your devices first. On the computer, the app talks to a Python brain over /voice and /control. The brain holds the conversation, the tools, the models and SQLite. What sends, buys, deletes or runs goes through approvals.py and waits for your yes. With the computer off, the phone reaches your AI, your voice service, Google and connected services by itself." />
 </picture>
 
 - **The app** owns the screen, the sound and the permissions. It hears its name on the Mac itself, without sending anything.

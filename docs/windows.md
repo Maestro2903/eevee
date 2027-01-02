@@ -2,6 +2,8 @@
 
 The same Eevee, made for Windows 11. It needs no Mac: the PC runs Eevee by itself, and your phone can join it just as it joins a Mac.
 
+<img src="windows.webp" width="100%" alt="Eevee on Windows 11: the home page with mail, the day, the current song and recent folders, and a chat where a command waits for a yes" />
+
 ## What you need
 
 - Windows 11, version 22H2 or later
@@ -32,9 +34,9 @@ The first four can be changed or turned off under **Settings > Shortcuts**, whic
 
 ## Your phone
 
-Choose **Settings > Phone > Add phone** and scan the code. [On your iPhone](iphone.md) and [On your Android phone](android.md) have the rest. What they say about the Mac holds for the PC. A PC and a Mac can be on the same Cloudflare account, each with a relay of its own, and a phone talks to one of them.
+Choose **Settings > Phone > Add phone** and scan the code. [On your iPhone](iphone.md) and [On your Android phone](android.md) have the rest. What they say about the Mac holds for the PC. Where they say **Works without this Mac**, the PC says **Works without this PC**. A PC goes to sleep as usual, and then your phone works by itself. To reach the PC at any time, turn on **Settings > Phone > Keep this PC awake**. A PC and a Mac can be on the same Cloudflare account, each with a relay of its own, and a phone talks to one of them.
 
-Adding a phone asks for Windows Hello, and it can then use your keys, chats and accounts while the PC is off. Turning on Files or Terminal asks again.
+Adding a phone asks for Windows Hello, and it can then use your keys, chats and accounts while the PC is off. Turning on Files or Terminal asks again. If Windows Hello isn't set up on your PC, Eevee asks with a box of its own.
 
 ## What's different from the Mac
 
@@ -43,6 +45,7 @@ Adding a phone asks for Windows Hello, and it can then use your keys, chats and 
 - Reading texts in Messages isn't there, because Windows has no such app.
 - Coding agents work in a Windows account of their own. See below.
 - Dictation is in English.
+- Settings has no **This Mac** or **About**. Updates are under **General**, and other computers under **Connectors**.
 - Eevee doesn't use apps that run as an administrator. Windows keeps it out.
 - Staying awake with the lid closed changes what Windows does when you close it, for as long as the switch is on and Eevee runs. Eevee puts your own setting back.
 
