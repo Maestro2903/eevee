@@ -365,7 +365,7 @@ async def test_a_job_that_runs_out_of_steps_still_hands_over_its_work(tmp_path, 
             async def card(self, _id, _kind, **data): cards.append(data)
 
         async def done(*_): over.set()
-        a = Agent(AsyncAnthropic(api_key="good", base_url=rig.config.anthropic_url), "claude-sonnet-5-6", "claude-opus-5-6", rig.kit.knowledge, Hub(), done)
+        a = Agent(AsyncAnthropic(api_key="good", base_url=rig.config.anthropic_url), "claude-sonnet-5-6", "claude-opus-5-6", Knowledge(tmp_path / "data", tmp_path / "files"), Hub(), done)
         await a.start("Letter", "Write a letter")
         await asyncio.wait_for(over.wait(), 20)
         sent = [r for r in rig.fake.state.requests if r["model"] == "claude-sonnet-5-6"]

@@ -22,65 +22,125 @@ They're split because each is good at different things. The app needs what only 
 
 The drawing is an Excalidraw file, [architecture.excalidraw](architecture.excalidraw). Open it on [excalidraw.com](https://excalidraw.com) to change it.
 
-While the Mac is off, the phone does without it. A new phone may do this from the moment it's added, and you can turn each part off for each phone. Research in the cloud is off until you turn it on, and is then for every paired phone:
+In the diagrams on this page, blue is the phone, violet your Mac or PC, yellow your Cloudflare account, red what waits for your yes, and grey everybody else.
+
+While the computer is off, the phone does without it. A new phone may do this from the moment it's added, and you can turn each part off for each phone. Research in the cloud is off until you turn it on, and is then for every paired phone:
 
 ```mermaid
-flowchart LR
-    Phone["Eevee on your iPhone<br/>or Android phone"]
-    subgraph Flare["Your Cloudflare account"]
-        Boxes[("Keys, accounts, chats<br/>and routines, locked")]
-        Gate["Google's sign-in"]
-        Agents["Cloud agents"]
+sequenceDiagram
+    actor You
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as iPhone or<br/>Android phone
     end
-    Phone <-->|"Works without this Mac"| AI["Your AI and<br/>your voice service"]
-    Phone <-->|"opens what it was given<br/>the lock for"| Boxes
-    Phone <-->|"Google"| Gate <--> Mail["Gmail and<br/>Google Calendar"]
-    Phone -->|"Research in the cloud"| Agents <--> Claude["One of your AIs<br/>and the web"]
-    Phone <-->|"Accounts"| Yours["Browserbase, services such as<br/>Notion, and Spotify on iPhone"]
+    box rgba(200, 140, 0, 0.20)
+    participant Relay as Your Cloudflare
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant AI as Your AI and<br/>voice service
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant Out as Google, Browserbase<br/>and your services
+    end
+    Note over Phone: The Mac or PC<br/>can't be reached
+    Phone->>Relay: My locked boxes, please
+    Relay-->>Phone: Keys, sign-ins, chats and routines, locked
+    Note over Phone: Opens them with<br/>the locks it was given
+    You->>Phone: "What's on tomorrow?"
+    Phone->>AI: Your words
+    AI-->>Phone: Look in the calendar
+    Phone->>Relay: Tomorrow's events, with the key to the sign-in
+    Relay->>Out: Asks Google Calendar
+    Out-->>Relay: The events
+    Relay-->>Phone: The events
+    Phone->>AI: The events
+    AI-->>Phone: The answer, out loud
+    Phone->>Out: Websites and connected services, straight from the phone
+    Phone->>Relay: The chat, locked again
+    opt Research in the cloud is on
+        You->>Phone: "Research this for me"
+        Phone->>Relay: A job for a cloud agent
+        Relay->>AI: Thinks, and searches the web
+    end
 ```
 
-WhatsApp, Instagram, the Mac's files and its apps need the Mac.
+Spotify without the computer works on the iPhone only. WhatsApp, Instagram, the computer's files and its apps need the computer.
 
-The app and the brain both run on your Mac. [Privacy](privacy.md) lists everything that leaves it.
+The app and the brain both run on your Mac or PC. [Privacy](privacy.md) lists everything that leaves it.
 
 ## What the tools reach
 
 ```mermaid
-flowchart LR
-    Claude["Your AI picks a tool"] --> Tools["tools.py"]
-    Tools -->|"straight away"| Look["Read files, mail, messages,<br/>the screen, the web and GitHub"]
-    Tools -->|"straight away"| Do["Open things, play music, set timers,<br/>add an event without guests"]
-    Tools -->|"straight away"| Pocket["Show a file on your phone,<br/>or copy one to it"]
-    Tools -->|"straight away,<br/>from the phone"| Hand["Open an app there, or get<br/>a call or message ready"]
-    Tools -->|"proposes"| Gate{"approvals.py"}
-    Gate -->|"you say yes"| Send["Send an email or a message,<br/>or take a message back"]
-    Gate -->|"you say yes"| Plan["Invite guests, or change<br/>or delete an event"]
-    Gate -->|"you say yes"| Run["Run a command,<br/>here or over SSH"]
-    Gate -->|"you say yes"| Short["Run a shortcut<br/>on the iPhone"]
-    Gate -->|"you say yes"| Use["Click and type in one app"]
-    Gate -->|"you say yes"| Code["Have a coding agent work<br/>on one project"]
-    Use -->|"before Send, Buy or Delete"| Gate
-    Tools -->|"straight away"| Web["Look through sites, in Eevee's own<br/>browser or Browserbase"]
-    Web -->|"before Send, Buy or Delete"| Gate
-    Tools -->|"straight away"| Plug["Read from a service<br/>you connected"]
-    Plug -->|"before it changes anything"| Gate
-    Tools -->|"when you ask"| Self["Remember something, or keep<br/>a routine or a skill"]
-    Self -->|"after it read<br/>someone else's text"| Gate
-    Gate -->|"you say no"| Drop["Nothing happens"]
+sequenceDiagram
+    actor You
+    box rgba(130, 138, 146, 0.20)
+    participant AI as Your AI
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Tools as tools.py
+    end
+    box rgba(194, 37, 92, 0.18)
+    participant Gate as approvals.py
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant World as Files, apps<br/>and services
+    end
+    You->>AI: What you want
+    AI->>Tools: Picks a tool
+    alt It only looks, opens or plays something
+        Tools->>World: Straight away
+        World-->>Tools: What it found
+    else It sends, deletes, invites, runs or uses something
+        Tools->>Gate: Proposes it
+        Gate->>You: A card with exactly what will happen
+        alt You say yes
+            You->>Gate: Yes
+            Gate->>World: Does it
+        else You say no
+            You->>Gate: No
+            Note over Gate: Nothing happens
+        end
+    else A website or a connected service
+        Tools->>World: Reads straight away
+        Tools->>Gate: Before Send, Buy, Delete or any change
+        Gate->>You: A card
+    else It remembers something, or keeps a routine or a skill
+        Tools->>World: Straight away, if you asked for it
+        Tools->>Gate: If it has read someone else's text since
+        Gate->>You: A card
+    end
+    Tools-->>AI: What happened
+    AI-->>You: Says so
 ```
+
+| Straight away | Only after your yes |
+| --- | --- |
+| Reading files, mail, messages, the screen, the web and GitHub | Sending an email or a message, or taking one back |
+| Opening things, music, timers, an event without guests | Inviting guests, changing or deleting an event |
+| Showing a file on your phone, or copying one to it | Running a command, here or over SSH |
+| Opening an app on the phone, or getting a call or message ready | Running a shortcut on the iPhone |
+| Looking through sites, and reading from a service you connected | Clicking and typing in one app, and again before Send, Buy or Delete |
+| Remembering something, or keeping a routine or a skill, when you ask | Having a coding agent work on one project |
 
 ## One question, start to finish
 
 ```mermaid
 sequenceDiagram
     actor You
-    participant App as Eevee.app
-    participant Brain
+    box rgba(103, 65, 217, 0.18)
+    participant App as Eevee's app
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Brain as Eevee's brain
+    end
+    box rgba(130, 138, 146, 0.20)
     participant DG as Your voice<br/>service
+    end
+    box rgba(130, 138, 146, 0.20)
     participant Claude as Your AI
+    end
 
     You->>App: "Eevee, reply that I'll be late"
-    Note over App: Hears its name<br/>on this Mac
+    Note over App: Hears its name<br/>on this computer
     App->>Brain: Opens /voice and streams the sound
     Brain->>DG: Sound
     DG-->>Brain: Words, as you speak
@@ -109,13 +169,19 @@ Two WebSockets run between them:
 
 ```mermaid
 sequenceDiagram
+    box rgba(25, 113, 194, 0.18)
     participant Phone as iPhone or<br/>Android phone
+    end
+    box rgba(200, 140, 0, 0.20)
     participant Relay as Relay on<br/>Cloudflare
-    participant Mac as Brain on the Mac
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Mac as Brain on your<br/>Mac or PC
+    end
 
-    Mac->>Relay: Connects out, with the Mac's key
+    Mac->>Relay: Connects out, with the computer's key
     Phone->>Relay: Connects out, with the phones' key
-    Relay-->>Phone: The Mac is here
+    Relay-->>Phone: Your computer is here
     Phone->>Mac: A new public key, and proof of the pairing secret
     Mac->>Phone: A new public key, and proof too
     Note over Phone,Mac: Both work out the same new keys. The relay can't.
@@ -143,14 +209,28 @@ These don't go through `/control`, because they aren't Eevee's to use. `link.py`
 ### Films on a weak connection
 
 ```mermaid
-flowchart LR
-    File["A film on the Mac"] --> Films["Films.swift<br/>pieces of 3.2 s,<br/>up to six qualities"]
-    Films --> Brain["films.py, reach.py<br/>checks the place"]
-    Brain --> Pace["pace.py<br/>most urgent first,<br/>no more than fits"]
-    Pace -- "encrypted, through the relay" --> Shared["MacFiles.swift<br/>one download for all<br/>who want the same"]
-    Shared --> Server["Films.swift on the iPhone<br/>a server for its own player"]
-    Server --> Player["AVPlayer<br/>chooses the quality"]
-    Shared -. "a receipt for what came" .-> Pace
+sequenceDiagram
+    box rgba(25, 113, 194, 0.18)
+    participant Player as The iPhone's<br/>own player
+    end
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as Films.swift,<br/>MacFiles.swift
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Brain as films.py, reach.py,<br/>pace.py
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Maker as Films.swift, or<br/>Films.cs on a PC
+    end
+    Player->>Phone: The next piece, in this quality
+    Phone->>Brain: Asks for it, encrypted, through the relay
+    Note over Brain: Checks the place
+    Brain->>Maker: Make this piece
+    Maker-->>Brain: 3.2 s of film, in one of up to six qualities
+    Brain-->>Phone: The most urgent first, no more than the line can take
+    Phone-->>Brain: A receipt for what came
+    Phone-->>Player: The piece, downloaded once for all who want it
+    Note over Player: Picks the next quality by<br/>how fast this one came
 ```
 
 It works as Plex and Jellyfin do. The brain starts the app's own program with `--films`. That reads the film and makes the pieces the phone asks for, with the Mac's video chip: HEVC, or H.264 where there is none, as in a virtual machine. It keeps three pieces ahead and stops when nobody asks for three minutes. HDR becomes SDR, and slow motion plays at up to 60 frames.
@@ -170,8 +250,12 @@ The first quality is the best one whose first piece arrives in about a second, j
 ```mermaid
 sequenceDiagram
     actor You
-    participant Phone as iPhone
-    participant Brain as Brain on the Mac
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as iPhone or<br/>Android phone
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Brain as Brain on your<br/>Mac or PC
+    end
 
     You->>Phone: "Send the ticket to my phone"
     Phone->>Brain: Your words
@@ -222,13 +306,35 @@ Everything in the brain speaks Claude's message format. `minds.py` holds the lis
 ## The phone on its own
 
 ```mermaid
-flowchart LR
-    Mac["Mac"] -->|"the lock, sealed,<br/>each time it connects"| Keys["iPhone keychain or<br/>Android Keystore"]
-    Kept["Relay on your Cloudflare"] -->|"the locked keys"| Alone
-    Keys --> Alone["Alone.swift<br/>or Alone.kt"]
-    Alone <-->|"TLS"| AI["Your AI"]
-    Alone <-->|"TLS"| Voice["Your voice service"]
-    Alone -->|"what was said,<br/>when the Mac wakes"| Mac
+sequenceDiagram
+    box rgba(103, 65, 217, 0.18)
+    participant PC as Your Mac or PC
+    end
+    box rgba(200, 140, 0, 0.20)
+    participant Relay as Your Cloudflare
+    end
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as Alone.swift<br/>or Alone.kt
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant AI as Your AI
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant Voice as Your voice service
+    end
+    PC->>Phone: The lock, sealed, each time it connects
+    Note over Phone: Kept in the iPhone's keychain<br/>or Android's Keystore
+    Note over PC: Sleeps, or is off
+    Phone->>Relay: The keys, please
+    Relay-->>Phone: The keys, locked
+    Phone->>Voice: Sound
+    Voice-->>Phone: Words
+    Phone->>AI: What you said
+    AI-->>Phone: The answer
+    Phone->>Voice: The answer
+    Voice-->>Phone: Eevee's voice
+    Note over PC: Wakes
+    Phone->>PC: What was said
 ```
 
 With **Works without this Mac** on, `link.py` hands the phone the lock of its keys, the chosen model and voice, and a prompt (`alone_prompt` in `persona.py`) each time it connects. The phone fetches the locked keys from your Cloudflare itself. Only where the keys haven't moved there yet does it get them over the link. When the Mac can't be reached, `PhoneModel` sends what it would have told the Mac to `Alone.swift`, which answers with the same events. So the screen, the Dynamic Island and the wake word work as before.
@@ -243,11 +349,25 @@ With **Works without this Mac** on, `link.py` hands the phone the lock of its ke
 ## Keys on Cloudflare
 
 ```mermaid
-flowchart LR
-    Mac["Mac<br/>makes both locks"] -->|"two sealed boxes"| Kept["Relay on your Cloudflare<br/>never sees a lock"]
-    Mac -->|"the lock of the AI box,<br/>over the encrypted link"| Phone["Phone<br/>with the right to it"]
-    Kept -->|"AI box"| Phone
-    Kept -->|"both boxes"| Mac
+sequenceDiagram
+    box rgba(103, 65, 217, 0.18)
+    participant PC as Your Mac or PC
+    end
+    box rgba(200, 140, 0, 0.20)
+    participant Relay as Your Cloudflare
+    end
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as Phone
+    end
+    Note over PC: Makes a lock<br/>for each box
+    PC->>Relay: Two locked boxes, "ai" and "mac"
+    Note over Relay: Never sees a lock
+    PC->>Phone: The lock of "ai", over the encrypted link
+    Phone->>Relay: The "ai" box, please
+    Relay-->>Phone: "ai", locked
+    Note over PC: Starts again
+    PC->>Relay: Both boxes, please
+    Relay-->>PC: Both, locked
 ```
 
 `KeyVault.swift` moves the keys and sign-ins in the keychain into two boxes, `ai` and `mac`, each with a lock of its own. `cloud/src/keys.ts` stores them in a Durable Object. Unlike Google's sign-in, nothing is opened there: the devices fetch a box, open it in memory, and call the companies themselves. So a voice conversation isn't slower, and the relay holds nothing it could read.
@@ -264,10 +384,18 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant M as Mac<br/>logins.py
+    box rgba(103, 65, 217, 0.18)
+    participant M as Mac or PC<br/>logins.py
+    end
+    box rgba(200, 140, 0, 0.20)
     participant R as Relay<br/>keys.ts
+    end
+    box rgba(25, 113, 194, 0.18)
     participant P as Phone<br/>CloudLogins
+    end
+    box rgba(130, 138, 146, 0.20)
     participant S as Spotify,<br/>Notion, others
+    end
     M->>P: the lock, over the sealed link, if this phone may
     M->>R: one sealed row for each account
     P->>R: this row says "being renewed by me", if it's still change 7
@@ -298,9 +426,15 @@ The relay is updated with one Cloudflare token, which the Mac keeps in its keych
 
 ```mermaid
 sequenceDiagram
-    participant M as Mac<br/>carried.py
+    box rgba(103, 65, 217, 0.18)
+    participant M as Mac or PC<br/>carried.py
+    end
+    box rgba(200, 140, 0, 0.20)
     participant R as Relay<br/>chats.ts
+    end
+    box rgba(25, 113, 194, 0.18)
     participant P as Phone<br/>CloudChats
+    end
     M->>P: the lock, over the sealed link, if this phone may
     M->>R: chat 7, sealed, "I had change 41"
     R-->>M: change 42
@@ -320,11 +454,29 @@ sequenceDiagram
 ## Google
 
 ```mermaid
-flowchart LR
-    Mac["Mac<br/>makes the lock"] -->|"sealed sign-in"| Kept["Relay on your Cloudflare<br/>can't open it alone"]
-    Mac -->|"the key, over the<br/>encrypted link"| Phone["Phone<br/>with the right to it"]
-    Mac & Phone -->|"the key, with<br/>each request"| Kept
-    Kept <--> Google["Gmail and Calendar"]
+sequenceDiagram
+    box rgba(103, 65, 217, 0.18)
+    participant PC as Your Mac or PC
+    end
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as Phone
+    end
+    box rgba(200, 140, 0, 0.20)
+    participant Relay as Your Cloudflare
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant Google as Gmail and<br/>Google Calendar
+    end
+    Note over PC: You sign in with Google
+    PC->>Relay: The sign-in, locked
+    Note over Relay: Can't open it alone
+    PC->>Phone: The key, over the encrypted link
+    Phone->>Relay: "My newest mail", with the key
+    Note over Relay: Opens the sign-in<br/>for this one request
+    Relay->>Google: Asks for the mail
+    Google-->>Relay: The mail
+    Relay-->>Phone: The mail
+    PC->>Relay: The same way, with the same key
 ```
 
 `Google.swift` on the Mac signs in with the user's own Desktop client and PKCE, seals the refresh token (AES-GCM) and puts it on the relay. `cloud/src/google.ts` holds it in a Durable Object of its own, opens it in memory with the key that comes with each request, and speaks to Google. So there's one place that knows Gmail's and Calendar's formats, for both the Mac and the phone.
@@ -371,9 +523,15 @@ Dictation into other apps uses the same engine and never reaches the brain, unle
 ```mermaid
 sequenceDiagram
     actor U as You
+    box rgba(103, 65, 217, 0.18)
     participant E as Eevee's brain
+    end
+    box rgba(130, 138, 146, 0.20)
     participant A as The agent
+    end
+    box rgba(103, 65, 217, 0.18)
     participant P as One Git project
+    end
     U->>E: "Have Copilot fix the login bug"
     E->>U: Card with the project and the task
     U->>E: Yes
@@ -397,10 +555,18 @@ On Windows there's no such wall to ask for, so `fence.py` makes an account for t
 
 ```mermaid
 sequenceDiagram
+    box rgba(103, 65, 217, 0.18)
     participant P as Your project
+    end
+    box rgba(103, 65, 217, 0.18)
     participant E as Eevee's brain
+    end
+    box rgba(103, 65, 217, 0.18)
     participant C as The copy
-    participant A as The agent, in its own account
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant A as The agent, in an<br/>account of its own
+    end
     E->>C: Copies the files Git knows, and<br/>the history of this branch
     E->>A: Starts it in the copy
     A->>C: Changes files, runs commands
@@ -519,10 +685,16 @@ A phone with **Accounts** has the same routines while the Mac is off (`OwnRoutin
 
 ```mermaid
 sequenceDiagram
+    box rgba(25, 113, 194, 0.18)
     participant P as Phone
+    end
+    box rgba(200, 140, 0, 0.20)
     participant R as Relay
-    participant M as Mac
-    Note over P: 8:00, the Mac is off.<br/>An iPhone says<br/>it's time
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant M as Mac or PC
+    end
+    Note over P: 8:00, the computer is off.<br/>An iPhone says<br/>it's time
     Note over P: You open Eevee
     P->>R: "I'm doing the 8:00 run", if nobody else is
     R-->>P: Saved
@@ -569,11 +741,33 @@ One agent leads each job. When the work splits into parts that don't depend on e
 `cloud/src/jobs.ts` is the same idea on the user's own Cloudflare account, for work that should go on while the Mac sleeps. It's another Durable Object in the relay's Worker, and it's off until the user puts the key of an AI there, in Settings.
 
 ```mermaid
-flowchart LR
-    Phone["Phone, when the<br/>Mac can't be reached"] -->|"a job"| Jobs["Jobs<br/>on Cloudflare"]
-    Mac["Brain, when asked<br/>for the cloud"] -->|"a job"| Jobs
-    Jobs <-->|"lead and helpers"| Claude["Your AI<br/>and the web"]
-    Jobs -->|"collected, then erased"| Files["Your files and<br/>Usage, on the Mac"]
+sequenceDiagram
+    box rgba(25, 113, 194, 0.18)
+    participant Phone as Phone, when the<br/>computer is off
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant PC as Brain on your<br/>Mac or PC
+    end
+    box rgba(200, 140, 0, 0.20)
+    participant Jobs as Jobs on<br/>your Cloudflare
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant AI as Your AI<br/>and the web
+    end
+    alt From the phone
+        Phone->>Jobs: A job
+    else You ask for the cloud
+        PC->>Jobs: A job
+    end
+    loop Until it's done
+        Jobs->>AI: A lead and its helpers think, search and read
+        AI-->>Jobs: What they found
+    end
+    PC->>Jobs: Anything finished?
+    Jobs-->>PC: The result, and what it cost
+    PC->>Jobs: Got it
+    Note over Jobs: Erases it
+    Note over PC: Your files, and Usage
 ```
 
 - **Saved step by step.** An alarm wakes it for each step, and what came of the last one is already in its database. A restart goes on from there.
@@ -612,12 +806,31 @@ cd brain && uv run python evals/persona.py --before origin/main
 `thread.py` decides which chat you're in and what the AI gets of it. A chat goes on all day, through sleep and restarts. A new one starts after four in the morning if you've been away for half an hour, or when you ask.
 
 ```mermaid
-flowchart LR
-    Turns[("Every turn, card<br/>and thing done")] --> Notes["Notes on the older part"]
-    Turns --> Recent["The newest part,<br/>word for word"]
-    Notes --> Ask["What the AI gets"]
-    Recent --> Ask
-    Facts["What it knows of you"] --> Ask
+sequenceDiagram
+    actor You
+    box rgba(103, 65, 217, 0.18)
+    participant Brain as thread.py
+    end
+    box rgba(103, 65, 217, 0.18)
+    participant Store as Database on<br/>your Mac or PC
+    end
+    box rgba(130, 138, 146, 0.20)
+    participant AI as Your AI
+    end
+    You->>Brain: What you say
+    Brain->>Store: What was said before?
+    Store-->>Brain: Notes on the older part
+    Store-->>Brain: The newest part, word for word
+    Store-->>Brain: What it knows of you
+    Brain->>AI: All of it, and your words
+    AI-->>Brain: The answer
+    Brain-->>You: The answer
+    Brain->>Store: Every turn, card and thing done
+    opt The older part grew long
+        Brain->>AI: Sum it up
+        AI-->>Brain: New notes
+        Brain->>Store: The notes
+    end
 ```
 
 - **Notes are made in a quiet moment,** before the chat is too long, so nobody waits for them. They have fixed headings: rules you gave in your own words, what's still open, decided, done, and details copied exactly.
