@@ -213,6 +213,16 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         if (!typed.Yes("done") || !ask.Has("confirm") || !all.Yes("done")) throw new InvalidOperationException("Notepad couldn't be used.");
     }
 
+    private readonly List<string> wrongs = [];
+
+    private async Task Part(string name, Func<Task> what)
+    {
+        var clock = Stopwatch.StartNew();
+        try { await what().WaitAsync(TimeSpan.FromSeconds(75)); said.Add($"{name}: {clock.Elapsed.TotalSeconds:0} s"); }
+        catch (Exception e) { wrongs.Add(name); said.Add($"{name} failed after {clock.Elapsed.TotalSeconds:0} s: {e}"); }
+        await File.WriteAllLinesAsync(Path.Combine(folder, "sofar.txt"), said);
+    }
+
     public async Task Run()
     {
         try
@@ -221,7 +231,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
             await Picture("2 home");
-            await Pages();
+            await Part("browser", Pages);
             it.Toggle();
             await Until("a talk", () => it.Talking);
             it.Type("Are you there?");
@@ -233,10 +243,10 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Until("the card outside", () => it.Floating.Any(f => it.Cards[f].Waits));
             await Picture("2c floating", true);
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
-            await Uses();
-            await Dictates();
-            await Sealed();
-            await Draws();
+            await Part("apps", Uses);
+            await Part("writing", Dictates);
+            await Part("sealed", Sealed);
+            await Part("marks", Draws);
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
             window.Front();
@@ -292,7 +302,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Picture("10 dark");
             it.Go(new Place.Settings());
             await Picture("11 dark settings");
-            Done("ok");
+            Done(wrongs.Count == 0 ? "ok" : "failed " + string.Join(", ", wrongs));
         }
         catch (Exception e) { Done("failed " + e); }
     }
@@ -302,6 +312,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         Directory.CreateDirectory(folder);
         var took = Process.GetCurrentProcess();
         File.WriteAllLines(Path.Combine(folder, "tour.txt"), [how, $"memory {took.PrivateMemorySize64 / 1048576} MB, processor {took.TotalProcessorTime.TotalSeconds:0.0} s", .. said]);
+        _ = Task.Delay(8000).ContinueWith(_ => { File.WriteAllText(Path.Combine(folder, "quit.txt"), "Eevee didn't quit by itself"); Environment.Exit(3); }, TaskScheduler.Default);
         window.Close();
     }
 }

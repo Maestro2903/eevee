@@ -85,7 +85,8 @@ jobs:
               [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); New-Item $look -ItemType Directory -Force | Out-Null; $i.Save("$look\screen.png")
               Stop-Process $app
             }
-            Get-Content "$look\tour.txt" -ErrorAction SilentlyContinue
+            Get-Content "$look\tour.txt", "$look\quit.txt" -ErrorAction SilentlyContinue
+            if (-not (Test-Path "$look\tour.txt")) { Get-Content "$look\sofar.txt" -ErrorAction SilentlyContinue }
             if (Test-Path "$look\tour.txt") { Move-Item "$look\tour.txt" "$look\tour$($more.Count).txt" -Force }
           }
           Stop-Process $fake
