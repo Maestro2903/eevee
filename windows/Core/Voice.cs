@@ -87,7 +87,9 @@ public sealed partial class Assistant
     public bool Talking => line is not null;
     public bool Ready { get; private set; }
     public bool Overlaid { get; private set; }
-    public bool Shown => Overlaid || floating.Count > 0 || Using.Length > 0;
+    public bool Shown => Overlaid || floating.Count > 0 || Using.Length > 0 || Teaching.Length > 0;
+    public string Teaching { get; private set; } = "";
+    public void Teach(string what) { if (Teaching == what) return; Teaching = what; Say(Part.Voice); }
     public string Using { get; private set; } = "";
     public void Uses(string app) { Using = app; Say(Part.Voice); }
     public string Caption { get; private set; } = "";

@@ -46,7 +46,10 @@ internal static class Eyes
 
     public static Box Bounds(nint w) => DwmGetBounds(w, 9, out var b, Marshal.SizeOf<Box>()) == 0 ? b : GetWindowRect(w, out b) ? b : default;
 
-    private static RectInt32 Monitor(PointInt32 at) => Microsoft.UI.Windowing.DisplayArea.GetFromPoint(at, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).OuterBounds;
+    [DllImport("user32.dll")] private static extern nint MonitorFromPoint(PointInt32 at, uint how);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
+    public static double Zoom(RectInt32 screen) => GetDpiForMonitor(MonitorFromPoint(new PointInt32(screen.X + screen.Width / 2, screen.Y + screen.Height / 2), 2), 0, out var x, out _) == 0 ? x / 96.0 : 1;
+    public static RectInt32 Monitor(PointInt32 at) => Microsoft.UI.Windowing.DisplayArea.GetFromPoint(at, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).OuterBounds;
 
     public static async Task<Shot> Whole(RectInt32? circled = null)
     {

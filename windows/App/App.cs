@@ -128,6 +128,8 @@ internal sealed partial class App : Application, IXamlMetadataProvider
             looks.Tick += (t, _) => { t.Interval = TimeSpan.FromMinutes(5); _ = updates.Tick(() => CanUpdate && it.Idle); };
             looks.Start();
         }
+        var board = reach.Board = new Board(it, tray);
+        board.Changed += () => it.Teach(board.Lesson is { } l ? l.Looking ? "Looking" : l.Text : "");
         dictating = new Dictating(it, prefs, Ear, tray);
         selected = new Selected(it, prefs, dictating, tray);
         it.Changed += p => { if ((p & (Part.Voice | Part.Setup)) != 0) tray.Tip(it.Setup == Setup.Failed ? "Eevee needs a look" : it.Talking ? "Eevee, listening" : it.Ready ? "Eevee, say its name" : it.Deaf is { } why ? "Eevee. " + why[..Math.Min(100, why.Length)] : "Eevee"); };

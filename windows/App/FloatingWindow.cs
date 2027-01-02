@@ -19,6 +19,9 @@ internal sealed partial class FloatingWindow : Window
     private readonly Flower flower = new(40);
     private readonly StackPanel cards = new() { Spacing = 10 };
     private readonly Grid top, use;
+    private readonly StackPanel teach;
+    private readonly Button next;
+    private readonly TextBlock lesson = Look.Text("");
     private readonly TextBlock used = Look.Text("", "Body", 2);
     private readonly StackPanel all;
     private readonly ScrollViewer scroll;
@@ -44,7 +47,9 @@ internal sealed partial class FloatingWindow : Window
         top.PointerReleased += (_, e) => { if (drag is null) return; drag = null; top.ReleasePointerCapture(e.Pointer); Keep(); };
         var stop = Look.Press("Stop", () => App.Reach?.StopHands());
         use = Look.Spread(12, (new Flower(28), false), (used, true), (stop, false));
-        all = Look.Stack(12, top, use, cards);
+        next = Look.Press("Next", () => App.Reach?.Board?.Next(), true);
+        teach = Look.Stack(10, lesson, Look.Side(8, next, Look.Press("Stop", () => App.Reach?.Board?.Stop())));
+        all = Look.Stack(12, top, use, teach, cards);
         (all.Padding, all.Width) = (new Thickness(14), Wide);
         scroll = new ScrollViewer { Content = all, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
         Content = scroll;
@@ -72,6 +77,8 @@ internal sealed partial class FloatingWindow : Window
         top.Visibility = it.Overlaid ? Visibility.Visible : Visibility.Collapsed;
         (use.Visibility, used.Text) = (it.Using.Length > 0 ? Visibility.Visible : Visibility.Collapsed, $"Using {it.Using}. Esc stops it.");
         used.VerticalAlignment = VerticalAlignment.Center;
+        (teach.Visibility, lesson.Text) = (it.Teaching.Length > 0 ? Visibility.Visible : Visibility.Collapsed, it.Teaching);
+        next.Visibility = App.Reach?.Board?.Lesson is { Finished: false, Looking: false } ? Visibility.Visible : Visibility.Collapsed;
         var want = it.Floating.Where(it.Cards.ContainsKey).ToList();
         foreach (var gone in drawn.Keys.Except(want).ToList()) { cards.Children.Remove((UIElement)((FrameworkElement)drawn[gone].View).Parent); drawn.Remove(gone); }
         for (var i = 0; i < want.Count; i++)

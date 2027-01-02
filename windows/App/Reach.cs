@@ -16,10 +16,10 @@ internal sealed class Reach
         hands = new Hands(() => it.Signal("hands_stopped"));
         it.Answer("capture", async _ =>
         {
-            var s = await Eyes.Whole();
-            return new JsonObject { ["image"] = s.Image, ["shot"] = s.Id, ["width"] = s.Width, ["height"] = s.Height, ["circled"] = false };
+            var s = shot = await Eyes.Whole(board?.Circled);
+            return new JsonObject { ["image"] = s.Image, ["shot"] = s.Id, ["width"] = s.Width, ["height"] = s.Height, ["circled"] = s.Circled };
         });
-        it.Answer("marks", _ => Task.FromResult(new JsonObject { ["drawn"] = 0 }));
+        it.Answer("marks", async e => new JsonObject { ["drawn"] = board is { } b && shot is { } s && e.Whole("shot") == s.Id ? await b.Show(Marks(e, s), Zoom(s)) : 0 });
         it.Answer("hands_begin", async e => { var name = await hands.Begin(e.Text("app")); it.Uses(name); return new JsonObject { ["ok"] = true, ["app"] = name }; });
         it.Answer("hands_see", async e =>
         {
@@ -33,14 +33,28 @@ internal sealed class Reach
         });
         it.Answer("hands_do", e => hands.Act(e.Text("action"), e.Inside("input") ?? [], e.Yes("sure") ? e.Text("was") : null));
         it.Answer("browse", e => Browser().Act(e));
-        it.Others += e => { if (e.Text("type") == "hands_over") { hands.End(); it.Uses(""); } };
+        it.Others += e =>
+        {
+            switch (e.Text("type"))
+            {
+                case "hands_over": hands.End(); it.Uses(""); break;
+                case "lesson": if (board is { } b && shot is { } s && e.Whole("shot") == s.Id) _ = b.Show(Marks(e, s), Zoom(s), new Lesson(e.Whole("step") ?? 1, e.Text("text"), e.Yes("finished"))); break;
+                case "lesson_over": board?.Over(); break;
+                case "draw_mode": board?.Ink(); break;
+            }
+        };
         it.Changed += p => { if (p.HasFlag(Part.Setup) && it.Setup != Setup.Ready) { if (hands.Uses) { hands.End(); it.Uses(""); } browser?.Leave(); } };
     }
 
+    private Shot? shot;
+    private Board? board;
+    public Board? Board { get => board; set => board = value; }
+    private static double Zoom(Shot s) => Eyes.Zoom(s.Screen);
+    private static IReadOnlyList<Mark> Marks(JsonObject e, Shot s) { var zoom = Zoom(s); return Mark.Of(e, (x, y) => s.Place(x, y) is { } p ? (p.X / zoom, p.Y / zoom) : null); }
     public void StopHands() => hands.Stop();
     public BrowserWindow Browser() => browser ??= Made();
     private BrowserWindow Made() { var b = new BrowserWindow(Path.Combine(folder, "Browser"), () => it.Signal("browse_stop")); b.Root.RequestedTheme = MainWindow.Wanted(prefs); return b; }
     public void ShowBrowser() => Browser().Front(true);
     public void Theme(Microsoft.UI.Xaml.ElementTheme which) { if (browser is { } b) b.Root.RequestedTheme = which; }
-    public void Quit() { hands.End(); browser?.Quit(); browser = null; }
+    public void Quit() { hands.End(); board?.Quit(); browser?.Quit(); browser = null; }
 }

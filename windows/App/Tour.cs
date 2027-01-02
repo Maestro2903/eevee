@@ -103,6 +103,21 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         if (wrong.Count > 0) throw new InvalidOperationException("The browser's rules don't hold.");
     }
 
+    private async Task Draws()
+    {
+        var board = App.Reach!.Board!;
+        IReadOnlyList<Mark> marks = [new(MarkKind.Circle, 120, 120, 260, 180, "The start of it", 0), new(MarkKind.Arrow, 420, 420, 560, 300, "", 0), new(MarkKind.Box, 600, 120, 820, 200, "Your files", 0), new(MarkKind.Underline, 140, 320, 360, 345, "", 0), new(MarkKind.Step, 600, 460, 760, 520, "Press this", 1)];
+        var drawn = await board.Show(marks, 1);
+        await Task.Delay(1900);
+        await Picture("2i marks", true);
+        await board.Show([new(MarkKind.Step, 300, 300, 460, 350, "", 1)], 1, new Lesson(1, "Open the File menu at the top left.", false));
+        await Task.Delay(700);
+        await Picture("2j lesson", true);
+        board.Stop();
+        said.Add($"drew {drawn} of {marks.Count}");
+        if (drawn != marks.Count) throw new InvalidOperationException("The marks didn't appear.");
+    }
+
     private async Task Sealed()
     {
         const string html = "<h2>Split the bill</h2><p>Dinner was <b id=sum>₹1,840</b></p><input type=range min=1 max=8 value=4 oninput=\"n.textContent=this.value\"><p><span id=n>4</span> people</p><button class=main onclick=\"eevee.ask('Send everyone their part')\">Ask Eevee</button><p id=m></p><script>const L=n=>'http://leak'+n+'.example.com/',got=[],tr=(n,f)=>{try{f();got.push(n+' ran')}catch(e){got.push(n+' no')}};tr('link',()=>{const e=document.createElement('link');e.rel='stylesheet';e.href=L(1);document.head.append(e)});tr('frame',()=>{const e=document.createElement('iframe');e.src=L(2);document.body.append(e)});tr('picture',()=>{new Image().src=L(3)});tr('rtc',()=>new RTCPeerConnection());tr('socket',()=>new WebSocket('ws://leak4.example.com'));tr('go',()=>{location.href=L(5)});tr('open',()=>open(L(6)));tr('write',()=>document.write('x'));window.got=got;fetch(L(7)).then(()=>got.push('fetched'),()=>got.push('fetch no'));setTimeout(()=>eevee.ask('still here '+got.join(', ')),900)</script>";
@@ -221,6 +236,7 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Uses();
             await Dictates();
             await Sealed();
+            await Draws();
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
             window.Front();
