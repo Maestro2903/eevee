@@ -69,7 +69,7 @@ internal sealed partial class App : Application, IXamlMetadataProvider
     public XmlnsDefinition[] GetXmlnsDefinitions() => types.GetXmlnsDefinitions();
 
     public static bool Demo => ((App)Current).args.Contains("--demo");
-    private string? Given(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
+    public static string? Given(string name) { var args = ((App)Current).args; return Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null; }
     public static string Folder { get; private set; } = "";
     private static string LogFile => Path.Combine(Folder, "Logs", "app.log");
 

@@ -52,6 +52,11 @@ jobs:
       - run: dotnet test windows/Tests/Eevee.Tests.csproj -v q
 
   app:
+    name: ${{ matrix.half }}
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [pages, parts, setup]
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -67,8 +72,9 @@ jobs:
           version: "0.14.0"
       - run: uv sync --managed-python
         working-directory: brain
-      - run: ./scripts/windows.ps1 -To out
+      - run: ./scripts/windows.ps1 -To out -Bare:$('${{ matrix.half }}' -ne 'setup')
       - name: Look at every page
+        if: matrix.half != 'setup'
         run: |
           $look = "$env:RUNNER_TEMP\look"
           try { Set-DisplayResolution -Width 1600 -Height 900 -Force } catch { "the screen stays as it is: $_" }
@@ -79,7 +85,7 @@ jobs:
           .\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'tests'); from standins import speak; [open(sys.argv[1] + '/' + n, 'wb').write(speak(t, 16000)) for n, t in (('name.pcm', 'Hey Evie, what is the weather today?'), ('other.pcm', 'We believe every evening on TV is easy to see.'))]" $look
           Pop-Location
           foreach ($more in @('--new'), @('--brain', "$pwd\brain")) {
-            $app = Start-Process out\Eevee\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look) + $more) -PassThru
+            $app = Start-Process out\Eevee\Eevee.exe -ArgumentList (@('--demo', '--place', "$env:RUNNER_TEMP\place", '--look', $look, '--only', '${{ matrix.half }}') + $more) -PassThru
             if (-not $app.WaitForExit(420000)) {
               Add-Type -AssemblyName System.Windows.Forms, System.Drawing
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -97,12 +103,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: look
+          name: look-${{ matrix.half }}
           path: ${{ runner.temp }}/look
           retention-days: 3
       - name: Install it, open it and take it away
-        if: always()
+        if: matrix.half == 'setup'
         run: |
+          New-Item "$env:RUNNER_TEMP\look" -ItemType Directory -Force | Out-Null
           $setup = (Get-ChildItem out\*.exe)[0].FullName
           $log = "$env:RUNNER_TEMP\look\setup.txt"
           $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -PassThru
@@ -144,7 +151,7 @@ jobs:
           if ((Test-Path $shortcut) -or (Test-Path "$there\Eevee.exe") -or (Test-Path "$there\brain")) { Get-ChildItem $there -Recurse | Select-Object -First 20 FullName; throw "something was left behind" }
           "installed, opened and removed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && matrix.half == 'setup'
         with:
           name: try
           path: out/*.exe

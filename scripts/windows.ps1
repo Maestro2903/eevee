@@ -1,4 +1,4 @@
-param([string]$Kind = "x64", [string]$To = "dist-windows")
+param([string]$Kind = "x64", [string]$To = "dist-windows", [switch]$Bare)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location (Split-Path $PSScriptRoot)
@@ -60,6 +60,7 @@ Copy-Item (Join-Path $shared "msvcp140*.dll") $python -Force
 $left = Get-ChildItem $app -Recurse -File | Where-Object { $_.Extension -in ".pdb", ".lib" }
 $left | Remove-Item -Force
 $version = (Get-Item (Join-Path $app "Eevee.exe")).VersionInfo.ProductVersion.Split("+")[0]
+if ($Bare) { "Eevee is in $app"; exit 0 }
 $inno = @((Get-Command iscc -ErrorAction SilentlyContinue).Source, "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $inno) { throw "Inno Setup is needed: winget install JRSoftware.InnoSetup" }
 $whole = (Resolve-Path $To).Path

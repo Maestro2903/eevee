@@ -285,6 +285,8 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
 
     private readonly List<string> wrongs = [];
 
+    private static bool Does(string what) => App.Given("--only") is not { } only || only == what;
+
     private async Task Part(string name, Func<Task> what)
     {
         var clock = Stopwatch.StartNew();
@@ -298,13 +300,13 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
         try
         {
             if (it.Setup == Setup.NeedsKeys) { await Picture("1 first run"); Done("ok"); return; }
-            await Hears();
+            if (Does("parts")) await Hears();
             await Until("the brain", () => it.Setup == Setup.Ready, 120);
             it.LoadMail("");
             await Until("the mail at home", () => it.Mail.Items.Count > 0 && it.Track is not null, 20);
             await Task.Delay(600);
             await Picture("2 home");
-            await Part("browser", Pages);
+            if (Does("parts")) await Part("browser", Pages);
             it.Toggle();
             await Until("a talk", () => it.Talking);
             it.Type("Are you there?");
@@ -321,12 +323,16 @@ internal sealed class Tour(Assistant it, MainWindow window, string folder)
             await Picture("2c typing", true);
             App.Floats.Pose(false, false);
             foreach (var f in it.Floating.ToList()) it.Dismiss(f);
-            await Part("apps", Uses);
-            await Part("writing", Dictates);
-            await Part("sealed", Sealed);
-            await Part("marks", Draws);
+            if (Does("parts"))
+            {
+                await Part("apps", Uses);
+                await Part("writing", Dictates);
+                await Part("sealed", Sealed);
+                await Part("marks", Draws);
+            }
             it.EndTalk();
             await Until("the end of the talk", () => !it.Talking);
+            if (!Does("pages")) { Done(wrongs.Count == 0 ? "ok" : "failed " + string.Join(", ", wrongs)); return; }
             window.Front();
             it.NewChat();
             it.Type("What's the weather in Tokyo?");
